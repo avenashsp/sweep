@@ -33,7 +33,7 @@ from sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, psql_base_args
 from sweep_delta import REGISTRY, ensure_delta_table
 from sweep_layers import (LayerError, chain, get_layer, layer_conn, read_manifest, same_credentials, use_layer, validate_manifest_rows)
 from sweep_loadpipe import (ensure_reject_table, history_insert_sql, load_table_meta, parse_output, persist_failed_file_rejects,
-                            probe_trigger_mode, record_history_failure)
+                            probe_trigger_mode, record_history_failure, sequence_sql)
 from sweep_fwd_rules import load_rules, resolve_columns, rules_for
 from sweep_merge import current_run_id
 from sweep_s3meta import canon_time
@@ -54,28 +54,6 @@ class PromoteError(RuntimeError):
 # -----------------------------------------------------------------------------
 # helpers
 # -----------------------------------------------------------------------------
-def sequence_sql(schema, table, meta):
-    """
-    Advances the identity / serial sequences of a touched table to GREATEST(current value, max(column)). A sequence is never
-    moved backwards (the application's own inserts into gold depend on that).
-    """
-    out = []
-    for col, info in meta["columns"].items():
-        if info["type"] not in ("integer", "bigint", "smallint"):
-            continue
-        if not (info["identity"] in ("a", "d") or info["hasdef"]):
-            continue
-        out.append(
-            f"DO $seq$ DECLARE s text; m bigint; lv bigint; ic boolean; BEGIN "
-            f"s := pg_get_serial_sequence({lit(q(schema) + '.' + q(table))}, {lit(col)}); "
-            f"IF s IS NOT NULL THEN "
-            f"EXECUTE format('SELECT max(%I) FROM %I.%I', {lit(col)}, {lit(schema)}, {lit(table)}) INTO m; "
-            f"EXECUTE format('SELECT last_value, is_called FROM %s', s) INTO lv, ic; "
-            f"IF m IS NOT NULL AND (m > lv OR (m = lv AND NOT ic)) THEN PERFORM setval(s, m, true); END IF; "
-            f"END IF; END $seq$;\n")
-    return "".join(out)
-
-
 def timeout_sql(layer):
     """SET LOCAL lock / statement timeouts of the layer (one small transaction per table, never held across tables)."""
     sql = ""

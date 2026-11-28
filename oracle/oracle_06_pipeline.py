@@ -115,7 +115,7 @@ def build_fast_script(schema, table, header_cols, stream_cmd, meta, trigger_mode
     Direct COPY into a BARE table (no keys / FK / CHECK / index / trigger), empty or not, in one transaction. `log_sql` runs after the
     COPY and may use :n (rows copied by this file), :'was_empty' and :hist0.
     """
-    from sweep_loadpipe import HISTORY_TABLE
+    from sweep_loadpipe import HISTORY_TABLE, sequence_sql
     tgt = f"{q(schema)}.{q(table)}"
     off, on = _trigger_off_on(schema, table, meta, trigger_mode)
     col_list = ", ".join(q(c) for c in header_cols)
@@ -125,7 +125,7 @@ def build_fast_script(schema, table, header_cols, stream_cmd, meta, trigger_mode
         f"WHERE target_schema = {lit(schema)} AND target_table = {lit(table)}), 0) AS hist0 \\gset\n"
         f"\\copy {tgt} ({col_list}) FROM PROGRAM '{stream_cmd}' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');\n"
         "\\set n :ROW_COUNT\n"
-        + on + log_sql + "\nCOMMIT;\n")
+        + sequence_sql(schema, table, meta) + on + log_sql + "\nCOMMIT;\n")
 
 
 COUNTS_ECHO = ("SELECT '@@COUNTS@@' || json_object_agg(kk, nn) FROM (SELECT split_part(k, '|', 1) AS kk, sum(n) AS nn "

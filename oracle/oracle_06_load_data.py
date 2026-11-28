@@ -68,7 +68,7 @@ from sweep_targeting import Selector, add_targeting_args, selector_or_exit, vali
 from sweep_layers import add_layer_arg, ensure_layer, require_bronze, restrict_to_manifest
 from sweep_delta import ensure_delta_table, fast_registry_sql
 from sweep_fwd_rules import resolve_columns, rules_for
-from sweep_loadpipe import history_insert_sql, record_history_failure, tables_with_rows
+from sweep_loadpipe import history_insert_sql, record_history_failure, sequence_sql, tables_with_rows
 from sweep_migrate import require_migrated
 from sweep_merge import current_run_id
 logger = get_logger("oracle_06_load_data", "oracle_06_load_data")
@@ -362,7 +362,8 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
                                     rejected=_c("rejected"), dup=_c("dup"))
             if not chunked:
                 script = build_staged_script(schema, table, header_cols, stream_cmd, meta, plan, trigger_mode, max_rejects, uri, log_sql,
-                                             capture=capture, raw_cols=file_cols, col_map=resolution.col_map, defaults=resolution.defaults)
+                                             capture=capture, raw_cols=file_cols, col_map=resolution.col_map, defaults=resolution.defaults,
+                                             post_sql=sequence_sql(schema, table, meta))
 
         # High-performance bulk load options. psql runs in its own process group, with a hard
         # timeout (SWEEP_LOAD_TIMEOUT) that also kills the S3/gzip pipeline it spawned.
@@ -374,7 +375,8 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
                 chunked_script(staged_prologue(schema, table, file_cols, meta, trigger_mode), copy_from_stdin(file_cols),
                                lambda ci: staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci, capture=capture,
                                                        col_map=resolution.col_map, defaults=resolution.defaults),
-                               staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, capture=capture),
+                               staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, capture=capture,
+                                               post_sql=sequence_sql(schema, table, meta)),
                                stream_argv(uri, region), chunk_rows,
                                on_chunk=lambda ci, n: logger.info(f"[Worker {worker_id}] {name}: chunk {ci} applied ({n:,} rows)")),
                 options=load_options)

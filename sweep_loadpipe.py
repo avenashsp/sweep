@@ -228,6 +228,29 @@ def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_
     return out
 
 
+def sequence_sql(schema, table, meta):
+    """
+    Advances the identity / serial sequences of a touched table to GREATEST(current value, max(column)). A sequence is never
+    moved backwards (the application's own inserts depend on that). Used by every loader (Step 06, bronze: a file may carry explicit
+    ids) and by promote, inside the same transaction as the rows, so a failed file rolls its sequence move back too.
+    """
+    out = []
+    for col, info in meta["columns"].items():
+        if info["type"] not in ("integer", "bigint", "smallint"):
+            continue
+        if not (info["identity"] in ("a", "d") or info["hasdef"]):
+            continue
+        out.append(
+            f"DO $seq$ DECLARE s text; m bigint; lv bigint; ic boolean; BEGIN "
+            f"s := pg_get_serial_sequence({lit(q(schema) + '.' + q(table))}, {lit(col)}); "
+            f"IF s IS NOT NULL THEN "
+            f"EXECUTE format('SELECT max(%I) FROM %I.%I', {lit(col)}, {lit(schema)}, {lit(table)}) INTO m; "
+            f"EXECUTE format('SELECT last_value, is_called FROM %s', s) INTO lv, ic; "
+            f"IF m IS NOT NULL AND (m > lv OR (m = lv AND NOT ic)) THEN PERFORM setval(s, m, true); END IF; "
+            f"END IF; END $seq$;\n")
+    return "".join(out)
+
+
 def parse_output(stdout):
     """
     Counts (last @@COUNTS@@ wins), reject summary and sample rows echoed by the staged script. A chunked load echoes after every

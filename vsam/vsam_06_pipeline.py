@@ -24,7 +24,7 @@ import sweep_audit
 from sweep_common import VSAM_LOAD_LOG_TABLE, lit, q
 from sweep_delta import capture_setup_sql, capture_spec, registry_sql
 from sweep_loadpipe import (MAX_DUP_ROWS_PRINTED, MAX_REJECT_ROWS_PRINTED, REJECT_TABLE, TEXT_TYPES, history_insert_sql,
-                            upsert_statements)
+                            sequence_sql, upsert_statements)
 from sweep_s3meta import meta_sql_values
 
 WS = "E' \\t\\r\\n'"          # SQL constant holding the whitespace characters that are trimmed
@@ -247,6 +247,8 @@ def build_unit_script(unit):
                 rejected=fc("rejected"), dup=fc("dup"), s3_meta=f["s3_meta"],
                 reset=not keyed and f is files[0],
                 where=f"{tot(d)} > 0 OR ({none_at_all} AND {k} = 0)"))
+    for d in dests:                          # explicit ids in the file: the identity / serial sequences follow max(column), in the same transaction
+        add(sequence_sql(d, table, {"columns": unit["cols"]}))
     add("COMMIT;\n")
     return "".join(s)
 
