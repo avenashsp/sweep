@@ -1,0 +1,28 @@
+# Line endings: every text file of the repository is stored AND checked out with LF (Linux), on every machine.
+# A Windows checkout / editor / copy must never put CR characters into .sh, .py, .env or any other file
+# (bash cannot run a script with CRLF, and an env value would get a trailing CR).
+* text=auto eol=lf
+
+# explicit, so the rule is visible for the file types the project uses
+*.sh     text eol=lf
+*.py     text eol=lf
+*.sql    text eol=lf
+*.md     text eol=lf
+*.txt    text eol=lf
+*.csv    text eol=lf
+*.json   text eol=lf
+*.toml   text eol=lf
+*.yml    text eol=lf
+*.yaml   text eol=lf
+*.sample text eol=lf
+*.env    text eol=lf
+
+# binary files are never converted
+*.xlsx   binary
+*.xls    binary
+*.docx   binary
+*.zip    binary
+*.gz     binary
+*.png    binary
+*.jpg    binary
+*.pdf    binary

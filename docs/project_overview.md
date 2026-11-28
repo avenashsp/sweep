@@ -134,6 +134,7 @@ fdicsweep/
 ├── sweep_metrics.py             # Throughput & progress metrics for the monitor
 ├── sweep_dashboard.py           # Terminal rendering of the live dashboard
 ├── sweep_format.py              # Duration / number / size formatters
+├── .gitattributes               # LF line endings for every text file (a Windows copy must not add CR characters)
 ├── pyproject.toml               # Packaging (`pip install -e .`), pytest config
 ├── requirements.txt             # Runtime dependencies (requirements-dev.txt adds pytest, pyflakes)
 │
