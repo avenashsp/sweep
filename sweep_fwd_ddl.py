@@ -4,7 +4,7 @@ sweep_fwd_ddl.py - `sweep.py fwd-ddl`: the forward-engineering (FE) SQL files, a
 which stays the raw mirror of the source; `promote` bridges the difference (the rules below are applied while bronze deltas enter silver).
 
 FE asks for tables to be created and Oracle / VSAM tables to be altered (add / drop / rename columns, retype ...). The changes are
-SQL files in `fwd_ddl/` (STRUCTURE ONLY) named `V<number>__<description>.sql`, applied in numeric order, once per database:
+SQL files in `fwd_ddl/` (STRUCTURE ONLY) named `FE<number>_<description>.sql`, applied in numeric order, once per database:
 
   * a file that was applied is IMMUTABLE (SHA-256 in sweep_ctl.fwd_ddl_log); a changed file is refused - a correction is a new file;
   * ONE transaction per file (`-- sweep:no-transaction` for statements that cannot run in one); the catalog of the database is
@@ -33,7 +33,7 @@ from sweep_targeting import Selector
 logger = get_logger("sweep_fwd_ddl", "sweep_fwd_ddl")
 
 FWD_DIR = Path(os.environ.get("SWEEP_FWD_DDL_DIR") or (c.BASE_DIR / "fwd_ddl"))
-FILE_RE = re.compile(r"^V(\d+)__(.+)\.sql$")
+FILE_RE = re.compile(r"^FE(\d+)_(.+)\.sql$")      # FE<number>_<description>.sql (6.3.1; capital FE only; was V<number>__<description>.sql)
 PRAGMA_RE = re.compile(r"^\s*--\s*sweep:([\w-]+)\s*(.*?)\s*$")
 DATA_WORDS = {"INSERT", "UPDATE", "DELETE", "COPY", "TRUNCATE", "MERGE"}
 TX_WORDS = {"BEGIN", "COMMIT", "ROLLBACK", "END", "START", "SAVEPOINT", "RELEASE", "ABORT"}
@@ -202,7 +202,7 @@ def parse_file(path):
     path = Path(path)
     m = FILE_RE.match(path.name)
     if not m:
-        raise FwdError(f"{path.name}: file names must be V<number>__<description>.sql")
+        raise FwdError(f"{path.name}: file names must be FE<number>_<description>.sql")
     raw = path.read_bytes()
     text = raw.decode("utf-8")
     f = FwdFile(path.name, int(m.group(1)), path, text, hashlib.sha256(raw).hexdigest())
@@ -259,13 +259,19 @@ def list_files(directory=None):
     d = Path(directory or FWD_DIR)
     if not d.is_dir():
         return []
+    skipped = [p.name for p in sorted(d.glob("*.sql")) if not FILE_RE.match(p.name)]
+    if skipped:                       # never silently: an old-style V1__x.sql or a misspelt name is not an FE file
+        logger.warning(f"{len(skipped)} .sql file(s) in {d} are not FE files and are ignored (names must be FE<number>_<description>.sql, capital FE): "
+                       + ", ".join(skipped[:5]) + (" ..." if len(skipped) > 5 else ""))
     files = [parse_file(p) for p in sorted(d.glob("*.sql")) if FILE_RE.match(p.name)]
-    files.sort(key=lambda f: (f.order, f.name))
+    digits = lambda f: FILE_RE.match(f.name).group(1)
+    files.sort(key=lambda f: (f.order, digits(f), f.name))        # numeric order; FE0001 and FE1 are different numbers that sort side by side
     seen = {}
     for f in files:
-        if f.order in seen:
-            raise FwdError(f"{f.name} and {seen[f.order]} have the same number V{f.order}")
-        seen[f.order] = f.name
+        key = digits(f)               # the number as written: FE1 and FE0001 do not clash, two files FE1_* do
+        if key in seen:
+            raise FwdError(f"{f.name} and {seen[key]} have the same number FE{key}")
+        seen[key] = f.name
     return files
 
 

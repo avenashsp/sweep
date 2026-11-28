@@ -16,7 +16,7 @@ pytestmark = pytest.mark.integration
 def _rule(rule, table, col=None, new=None, expr=None, schema="oo"):
     q = lambda v: "NULL" if v is None else "'" + v.replace("'", "''") + "'"
     c.run_psql(f"INSERT INTO sweep_ctl.fwd_ddl_rules (file_name, rule, schema_name, table_name, column_name, new_name, expression) VALUES "
-               f"('V1__t.sql', {q(rule)}, {q(schema)}, {q(table)}, {q(col)}, {q(new)}, {q(expr)})")
+               f"('FE1_t.sql', {q(rule)}, {q(schema)}, {q(table)}, {q(col)}, {q(new)}, {q(expr)})")
 
 
 @pytest.fixture()

@@ -47,7 +47,7 @@ def q1(sql):
 
 
 
-def _fe_row(kind, action, schema, obj, file="V3__x.sql"):
+def _fe_row(kind, action, schema, obj, file="FE3_x.sql"):
     c.run_psql(f"INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) "
                f"VALUES ('{file}', '{kind}', '{action}', '{schema}', '{obj}')")
 
@@ -88,7 +88,7 @@ def test_ledger_reports_an_fe_dropped_table_instead_of_a_mismatch(load):
     from sweep_fwd_ddl import load_fe_changes
     _fe_row("table", "dropped", "oo", "t")
     r = ledger_check(fe=load_fe_changes())[0]
-    assert r["ledger_status"] == "FE_DROPPED" and "V3__x.sql" in r["note"]
+    assert r["ledger_status"] == "FE_DROPPED" and "FE3_x.sql" in r["note"]
 
 
 def test_a_keyless_vsam_table_ledger_is_the_latest_snapshot(pg_db):
@@ -105,9 +105,9 @@ def test_a_keyless_vsam_table_ledger_is_the_latest_snapshot(pg_db):
 
 
 def test_fe_overlay_classifies_only_what_an_applied_file_explains():
-    fe = FeIndex(dropped_tables={("s", "gone"): "V2__a.sql"}, added_tables={("s", "new"): "V3__b.sql"},
-                 dropped_columns={("s", "t"): {"old": "V4__c.sql"}}, added_columns={("s", "t"): {"extra": "V5__d.sql"}},
-                 changed_columns={("s", "t"): {"wide": "V6__e.sql"}})
+    fe = FeIndex(dropped_tables={("s", "gone"): "FE2_a.sql"}, added_tables={("s", "new"): "FE3_b.sql"},
+                 dropped_columns={("s", "t"): {"old": "FE4_c.sql"}}, added_columns={("s", "t"): {"extra": "FE5_d.sql"}},
+                 changed_columns={("s", "t"): {"wide": "FE6_e.sql"}})
     log = FeLog(fe)
     assert log.table("s", "gone", "MISSING_IN_PG") == "FE_DROPPED"
     assert log.table("s", "new", "EXTRA_IN_PG") == "FE_ADDED"
@@ -119,5 +119,5 @@ def test_fe_overlay_classifies_only_what_an_applied_file_explains():
     assert log.column("s", "t", "unknown", "MISSING_IN_PG") == ""
     assert log.column("s", "t", "wide", "MISSING_IN_PG") == ""                             # changed is not dropped
     assert log.counts() == {"FE_DROPPED": 3, "FE_ADDED": 2, "FE_CHANGED": 1}
-    assert {r["fe_file"] for r in log.sheet()} == {"V2__a.sql", "V3__b.sql", "V4__c.sql", "V5__d.sql", "V6__e.sql"}
+    assert {r["fe_file"] for r in log.sheet()} == {"FE2_a.sql", "FE3_b.sql", "FE4_c.sql", "FE5_d.sql", "FE6_e.sql"}
     assert FeLog(FeIndex()).sheet()[0]["fe_status"] == "NONE"

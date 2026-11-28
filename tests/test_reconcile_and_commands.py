@@ -55,14 +55,14 @@ def test_reconcile_compares_only_same_type_columns_and_reports_type_differences(
     assert "TYPE_DIFFERENCE" in out and "qty" in out
     # an applied FE file that changed the column explains it: FE_CHANGED counts as PASS and is listed in FE_Changes
     psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) "
-                            "VALUES ('V5__qty.sql', 'column', 'changed', 'app', 'customer.qty')")
+                            "VALUES ('FE5_qty.sql', 'column', 'changed', 'app', 'customer.qty')")
     assert rc.reconcile_cmd("bronze", "silver", exact=True) == 0
     assert "FE_CHANGED" in capsys.readouterr().out
     import openpyxl
     wb = openpyxl.load_workbook(sorted((env.tmp / "reports").glob("*layers_reconcile_bronze_to_silver*.xlsx"))[-1])
     assert "FE_Changes" in wb.sheetnames
     sheet = [[c.value for c in r] for r in wb["FE_Changes"].iter_rows()]
-    assert any("V5__qty.sql" in r for r in sheet)
+    assert any("FE5_qty.sql" in r for r in sheet)
 
 
 def test_reconcile_a_table_dropped_by_an_fe_file_is_fe_dropped_not_an_error(chain_env, capsys, monkeypatch):
@@ -73,7 +73,7 @@ def test_reconcile_a_table_dropped_by_an_fe_file_is_fe_dropped_not_an_error(chai
     assert rc.reconcile_cmd("bronze", "silver") == 1
     assert "ERROR" in capsys.readouterr().out
     psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) "
-                            "VALUES ('V6__drop.sql', 'table', 'dropped', 'app', 'customer')")
+                            "VALUES ('FE6_drop.sql', 'table', 'dropped', 'app', 'customer')")
     assert rc.reconcile_cmd("bronze", "silver") == 0
     assert "FE_DROPPED" in capsys.readouterr().out
 
@@ -184,13 +184,13 @@ def test_validate_gives_one_report_and_a_verdict_per_layer_with_fe_differences_e
     assert rc.validate_layer_cmd("silver") == 1                                    # column missing: not explained
     assert "FAIL" in capsys.readouterr().out
     psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) "
-                            "VALUES ('V7__qty.sql', 'column', 'dropped', 'app', 'customer.qty')")
+                            "VALUES ('FE7_qty.sql', 'column', 'dropped', 'app', 'customer.qty')")
     assert rc.validate_layer_cmd("silver") == 0                                    # explained by an applied FE file
     reports = sorted((env.tmp / "reports").glob("*_validate_silver_*.xlsx"))
     import openpyxl
     wb = openpyxl.load_workbook(reports[-1])
     assert {"Summary", "Reconcile", "Schema", "Ledger", "FE_Changes"} <= set(wb.sheetnames)
-    assert any("V7__qty.sql" in [c.value for c in r] for r in wb["FE_Changes"].iter_rows())
+    assert any("FE7_qty.sql" in [c.value for c in r] for r in wb["FE_Changes"].iter_rows())
     assert rc.validate_layer_cmd("gold") == 0                                      # superset check for gold
 
 
@@ -215,7 +215,7 @@ def test_layers_check_does_not_call_an_fe_dropped_column_drift(chain_env, capsys
     rc.check_cmd("silver")
     assert "lack source columns" in capsys.readouterr().out
     psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) "
-                            "VALUES ('V7__qty.sql', 'column', 'dropped', 'app', 'customer.qty')")
+                            "VALUES ('FE7_qty.sql', 'column', 'dropped', 'app', 'customer.qty')")
     rc.check_cmd("silver")
     out = capsys.readouterr().out
     assert "schema drift vs bronze: none" in out

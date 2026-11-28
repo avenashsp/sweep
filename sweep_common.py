@@ -21,7 +21,7 @@ from sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL      # the
 from sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "6.3.0"
+__version__ = "6.3.1"
 
 def get_next_version(current_ver: str) -> str:
     """

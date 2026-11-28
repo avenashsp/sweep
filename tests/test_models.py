@@ -222,9 +222,9 @@ def test_independent_models_run_in_parallel_with_workers(mdl):
 def test_preconditions_pending_fe_files_and_missing_tables_refuse_the_whole_run(mdl, tmp_path, capsys):
     mdl.write("10_m1.py", mdl.hdr(), INSERT_ONE)
     (tmp_path / "fwd_ddl").mkdir()
-    (tmp_path / "fwd_ddl" / "V3__x.sql").write_text("ALTER TABLE app.customer ADD COLUMN x int;\n")
+    (tmp_path / "fwd_ddl" / "FE3_x.sql").write_text("ALTER TABLE app.customer ADD COLUMN x int;\n")
     assert sm.run_models_cmd() == 1 and mdl.runs() == ""                                              # (a)
-    (tmp_path / "fwd_ddl" / "V3__x.sql").unlink()
+    (tmp_path / "fwd_ddl" / "FE3_x.sql").unlink()
     psql(mdl.env.dbs["silver"], "DROP TABLE app.m1_out")
     assert sm.run_models_cmd() == 1 and mdl.runs() == ""                                              # (d)
     psql(mdl.env.dbs["silver"], "CREATE TABLE app.m1_out (id int PRIMARY KEY, n int)")

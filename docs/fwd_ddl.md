@@ -1,4 +1,4 @@
-# FE SQL files - `sweep.py fwd-ddl` (v6.3.0)
+# FE SQL files - `sweep.py fwd-ddl` (v6.3.1)
 
 Forward engineering (FE) asks for tables to be created and Oracle / VSAM tables to be changed: add, drop or rename columns, retype, new constraints, indexes, views, triggers. Those
 changes are **SQL files in `fwd_ddl/`** that the Database team applies in **silver** and then moves on to **gold_backup** and **gold** (`silver -> gold_backup -> gold`), schema first, then data. **They never run in bronze:** bronze is the raw mirror of the source (the S3 files are loaded into it as they are); `promote` bridges the difference between the raw bronze tables and the FE-changed silver tables (section 2). The files contain **structure only**.
@@ -6,11 +6,11 @@ changes are **SQL files in `fwd_ddl/`** that the Database team applies in **silv
 ## 1. The files
 
 ```
-fwd_ddl/V1__add_customer_segment.sql
-fwd_ddl/V2__drop_legacy_column.sql
+fwd_ddl/FE1_add_customer_segment.sql
+fwd_ddl/FE2_drop_legacy_column.sql
 ```
 
-* Name: `V<number>__<description>.sql`. Files are applied **in numeric order**; two files with the same number are an error.
+* Name: `FE<number>_<description>.sql` - capital `FE`, the number, **one** underscore, the description (e.g. `FE1_drop_legacy_column.sql`). Files are applied **in numeric order** (`FE10` after `FE2`); two files with the same number as written are an error, `FE1_x.sql` and `FE0001_y.sql` are different numbers and do not clash (they sort side by side). A `.sql` file in the folder that does not match the pattern (an old `V1__x.sql`, a lower-case `fe1_x.sql`, `FE_x.sql` without a number) is **ignored with a warning** that names it - rename it to the new pattern.
 * **An applied file is immutable.** Its SHA-256 is stored in `sweep_ctl.fwd_ddl_log`; a file that changed after it was applied is refused (`CHANGED`). A correction is a **new file**, never an edit.
 * **One transaction per file.** Any error rolls the whole file back and the file stays pending (`FAILED`). `-- sweep:no-transaction` runs a file statement by statement (for `CREATE INDEX CONCURRENTLY` and similar).
 * **Data statements are refused** (`INSERT`, `UPDATE`, `DELETE`, `COPY`, `TRUNCATE`, `MERGE`, `CREATE TABLE AS` with data) unless `--allow-data` is given.

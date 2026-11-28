@@ -260,7 +260,7 @@ def _fe_sql(sql):
 def _rule(rule, col=None, new=None, expr=None, table="stg_achfile_v"):
     f = lambda v: "NULL" if v is None else "'" + v.replace("'", "''") + "'"
     _q(f"INSERT INTO sweep_ctl.fwd_ddl_rules (file_name, rule, schema_name, table_name, column_name, new_name, expression) VALUES "
-       f"('V1__t.sql', '{rule}', '*', '{table}', {f(col)}, {f(new)}, {f(expr)})")
+       f"('FE1_t.sql', '{rule}', '*', '{table}', {f(col)}, {f(new)}, {f(expr)})")
 
 
 def _newer_snapshot(d, data, status="Z"):

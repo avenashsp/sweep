@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [6.3.1] - 2026-11-28
+
+New file name pattern for the FE SQL files (`fwd-ddl`).
+
+### Changed
+- **FE file names are `FE<number>_<description>.sql`** (capital `FE`, the number, one underscore, the description), e.g. `FE1_drop_legacy_column.sql`; it replaces `V<number>__<description>.sql` (clean switch: the old pattern is no longer recognised). Files are still applied in numeric order (`FE10` after `FE2`). `FE1_x.sql` and `FE0001_y.sql` are different numbers and do not clash (they sort side by side); two files with the same number as written are an error (`same number FE1`). A `.sql` file in `fwd_ddl/` that does not match the pattern (an old `V1__x.sql`, a lower-case `fe1_x.sql`) is **ignored with a warning that names it**, never silently.
+- Docs (`docs/fwd_ddl.md`, `docs/project_overview.md`, `fwd_ddl/README.md`) and the test file names use the new pattern. Already applied files keep their recorded names in `sweep_ctl.fwd_ddl_log`; a database that applied `V...` files must have them renamed to the new pattern (same content, so the checksum matches) before the next run, otherwise they are treated as new pending files.
+- Version 6.3.1; the changelog file is `CHANGELOG_v6.3.1.md`.
+
+### Tests
+- New: the pattern (accepted, ordered numerically, rejected old / lower-case / number-less names), the warning that names an ignored file, `FE1` vs `FE0001` and the duplicate-number error.
+
+---
+
 ## [6.3.0] - 2026-11-27
 
 6.3.0: six canonical audit columns (createdby_m / createddate_m nullable, loader session setting), DM01-DM06 real data models, model DDL capture and replay to GB/gold
