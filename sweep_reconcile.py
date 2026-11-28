@@ -250,11 +250,13 @@ def _check_layer(lay):
                         f"SELECT a.attname AS c FROM pg_attribute a WHERE a.attrelid = to_regclass({lit(q(r['schema']) + '.' + q(r['table']))}) "
                         f"AND a.attnum > 0 AND NOT a.attisdropped AND (a.attidentity <> '' OR a.atthasdef) "
                         f"AND a.atttypid IN ('int2'::regtype, 'int4'::regtype, 'int8'::regtype)"):
-                    seq = query_db_dicts(f"SELECT pg_get_serial_sequence({lit(q(r['schema']) + '.' + q(r['table']))}, {lit(row['c'])}) AS s")[0]["s"]
+                    seq_rows = query_db_dicts(f"SELECT pg_get_serial_sequence({lit(q(r['schema']) + '.' + q(r['table']))}, {lit(row['c'])}) AS s")
+                    seq = seq_rows[0]["s"] if seq_rows else ""        # a NULL (no sequence) is a blank line that the CSV reader drops: no row
                     if not seq:
                         continue
                     pos = query_db_dicts(f"SELECT last_value AS lv, is_called AS ic FROM {seq}")[0]
-                    mx = query_db_dicts(f"SELECT max({q(row['c'])}) AS m FROM {q(r['schema'])}.{q(r['table'])}")[0]["m"]
+                    mx_rows = query_db_dicts(f"SELECT max({q(row['c'])}) AS m FROM {q(r['schema'])}.{q(r['table'])}")
+                    mx = mx_rows[0]["m"] if mx_rows else None          # max() of an empty table is NULL: no row either
                     if mx not in ("", None) and (int(mx) > int(pos["lv"]) or (int(mx) == int(pos["lv"]) and pos["ic"] in ("f", "false"))):
                         behind.append(f"{r['schema']}.{r['table']}.{row['c']}")
             add("sequences", "OK" if not behind else "WARN",
