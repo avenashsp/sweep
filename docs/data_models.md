@@ -1,6 +1,6 @@
 # Data models (v6.3.1) - `data_models/` and `sweep.py models`
 
-The data models are **Python scripts in this repository** (`data_models/<NN>_<name>.py`). They run in **silver**, after the bronze -> silver promote and **before** the promote to gold_backup. The runner starts each script in
+The data models are **Python scripts in this repository** (`data_models/<NN>_<name>.py` or `data_models/DM<nn>_<name>.py`). They run in **silver**, after the bronze -> silver promote and **before** the promote to gold_backup. The runner starts each script in
 its own subprocess and gives it only the silver credentials.
 
 ```
@@ -29,6 +29,7 @@ Every model runs as `python3 data_models/<file> [--execute] [--mode full|delta]`
 | Environment variable | Content |
 |---|---|
 | `PGHOST` `PGPORT` `PGUSER` `PGPASSWORD` `PGDATABASE` | libpq connection to the **silver** database (credentials from `sweep.silver.env` ONLY - every other `PG*` / `SWEEP_*` variable of the parent is dropped) |
+| `PGOPTIONS` | `-c sweep.loader=fe_migration -c sweep.capture=<run_id>:<model>`: the session is a model session (`createdby_m` = `fe_migration`) and its DDL is captured (6.3.0) |
 | `SWEEP_LAYER` | `silver` |
 | `SWEEP_RUN_ID` | the run id (also written to `model_run_log` and the `load_history` rows) |
 | `SWEEP_MODEL` / `SWEEP_MODE` | model name / `full` or `delta` |
@@ -72,12 +73,13 @@ When it **never succeeded**, or an input table received a **delta or an FE chang
 | (b) | no PENDING or FAILED bronze -> silver delta for the input tables (`--skip-promote-check` skips this one only) |
 | (c) | the inputs exist in silver and the layer guard passes (the connected database is the silver database) |
 | (d) | the output tables exist |
+| (e) | the DDL capture event trigger `sweep_capture_ddl` exists (6.3.0; migration 3, needs `rds_superuser` on Aurora) |
 
 A violation refuses the whole run and lists every problem. **Output guard:** an output table that is also a table the loaders fill (Oracle / VSAM manifests of bronze or silver, or a load log) makes **that model fail with a clear message and nothing is written**.
 
 ## 7. After a model exits 0
 
-The runner verifies every output table: it exists and has a **primary key** or is `promote_mode=insert_only` in the silver manifest; otherwise the run is `FAILED`. The outcome (status, mode, exit code, log file, input sequences, the result line) is in `sweep_ctl.model_run_log`.
+The runner verifies every output table: it exists and has a **primary key** or is `promote_mode=insert_only` in the silver manifest; otherwise the run is `FAILED`. The runner then applies the **audit post-step** (the six canonical audit columns and `trg_sweep_audit` on every output table and every table the model created or altered) and stores the DDL it captured in `model_run_log.ddl_capture` (see the DDL capture section of 10). The outcome (status, mode, exit code, log file, input sequences, the result line, the captured DDL) is in `sweep_ctl.model_run_log`.
 
 ## 8. Promote gate
 

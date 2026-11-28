@@ -1,5 +1,7 @@
 # SWEEP Unified Data Migration Framework (v6.3.1)
 
+> **6.3.1 - FE file names and audit columns.** FE SQL files are named `FE<number>_<description>.sql`; every table carries the six canonical audit columns (`docs/audit_columns.md`); the real data models DM01-DM06 run in silver and their DDL is replayed to gold backup / gold (`docs/data_models.md`).
+>
 > **6.1.0 - FE SQL files, validation and data models.** `sweep.py fwd-ddl` applies the forward-engineering SQL files of `fwd_ddl/` in silver and moves them on to gold_backup and gold - never in bronze, the raw source mirror (immutable, one transaction per file, pragmas the loaders obey); every load attempt is a row of `sweep_ctl.load_history` and the ledger check compares each table with it; `sweep.py validate --layer L` gives one report and a verdict per layer; the data models are scripts of `data_models/` that `sweep.py models run` runs in silver (only silver credentials, delta mode, update in place) between the silver and gold_backup promotes. See `fwd_ddl.md` and `data_models.md`.
 
 > **6.0.0 - medallion layers.** The target is four databases in one Aurora cluster (bronze SWEEPB -> silver SWEEPS -> gold_backup SWEEPGB -> gold SWEEPG). S3 is read once, into bronze; `sweep.py promote` / `chain` move the applied deltas one hop at a time (strict sequence order, gated by gold_backup, never deleting rows, never touching gold's schema). Every step takes `--layer`, the uniform targeting flags and writes merge-safe outputs. See [layers_and_promote.md](layers_and_promote.md) and [targeting_and_outputs.md](targeting_and_outputs.md).
@@ -91,6 +93,9 @@ VSAM files always have a header row, but its names and column order differ from 
 - **Safe job control:** background jobs run in their own process group; `stop` verifies the PID still belongs to a SWEEP supervisor (no killing of re-used PIDs), terminates the whole group, and `--kill-db` only ends sessions tagged `application_name = 'sweep'`. The job registry is updated under a file lock with atomic writes.
 - **Lookup failures never guess:** a failed "is the table empty?" or "does it have a PK?" query fails the file instead of falling back to a bulk append that could create duplicates.
 
+- **Audit trail on every row (6.3.0):** six canonical audit columns on every table of every layer (`createdby` / `modifiedby` = `SESSION_USER`, `createddate` / `modifieddate`, and the nullable `createdby_m` / `createddate_m` that tell tool-written rows - `dcc_migration` loaders, `fe_migration` models - from application rows). Updates change only `modifiedby` / `modifieddate`. See [audit_columns.md](audit_columns.md).
+- **Model DDL travels with the data (6.3.0):** DDL a data model runs in silver is captured and replayed by promote into gold backup and gold before the rows (`--allow-ddl` on the live layers).
+
 ### 8. Dual-Track Operational Monitoring
 - `python3 sweep.py monitor --layer L` adds the layer and database name, the last promote into the layer and the pending FE files to the header.
 - `python3 sweep.py validate --layer L`: one Excel report and a verdict per layer (bronze: Oracle 08 + VSAM 07 + ledger; others: reconcile / superset check + schema comparison + ledger; differences explained by FE files are `FE_*` and pass).
@@ -105,6 +110,7 @@ VSAM files always have a header row, but its names and column order differ from 
 ```
 fdicsweep/
 ├── sweep.py                     # Root unified CLI entrypoint (v6.3.1)
+├── sweep_audit.py               # the six canonical audit columns, trigger, loader session setting (single source of truth)
 ├── sweep_layers.py / .json      # layer profiles, --layer guard, manifests
 ├── sweep_promote.py             # promote / chain / status / purge
 ├── sweep_delta.py               # delta capture and registry
@@ -174,7 +180,7 @@ fdicsweep/
 │   └── logs/                    # Timestamped execution logs (git-ignored)
 │
 ├── fwd_ddl/                     # FE SQL files FE<n>_<description>.sql (applied by `sweep.py fwd-ddl`)
-├── data_models/                 # data models (NN_name.py), config/ (edited by people), work/ + logs/ (git-ignored)
+├── data_models/                 # data models (DM01-DM06 + _dm_support.py), config/ (edited by people), work/ + logs/ (git-ignored)
 ├── layers/                      # layer manifests <layer>_tables.csv, drafts
 ├── tools/make_package.py        # builds the encoded docx package of the codebase
 ├── tests/                       # pytest suite (unit + PostgreSQL integration tests)
@@ -188,7 +194,8 @@ fdicsweep/
 │   ├── layers_and_promote.md    # Layers, manifests, delta capture, promote, chain, migrate, reconcile, validate
 │   ├── targeting_and_outputs.md # Uniform targeting flags, merge-safe outputs, log tables
 │   ├── fwd_ddl.md               # FE SQL files: fwd-ddl, pragmas, compatibility check
-│   └── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13
+│   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM06, DDL capture and replay
+│   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
 └── CHANGELOG_v6.3.1.md                 # Release changelog and version history (newest first)
 ```
 

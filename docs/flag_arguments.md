@@ -399,7 +399,8 @@ Details: [layers_and_promote.md](layers_and_promote.md).
 | `SWEEP_PROMOTE_TRANSPORT` | `program`, `stream` or `auto` | `auto` |
 | `SWEEP_PROMOTE_DEBUG_DIR` | Keep the generated apply script and its output of every promote step in this folder | unset |
 | `SWEEP_MERGE_LOCK_TIMEOUT` | Seconds a merge waits for the lock of an output file | `60` |
-| `SWEEP_FWD_DDL_DIR` | Folder of the FE files | `fwd_ddl/` |
+| `SWEEP_FWD_DDL_DIR` | Folder of the FE files (`FE<number>_<description>.sql`) | `fwd_ddl/` |
+| `SWEEP_LOADER_TAG` | Set by the loaders (`dcc_migration`) for their worker processes: every psql session then runs with `-c sweep.loader=<tag>` (audit columns, see [audit_columns.md](audit_columns.md)); not meant to be set by hand | unset |
 | `SWEEP_MODELS_DIR` | Folder of the data models (`config/`, `work/`, `logs/` live below it) | `data_models/` |
 | `SWEEP_MODEL_TIMEOUT` | Seconds a data model may run (a header `timeout` wins); the process group is killed on expiry | `21600` |
 | `SWEEP_MODEL_PGUSER` / `SWEEP_MODEL_PGPASSWORD` | Optional account of the silver database used by the models instead of the layer's (set in `sweep.silver.env`) | unset |

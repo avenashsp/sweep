@@ -16,6 +16,7 @@ fwd_ddl/FE2_drop_legacy_column.sql
 * **Data statements are refused** (`INSERT`, `UPDATE`, `DELETE`, `COPY`, `TRUNCATE`, `MERGE`, `CREATE TABLE AS` with data) unless `--allow-data` is given.
 * Every applied file records what it really changed: the catalog is snapshotted before and after inside the same transaction and the difference (tables, columns, constraints, indexes, views, triggers, sequences) is stored in `sweep_ctl.fwd_ddl_changes`. The loaders, the validation steps and `models run` read it.
 * The control tables (`fwd_ddl_log`, `fwd_ddl_changes`, `fwd_ddl_rules`, `load_history`, `model_run_log`) come with **migration 2** (`python3 sweep.py migrate --all-layers`); the `sweep_meta.sql` files create them for a fresh install.
+* **Audit post-step (6.3.0).** After every applied FE file, still inside the same transaction, every table the file **created or altered** gets the six canonical audit columns (`ADD COLUMN IF NOT EXISTS`; an existing column is skipped, not redefined) and the `trg_sweep_audit` trigger. The FE file itself stays untouched and immutable, the post-step is idempotent, and the added audit columns are not listed in `fwd_ddl_changes`. FE files run in silver only; gold backup and gold get the same tables through promote (and, for model tables, the DDL replay). See [audit_columns.md](audit_columns.md).
 
 ## 2. Pragmas
 
