@@ -7,7 +7,8 @@ base64-encoded into a Word document together with one-liner extract commands (Po
 
 The version is read from sweep_common.py. Real env files, outputs, logs and reports are not tracked by git, so they are never
 included. The result is checked before the script finishes: the python3 one-liner is run on a copy and the extracted files must
-equal `git ls-files`. Needs python-docx (requirements-dev.txt).
+equal `git ls-files` minus EXCLUDE_DIRS. The folders in EXCLUDE_DIRS (the test suite `tests/`) are left out of the package.
+Needs python-docx (requirements-dev.txt).
 """
 import argparse
 import base64
@@ -31,6 +32,13 @@ PY_LABEL = 'macOS / Linux alternative (needs python3):'
 PYTHON = 'python3 -c "import zipfile,re,base64,glob,os;d=sorted(glob.glob(\'fdicsweep_package_v*.docx\'))[-1];x=zipfile.ZipFile(d).read(\'word/document.xml\').decode();s=x.rindex(\'###START\'+\'_CODE###\')+16;p=x[s:x.index(\'###END\'+\'_CODE###\',s)];b=\'\'.join(re.findall(r\'<w:t[^>]*>(.*?)</w:t>\',p));open(\'s.zip\',\'wb\').write(base64.b64decode(b));zipfile.ZipFile(\'s.zip\').extractall(\'fdicsweep\');os.remove(\'s.zip\');print(\'Done! Extracted into fdicsweep folder\')"'
 
 
+EXCLUDE_DIRS = ("tests",)          # tracked folders that are NOT put into the package (the repository itself still has them)
+
+
+def excluded(path):
+    return any(path == d or path.startswith(d + "/") for d in EXCLUDE_DIRS)
+
+
 def version():
     m = re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "sweep_common.py").read_text(encoding="utf-8"))
     if not m:
@@ -48,7 +56,7 @@ def build(out_dir, ref="HEAD"):
     name = f"fdicsweep_package_v{v}.docx"
     with tempfile.TemporaryDirectory() as tmp:
         zpath = Path(tmp) / "s.zip"
-        git("archive", "--format=zip", "-9", "-o", str(zpath), ref)
+        git("archive", "--format=zip", "-9", "-o", str(zpath), ref, "--", ".", *[f":(exclude){d}" for d in EXCLUDE_DIRS])
         payload = base64.b64encode(zpath.read_bytes()).decode()
     doc = Document()
     doc.add_heading(TITLE, 1)
@@ -70,7 +78,7 @@ def build(out_dir, ref="HEAD"):
 
 
 def verify(docx_path, ref="HEAD"):
-    """Runs the python3 one-liner of the document on a copy; the extracted files must equal git ls-files."""
+    """Runs the python3 one-liner of the document on a copy; the extracted files must equal git ls-files minus EXCLUDE_DIRS."""
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / Path(docx_path).name
         copy.write_bytes(Path(docx_path).read_bytes())
@@ -78,7 +86,7 @@ def verify(docx_path, ref="HEAD"):
         subprocess.run([sys.executable] + argv[1:], cwd=tmp, check=True, capture_output=True)
         got = sorted(str(p.relative_to(Path(tmp) / "fdicsweep")).replace(os.sep, "/")
                      for p in (Path(tmp) / "fdicsweep").rglob("*") if p.is_file())
-    want = sorted(git("ls-tree", "-r", "--name-only", ref).decode().splitlines())
+    want = sorted(f for f in git("ls-tree", "-r", "--name-only", ref).decode().splitlines() if not excluded(f))
     if got != want:
         sys.exit(f"verification failed: {len(got)} extracted files, {len(want)} tracked")
     return len(got)

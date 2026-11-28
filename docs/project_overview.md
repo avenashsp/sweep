@@ -182,7 +182,7 @@ fdicsweep/
 ├── fwd_ddl/                     # FE SQL files FE<n>_<description>.sql (applied by `sweep.py fwd-ddl`)
 ├── data_models/                 # data models (DM01-DM06 + _dm_support.py), config/ (edited by people), work/ + logs/ (git-ignored)
 ├── layers/                      # layer manifests <layer>_tables.csv, drafts
-├── tools/make_package.py        # builds the encoded docx package of the codebase
+├── tools/make_package.py        # builds the encoded docx package of the codebase (without tests/)
 ├── tests/                       # pytest suite (unit + PostgreSQL integration tests)
 ├── .github/workflows/ci.yml     # CI: compile, pyflakes, pytest against PostgreSQL 16
 ├── docs/                        # DOCUMENTATION (v6.3.1)
