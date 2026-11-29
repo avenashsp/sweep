@@ -5,7 +5,7 @@ base64-encoded into a Word document together with one-liner extract commands (Po
 
     python3 make_package.py [--out package] [--ref HEAD]
 
-The version is read from sweep_common.py. Real env files, outputs, logs and reports are not tracked by git, so they are never
+The version is read from engine/core/sweep_common.py. Real env files, outputs, logs and reports are not tracked by git, so they are never
 included. The result is checked before the script finishes: the python3 one-liner is run on a copy and the extracted files must
 equal `git ls-files` minus EXCLUDE_DIRS. The folders in EXCLUDE_DIRS (the test suite `tests/`) are left out of the package.
 Needs python-docx (requirements-dev.txt).
@@ -40,9 +40,9 @@ def excluded(path):
 
 
 def version():
-    m = re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "sweep_common.py").read_text(encoding="utf-8"))
+    m = re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "engine" / "core" / "sweep_common.py").read_text(encoding="utf-8"))
     if not m:
-        sys.exit("cannot read __version__ from sweep_common.py")
+        sys.exit("cannot read __version__ from engine/core/sweep_common.py")
     return m.group(1)
 
 

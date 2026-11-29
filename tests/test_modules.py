@@ -69,3 +69,9 @@ def test_the_repository_layout_engine_tracks_and_root_files():
     assert sweep_common.ORACLE_DIR == root / "track_oracle" and sweep_common.VSAM_DIR == root / "track_vsam"
     import engine.monitor.sweep_jobs as jobs
     assert jobs.RUNNER_SCRIPT == root / "engine" / "monitor" / "sweep_bg.py" and jobs.RUNNER_SCRIPT.exists()
+
+
+def test_make_package_reads_the_version_from_the_engine():
+    import make_package
+    from engine.core import sweep_common
+    assert make_package.version() == sweep_common.__version__
