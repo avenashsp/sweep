@@ -187,8 +187,18 @@ def sql_strings(source):
     return found, calls
 
 
+_COMMENT_RE = re.compile(r"'(?:[^']|'')*'|\"[^\"]*\"|--[^\n]*|/\*.*?\*/", re.S)
+
+
+def strip_sql_comments(text):
+    """The SQL text without `-- ...` and `/* ... */` comments; quoted strings and "quoted identifiers" are kept as they are
+    (a comment such as `-- Translated from Oracle` must not read as `FROM oracle`)."""
+    return _COMMENT_RE.sub(lambda m: m.group(0) if m.group(0)[0] in "'\"" else " ", text)
+
+
 def scan_text(text):
-    """(reads, writes) of one SQL text as sets of (schema, table); CTE and temporary table names are removed."""
+    """(reads, writes) of one SQL text as sets of (schema, table); comments, CTE and temporary table names are removed."""
+    text = strip_sql_comments(text)
     ctes = {_clean(m.group(1)) for m in CTE_RE.finditer(text)} | {_clean(m.group(1)) for m in TEMP_RE.finditer(text)}
     reads = {_split(m.group(1)) for m in READ_RE.finditer(text)}
     writes = {_split(m.group(1)) for m in WRITE_RE.finditer(text)}

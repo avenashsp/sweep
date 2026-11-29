@@ -68,3 +68,23 @@ def test_a_second_run_repairs_children_that_exist_but_were_never_attached(pg_db,
     assert valid == "t" and attached == 2
     assert lo.apply_post_load(stages_to_run=["index"], layer=layer)          # idempotent: already attached, nothing to do
     assert _state()[1] == 2
+
+
+# ---------------------------------------------------------------- 7.0.0: comments are not SQL (the "-- Translated from Oracle" header read as FROM oracle)
+def test_a_comment_never_reads_as_a_table():
+    from engine.pipeline.sweep_layer_cmds import scan_text, strip_sql_comments
+    from engine.pipeline.sweep_objects import parse_reads
+    sql = ('-- View: bcs.v_x (Translated from Oracle)\nSET search_path TO "bcs", public;\n'
+           'CREATE OR REPLACE VIEW "bcs"."v_x" AS\n  SELECT 1 /* from old_table */\n  FROM "bcs"."customer" "c"\n'
+           '  LEFT JOIN "bcs"."account" "a" ON "a"."id" = "c"."id"; -- join other_table\n')
+    assert parse_reads(sql, "bcs") == ["bcs.account", "bcs.customer"]
+    reads, writes = scan_text("/* multi\nline from hidden */ INSERT INTO s.t SELECT * FROM s.u -- from nowhere")
+    assert reads == {("s", "u")} and writes == {("s", "t")}
+    assert "from oracle" not in strip_sql_comments("a -- from oracle\nb").lower()
+
+
+def test_comment_markers_inside_quotes_are_not_comments():
+    from engine.pipeline.sweep_layer_cmds import scan_text, strip_sql_comments
+    assert strip_sql_comments("SELECT '-- not a comment' FROM s.t") == "SELECT '-- not a comment' FROM s.t"
+    assert strip_sql_comments('SELECT "a--b" FROM s.t') == 'SELECT "a--b" FROM s.t'
+    assert scan_text("SELECT '/*' AS x FROM s.t WHERE y = 'it''s -- ok' ")[0] == {("s", "t")}
