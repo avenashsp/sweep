@@ -1,0 +1,13 @@
+      ******************************************************************
+      * COPYBOOK : BCSXREF
+      * PURPOSE  : BCS ACCOUNT CROSS REFERENCE
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  BCSX-RECORD.
+          05  BCSX-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  BCSX-REF-ID                    PIC 9(08).
+          05  BCSX-REF-NAME                      PIC X(30).
+          05  BCSX-REF-DATE                      PIC X(10).
+          05  BCSX-REF-TYPE                      PIC X(03).
+          05  FILLER                               PIC X(10).

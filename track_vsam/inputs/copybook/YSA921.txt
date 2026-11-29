@@ -1,0 +1,31 @@
+      ******************************************************************
+      * COPYBOOK : YSA921
+      * PURPOSE  : GENERAL LEDGER INTERFACE (debit / credit pair per fund product and total)
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  M921-GENLEDGE-INTERFACE-REC.
+          05  M921-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  M921-KFUND-KPRODUCT               PIC X(03).
+             10  M921-KTOTAL                       PIC X(10).
+          05  M921-DEBIT-SIDE.
+             10  M921-GLDRORGCD                     PIC X(04).
+             10  M921-GLDRORG                       PIC X(04).
+             10  M921-GLDRACCT                      PIC X(10).
+             10  M921-GLDRCOST                      PIC X(06).
+             10  M921-GLDRKEYCD                     PIC X(04).
+             10  M921-GLDRCOSTC1                    PIC X(06).
+             10  M921-GLDRTRANCD                    PIC X(04).
+             10  M921-GLDRCONCD                     PIC X(04).
+             10  M921-GLDRDESC                      PIC X(30).
+          05  M921-CREDIT-SIDE.
+             10  M921-GLCRORGCD                     PIC X(04).
+             10  M921-GLCRORG                       PIC X(04).
+             10  M921-GLCRACCT                      PIC X(10).
+             10  M921-GLCRCOST                      PIC X(06).
+             10  M921-GLCRKEYCD                     PIC X(04).
+             10  M921-GLCRCOSTC1                    PIC X(06).
+             10  M921-GLCRTRANCD                    PIC X(04).
+             10  M921-GLCRCONCD                     PIC X(04).
+             10  M921-GLCRDESC                      PIC X(30).
+          05  FILLER                               PIC X(20).

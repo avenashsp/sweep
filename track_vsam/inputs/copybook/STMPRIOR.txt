@@ -1,0 +1,14 @@
+      ******************************************************************
+      * COPYBOOK : STMPRIOR
+      * PURPOSE  : PRIOR STATEMENT RECORD
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  STP-RECORD.
+          05  STP-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  STP-STMT-ID                    PIC 9(08).
+          05  STP-ACCT-NBR                       PIC 9(12).
+          05  STP-STMT-DT                        PIC X(10).
+          05  STP-PRIOR-BAL                      PIC S9(11)V99.
+          05  STP-DELIVERY                       PIC X(10).
+          05  FILLER                               PIC X(10).

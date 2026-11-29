@@ -1,0 +1,14 @@
+      ******************************************************************
+      * COPYBOOK : BLKFUND
+      * PURPOSE  : BLOCKED FUND WORK RECORD
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  BLK-RECORD.
+          05  BLK-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  BLK-FUND-ID                    PIC X(08).
+          05  BLK-FUND-NAME                      PIC X(40).
+          05  BLK-FUND-STATUS                    PIC X(01).
+          05  BLK-BLOCK-DT                       PIC X(10).
+          05  BLK-SHARES                         PIC S9(9)V9(4).
+          05  FILLER                               PIC X(10).

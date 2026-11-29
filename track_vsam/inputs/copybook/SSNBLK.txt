@@ -1,0 +1,13 @@
+      ******************************************************************
+      * COPYBOOK : SSNBLK
+      * PURPOSE  : SSN BLOCK RECORD
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  SSB-RECORD.
+          05  SSB-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  SSB-BLOCK-ID                   PIC 9(08).
+          05  SSB-SSN-LAST4                      PIC X(04).
+          05  SSB-BLOCK-REASON                   PIC X(20).
+          05  SSB-BLOCK-DT                       PIC X(10).
+          05  FILLER                               PIC X(10).
