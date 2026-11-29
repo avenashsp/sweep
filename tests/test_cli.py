@@ -6,14 +6,14 @@ import sweep
 
 def test_step_builds_module_command():
     cmd = sweep.step("oracle", "oracle_06_load_data", "--workers", 4)
-    assert cmd == [sys.executable, "-m", "oracle.oracle_06_load_data", "--workers", "4"]
+    assert cmd == [sys.executable, "-m", "track_oracle.oracle_06_load_data", "--workers", "4"]
 
 
 def test_pipeline_orders_cover_every_script():
     assert len(sweep.ORACLE_STEPS) == 8 and len(sweep.VSAM_STEPS) == 7
     for m in sweep.ORACLE_STEPS + sweep.VSAM_STEPS:
         track = m.split("_")[0]
-        assert (sweep.BASE_DIR / track / f"{m}.py").exists()
+        assert (sweep.BASE_DIR / f"track_{track}" / f"{m}.py").exists()
 
 
 def test_run_pipeline_stops_at_first_failure(tmp_path, capsys):

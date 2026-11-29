@@ -9,7 +9,7 @@
   Every child has its own row with the same track as its parent and promote_mode / conflict_policy copied from it. Example rows:
   `oracle,bss01001,events,upsert,source_wins,true,partitioned,` and `oracle,bss01001,events_p2024,upsert,source_wins,true,partition,bss01001.events`.
   Data moves once, through the parent: promote never copies a `partition` row by itself and refuses to start a partitioned parent whose manifest
-  children are missing in the target database. Every other consumer sees tables and partitioned parents only (`manifest_rows(layer, kinds=...)` in `sweep_layers.py`).
+  children are missing in the target database. Every other consumer sees tables and partitioned parents only (`manifest_rows(layer, kinds=...)` in `engine/pipeline/sweep_layers.py`).
 
 `layers/<layer>_objects.csv` (7.0.0) lists the schema-level objects of a layer - **views are never promoted, they are created per layer by
 `python3 sweep.py layers apply-objects --layer X`** when every table / view they read is in that layer's manifest and exists in its database:

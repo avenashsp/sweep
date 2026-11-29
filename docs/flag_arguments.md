@@ -4,7 +4,7 @@ Complete flags reference for all CLI commands and python scripts in the **SWEEP 
 
 Steps can be invoked in two ways:
 1. **Via Master CLI**: `python3 sweep.py <track> <command> [flags]` *(Recommended: includes `--bg` daemon management, logging, and unified environment configuration)*
-2. **As standalone modules** from the repository root: `python3 -m <track>.<script> [flags]` (for example `python3 -m oracle.oracle_06_load_data --workers 4`). The `--bg` flag is only honoured by `sweep.py`. Running the file path directly (`python3 oracle/oracle_06_load_data.py`) is not supported because the steps use package imports; alternatively run `pip install -e .` once.
+2. **As standalone modules** from the repository root: `python3 -m track_<track>.<script> [flags]` (for example `python3 -m track_oracle.oracle_06_load_data --workers 4`). The `--bg` flag is only honoured by `sweep.py`. Running the file path directly (`python3 track_oracle/oracle_06_load_data.py`) is not supported because the steps use package imports; alternatively run `pip install -e .` once.
 
 Every step exits with **status 0 on success and non-zero on failure**, so shell scripts, CI and `run-all` can rely on the exit code.
 
@@ -60,20 +60,20 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ## 2. Oracle Track Detailed Flag Specifications
 
 ### Step 01: Extract Metadata
-* **Script:** `oracle/oracle_01_extract_mtd.py`
+* **Script:** `track_oracle/oracle_01_extract_mtd.py`
 * **CLI:** `python3 sweep.py oracle extract`
 
 | Flag | Type | Default | Description | Example |
 | :--- | :--- | :--- | :--- | :--- |
 | `-h, --help` | flag | - | Show help message and exit | `python3 sweep.py oracle extract -h` |
-| `--file FILE` | string | `inputs/*.sql` | Specific master Oracle SQL dump file path | `--file oracle/inputs/oracle_dump/master_dump.sql` |
+| `--file FILE` | string | `inputs/*.sql` | Specific master Oracle SQL dump file path | `--file track_oracle/inputs/oracle_dump/master_dump.sql` |
 | `--owners OWNERS`| string | all owners | Comma-separated Oracle schema owners to filter | `--owners BSS01001,BSS01104` |
 | `--bg` | flag | false | Run as detached background daemon *(CLI only)* | `python3 sweep.py oracle extract --bg` |
 
 ---
 
 ### Step 02: S3 Inventory & Ordering
-* **Script:** `oracle/oracle_02_inventory.py`
+* **Script:** `track_oracle/oracle_02_inventory.py`
 * **CLI:** `python3 sweep.py oracle inventory`
 
 | Flag | Type | Default | Description | Example |
@@ -87,7 +87,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 03: Pre-Flight Data Quality Gate
-* **Script:** `oracle/oracle_03_type_gate.py`
+* **Script:** `track_oracle/oracle_03_type_gate.py`
 * **CLI:** `python3 sweep.py oracle gate`
 
 | Flag | Type | Default | Description | Example |
@@ -101,7 +101,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 04: Generate Target DDL
-* **Script:** `oracle/oracle_04_generate_ddl.py`
+* **Script:** `track_oracle/oracle_04_generate_ddl.py`
 * **CLI:** `python3 sweep.py oracle gen-ddl` *(alias: `ddl`)*
 
 | Flag | Type | Default | Description | Example |
@@ -114,7 +114,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 05: Apply DDL & Provision Target Tables
-* **Script:** `oracle/oracle_05_apply_ddl.py`
+* **Script:** `track_oracle/oracle_05_apply_ddl.py`
 * **CLI:** `python3 sweep.py oracle apply-ddl`
 
 | Flag | Type | Default | Description | Example |
@@ -127,7 +127,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 06: Multi-Worker Streaming Bulk Load
-* **Script:** `oracle/oracle_06_load_data.py`
+* **Script:** `track_oracle/oracle_06_load_data.py`
 * **CLI:** `python3 sweep.py oracle load-data` *(alias: `load`)*
 
 | Flag | Type | Default | Description | Example |
@@ -154,7 +154,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 07: Post-Load Keys, Indexes, Views & Triggers
-* **Script:** `oracle/oracle_07_load_objects.py`
+* **Script:** `track_oracle/oracle_07_load_objects.py`
 * **CLI:** `python3 sweep.py oracle load-obj` *(alias: `post-load`)*
 
 | Flag | Type | Default | Description | Example |
@@ -168,7 +168,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 08: End-to-End Parity Audit
-* **Script:** `oracle/oracle_08_validate.py`
+* **Script:** `track_oracle/oracle_08_validate.py`
 * **CLI:** `python3 sweep.py oracle validate` *(alias: `verify`)*
 
 | Flag | Type | Default | Description | Example |
@@ -177,7 +177,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | `--exact-counts` | flag | false | Execute live `COUNT(*)` queries on PostgreSQL | `--exact-counts` |
 | `--tables TABLES`| string | all tables | Comma-separated tables to validate | `--tables BROKERACCOUNTDETAIL` |
 | `--schemas SCHEMAS`| string | all schemas | Comma-separated schemas to validate | `--schemas bss01001,bss01104` |
-| `--file FILE` | string | `inputs/*.sql` | Master Oracle SQL dump file | `--file oracle/inputs/oracle_dump/master_dump.sql` |
+| `--file FILE` | string | `inputs/*.sql` | Master Oracle SQL dump file | `--file track_oracle/inputs/oracle_dump/master_dump.sql` |
 | `--bg` | flag | false | Run as detached background daemon *(CLI only)* | `python3 sweep.py oracle validate --bg` |
 
 ---
@@ -185,7 +185,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ## 3. VSAM Track Detailed Flag Specifications
 
 ### Step 01: Extract Copybook Metadata
-* **Script:** `vsam/vsam_01_extract_copybooks.py`
+* **Script:** `track_vsam/vsam_01_extract_copybooks.py`
 * **CLI:** `python3 sweep.py vsam extract` *(alias: `extract-copybooks`)*
 
 | Flag | Type | Default | Description | Example |
@@ -196,7 +196,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 02: S3 Discovery & Inventory Mapping
-* **Script:** `vsam/vsam_02_inventory.py`
+* **Script:** `track_vsam/vsam_02_inventory.py`
 * **CLI:** `python3 sweep.py vsam inventory`
 
 | Flag | Type | Default | Description | Example |
@@ -210,7 +210,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 03: Type Gate, PK Verification & Schema Column Detection
-* **Script:** `vsam/vsam_03_type_gate.py`
+* **Script:** `track_vsam/vsam_03_type_gate.py`
 * **CLI:** `python3 sweep.py vsam type-gate` *(alias: `gate`)*
 
 | Flag | Type | Default | Description | Example |
@@ -224,7 +224,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 04: Generate Target DDL (Tables + PK in gen_ddl)
-* **Script:** `vsam/vsam_04_generate_ddl.py`
+* **Script:** `track_vsam/vsam_04_generate_ddl.py`
 * **CLI:** `python3 sweep.py vsam gen-ddl` *(alias: `ddl`)*
 
 | Flag | Type | Default | Description | Example |
@@ -237,7 +237,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 05: Apply Table DDL & Provision Target Tables
-* **Script:** `vsam/vsam_05_apply_ddl.py`
+* **Script:** `track_vsam/vsam_05_apply_ddl.py`
 * **CLI:** `python3 sweep.py vsam apply-ddl`
 
 | Flag | Type | Default | Description | Example |
@@ -249,7 +249,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 06: Schema-Segregated Streaming Ingestion & Dynamic Upsert (Merged Step)
-* **Script:** `vsam/vsam_06_load_data.py`
+* **Script:** `track_vsam/vsam_06_load_data.py`
 * **CLI:** `python3 sweep.py vsam load-data` *(alias: `load`)*
 
 | Flag | Type | Default | Description | Example |
@@ -268,7 +268,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 ---
 
 ### Step 07: End-to-End Validation & Parity Audit
-* **Script:** `vsam/vsam_07_validate.py`
+* **Script:** `track_vsam/vsam_07_validate.py`
 * **CLI:** `python3 sweep.py vsam validate` *(alias: `verify`)*
 
 | Flag | Type | Default | Description | Example |
@@ -315,7 +315,7 @@ View or stream execution logs.
 | `-f, --follow` | flag | false | Stream and follow live output | `python3 sweep.py logs -f` |
 | `-n, --lines N` | integer | `40` | Number of lines to tail | `python3 sweep.py logs -n 100` |
 | `--track TRACK` | choice | all | Filter logs to specific track (`oracle` or `vsam`) | `python3 sweep.py logs --track oracle -f` |
-| `--file FILE` | string | latest active | Specific log file path to view | `python3 sweep.py logs --file oracle/logs/job.log -f` |
+| `--file FILE` | string | latest active | Specific log file path to view | `python3 sweep.py logs --file track_oracle/logs/job.log -f` |
 
 ---
 
@@ -436,8 +436,8 @@ All parameters can be pre-configured via `sweep.env` located in the root reposit
 | `VSAM_COMMON_SCHEMA_CASE` | Case of the shared fallback schema name | `lower` |
 | `VSAM_FOLDERS` | Comma-separated S3/local folders to scan (overrides discovery) | unset |
 | `VSAM_BASE` | Local directory scanned for VSAM files when not using S3 | repository root |
-| `VSAM_COPYBOOK_DIR` | Directory holding the COBOL copybooks | `vsam/inputs/copybooks` |
-| `VSAM_MASTER_MAPPING` / `VSAM_MASTER_OVERRIDES` | Paths of the mapping / override workbooks | `vsam/inputs/vsam_master_mapping.xlsx` / `vsam_master_overrides.xlsx` |
+| `VSAM_COPYBOOK_DIR` | Directory holding the COBOL copybooks | `track_vsam/inputs/copybooks` |
+| `VSAM_MASTER_MAPPING` / `VSAM_MASTER_OVERRIDES` | Paths of the mapping / override workbooks | `track_vsam/inputs/vsam_master_mapping.xlsx` / `vsam_master_overrides.xlsx` |
 | `VSAM_ANALYZE_MAX_ROWS` | Cap on rows read per file by the VSAM type gate (`0` = all); `--rows N\|all` overrides it. `sweep.env.sample` sets `1000` | `0` |
 | `PSQL` | `psql` executable to use | `psql` |
 | `NO_COLOR` | Disable ANSI colours in the dashboard | unset |

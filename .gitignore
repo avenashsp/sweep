@@ -22,15 +22,15 @@ run_all_tracks.py
 logs/
 reports/
 outputs/
-oracle/logs/
-oracle/reports/
-oracle/outputs/
-vsam/logs/
-vsam/reports/
-vsam/outputs/
+track_oracle/logs/
+track_oracle/reports/
+track_oracle/outputs/
+track_vsam/logs/
+track_vsam/reports/
+track_vsam/outputs/
 
 # --- Large / customer data inputs (never commit data dumps) ---
-vsam/inputs/copybooks/
+track_vsam/inputs/copybooks/
 *.csv
 !layers/*.csv
 *.csv.gz

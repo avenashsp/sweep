@@ -4,8 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from vsam import common_colmap as cm
-from vsam.common_copybook import parse_filename
+from track_vsam import common_colmap as cm
+from track_vsam.common_copybook import parse_filename
 
 
 def field(name, sql_type="varchar(10)", is_key=False, filler=False):

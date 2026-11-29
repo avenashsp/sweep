@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-import sweep_platform as sp
+import engine.core.sweep_platform as sp
 
 
 def test_atomic_write_json_roundtrip_and_no_temp_left(tmp_path):

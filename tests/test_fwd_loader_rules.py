@@ -5,10 +5,10 @@ import gzip
 
 import pytest
 
-import sweep_common as c
-from oracle import oracle_06_load_data as o6
-from oracle import oracle_06_order as order
-from sweep_s3meta import head_object
+import engine.core.sweep_common as c
+from track_oracle import oracle_06_load_data as o6
+from track_oracle import oracle_06_order as order
+from engine.pipeline.sweep_s3meta import head_object
 
 pytestmark = pytest.mark.integration
 

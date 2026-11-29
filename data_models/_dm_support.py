@@ -19,7 +19,7 @@ ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import sweep_audit  # noqa: E402  (after the path set-up)
+import engine.core.sweep_audit as sweep_audit  # noqa: E402  (after the path set-up)
 
 TAG = sweep_audit.TAG_MODEL                    # 'fe_migration': the only literal a model ever writes (createdby_m)
 RESULT_PREFIX = "SWEEP_MODEL_RESULT"

@@ -5,9 +5,9 @@ import json
 
 import pytest
 
-import sweep_common as c
-import sweep_layer_cmds as lc
-import sweep_layers as sl
+import engine.core.sweep_common as c
+import engine.pipeline.sweep_layer_cmds as lc
+import engine.pipeline.sweep_layers as sl
 from conftest import write_layers_file
 
 
@@ -306,7 +306,7 @@ def test_init_manifests_drafts_partition_children_with_the_step_04_naming(layers
     monkeypatch.setattr(lc, "META_PARTITIONS_CSV", meta / "parts.csv")
     monkeypatch.setattr(lc, "VSAM_OUTPUTS_DIR", tmp_path / "no_vsam")
     lc.init_manifests()
-    from sweep_common import child_name
+    from engine.core.sweep_common import child_name
     for layer in ("bronze", "silver", "gold_backup", "gold"):
         rows = sl.manifest_rows(layer, kinds=sl.KINDS)
         by = {(r["table"], r["kind"], r["parent"]) for r in rows}
@@ -319,8 +319,8 @@ def test_init_manifests_drafts_partition_children_with_the_step_04_naming(layers
 
 
 def test_partition_child_names_are_the_ones_step_04_generates():
-    from oracle import oracle_04_generate_ddl as o4
-    from sweep_common import partition_child_names
+    from track_oracle import oracle_04_generate_ddl as o4
+    from engine.core.sweep_common import partition_child_names
     rows = [{"partition_name": "P1", "bound": "TO_DATE('2024-01-01','YYYY-MM-DD')", "method": "RANGE", "key_columns": "D"},
             {"partition_name": "P2", "bound": "TO_DATE('2025-01-01','YYYY-MM-DD')", "method": "RANGE", "key_columns": "D"}]
     _, _, step4 = o4.generate_partition_ddl("s", "events", rows)

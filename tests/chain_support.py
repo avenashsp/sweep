@@ -6,13 +6,13 @@ import uuid
 
 import pytest
 
-import sweep_common as c
-import sweep_layers as sl
-import sweep_migrate
-import sweep_promote as sp
+import engine.core.sweep_common as c
+import engine.pipeline.sweep_layers as sl
+import engine.evolution.sweep_migrate as sweep_migrate
+import engine.pipeline.sweep_promote as sp
 from conftest import write_layers_file
-from oracle import oracle_06_load_data as o6
-from oracle import oracle_06_order as order
+from track_oracle import oracle_06_load_data as o6
+from track_oracle import oracle_06_order as order
 
 LAYERS = ["bronze", "silver", "gold_backup", "gold"]
 MANIFEST_HEADER = ["track", "schema", "table", "promote_mode", "conflict_policy", "enabled", "kind", "parent"]
@@ -66,7 +66,7 @@ def chain_env(pg_available, tmp_path, monkeypatch):
         """Loads a CSV text into bronze through the real Step 06 loader (so the delta is captured the real way)."""
         path = tmp_path / (name or f"{table}_{uuid.uuid4().hex[:6]}.csv.gz")
         path.write_bytes(gzip.compress(text.encode()))
-        from sweep_s3meta import head_object
+        from engine.pipeline.sweep_s3meta import head_object
         m = head_object(str(path))
         out = tmp_path / "outputs"
         out.mkdir(exist_ok=True)

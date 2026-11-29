@@ -3,7 +3,7 @@ import argparse
 
 import pytest
 
-from sweep_targeting import (EXIT_BAD_SELECTOR, Selector, SelectorError, add_targeting_args, parse_table_ref, selector_or_exit,
+from engine.core.sweep_targeting import (EXIT_BAD_SELECTOR, Selector, SelectorError, add_targeting_args, parse_table_ref, selector_or_exit,
                              validate_or_exit)
 
 

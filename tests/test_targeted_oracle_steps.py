@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from oracle import oracle_01_extract_mtd as o1
-from oracle import oracle_02_inventory as o2
-from oracle import oracle_03_type_gate as o3
-from oracle import oracle_04_generate_ddl as o4
-from sweep_ddlfrag import FragmentStore
-from sweep_targeting import Selector
+from track_oracle import oracle_01_extract_mtd as o1
+from track_oracle import oracle_02_inventory as o2
+from track_oracle import oracle_03_type_gate as o3
+from track_oracle import oracle_04_generate_ddl as o4
+from engine.core.sweep_ddlfrag import FragmentStore
+from engine.core.sweep_targeting import Selector
 
 DUMP = '''-- CONNECT BSS01001
 CREATE TABLE "BSS01001"."CUSTOMER" 

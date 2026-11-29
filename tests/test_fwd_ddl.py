@@ -4,9 +4,9 @@ import csv
 
 import pytest
 
-import sweep_common as c
-import sweep_fwd_ddl as fd
-import sweep_layers as sl
+import engine.core.sweep_common as c
+import engine.evolution.sweep_fwd_ddl as fd
+import engine.pipeline.sweep_layers as sl
 from chain_support import day1, psql
 
 pytestmark = pytest.mark.integration
@@ -297,7 +297,7 @@ def test_several_pending_files_are_rehearsed_in_one_transaction_in_order(fwd, ca
 
 
 def test_data_promote_between_fe_layers_refuses_a_hop_while_the_target_has_pending_fe_files(fwd):
-    import sweep_promote as sp
+    import engine.pipeline.sweep_promote as sp
     fwd.env.bronze_load("id,name,qty\n2,b2,20\n")
     fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
     assert fd.cmd_apply(fwd.args("silver")) == 0
@@ -311,7 +311,7 @@ def test_data_promote_between_fe_layers_refuses_a_hop_while_the_target_has_pendi
 
 
 def test_promote_applies_the_fe_rules_of_silver_to_the_bronze_delta(fwd):
-    import sweep_promote as sp
+    import engine.pipeline.sweep_promote as sp
     fwd.write("FE1_ignore.sql", "-- sweep:ignore-column app.customer.qty\nALTER TABLE app.customer DROP COLUMN qty;\n")
     fwd.write("FE2_rename.sql", "-- sweep:rename-column app.customer.name -> full_name\nALTER TABLE app.customer RENAME COLUMN name TO full_name;\n")
     fwd.write("FE3_default.sql", "-- sweep:default-column app.customer.must = 'dflt'\nALTER TABLE app.customer ADD COLUMN must text NOT NULL DEFAULT 'x';\n"
@@ -330,7 +330,7 @@ def test_promote_applies_the_fe_rules_of_silver_to_the_bronze_delta(fwd):
 
 
 def test_a_source_column_without_a_rule_is_still_schema_drift_and_skip_table_skips(fwd):
-    import sweep_promote as sp
+    import engine.pipeline.sweep_promote as sp
     fwd.write("FE1_drop.sql", "ALTER TABLE app.customer DROP COLUMN qty;\n")
     assert fd.cmd_apply(fwd.args("silver", force=True)) == 0                                              # the compatibility check is a rule-less BLOCK: forced here
     fwd.env.bronze_load("id,name,qty\n2,b2,20\n")
@@ -343,7 +343,7 @@ def test_a_source_column_without_a_rule_is_still_schema_drift_and_skip_table_ski
 
 
 def test_chain_loads_bronze_raw_promotes_to_silver_then_applies_fe_and_stops_at_silver(fwd, capsys):
-    import sweep_promote as sp
+    import engine.pipeline.sweep_promote as sp
     fwd.env.bronze_load("id,name,qty\n2,b2,20\n")
     fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
     assert sp.run_chain(until="silver", skip_models=True, transport="program") == 0
@@ -361,7 +361,7 @@ def test_chain_loads_bronze_raw_promotes_to_silver_then_applies_fe_and_stops_at_
 
 
 def test_chain_applies_new_fe_files_in_silver_after_the_data_promote(fwd):
-    import sweep_promote as sp
+    import engine.pipeline.sweep_promote as sp
     fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
     assert fd.cmd_apply(fwd.args("silver")) == 0
     fwd.write("FE2_b.sql", "ALTER TABLE app.customer ADD COLUMN b int;\n")                              # a new file

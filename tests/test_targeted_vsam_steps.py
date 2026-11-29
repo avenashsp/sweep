@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-import sweep_common as c
+import engine.core.sweep_common as c
 from conftest import layer_env
 
 pytestmark = pytest.mark.integration
@@ -40,8 +40,8 @@ def repo(tmp_path, pg_db):
     dst = tmp_path / "repo"
     shutil.copytree(ROOT, dst, ignore=shutil.ignore_patterns(
         ".git", "__pycache__", "outputs", "reports", "logs", ".pytest_cache", "tests", ".sweep_bg_jobs.json*"))
-    (dst / "vsam" / "inputs" / "copybooks").mkdir(parents=True, exist_ok=True)
-    (dst / "vsam" / "inputs" / "copybooks" / "ACHFILE.txt").write_text(ACH_COPYBOOK)
+    (dst / "track_vsam" / "inputs" / "copybooks").mkdir(parents=True, exist_ok=True)
+    (dst / "track_vsam" / "inputs" / "copybooks" / "ACHFILE.txt").write_text(ACH_COPYBOOK)
     data = tmp_path / "data" / "batch"
     data.mkdir(parents=True)
     hdr = ["status_code", "b_korg", "amount", "account_number", "effective_date"]
@@ -56,7 +56,7 @@ def repo(tmp_path, pg_db):
 
 
 def run(repo_dir, env, name, *extra, check=True):
-    r = subprocess.run([sys.executable, "-m", f"vsam.{name}", *extra], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, "-m", f"track_vsam.{name}", *extra], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     if check:
         assert r.returncode == 0, f"{name} {extra} failed:\n{r.stdout[-2500:]}\n{r.stderr[-2500:]}"
     return r
@@ -73,7 +73,7 @@ def lines_with(path, needle):
 
 def test_targeted_runs_keep_every_other_entry(repo):
     d, data, env = repo
-    out = d / "vsam" / "outputs"
+    out = d / "track_vsam" / "outputs"
     for step in STEPS[:4]:
         run(d, env, step)
     lm = out / "vsam_02_load_matrix.csv"
@@ -119,7 +119,7 @@ def test_bad_selectors_fail_before_anything_runs_with_exit_code_2(repo):
     d, data, env = repo
     for step in STEPS[:3]:
         run(d, env, step)
-    out = d / "vsam" / "outputs"
+    out = d / "track_vsam" / "outputs"
     snapshot = {p.name: p.read_bytes() for p in out.glob("*.csv")}
     cases = [("vsam_02_inventory", ["--tables", "no_such_table"]), ("vsam_02_inventory", ["--company", "NOPE"]),
              ("vsam_02_inventory", ["--file", "missing.csv"]), ("vsam_03_type_gate", ["--tables", "no_such_table"]),
@@ -137,7 +137,7 @@ def test_dry_run_writes_nothing_in_every_step(repo):
     d, data, env = repo
     for step in STEPS[:3]:
         run(d, env, step)
-    out = d / "vsam" / "outputs"
+    out = d / "track_vsam" / "outputs"
     before = {str(p): p.read_bytes() for p in out.rglob("*") if p.is_file() and p.suffix in (".csv", ".json", ".sql")}
     for step in ("vsam_01_extract_copybooks", "vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl"):
         run(d, env, step, "--dry-run")
@@ -151,7 +151,7 @@ def test_dry_run_writes_nothing_in_every_step(repo):
 
 def test_step06_file_selector_loads_only_that_file_and_copybook_selector_merges_step01(repo):
     d, data, env = repo
-    out = d / "vsam" / "outputs"
+    out = d / "track_vsam" / "outputs"
     for step in STEPS[:5]:
         run(d, env, step)
     ext = out / "vsam_01_copybook_extracts.csv"
@@ -167,7 +167,7 @@ def test_step06_file_selector_loads_only_that_file_and_copybook_selector_merges_
 
 def test_step04_never_applies_a_key_taken_from_the_step03_profile(repo):
     d, data, env = repo
-    out = d / "vsam" / "outputs"
+    out = d / "track_vsam" / "outputs"
     for step in STEPS[:3]:
         run(d, env, step)
     gate = json.loads((out / "vsam_03_type_gate.json").read_text())
@@ -234,7 +234,7 @@ def test_step03_rows_flag_overrides_the_env_default(repo):
     d, data, env = repo
     for step in STEPS[:2]:
         run(d, env, step)
-    out = d / "vsam" / "outputs"
+    out = d / "track_vsam" / "outputs"
     import json as _j
 
     def rows_checked(*extra, **envvars):

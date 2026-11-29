@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-import sweep_common as c
+import engine.core.sweep_common as c
 from conftest import layer_env
 
 pytestmark = pytest.mark.integration
@@ -50,8 +50,8 @@ def repo(tmp_path, pg_db):
     dst = tmp_path / "repo"
     shutil.copytree(ROOT, dst, ignore=shutil.ignore_patterns(
         ".git", "__pycache__", "outputs", "reports", "logs", ".pytest_cache", "tests", ".sweep_bg_jobs.json*"))
-    (dst / "vsam" / "inputs" / "copybooks").mkdir(parents=True, exist_ok=True)
-    (dst / "vsam" / "inputs" / "copybooks" / "ACHFILE.txt").write_text(ACH_COPYBOOK)
+    (dst / "track_vsam" / "inputs" / "copybooks").mkdir(parents=True, exist_ok=True)
+    (dst / "track_vsam" / "inputs" / "copybooks" / "ACHFILE.txt").write_text(ACH_COPYBOOK)
     data = tmp_path / "data" / "batch"
     data.mkdir(parents=True)
     env = dict(os.environ, PGDATABASE=pg_db, VSAM_BASE=str(tmp_path / "data"), PYTHONPATH=str(dst),
@@ -63,7 +63,7 @@ def repo(tmp_path, pg_db):
 
 def run_steps(repo_dir, env, names, *extra):
     for name in names:
-        args = [sys.executable, "-m", f"vsam.{name}"] + (list(extra) if name == "vsam_02_inventory" else [])
+        args = [sys.executable, "-m", f"track_vsam.{name}"] + (list(extra) if name == "vsam_02_inventory" else [])
         r = subprocess.run(args, cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
         assert r.returncode == 0, f"{name} failed:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}"
 
@@ -92,7 +92,7 @@ def test_headers_map_to_copybook_types_and_snapshots_replace_keyless_tables(repo
                     "effective_date:date,extra_note:text")                  # header names, copybook / data types
     assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "20"
     import openpyxl
-    report = sorted((repo_dir / "vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
+    report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
     rows = list(openpyxl.load_workbook(report, read_only=True)["LoadSummary"].iter_rows(values_only=True))
     head = rows[0]
     ach = next(r for r in rows[1:] if r[head.index("tablename")] == "stg_achfile_v")
@@ -119,7 +119,7 @@ def test_sheet_and_map_outputs_exist(repo):
     write_snapshot(data, "20240101", "A", range(1, 11), "x", 5)
     run_steps(repo_dir, env, STEPS[:2])
     import openpyxl
-    report = sorted((repo_dir / "vsam" / "reports").glob("*vsam_02_inventory_report*.xlsx"))[-1]
+    report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_02_inventory_report*.xlsx"))[-1]
     wb = openpyxl.load_workbook(report, read_only=True)
     assert "ColumnMapping" in wb.sheetnames
     rows = list(wb["ColumnMapping"].iter_rows(values_only=True))
@@ -127,7 +127,7 @@ def test_sheet_and_map_outputs_exist(repo):
                            "header", "table_column", "copybook_field")
     mapped = {r[5]: r[7] for r in rows[1:] if r[1] == "ACHFILE" and r[5]}
     assert mapped["account_number"] == "ACH-ACCT-NBR" and mapped["status_code"] == "ACH-STATUS-CD"
-    assert (repo_dir / "vsam" / "outputs" / "vsam_02_column_map.csv").exists()
+    assert (repo_dir / "track_vsam" / "outputs" / "vsam_02_column_map.csv").exists()
 
 
 def test_tbl_col_copybook_names_the_columns_after_the_copybook(repo):
@@ -158,7 +158,7 @@ def test_guessed_keys_are_reported_but_not_applied(repo):
     write_snapshot(data, "20240101", "A", range(1, 6), "x", 5)
     run_steps(repo_dir, env, STEPS[:2])
     import pandas as pd
-    inv = pd.read_csv(repo_dir / "vsam" / "outputs" / "vsam_02_inventory.csv", dtype=str).fillna("")
+    inv = pd.read_csv(repo_dir / "track_vsam" / "outputs" / "vsam_02_inventory.csv", dtype=str).fillna("")
     row = inv[inv["source_filename"] == "BCSXREF"].iloc[0]
     assert row["key_columns"] in ("", "b_korg")          # never an auto-discovered key
     assert "ref_id" in row["candidate_key_columns"] and "KEY_CANDIDATE_NOT_APPLIED" in row["issues"]
@@ -174,13 +174,13 @@ def test_gzip_timestamped_file_names_are_accepted(repo):
 
 # ---------------------------------------------------------------------------- staged load (v5.4.0)
 def run_step6(repo_dir, env, *extra):
-    return subprocess.run([sys.executable, "-m", "vsam.vsam_06_load_data", *extra], cwd=repo_dir, env=env,
+    return subprocess.run([sys.executable, "-m", "track_vsam.vsam_06_load_data", *extra], cwd=repo_dir, env=env,
                           capture_output=True, text=True, timeout=300)
 
 
 def load_summary(repo_dir):
     import openpyxl
-    report = sorted((repo_dir / "vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
+    report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
     rows = list(openpyxl.load_workbook(report, read_only=True)["LoadSummary"].iter_rows(values_only=True))
     head = rows[0]
     return {r[head.index("tablename")]: dict(zip(head, r)) for r in rows[1:]}
@@ -216,7 +216,7 @@ def test_bad_rows_are_rejected_valid_rows_load_and_9999_dates_are_kept(repo):
     assert ach["rejected by reason"] == "ALL_NULL = 1, BAD_VALUE = 1, PK_BLANK = 1, PK_SENTINEL = 1"
     assert ach["status"] == "SUCCESS"
     import openpyxl
-    report = sorted((repo_dir / "vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
+    report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
     wb = openpyxl.load_workbook(report, read_only=True)
     assert {"Reject_Summary", "Rejected_Rows"} <= set(wb.sheetnames)
     assert len(list(wb["Rejected_Rows"].iter_rows(values_only=True))) == 1 + 4                  # header + 4 rejected rows
@@ -277,7 +277,7 @@ def test_a_copybook_key_that_cannot_be_applied_is_an_error(repo):
 
 
 def test_vsam_loads_write_history_and_step_7_checks_the_ledger(repo):
-    from sweep_validate import ledger_check
+    from engine.checks.sweep_validate import ledger_check
     repo_dir, data, env = repo
     write_snapshot(data, "20240101", "A", range(1, 11), "x", 5)
     run_steps(repo_dir, env, STEPS[:6])
@@ -293,11 +293,11 @@ def test_vsam_loads_write_history_and_step_7_checks_the_ledger(repo):
     assert run_step6(repo_dir, env).returncode == 0
     xr = [r for r in ledger_check() if r["target_table"] == "stg_bcsxref_rec_v"][0]
     assert (xr["ledger_rule"], xr["ledger_rows"], xr["actual_rows"], xr["ledger_status"]) == ("latest snapshot", 2, 2, "LEDGER_MATCH")
-    r = subprocess.run([sys.executable, "-m", "vsam.vsam_07_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_07_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert "ledger mismatches" in r.stdout + r.stderr and "FE_Changes" in (r.stdout + r.stderr + "FE_Changes")
     # a row deleted outside the loaders
     q("DELETE FROM bss01104.stg_achfile_v WHERE account_number = 1001")
-    r = subprocess.run([sys.executable, "-m", "vsam.vsam_07_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_07_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert r.returncode != 0 and "LEDGER_MISMATCH bss01104.stg_achfile_v" in r.stdout + r.stderr
 
 
@@ -308,7 +308,7 @@ def test_step_5_does_not_recreate_a_table_an_fe_file_dropped_and_reports_fe_chan
     assert q("SELECT to_regclass('bcs.stg_bcsxref_rec_v') IS NOT NULL") == "t"
     q("DROP TABLE bcs.stg_bcsxref_rec_v")
     q("INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) VALUES ('FE9_drop.sql', 'table', 'dropped', 'bcs', 'stg_bcsxref_rec_v')")
-    r = subprocess.run([sys.executable, "-m", "vsam.vsam_05_apply_ddl"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_05_apply_ddl"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
     assert "FE_CHANGED: bcs.stg_bcsxref_rec_v was dropped by FE9_drop.sql; it is not recreated" in r.stdout + r.stderr
     assert q("SELECT to_regclass('bcs.stg_bcsxref_rec_v') IS NULL") == "t"                         # not recreated

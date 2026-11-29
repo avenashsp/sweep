@@ -2,8 +2,8 @@
 
 import pytest
 
-import sweep_common as c
-from oracle import oracle_06_load_data as o6
+import engine.core.sweep_common as c
+from track_oracle import oracle_06_load_data as o6
 
 pytestmark = pytest.mark.integration
 
@@ -97,7 +97,7 @@ def test_lookup_failures_are_not_mistaken_for_empty_or_pkless(pg_db, monkeypatch
 
 
 def test_vsam_load_log_rows_are_keyed_by_uri_and_schema(pg_db):
-    from vsam import vsam_06_load_data as v6
+    from track_vsam import vsam_06_load_data as v6
     v6.write_load_log("s3://b/f.csv", "bss01104", "t", 10, 5, 0.5, 1)
     v6.write_load_log("s3://b/f.csv", "bcs", "t", 10, 7, 0.5, 1)
     v6.write_load_log("s3://b/f.csv", "bcs", "t", 10, 9, 0.5, 1)          # upsert, not a duplicate
@@ -106,7 +106,7 @@ def test_vsam_load_log_rows_are_keyed_by_uri_and_schema(pg_db):
 
 
 def test_vsam_failed_log_write_raises(pg_db):
-    from vsam import vsam_06_load_data as v6
+    from track_vsam import vsam_06_load_data as v6
     c.run_psql(f"DROP TABLE {c.VSAM_LOAD_LOG_TABLE}")
     with pytest.raises(RuntimeError):
         v6.write_load_log("s3://b/f.csv", "bcs", "t", 1, 1, 0.1, 1)
@@ -114,7 +114,7 @@ def test_vsam_failed_log_write_raises(pg_db):
 
 def test_kill_db_only_terminates_sweep_sessions(pg_db):
     import subprocess
-    import sweep_jobs
+    import engine.monitor.sweep_jobs as sweep_jobs
     import os
     other = subprocess.Popen(
         [c.PSQL_BIN, "-X", "-w", "-h", c.PGHOST, "-p", str(c.PGPORT), "-U", c.PGUSER, "-d", pg_db, "-c",

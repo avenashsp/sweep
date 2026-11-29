@@ -1,11 +1,11 @@
 """VSAM Step 06 SQL pipeline: one transaction, staged load, SQL ports of the Python rules (needs PostgreSQL for some)."""
 import pytest
 
-import sweep_common as c
-import vsam.vsam_06_load_data as v6
-from vsam.common_mapping import get_last_3_digits, get_active_schemas_map, match_schema_by_last3
-from vsam.common_records import is_pk_val_invalid, is_sentinel_or_empty_val
-from vsam.vsam_06_pipeline import HELPERS, build_unit_script, parse_counts
+import engine.core.sweep_common as c
+import track_vsam.vsam_06_load_data as v6
+from track_vsam.common_mapping import get_last_3_digits, get_active_schemas_map, match_schema_by_last3
+from track_vsam.common_records import is_pk_val_invalid, is_sentinel_or_empty_val
+from track_vsam.vsam_06_pipeline import HELPERS, build_unit_script, parse_counts
 
 
 def _unit(arbiter, n_files=1):
@@ -129,7 +129,7 @@ def test_vsam_row_with_two_not_null_violations_is_one_rejected_row(pg_db, tmp_pa
 
 # =============================================================== 7.0.0: a copybook / file column named like an audit column
 def test_vsam_ddl_keeps_a_data_column_named_like_an_audit_column_as_the_canonical_column(caplog):
-    from vsam.common_schema import build_table_ddl
+    from track_vsam.common_schema import build_table_ddl
     cols = [{"col_name": "ID", "sql_type": "integer"}, {"col_name": "CREATEDBY", "sql_type": "text"}, {"col_name": "createddate", "sql_type": "date"},
             {"col_name": "createdby_m", "sql_type": "text"}]
     pre, _ = build_table_ddl("bcs", "t", cols, ["id"])
@@ -149,7 +149,7 @@ def _aspec(path, i, name, raw_cols):
 
 @pytest.mark.integration
 def test_vsam_clash_columns_keep_data_null_gets_default_overlong_and_bad_dates_rejected_m_columns_discarded(pg_db, tmp_path):
-    import sweep_audit as au
+    import engine.core.sweep_audit as au
     c.set_loader_tag(c.TAG_LOADER)
     c.run_psql("CREATE SCHEMA IF NOT EXISTS bcs; CREATE TABLE bcs.kk (a int PRIMARY KEY, b text);\n" + au.add_columns_sql("bcs", "kk"))
     p = tmp_path / "f.csv"

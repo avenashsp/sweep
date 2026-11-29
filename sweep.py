@@ -29,7 +29,7 @@ import argparse
 import subprocess
 from pathlib import Path
 
-from sweep_common import (
+from engine.core.sweep_common import (
     __version__,
     BASE_DIR, ORACLE_LOGS_DIR, VSAM_LOGS_DIR,
     ORACLE_INPUTS_DIR, ORACLE_OUTPUTS_DIR, ORACLE_REPORTS_DIR,
@@ -37,9 +37,9 @@ from sweep_common import (
     PGHOST, PGPORT, PGDATABASE, PGUSER, has_db_auth, AWS_REGION, S3_BUCKET, ORACLE_S3_BUCKET, VSAM_S3_BUCKET,
     DEFAULT_WORKERS, PSQL_BIN, check_postgres_version, get_logger, run_psql
 )
-import sweep_bg
-from sweep_targeting import add_targeting_args
-from sweep_layers import LayerError, add_layer_arg, ensure_layer, get_layer
+import engine.monitor.sweep_bg as sweep_bg
+from engine.core.sweep_targeting import add_targeting_args
+from engine.pipeline.sweep_layers import LayerError, add_layer_arg, ensure_layer, get_layer
 
 logger = get_logger("sweep_cli", to_file=False)
 
@@ -184,7 +184,7 @@ def cmd_check(args):
                 return p, True
         return None, False
 
-    # Check oracle/inputs and subfolders
+    # Check track_oracle/inputs and subfolders
     oracle_items = []
     oracle_all_ok = True
 
@@ -192,7 +192,7 @@ def cmd_check(args):
     if ok_meta:
         oracle_items.append("    - sweep_meta.sql")
     else:
-        oracle_items.append("    - sweep_meta.sql - MISSING (not found in oracle/inputs or subfolders)")
+        oracle_items.append("    - sweep_meta.sql - MISSING (not found in track_oracle/inputs or subfolders)")
         oracle_all_ok = False
 
     p_ddl, ok_ddl = find_file_in_tree(ORACLE_INPUTS_DIR, "oracle_master_ddl.sql")
@@ -208,15 +208,15 @@ def cmd_check(args):
     if ok_ddl:
         oracle_items.append(f"    - {p_ddl.name}")
     else:
-        oracle_items.append("    - oracle_master_ddl.sql - MISSING (not found in oracle/inputs or subfolders)")
+        oracle_items.append("    - oracle_master_ddl.sql - MISSING (not found in track_oracle/inputs or subfolders)")
         oracle_all_ok = False
 
     oracle_status = "AVAILABLE" if (oracle_all_ok and ORACLE_INPUTS_DIR.exists()) else "MISSING"
-    print(fmt_line("oracle/inputs", oracle_status))
+    print(fmt_line("track_oracle/inputs", oracle_status))
     for itm in oracle_items:
         print(itm)
 
-    # Check vsam/inputs and subfolders
+    # Check track_vsam/inputs and subfolders
     vsam_items = []
     vsam_all_ok = True
 
@@ -224,21 +224,21 @@ def cmd_check(args):
     if ok_vmeta:
         vsam_items.append("    - sweep_meta.sql")
     else:
-        vsam_items.append("    - sweep_meta.sql - MISSING (not found in vsam/inputs or subfolders)")
+        vsam_items.append("    - sweep_meta.sql - MISSING (not found in track_vsam/inputs or subfolders)")
         vsam_all_ok = False
 
     p_vmap, ok_vmap = find_file_in_tree(VSAM_INPUTS_DIR, "vsam_master_mapping.xlsx")
     if ok_vmap:
         vsam_items.append("    - vsam_master_mapping.xlsx")
     else:
-        vsam_items.append("    - vsam_master_mapping.xlsx - MISSING (not found in vsam/inputs or subfolders)")
+        vsam_items.append("    - vsam_master_mapping.xlsx - MISSING (not found in track_vsam/inputs or subfolders)")
         vsam_all_ok = False
 
     p_vovr, ok_vovr = find_file_in_tree(VSAM_INPUTS_DIR, "vsam_master_overrides.xlsx")
     if ok_vovr:
         vsam_items.append("    - vsam_master_overrides.xlsx")
     else:
-        vsam_items.append("    - vsam_master_overrides.xlsx - MISSING (not found in vsam/inputs or subfolders)")
+        vsam_items.append("    - vsam_master_overrides.xlsx - MISSING (not found in track_vsam/inputs or subfolders)")
         vsam_all_ok = False
 
     cb_dir = VSAM_COPYBOOK_DIR
@@ -254,11 +254,11 @@ def cmd_check(args):
     if cb_count > 0:
         vsam_items.append(f"    - copybooks ({cb_count})")
     else:
-        vsam_items.append("    - copybooks (0) - MISSING (no copybook files found in vsam/inputs/copybooks)")
+        vsam_items.append("    - copybooks (0) - MISSING (no copybook files found in track_vsam/inputs/copybooks)")
         vsam_all_ok = False
 
     vsam_status = "AVAILABLE" if (vsam_all_ok and VSAM_INPUTS_DIR.exists()) else "MISSING"
-    print(fmt_line("vsam/inputs", vsam_status))
+    print(fmt_line("track_vsam/inputs", vsam_status))
     for itm in vsam_items:
         print(itm)
 
@@ -284,7 +284,7 @@ def step(track, module, *args):
     Command line for one pipeline step. Steps run as modules from the repository root
     (`python3 -m oracle.oracle_05_apply_ddl`), so imports resolve without any sys.path patching.
     """
-    return [sys.executable, "-m", f"{track}.{module}", *[str(a) for a in args]]
+    return [sys.executable, "-m", f"track_{track}.{module}", *[str(a) for a in args]]
 
 
 def child_env():
@@ -554,8 +554,8 @@ def _layer_error(e):
 
 
 def cmd_promote(args):
-    import sweep_promote as sp
-    from sweep_layers import LayerError, get_layer
+    import engine.pipeline.sweep_promote as sp
+    from engine.pipeline.sweep_layers import LayerError, get_layer
     try:
         tables = [t for t in (args.tables or "").split(",") if t.strip()]
         if args.status:
@@ -583,8 +583,8 @@ def cmd_promote(args):
 
 
 def cmd_fwd_ddl(args):
-    import sweep_fwd_ddl as fd
-    from sweep_layers import LayerError
+    import engine.evolution.sweep_fwd_ddl as fd
+    from engine.pipeline.sweep_layers import LayerError
     try:
         if args.fwd_cmd == "status":
             return fd.cmd_status(args)
@@ -601,8 +601,8 @@ def cmd_fwd_ddl(args):
 
 
 def cmd_chain(args):
-    import sweep_promote as sp
-    from sweep_layers import LayerError
+    import engine.pipeline.sweep_promote as sp
+    from engine.pipeline.sweep_layers import LayerError
     load = []
     if not args.skip_load and not args.dry_run:
         for track in [t.strip() for t in args.tracks.split(",") if t.strip()]:
@@ -620,8 +620,8 @@ def cmd_chain(args):
 
 
 def cmd_migrate(args):
-    from sweep_layers import LayerError, chain as layer_chain, get_layer, use_layer, verify_database
-    import sweep_migrate
+    from engine.pipeline.sweep_layers import LayerError, chain as layer_chain, get_layer, use_layer, verify_database
+    import engine.evolution.sweep_migrate as sweep_migrate
     try:
         if args.all_layers:
             layers = layer_chain()
@@ -641,7 +641,7 @@ def cmd_migrate(args):
 
 
 def cmd_models(args):
-    import sweep_models as sm
+    import engine.evolution.sweep_models as sm
     if args.models_cmd == "list":
         return sm.models_list()
     if args.models_cmd == "status":
@@ -654,7 +654,7 @@ def cmd_models(args):
 
 
 def cmd_validate(args):
-    import sweep_reconcile as rc
+    import engine.checks.sweep_reconcile as rc
     try:
         layer = ensure_layer(args, None, db=False).name
         return rc.validate_layer_cmd(layer, [t for t in (args.tables or "").split(",") if t.strip()] or None, args.exact,
@@ -664,8 +664,8 @@ def cmd_validate(args):
 
 
 def cmd_layers(args):
-    from sweep_layers import LayerError
-    import sweep_layer_cmds as lc
+    from engine.pipeline.sweep_layers import LayerError
+    import engine.pipeline.sweep_layer_cmds as lc
     try:
         if args.layers_cmd == "init-manifests":
             lc.init_manifests(force=args.force)
@@ -674,16 +674,16 @@ def cmd_layers(args):
             lc.scan_models(args.models_dir)
             return 0
         if args.layers_cmd == "reconcile":
-            import sweep_reconcile as rc
+            import engine.checks.sweep_reconcile as rc
             return rc.reconcile_cmd(args.from_layer, args.to_layer, [t for t in (args.tables or "").split(",") if t.strip()] or None, args.exact)
         if args.layers_cmd == "check":
-            import sweep_reconcile as rc
+            import engine.checks.sweep_reconcile as rc
             return rc.check_cmd(args.layer)
         if args.layers_cmd == "sync-manifests":
-            import sweep_objects as so
+            import engine.pipeline.sweep_objects as so
             return so.sync_manifests_cmd(args.layer, args.all_layers)
         if args.layers_cmd == "apply-objects":
-            import sweep_objects as so
+            import engine.pipeline.sweep_objects as so
             return so.apply_objects_cmd(ensure_layer(args, None, db=False).name, args.objects, args.dry_run)
         print("Usage: python3 sweep.py layers {init-manifests,scan-models,sync-manifests,apply-objects,reconcile,check} ...")
         return 0

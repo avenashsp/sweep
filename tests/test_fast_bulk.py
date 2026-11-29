@@ -3,14 +3,14 @@ import threading
 
 import pytest
 
-import sweep_common as c
-import sweep_layers as sl
-import sweep_promote as sp
+import engine.core.sweep_common as c
+import engine.pipeline.sweep_layers as sl
+import engine.pipeline.sweep_promote as sp
 from chain_support import LAYERS, psql
-from oracle import oracle_06_load_data as o6
-from oracle import oracle_06_pipeline as pl
-from sweep_loadpipe import load_table_meta
-from sweep_validate import ledger_check
+from track_oracle import oracle_06_load_data as o6
+from track_oracle import oracle_06_pipeline as pl
+from engine.pipeline.sweep_loadpipe import load_table_meta
+from engine.checks.sweep_validate import ledger_check
 
 # ---------------------------------------------------------------- the rule itself (pure)
 META = {"columns": {"id": {"identity": ""}, "v": {"identity": ""}}, "keys": [], "checks": [], "fks": [], "triggers": [], "indexes": [], "all_triggers": []}
@@ -278,7 +278,7 @@ def _bronze_part(env, tmp_path, gz, name, a, b):
     import gzip
     with gzip.open(p, "wt", newline="") as fh:
         fh.write("a,b\n" + "".join(f"{i},p{i}\n" for i in range(a, b)))
-    from sweep_s3meta import head_object
+    from engine.pipeline.sweep_s3meta import head_object
     job = {"uri": str(p), "target_schema": "app", "target_table": "parts", "size_bytes": p.stat().st_size, "size_mb": 0.01, "filename": name, "file_format": "gzip"}
     head_object(str(p))
     with sl.use_layer("bronze"):

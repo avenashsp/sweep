@@ -46,7 +46,7 @@ Individual steps are modules, run from the repository root:
 
 ```bash
 python3 sweep.py vsam load-data --workers 4
-python3 -m vsam.vsam_06_load_data --workers 4      # same thing, without the CLI wrapper
+python3 -m track_vsam.vsam_06_load_data --workers 4      # same thing, without the CLI wrapper
 ```
 
 Every step exits `0` on success and non-zero on failure (`2` for an invalid selection or a missing / refused `--layer`, `3` when the connected database is not the layer's database).
@@ -106,23 +106,31 @@ metadata, per-table DDL fragments) and leaves every other entry untouched; a run
 ## Layout
 
 ```
-sweep.py                    master CLI
-sweep_common.py             config/env, psql helpers (timeouts, retries), logging, Excel, type mapping
-sweep_platform.py           all OS-specific code (process groups, PID checks, locks, atomic writes)
-sweep_streaming.py          safe S3 -> stdout helpers (no shell interpolation)
-sweep_stream.sh             S3 -> stdout streaming pipe
-sweep_layers.py / .json     layer profiles, --layer guard, manifests;  sweep_layer_cmds.py  init-manifests / scan-models
-sweep_promote.py            promote / chain / status / purge;  sweep_delta.py  delta capture + registry
-sweep_migrate.py            versioned sweep_ctl migrations;  sweep_reconcile.py  layers reconcile / check / validate
-sweep_fwd_ddl.py / _rules   FE SQL files (fwd_ddl/) and the loader rules;  sweep_validate.py  ledger + FE overlay
-sweep_models.py             the data-model runner;  data_models/  the models (Python scripts, config/, work/, logs/)
-sweep_targeting.py          uniform --tables/--schemas/... selectors;  sweep_merge.py / sweep_ddlfrag.py  merge-safe outputs
-sweep_bg.py + sweep_jobs.py, sweep_metrics.py, sweep_dashboard.py, sweep_format.py   background jobs and monitor
-oracle/                     Oracle track (steps 01-08) + inputs/
-vsam/                       VSAM track (steps 01-07) + inputs/ (mapping and override workbooks)
-tests/                      pytest suite (integration tests need a reachable PostgreSQL)
-docs/                       overview, command and flag references, output descriptions
+sweep.py                master CLI (run from the repository root)
+make_package.py         builds the Word package of the git-tracked files (except tests/)
+sweep_stream.sh         S3 -> stdout streaming pipe
+sweep_layers.json       layer profiles (database names, guards)
+sweep.*.env.sample      env templates (the real sweep.*.env files are git-ignored)
+pyproject.toml, requirements*.txt, CHANGELOG_*.md, README.md
+
+engine/                 the shared engine used by both tracks
+  core/                 shared code: config/env + psql helpers (sweep_common), OS-specific code (sweep_platform), audit columns (sweep_audit),
+                        selectors (sweep_targeting), merge-safe outputs (sweep_merge), DDL fragments (sweep_ddlfrag), S3 streaming (sweep_streaming)
+  pipeline/             layers + manifests + objects (sweep_layers, sweep_layer_cmds, sweep_objects), shared load pipeline (sweep_loadpipe),
+                        delta capture (sweep_delta), promote / chain (sweep_promote), S3 metadata (sweep_s3meta)
+  evolution/            FE SQL files and loader rules (sweep_fwd_ddl, sweep_fwd_rules), data-model runner (sweep_models), migrations (sweep_migrate)
+  checks/               reconcile / check / validate (sweep_reconcile), ledger + FE overlay (sweep_validate)
+  monitor/              background jobs and the live dashboard (sweep_bg, sweep_jobs, sweep_metrics, sweep_dashboard, sweep_format)
+track_oracle/           Oracle track (steps 01-08) + inputs/
+track_vsam/             VSAM track (steps 01-07) + inputs/ (mapping and override workbooks)
+data_models/            the data models (Python scripts, config/, work/, logs/)
+fwd_ddl/                FE SQL files (FE<number>_<description>.sql)
+layers/                 per-layer table and object manifests
+tests/                  pytest suite (integration tests need a reachable PostgreSQL)
+docs/                   overview, command and flag references, output descriptions
 ```
+
+The repository root is importable because every entry point is run from it (`python3 sweep.py`, `python3 -m track_vsam.vsam_06_load_data`); `sweep.py` puts the root first on `PYTHONPATH` for the steps it starts, and the scripts run by path (`engine/monitor/sweep_bg.py`, `data_models/*.py`) insert the root themselves.
 
 Generated `logs/`, `reports/` and `outputs/` folders are git-ignored.
 
@@ -132,7 +140,7 @@ Generated `logs/`, `reports/` and `outputs/` folders are git-ignored.
 pip install -r requirements-dev.txt
 python3 -m pyflakes .
 python3 -m pytest                     # PG* env vars (or SWEEP_ALLOW_NO_PASSWORD=1) enable the integration tests
-python3 tools/make_package.py         # fdicsweep_package_v<version>.docx in package/ (git-tracked files except `tests/`, zip + base64, self-extracting commands)
+python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ (git-tracked files except `tests/`, zip + base64, self-extracting commands)
 ```
 
 ## Documentation

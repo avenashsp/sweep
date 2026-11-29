@@ -4,12 +4,12 @@ import gzip
 
 import pytest
 
-import sweep_common as c
-from oracle import oracle_06_load_data as o6
-from oracle import oracle_06_order as order
-from sweep_fwd_ddl import FeIndex
-from sweep_s3meta import head_object
-from sweep_validate import FeLog, ledger_check
+import engine.core.sweep_common as c
+from track_oracle import oracle_06_load_data as o6
+from track_oracle import oracle_06_order as order
+from engine.evolution.sweep_fwd_ddl import FeIndex
+from engine.pipeline.sweep_s3meta import head_object
+from engine.checks.sweep_validate import FeLog, ledger_check
 
 pytestmark = pytest.mark.integration
 
@@ -85,7 +85,7 @@ def test_ledger_reports_an_fe_dropped_table_instead_of_a_mismatch(load):
     assert load("t", "id\n1\n") is True
     c.run_psql("DROP TABLE oo.t")
     assert ledger_check()[0]["ledger_status"] == "LEDGER_MISMATCH"                        # nothing explains it yet
-    from sweep_fwd_ddl import load_fe_changes
+    from engine.evolution.sweep_fwd_ddl import load_fe_changes
     _fe_row("table", "dropped", "oo", "t")
     r = ledger_check(fe=load_fe_changes())[0]
     assert r["ledger_status"] == "FE_DROPPED" and "FE3_x.sql" in r["note"]
@@ -125,9 +125,9 @@ def test_fe_overlay_classifies_only_what_an_applied_file_explains():
 
 # ---------------------------------------------------------------- 7.0.0: AUDIT_NAME_CLASH is informational
 def test_a_type_difference_on_an_audit_named_column_is_audit_name_clash_and_counts_as_pass():
-    import sweep_audit as au
-    from sweep_validate import FE_STATUSES
-    from vsam import vsam_07_validate as v7
+    import engine.core.sweep_audit as au
+    from engine.checks.sweep_validate import FE_STATUSES
+    from track_vsam import vsam_07_validate as v7
     assert au.AUDIT_NAME_CLASH == "AUDIT_NAME_CLASH"
     assert set(v7.AUDIT_REQUIRED) == set(au.AUDIT_NAMES)
     rows = [{"match": "OK"}, {"match": "AUDIT_NAME_CLASH"}, {"match": "MISMATCH"}]
@@ -136,7 +136,7 @@ def test_a_type_difference_on_an_audit_named_column_is_audit_name_clash_and_coun
 
 def test_oracle_step_08_treats_audit_name_clash_as_a_pass_status():
     import inspect
-    from oracle import oracle_08_validate, oracle_08_audit
+    from track_oracle import oracle_08_validate, oracle_08_audit
     assert '"AUDIT_NAME_CLASH"' in inspect.getsource(oracle_08_validate)
     assert "sweep_audit.AUDIT_NAME_CLASH" in inspect.getsource(oracle_08_audit)
     assert oracle_08_audit.AUDIT_COLUMNS == {"createdby", "createddate", "modifiedby", "modifieddate", "createddate_m", "createdby_m"}
@@ -144,15 +144,15 @@ def test_oracle_step_08_treats_audit_name_clash_as_a_pass_status():
 
 @pytest.mark.integration
 def test_reconcile_and_schema_comparison_list_an_audit_name_clash_without_failing(chain_env):
-    import sweep_audit as au
+    import engine.core.sweep_audit as au
     from chain_support import psql as p
-    import sweep_reconcile as rc
+    import engine.checks.sweep_reconcile as rc
     env = chain_env
     env.everywhere("CREATE SCHEMA app; CREATE TABLE app.t (id int PRIMARY KEY, v text);" + au.add_columns_sql("app", "t"))
     p(env.dbs["bronze"], "ALTER TABLE app.t ALTER COLUMN createdby TYPE varchar(100)")                      # an upstream source type that differs
     for l in ("bronze", "silver"):
         env.manifest(l, [{"schema": "app", "table": "t"}])
-    import sweep_layers as sl
+    import engine.pipeline.sweep_layers as sl
     rows = rc.schema_comparison(sl.get_layer("bronze"), sl.get_layer("silver"), None, rc.FeLog(rc.load_fe_changes(env.dbs["silver"])))
     clash = [r for r in rows if r["status"] == "AUDIT_NAME_CLASH"]
     assert [(r["column_name"], r["source_type"], r["target_type"]) for r in clash] == [("createdby", "character varying(100)", "character varying(40)")]
@@ -166,8 +166,8 @@ def _pg_tables(*children, parent=("s", "events")):
 
 
 def test_step_08_compares_the_child_set_with_the_metadata_and_flags_oracle_only_postgres_only_and_default_rows():
-    from oracle.oracle_08_audit import compare_partitions
-    from sweep_common import partition_child_names
+    from track_oracle.oracle_08_audit import compare_partitions
+    from engine.core.sweep_common import partition_child_names
     meta = {"partitions": [{"owner": "S", "table_name": "EVENTS", "partition_name": "P1", "bound": "TO_DATE('2024-01-01','YYYY-MM-DD')", "method": "RANGE", "key_columns": "D"},
                            {"owner": "S", "table_name": "EVENTS", "partition_name": "P2", "bound": "TO_DATE('2025-01-01','YYYY-MM-DD')", "method": "RANGE", "key_columns": "D"}]}
     names = partition_child_names("events", meta["partitions"])                    # events_p1, events_p2, events_pdefault
@@ -182,7 +182,7 @@ def test_step_08_compares_the_child_set_with_the_metadata_and_flags_oracle_only_
 
 
 def test_step_08_fails_when_the_parent_holds_more_than_its_children_and_is_quiet_when_offline():
-    from oracle.oracle_08_audit import compare_partitions
+    from track_oracle.oracle_08_audit import compare_partitions
     meta = {"partitions": [{"owner": "S", "table_name": "EVENTS", "partition_name": "P1", "bound": "MAXVALUE", "method": "RANGE", "key_columns": "D"}]}
     cat = _pg_tables(("s", "events_p1"))
     disc = []

@@ -2,9 +2,9 @@
 
 import pytest
 
-import sweep_common as c
-from oracle import oracle_06_load_data as o6
-from oracle import oracle_06_pipeline as pl
+import engine.core.sweep_common as c
+from track_oracle import oracle_06_load_data as o6
+from track_oracle import oracle_06_pipeline as pl
 
 pytestmark = pytest.mark.integration
 
@@ -174,7 +174,7 @@ def test_counts_balance_on_a_partitioned_table(gz_file):
 
 
 # ================================================================ 6.2.1: fast bulk eligibility, chunked staged load, rejected rows counted once
-from sweep_validate import ledger_check  # noqa: E402
+from engine.checks.sweep_validate import ledger_check  # noqa: E402
 
 
 def _chunked(gz_file, name, text, schema, table, rows=3, **kw):
@@ -505,8 +505,8 @@ def test_fast_bulk_advances_the_sequence_and_layers_check_is_clean(gz_file):
 
 
 def test_the_vsam_script_and_the_fast_script_carry_the_sequence_statement():
-    from vsam.vsam_06_pipeline import build_unit_script
-    from sweep_loadpipe import sequence_sql
+    from track_vsam.vsam_06_pipeline import build_unit_script
+    from engine.pipeline.sweep_loadpipe import sequence_sql
     cols = {"id": {"type": "integer", "notnull": True, "hasdef": False, "identity": "d", "generated": ""},
             "v": {"type": "text", "notnull": False, "hasdef": False, "identity": "", "generated": ""}}
     assert "setval" in sequence_sql("bcs", "t", {"columns": cols}) and sequence_sql("bcs", "t", {"columns": {"v": cols["v"]}}) == ""

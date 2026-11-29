@@ -16,18 +16,18 @@ def run(module, *args, extra_env=None):
 
 
 def test_oracle_apply_ddl_fails_without_scripts_or_db(tmp_path):
-    assert run("oracle.oracle_05_apply_ddl", "--skip-meta").returncode != 0
+    assert run("track_oracle.oracle_05_apply_ddl", "--skip-meta").returncode != 0
 
 
 def test_oracle_load_data_fails_when_file_map_missing(tmp_path):
-    outputs = sweep.BASE_DIR / "oracle" / "outputs" / "oracle_02_s3_file_map.csv"
+    outputs = sweep.BASE_DIR / "track_oracle" / "outputs" / "oracle_02_s3_file_map.csv"
     if outputs.exists():
         pytest.skip("a real file map exists in this checkout")
-    assert run("oracle.oracle_06_load_data").returncode != 0
+    assert run("track_oracle.oracle_06_load_data").returncode != 0
 
 
 def test_vsam_apply_ddl_fails_without_generated_ddl_or_db():
-    assert run("vsam.vsam_05_apply_ddl", "--skip-meta").returncode != 0
+    assert run("track_vsam.vsam_05_apply_ddl", "--skip-meta").returncode != 0
 
 
 def test_sweep_check_fails_when_database_unreachable():

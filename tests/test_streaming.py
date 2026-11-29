@@ -2,7 +2,7 @@ import subprocess
 
 import pytest
 
-from sweep_streaming import read_stream_head, stream_argv, stream_program_literal, validate_uri
+from engine.core.sweep_streaming import read_stream_head, stream_argv, stream_program_literal, validate_uri
 
 WEIRD = "we ird it's; $(touch PWNED) `x` \"q\".csv.gz"
 

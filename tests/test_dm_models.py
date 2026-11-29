@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-import sweep_audit as au
-import sweep_common as c
-import sweep_models as sm
+import engine.core.sweep_audit as au
+import engine.core.sweep_common as c
+import engine.evolution.sweep_models as sm
 
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "data_models"

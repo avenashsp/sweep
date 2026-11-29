@@ -26,7 +26,7 @@ Unlike traditional migration tools that stage gigabytes or terabytes of CSV data
                       │                                    │                                    │
                       ▼                                    ▼                                    ▼
        ┌──────────────────────────────┐     ┌──────────────────────────────┐     ┌─────────────────────────┐
-       │           oracle/            │     │            vsam/             │     │  • sweep.py check       │
+       │        track_oracle/         │     │         track_vsam/          │     │  • sweep.py check       │
        │ • oracle_01_extract_mtd.py   │     │ • vsam_01_extract_copybooks. │     │  • sweep.py status      │
        │ • oracle_02_inventory.py     │     │ • vsam_02_inventory.py      │     │  • sweep.py monitor     │
        │ • oracle_03_type_gate.py     │     │ • vsam_03_type_gate.py      │     │  • sweep.py logs -f     │
@@ -108,37 +108,47 @@ VSAM files always have a header row, but its names and column order differ from 
 ## 3. Unified Directory Structure
 
 ```
-fdicsweep/
+sweep/
 ├── sweep.py                     # Root unified CLI entrypoint (v6.3.1)
-├── sweep_audit.py               # the six canonical audit columns, trigger, loader session setting (single source of truth)
-├── sweep_layers.py / .json      # layer profiles, --layer guard, manifests
-├── sweep_promote.py             # promote / chain / status / purge
-├── sweep_delta.py               # delta capture and registry
-├── sweep_migrate.py             # versioned sweep_ctl migrations
-├── sweep_reconcile.py           # layers reconcile / check / validate
-├── sweep_validate.py            # ledger check (load_history) and the FE overlay of the validation reports
-├── sweep_fwd_ddl.py / sweep_fwd_rules.py  # fwd-ddl: FE SQL files, compatibility check, loader rules
-├── sweep_models.py              # data-model runner: models list / run / status
-├── sweep_targeting.py           # uniform selectors
-├── sweep_merge.py / sweep_ddlfrag.py   # merge-safe outputs, per-table DDL fragments
-├── sweep.env                    # Environment variables (RDS endpoint, credentials, S3 buckets) - git-ignored
-├── sweep.env.sample             # Sample environment template
-├── sweep_common.py              # Config/env loading, psql helpers (timeouts, retries), logging, Excel, type mapping
-├── sweep_platform.py            # ALL OS-specific code: process groups, PID checks, file locks, atomic writes
-├── sweep_loadpipe.py            # Shared by both Step 06 loaders: reject table, upsert SQL, table metadata, output markers
-├── sweep_s3meta.py              # S3 LastModified / ETag / size: capture, HEAD, 'already loaded' comparison
-├── sweep_streaming.py           # Safe S3 -> stdout helpers (argument lists, shlex quoting, stderr/exit checks)
+├── make_package.py              # builds the encoded docx package of the codebase (without tests/)
 ├── sweep_stream.sh              # Zero-disk S3-to-PostgreSQL streaming Unix pipe
-├── sweep_bg.py                  # Facade + background supervisor entry point (`_runner`)
-├── sweep_jobs.py                # Job registry (locked, atomic), start / status / logs / stop
-├── sweep_metrics.py             # Throughput & progress metrics for the monitor
-├── sweep_dashboard.py           # Terminal rendering of the live dashboard
-├── sweep_format.py              # Duration / number / size formatters
+├── sweep_layers.json            # layer profiles (database names, guards)
+├── sweep.env.sample, sweep.<layer>.env.sample   # env templates (real sweep*.env files are git-ignored)
 ├── .gitattributes               # LF line endings for every text file (a Windows copy must not add CR characters)
 ├── pyproject.toml               # Packaging (`pip install -e .`), pytest config
 ├── requirements.txt             # Runtime dependencies (requirements-dev.txt adds pytest, pyflakes)
 │
-├── oracle/                      # ORACLE MIGRATION TRACK (Steps 01-08)
+├── engine/                      # SHARED ENGINE used by both tracks (a package; the repo root must be importable)
+│   ├── core/                    # shared code
+│   │   ├── sweep_common.py      #   config/env loading, psql helpers (timeouts, retries), logging, Excel, type mapping; BASE_DIR (the repo root)
+│   │   ├── sweep_platform.py    #   ALL OS-specific code: process groups, PID checks, file locks, atomic writes
+│   │   ├── sweep_audit.py       #   the six canonical audit columns, trigger, loader session setting (single source of truth)
+│   │   ├── sweep_targeting.py   #   uniform selectors
+│   │   ├── sweep_merge.py / sweep_ddlfrag.py   # merge-safe outputs, per-table DDL fragments
+│   │   └── sweep_streaming.py   #   safe S3 -> stdout helpers (argument lists, shlex quoting, stderr/exit checks)
+│   ├── pipeline/                # layers and loading
+│   │   ├── sweep_layers.py      #   layer profiles, --layer guard, manifests (sweep_layers.json stays in the root)
+│   │   ├── sweep_layer_cmds.py  #   layers init-manifests / scan-models / sync-manifests / apply-objects
+│   │   ├── sweep_objects.py     #   object manifests (kind / parent) and apply-objects
+│   │   ├── sweep_loadpipe.py    #   shared by both Step 06 loaders: reject table, upsert SQL, table metadata, output markers
+│   │   ├── sweep_s3meta.py      #   S3 LastModified / ETag / size: capture, HEAD, 'already loaded' comparison
+│   │   ├── sweep_delta.py       #   delta capture and registry
+│   │   └── sweep_promote.py     #   promote / chain / status / purge
+│   ├── evolution/               # schema and model evolution
+│   │   ├── sweep_fwd_ddl.py / sweep_fwd_rules.py   # fwd-ddl: FE SQL files, compatibility check, loader rules
+│   │   ├── sweep_models.py      #   data-model runner: models list / run / status
+│   │   └── sweep_migrate.py     #   versioned sweep_ctl migrations
+│   ├── checks/                  # validation
+│   │   ├── sweep_reconcile.py   #   layers reconcile / check / validate
+│   │   └── sweep_validate.py    #   ledger check (load_history) and the FE overlay of the validation reports
+│   └── monitor/                 # background jobs and the monitor
+│       ├── sweep_bg.py          #   facade + background supervisor entry point (`_runner`, run by path)
+│       ├── sweep_jobs.py        #   job registry (locked, atomic), start / status / logs / stop
+│       ├── sweep_metrics.py     #   throughput & progress metrics for the monitor
+│       ├── sweep_dashboard.py   #   terminal rendering of the live dashboard
+│       └── sweep_format.py      #   duration / number / size formatters
+│
+├── track_oracle/                      # ORACLE MIGRATION TRACK (Steps 01-08)
 │   ├── oracle_01_extract_mtd.py # Step 01: Extract metadata from Oracle dump SQL
 │   ├── oracle_02_inventory.py   # Step 02: Scan S3, match tables, build small-to-large queue
 │   ├── oracle_03_type_gate.py   # Step 03: Profile S3 CSVs against Oracle DDL types
@@ -157,7 +167,7 @@ fdicsweep/
 │   ├── reports/                 # Formatted Excel audit reports (git-ignored)
 │   └── logs/                    # Timestamped execution logs (git-ignored)
 │
-├── vsam/                        # VSAM MIGRATION TRACK (Steps 01-07)
+├── track_vsam/                        # VSAM MIGRATION TRACK (Steps 01-07)
 │   ├── vsam_01_extract_copybooks.py # Step 01: Parse COBOL copybooks (*.txt)
 │   ├── vsam_02_inventory.py     # Step 02: Discover S3 files, map copybooks & schemas, map headers to copybook columns
 │   ├── vsam_03_type_gate.py     # Step 03: Verify PK uniqueness & extract schema_col (korg)
@@ -183,7 +193,6 @@ fdicsweep/
 ├── fwd_ddl/                     # FE SQL files FE<n>_<description>.sql (applied by `sweep.py fwd-ddl`)
 ├── data_models/                 # data models (DM01-DM06 + _dm_support.py), config/ (edited by people), work/ + logs/ (git-ignored)
 ├── layers/                      # layer manifests <layer>_tables.csv, drafts
-├── tools/make_package.py        # builds the encoded docx package of the codebase (without tests/)
 ├── tests/                       # pytest suite (unit + PostgreSQL integration tests)
 ├── .github/workflows/ci.yml     # CI: compile, pyflakes, pytest against PostgreSQL 16
 ├── docs/                        # DOCUMENTATION (v6.3.1)
@@ -200,9 +209,9 @@ fdicsweep/
 └── CHANGELOG_v6.3.1.md                 # Release changelog and version history (newest first)
 ```
 
-> **How steps are launched.** Steps are modules run from the repository root: `python3 -m oracle.oracle_06_load_data ...`
-> (`python3 sweep.py oracle load-data ...` does exactly this for you). Running `python3 oracle/oracle_06_load_data.py`
-> directly is no longer supported because imports are package-based; alternatively install once with `pip install -e .`.
+> **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`
+> (`python3 sweep.py oracle load-data ...` does exactly this for you). Running `python3 track_oracle/oracle_06_load_data.py`
+> directly is not supported: the shared code lives in the `engine/` package, which needs the repository root on `sys.path` (running from the root with `-m` does that; so does `pip install -e .`). Scripts started by path (`engine/monitor/sweep_bg.py`, `data_models/*.py`) add the root themselves.
 
 ---
 

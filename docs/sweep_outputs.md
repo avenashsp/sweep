@@ -38,10 +38,10 @@ SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v6.3.1)
 [+] AWS CLI Check --------------- SUCCESS
 
 [+] Workstation Dirs ------------ /home/ec2-user/fdicsweep
-[+] oracle/inputs --------------- AVAILABLE
+[+] track_oracle/inputs --------------- AVAILABLE
     - sweep_meta.sql
     - oracle_master_ddl.sql
-[+] vsam/inputs ----------------- AVAILABLE
+[+] track_vsam/inputs ----------------- AVAILABLE
     - sweep_meta.sql
     - vsam_master_mapping.xlsx
     - vsam_master_overrides.xlsx
@@ -140,7 +140,7 @@ Real-time streaming log feed from worker threads and loaders:
 ## 2. Structured Excel Reports
 
 ### 2.1 VSAM Step 03: Type Gate Report
-* **Path:** `vsam/reports/<db>_vsam_03_type_gate_report_<timestamp>.xlsx` - sheets `TypeGateSummary`, `GateSummary`, `PKVerification`, `SchemaColumnDetect`, `TypeIssues`.
+* **Path:** `track_vsam/reports/<db>_vsam_03_type_gate_report_<timestamp>.xlsx` - sheets `TypeGateSummary`, `GateSummary`, `PKVerification`, `SchemaColumnDetect`, `TypeIssues`.
 * **`TypeGateSummary` layout (11 columns):** `S3 file name`, `source key`, `schema`, `copybook`, `table`, `has PK?`, `PK Columns`, `is PK valid`, `has schema_col?`, `schema_col`, `Full S3 URI`.
 
 | Column | Description | Example |
@@ -162,7 +162,7 @@ The `GateSummary` sheet adds per-source detail: `company`, `source_file`, `versi
 ---
 
 ### 2.1b VSAM Step 02: Inventory Report and Column Mapping
-* **Path:** `vsam/reports/<db>_vsam_02_inventory_report_<timestamp>.xlsx` - sheets `Summary`, `FileInventory`, `LatestFileHeaders`, **`ColumnMapping`**; the same mapping is written to `vsam/outputs/vsam_02_column_map.csv`.
+* **Path:** `track_vsam/reports/<db>_vsam_02_inventory_report_<timestamp>.xlsx` - sheets `Summary`, `FileInventory`, `LatestFileHeaders`, **`ColumnMapping`**; the same mapping is written to `track_vsam/outputs/vsam_02_column_map.csv`.
 * **`FileInventory`** adds: `key source` (`COPYBOOK`, `OVERRIDE`, `KORG_SHEET`, `COPYBOOK_UNMAPPED`, `NONE`), `candidate key (not applied)`, `mapped columns`, `review columns`, `unmapped columns`.
 * **`ColumnMapping`** (one row per S3 header, plus one row per copybook column that is not in the file):
 
@@ -182,7 +182,7 @@ Rows with status `REVIEW` or `UNMAPPED` are the ones to check; correct them in t
 ---
 
 ### 2.2 VSAM Step 06: Ingestion Load Report
-* **Path:** `vsam/reports/<db>_vsam_06_load_data_report_<timestamp>.xlsx` (plus `vsam/outputs/<db>_vsam_06_load_log_<run_id>.csv`)
+* **Path:** `track_vsam/reports/<db>_vsam_06_load_data_report_<timestamp>.xlsx` (plus `track_vsam/outputs/<db>_vsam_06_load_log_<run_id>.csv`)
 * **Sheets:** `LoadSummary` (Master File Execution), `SchemaBreakdown` (Cross-Tabulation Matrix) and `RunOverview` (run id, task / success / failed counts, rows loaded and skipped, workers).
 
 #### Sheet 1: `LoadSummary` (17 Columns)
@@ -216,8 +216,8 @@ Cross-tabulates rows against schemas:
 ### 2.3 VSAM Step 07 & Oracle Step 08: Validation Reports
 
 > **6.1.0:** both reports gain the ledger check (`ledger_rows`, `ledger_status` = `LEDGER_MATCH` / `LEDGER_MISMATCH`, `ledger_note` in `Row_Count_Audit` / `RowCounts`; VSAM also a `Ledger` sheet) and an `FE_Changes` sheet listing the differences an applied FE file explains (`FE_ADDED` / `FE_CHANGED` / `FE_DROPPED`, they count as PASS and appear as such in the statuses). The Oracle executive summary has two new lines: the ledger and the FE-explained differences.
-* **Oracle:** `oracle/reports/<db>_oracle_08_validate_report_<timestamp>.xlsx` (11 tabs, `FE_Changes` is new in 6.1.0: `Executive_Summary`, `Schema_Comparison`, `Table_Comparison`, `Column_Comparison`, `Constraints_Comparison`, `Index_Comparison`, `Sequence_Comparison`, `Views_and_Triggers`, `Row_Count_Audit`, `Partitions` (7.0.0), `Discrepancies`). The step exits `0` only for a full-parity verdict.
-* **VSAM:** `vsam/reports/<db>_vsam_07_validate_report_<timestamp>.xlsx` (7 tabs: `FileReconciliation`, `RowCounts`, `ColumnAudit`, `TypeAudit`, `PKAudit`, `Ledger`, `FE_Changes`). The step exits `1` when files are not loaded, columns are missing or types mismatch.
+* **Oracle:** `track_oracle/reports/<db>_oracle_08_validate_report_<timestamp>.xlsx` (11 tabs, `FE_Changes` is new in 6.1.0: `Executive_Summary`, `Schema_Comparison`, `Table_Comparison`, `Column_Comparison`, `Constraints_Comparison`, `Index_Comparison`, `Sequence_Comparison`, `Views_and_Triggers`, `Row_Count_Audit`, `Partitions` (7.0.0), `Discrepancies`). The step exits `0` only for a full-parity verdict.
+* **VSAM:** `track_vsam/reports/<db>_vsam_07_validate_report_<timestamp>.xlsx` (7 tabs: `FileReconciliation`, `RowCounts`, `ColumnAudit`, `TypeAudit`, `PKAudit`, `Ledger`, `FE_Changes`). The step exits `1` when files are not loaded, columns are missing or types mismatch.
 
 Includes side-by-side reconciliation of:
 - `Executive_Summary`: High-level counts, pass/fail status, and audit KPIs.
@@ -262,7 +262,7 @@ CREATE TABLE sweep_ctl.oracle_load_log (          -- vsam_load_log: same columns
 
 ## Step 06 reject reporting and end-of-step summary (v6.3.1)
 
-`oracle/reports/oracle_06_load_data_*.xlsx` and `vsam/reports/*_vsam_06_load_data_report_*.xlsx` have the sheets `Reject_Summary` (file, table, reason, detail, row count) and `Rejected_Rows` (record number, reason, detail, row as JSON, up to 10,000 rows; all rows are kept in `sweep_ctl.load_rejects`). Oracle's `File_Execution_Details` carries `load_level`, `load_path` (`fast bulk` / `staged` / `staged, chunked`), `rows_read`, `rows_inserted`, `rows_updated`, `rows_unchanged`, `rows_rejected`, `duplicates_dropped`; the VSAM `LoadSummary` carries `inserted`, `updated`, `unchanged`, `skipped recs`, `rejected by reason`, `duplicates dropped`.
+`track_oracle/reports/oracle_06_load_data_*.xlsx` and `track_vsam/reports/*_vsam_06_load_data_report_*.xlsx` have the sheets `Reject_Summary` (file, table, reason, detail, row count) and `Rejected_Rows` (record number, reason, detail, row as JSON, up to 10,000 rows; all rows are kept in `sweep_ctl.load_rejects`). Oracle's `File_Execution_Details` carries `load_level`, `load_path` (`fast bulk` / `staged` / `staged, chunked`), `rows_read`, `rows_inserted`, `rows_updated`, `rows_unchanged`, `rows_rejected`, `duplicates_dropped`; the VSAM `LoadSummary` carries `inserted`, `updated`, `unchanged`, `skipped recs`, `rejected by reason`, `duplicates dropped`.
 
 Every step ends its log with one compact summary block (a single log record, aligned, dotted leaders), for example:
 

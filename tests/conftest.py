@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import sweep_common  # noqa: E402  (after sys.path setup)
+import engine.core.sweep_common as sweep_common  # noqa: E402  (after sys.path setup)
 
 
 def _pg_reachable():
@@ -41,9 +41,9 @@ def pg_db(pg_available, monkeypatch):
     name = f"sweep_test_{uuid.uuid4().hex[:10]}"
     sweep_common.run_psql(f'CREATE DATABASE "{name}"', dbname="postgres")
     monkeypatch.setattr(sweep_common, "PGDATABASE", name)
-    meta = ROOT / "oracle" / "inputs" / "sweep_meta.sql"
+    meta = ROOT / "track_oracle" / "inputs" / "sweep_meta.sql"
     sweep_common.run_psql(meta, is_file=True)
-    import sweep_migrate
+    import engine.evolution.sweep_migrate as sweep_migrate
     sweep_migrate.migrate_current_database()       # records schema version 1 like `sweep.py migrate`
     try:
         yield name

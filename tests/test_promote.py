@@ -4,9 +4,9 @@ import time
 
 import pytest
 
-import sweep_common as c
-import sweep_layers as sl
-import sweep_promote as sp
+import engine.core.sweep_common as c
+import engine.pipeline.sweep_layers as sl
+import engine.pipeline.sweep_promote as sp
 from chain_support import DELTA1, LAYERS, day1, psql, rows
 from conftest import write_layers_file
 
@@ -265,7 +265,7 @@ def test_promote_writes_load_history_rows_with_the_layer_and_a_failed_attempt(ch
     h = psql(env.dbs["silver"], "SELECT string_agg(layer || ':' || status || ':' || rows_inserted || '/' || rows_updated || ':' || coalesce(rows_before::text, '-'), ' ' ORDER BY id) "
                                 "FROM sweep_ctl.load_history")
     assert h == "silver:FAILED:0/0:- silver:SUCCESS:1/1:3"                        # baseline = the 3 rows silver already held
-    from sweep_validate import ledger_check
+    from engine.checks.sweep_validate import ledger_check
     assert [r["ledger_status"] for r in ledger_check(dbname=env.dbs["silver"])] == ["LEDGER_MATCH"]
 
 

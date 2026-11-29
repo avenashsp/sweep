@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-import sweep_fwd_ddl as fd
-import sweep_layers as sl
-import sweep_models as sm
-import sweep_promote as sp
+import engine.evolution.sweep_fwd_ddl as fd
+import engine.pipeline.sweep_layers as sl
+import engine.evolution.sweep_models as sm
+import engine.pipeline.sweep_promote as sp
 from chain_support import DELTA1, day1, psql
 
 ROOT = Path(__file__).resolve().parent.parent

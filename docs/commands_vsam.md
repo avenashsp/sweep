@@ -56,7 +56,7 @@ python3 sweep.py logs --track vsam -f
 python3 sweep.py logs --track vsam -n 100
 
 # View a specific log file in the vsam logs directory
-python3 sweep.py logs --file vsam/logs/SWEEPB_vsam_06_load_data_20261108_154430.log
+python3 sweep.py logs --file track_vsam/logs/SWEEPB_vsam_06_load_data_20261108_154430.log
 ```
 
 ### Clean Cancellation (`stop`)
@@ -87,9 +87,9 @@ python3 sweep.py vsam run-all --workers 4 --bg
 ## 2. VSAM Step-by-Step Command Reference (Steps 01 - 07)
 
 ### Step 01: Extract Copybook Metadata (`extract` / `extract-copybooks`)
-Parses all COBOL copybooks (`.txt`, `.cbl`, `.cob`) in `vsam/inputs/copybooks/` (or `VSAM_COPYBOOK_DIR`) to extract column metadata, Cobol PICTURE datatypes, and identify candidate primary keys (fields grouped under `KEY` or `KEM`, or containing `KEY` in field name).
+Parses all COBOL copybooks (`.txt`, `.cbl`, `.cob`) in `track_vsam/inputs/copybooks/` (or `VSAM_COPYBOOK_DIR`) to extract column metadata, Cobol PICTURE datatypes, and identify candidate primary keys (fields grouped under `KEY` or `KEM`, or containing `KEY` in field name).
 
-The reader (`vsam/common_cobol.py`) copes with real mainframe layouts:
+The reader (`track_vsam/common_cobol.py`) copes with real mainframe layouts:
 - fixed-format **sequence areas** - line/change numbers in columns 1-6 (`106618`) and in columns 73-80 (`00040001`), including numbers glued to the closing period (`VALUE SPACE.00050001`);
 - comment lines (`*` / `/` in column 7, `*>` inline comments) and banner lines (`=====`);
 - `COPY ... REPLACING` placeholders such as `:USA090:-KORG` or `:NEXT-MODEL:-KEY` (the colons are removed: `USA090-KORG`);
@@ -103,12 +103,12 @@ python3 sweep.py vsam extract
 python3 sweep.py vsam extract --bg
 
 # Standalone module equivalent (run from the repository root):
-python3 -m vsam.vsam_01_extract_copybooks
+python3 -m track_vsam.vsam_01_extract_copybooks
 ```
 
 * **Outputs Generated**:
-  - `vsam/outputs/vsam_01_copybook_extracts.csv`: every copybook field (SQL type, lengths, key / filler flags).
-  - `vsam/reports/<db>_vsam_01_extract_report_<timestamp>.xlsx`: sheets `Summary` (per copybook) and `FieldExtract`.
+  - `track_vsam/outputs/vsam_01_copybook_extracts.csv`: every copybook field (SQL type, lengths, key / filler flags).
+  - `track_vsam/reports/<db>_vsam_01_extract_report_<timestamp>.xlsx`: sheets `Summary` (per copybook) and `FieldExtract`.
 * **Exit code**: non-zero if any copybook failed to parse or the copybook directory is missing.
 
 ---
@@ -134,7 +134,7 @@ Each match carries a score and a status: **ACCEPTED** (score >= 0.70, exact, ove
 | `headers` (default) | the S3 file headers | from the mapped copybook column |
 | `copybook` | the mapped copybook column names (unmapped headers keep their own name) | from the mapped copybook column |
 
-The default can also be set with `VSAM_TBL_COL`. The choice is stored in `vsam/outputs/vsam_02_column_map.csv`, which Steps 03, 04, 06 and 07 read, so they cannot disagree. Switching later means re-running Steps 02-05 on fresh tables (existing tables are not renamed).
+The default can also be set with `VSAM_TBL_COL`. The choice is stored in `track_vsam/outputs/vsam_02_column_map.csv`, which Steps 03, 04, 06 and 07 read, so they cannot disagree. Switching later means re-running Steps 02-05 on fresh tables (existing tables are not renamed).
 
 #### Keys
 A primary key is applied only when it comes from a **copybook KEY/KEM group** (every key column must be an ACCEPTED match) or from a person (`korg_overrides` sheet). Unique columns that the code finds by itself are listed as `candidate key (not applied)` in the report and never become a primary key - a guessed key can be wrong. Tables without a key are replaced by each new snapshot (see Step 06).
@@ -153,13 +153,13 @@ python3 sweep.py vsam inventory --company FDIC
 python3 sweep.py vsam inventory --tbl-col copybook
 
 # Standalone module equivalent (run from the repository root):
-python3 -m vsam.vsam_02_inventory --company FDIC
+python3 -m track_vsam.vsam_02_inventory --company FDIC
 ```
 
 * **Outputs Generated**:
-  - `vsam/outputs/vsam_02_inventory.csv`, `vsam_02_load_matrix.csv`, `vsam_02_latest_file_headers.csv` (unprefixed legacy copies are also written).
-  - `vsam/outputs/vsam_02_column_map.csv`: one row per header (and per unused copybook column) - see the `ColumnMapping` sheet below.
-  - `vsam/reports/<db>_vsam_02_inventory_report_<timestamp>.xlsx`: sheets `Summary`, `FileInventory` (adds `key source`, `candidate key (not applied)`, `mapped / review / unmapped columns`), `LatestFileHeaders` and **`ColumnMapping`** (`source_company`, `source_filename`, `latest_filename`, `copybook_name`, `header_position`, `header`, `table_column`, `copybook_field`, `copybook_col`, `pic`, `usage`, `copybook_type`, `pg_type`, `is_key`, `score`, `confidence`, `status`, `method`, `tbl_col_mode`).
+  - `track_vsam/outputs/vsam_02_inventory.csv`, `vsam_02_load_matrix.csv`, `vsam_02_latest_file_headers.csv` (unprefixed legacy copies are also written).
+  - `track_vsam/outputs/vsam_02_column_map.csv`: one row per header (and per unused copybook column) - see the `ColumnMapping` sheet below.
+  - `track_vsam/reports/<db>_vsam_02_inventory_report_<timestamp>.xlsx`: sheets `Summary`, `FileInventory` (adds `key source`, `candidate key (not applied)`, `mapped / review / unmapped columns`), `LatestFileHeaders` and **`ColumnMapping`** (`source_company`, `source_filename`, `latest_filename`, `copybook_name`, `header_position`, `header`, `table_column`, `copybook_field`, `copybook_col`, `pic`, `usage`, `copybook_type`, `pg_type`, `is_key`, `score`, `confidence`, `status`, `method`, `tbl_col_mode`).
 
 > Only the newest file version per (company, source file) is kept, always (VSAM files are full snapshots). `sweep.py vsam inventory` exposes `--s3` and `--company`.
 
@@ -190,12 +190,12 @@ python3 sweep.py vsam type-gate --workers 4 --bg
 python3 sweep.py vsam type-gate --company FDIC
 
 # Standalone module equivalent:
-python3 -m vsam.vsam_03_type_gate --workers 4
+python3 -m track_vsam.vsam_03_type_gate --workers 4
 ```
 
 * **Outputs Generated**:
-  - `vsam/outputs/vsam_03_type_gate.json` and `vsam_03_type_gate_status.csv`: type profiling results, PK candidates, schema routing metadata and column definitions.
-  - `vsam/reports/<db>_vsam_03_type_gate_report_<timestamp>.xlsx`: sheets `TypeGateSummary` (11 columns: `S3 file name`, `source key`, `schema`, `copybook`, `table`, `has PK?`, `PK Columns`, `is PK valid`, `has schema_col?`, `schema_col`, `Full S3 URI`), `GateSummary`, `PKVerification`, `SchemaColumnDetect`, `TypeIssues`.
+  - `track_vsam/outputs/vsam_03_type_gate.json` and `vsam_03_type_gate_status.csv`: type profiling results, PK candidates, schema routing metadata and column definitions.
+  - `track_vsam/reports/<db>_vsam_03_type_gate_report_<timestamp>.xlsx`: sheets `TypeGateSummary` (11 columns: `S3 file name`, `source key`, `schema`, `copybook`, `table`, `has PK?`, `PK Columns`, `is PK valid`, `has schema_col?`, `schema_col`, `Full S3 URI`), `GateSummary`, `PKVerification`, `SchemaColumnDetect`, `TypeIssues`.
   - A source that fails to profile is recorded as `BLOCKED` with the error text; the step itself still completes.
   - Types come from the Step 02 column map. A column whose values do not fit its copybook type (for example a header matched to the wrong numeric column) is loaded as `text` instead of turning the values into NULL; the report lists `TYPE_FALLBACK_TEXT`.
   - Keys found by positional discovery are reported as `KEY_CANDIDATE_NOT_APPLIED` and are never applied.
@@ -203,7 +203,7 @@ python3 -m vsam.vsam_03_type_gate --workers 4
 ---
 
 ### Step 04: Generate PostgreSQL DDL (`gen-ddl` / `ddl`)
-Generates consolidated and per-schema PostgreSQL DDL inside `vsam/outputs/gen_ddl/`:
+Generates consolidated and per-schema PostgreSQL DDL inside `track_vsam/outputs/gen_ddl/`:
 - `all_tables.sql`: `CREATE SCHEMA` and `CREATE TABLE` statements (including all **6 canonical audit columns** ([audit_columns.md](audit_columns.md)): `createddate`, `createdby`, `modifieddate`, `modifiedby`, `createddate_m`, `createdby_m`).
 - `all_pk.sql`: `ALTER TABLE ... ADD CONSTRAINT ... PRIMARY KEY` statements.
 - Per-schema files: `<schema>.sql` and `<schema>_pk.sql`.
@@ -212,7 +212,7 @@ Generates consolidated and per-schema PostgreSQL DDL inside `vsam/outputs/gen_dd
 - **AGILETIC Source Company Handling**: For `AGILETIC` sources, column names and datatypes are directly inferred from the S3 bucket CSV files and data. Key columns are retrieved from the mapped copybook, or auto-detected in positional order if no copybook is present.
 
 ```bash
-# Generate DDL scripts in vsam/outputs/gen_ddl/
+# Generate DDL scripts in track_vsam/outputs/gen_ddl/
 python3 sweep.py vsam gen-ddl
 
 # Generate and immediately execute table DDL in target PostgreSQL database
@@ -222,19 +222,19 @@ python3 sweep.py vsam gen-ddl --execute
 python3 sweep.py vsam gen-ddl --company FDIC
 
 # Standalone module equivalent (run from the repository root):
-python3 -m vsam.vsam_04_generate_ddl --execute
+python3 -m track_vsam.vsam_04_generate_ddl --execute
 ```
 
 * **Outputs Generated**:
-  - `vsam/outputs/gen_ddl/all_tables.sql`: Consolidated table creation DDL.
-  - `vsam/outputs/gen_ddl/all_pk.sql`: Consolidated primary key constraint DDL.
-  - `vsam/outputs/gen_ddl/<schema>.sql`: Per-schema table DDL.
-  - `vsam/outputs/gen_ddl/<schema>_pk.sql`: Per-schema primary key DDL.
+  - `track_vsam/outputs/gen_ddl/all_tables.sql`: Consolidated table creation DDL.
+  - `track_vsam/outputs/gen_ddl/all_pk.sql`: Consolidated primary key constraint DDL.
+  - `track_vsam/outputs/gen_ddl/<schema>.sql`: Per-schema table DDL.
+  - `track_vsam/outputs/gen_ddl/<schema>_pk.sql`: Per-schema primary key DDL.
 
 ---
 
 ### Step 05: Apply Table DDL (`apply-ddl`)
-Deploys `sweep_meta.sql` (`sweep_ctl` and `sweep_meta` control schemas) and provisions all target schemas and bare tables in PostgreSQL from `vsam/outputs/gen_ddl/all_tables.sql`.
+Deploys `sweep_meta.sql` (`sweep_ctl` and `sweep_meta` control schemas) and provisions all target schemas and bare tables in PostgreSQL from `track_vsam/outputs/gen_ddl/all_tables.sql`.
 
 ```bash
 # Apply table DDL across all schemas
@@ -247,19 +247,19 @@ python3 sweep.py vsam apply-ddl --bg
 python3 sweep.py vsam apply-ddl --skip-meta
 
 # Standalone module equivalent (run from the repository root):
-python3 -m vsam.vsam_05_apply_ddl
+python3 -m track_vsam.vsam_05_apply_ddl
 ```
 
 * **Outputs Generated**:
-  - Log records in `vsam/logs/` detailing schema creation and table provisioning.
-  - `vsam/reports/<db>_vsam_05_apply_ddl_report_<timestamp>.xlsx` (sheet `ProvisionedTables`).
+  - Log records in `track_vsam/logs/` detailing schema creation and table provisioning.
+  - `track_vsam/reports/<db>_vsam_05_apply_ddl_report_<timestamp>.xlsx` (sheet `ProvisionedTables`).
   - PostgreSQL target tables ready for streaming bulk load.
 * **Exit code**: non-zero if the generated DDL is missing or any statement fails (the whole script runs with `ON_ERROR_STOP`).
 
 ---
 
 ### Step 06: Schema-Segregated Streaming Ingestion & Dynamic Upsert (`load-data` / `load`)
-Since 5.4.0 the VSAM loader works exactly like the Oracle loader: temp staging tables, bulk `\copy`, set-based validation in SQL and **one transaction per file** (`vsam/vsam_06_pipeline.py`; shared helpers in `sweep_loadpipe.py`). A failed file leaves no partial data.
+Since 5.4.0 the VSAM loader works exactly like the Oracle loader: temp staging tables, bulk `\copy`, set-based validation in SQL and **one transaction per file** (`track_vsam/vsam_06_pipeline.py`; shared helpers in `engine/pipeline/sweep_loadpipe.py`). A failed file leaves no partial data.
 
 Per file, inside one `BEGIN ... COMMIT`:
 1. `\copy` the file into an all-text temp table (columns named after the table columns, using the Step 02 column map);
@@ -323,10 +323,10 @@ python3 sweep.py vsam load-data --company FDIC --workers 4
 python3 sweep.py vsam load-data --tables vsamkorg,stg_ftxref_v --workers 4
 
 # Standalone module equivalent (run from the repository root):
-python3 -m vsam.vsam_06_load_data --workers 4
+python3 -m track_vsam.vsam_06_load_data --workers 4
 ```
 
-#### Generated Excel Workbook (`vsam/reports/<db>_vsam_06_load_data_report_<timestamp>.xlsx`, plus `vsam/outputs/<db>_vsam_06_load_log_<run_id>.csv`):
+#### Generated Excel Workbook (`track_vsam/reports/<db>_vsam_06_load_data_report_<timestamp>.xlsx`, plus `track_vsam/outputs/<db>_vsam_06_load_log_<run_id>.csv`):
 1. **`LoadSummary` Sheet**:
    - `s3 filename`, `tablename`, `copybook` (name or `NO_COPYBOOK`), `korg column` (name or `NO_KORG`)
    - `total recs`: records read from the file
@@ -371,11 +371,11 @@ python3 sweep.py vsam validate --tables vsamkorg --exact-counts
 python3 sweep.py vsam validate --schema bss01001 --exact-counts
 
 # Standalone module equivalent (run from the repository root):
-python3 -m vsam.vsam_07_validate --exact-counts
+python3 -m track_vsam.vsam_07_validate --exact-counts
 ```
 
 * **Outputs Generated**:
-  - `vsam/reports/<db>_vsam_07_validate_report_<timestamp>.xlsx`: sheets `FileReconciliation`, `RowCounts`, `ColumnAudit`, `TypeAudit`, `PKAudit`, `Ledger`, `FE_Changes`.
+  - `track_vsam/reports/<db>_vsam_07_validate_report_<timestamp>.xlsx`: sheets `FileReconciliation`, `RowCounts`, `ColumnAudit`, `TypeAudit`, `PKAudit`, `Ledger`, `FE_Changes`.
 
 ---
 

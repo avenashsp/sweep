@@ -6,9 +6,9 @@ import sys
 import pytest
 
 import sweep
-import sweep_common as c
-import sweep_layers as sl
-import sweep_reconcile as rc
+import engine.core.sweep_common as c
+import engine.pipeline.sweep_layers as sl
+import engine.checks.sweep_reconcile as rc
 from chain_support import DELTA1, LAYERS, day1, psql, rows
 
 pytestmark = pytest.mark.integration
@@ -171,7 +171,7 @@ def test_chain_stops_at_the_first_failure_and_until_stops_early(chain_env):
     env = chain_env
     day1(env)
     env.bronze_load("id,name,qty\n2,b2,20\n")
-    import sweep_promote as sp
+    import engine.pipeline.sweep_promote as sp
     assert sp.run_chain(until="gold_backup", transport="program") == 0
     assert rows(env, "gold_backup") == "1:a:10,2:b2:20,3:c:30" and rows(env, "gold") == "1:a:10,2:b:20,3:c:30"     # reviewed at gold_backup
     psql(env.dbs["gold"], "ALTER TABLE app.customer DROP COLUMN qty")
@@ -185,15 +185,15 @@ def test_gold_refuses_ddl_steps_without_allow_ddl_and_stays_inside_its_manifest(
     day1(env)
     import os
     envvars = {**os.environ, "SWEEP_LAYERS_FILE": str(sl.LAYERS_FILE), "PGDATABASE": env.dbs["gold"]}
-    for module, extra in (("oracle.oracle_05_apply_ddl", []), ("oracle.oracle_07_load_objects", []), ("vsam.vsam_05_apply_ddl", [])):
+    for module, extra in (("track_oracle.oracle_05_apply_ddl", []), ("track_oracle.oracle_07_load_objects", []), ("track_vsam.vsam_05_apply_ddl", [])):
         r = subprocess.run([sys.executable, "-m", module, "--layer", "gold", *extra], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
         assert r.returncode == 2 and "allow_ddl=false" in (r.stdout + r.stderr), (module, r.stdout[-300:], r.stderr[-300:])
-    r = subprocess.run([sys.executable, "-m", "oracle.oracle_06_load_data", "--layer", "gold"], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_06_load_data", "--layer", "gold"], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
     assert r.returncode == 2 and "promote --from gold_backup --to gold" in (r.stdout + r.stderr)    # S3 is read into bronze only
-    r = subprocess.run([sys.executable, "-m", "oracle.oracle_08_validate", "--layer", "gold", "--dry-run"], cwd=c.BASE_DIR, env=envvars,
+    r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_08_validate", "--layer", "gold", "--dry-run"], cwd=c.BASE_DIR, env=envvars,
                        capture_output=True, text=True)
     assert r.returncode != 3                                                                       # the guard accepts the right database
-    r = subprocess.run([sys.executable, "-m", "oracle.oracle_08_validate", "--dry-run"], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_08_validate", "--dry-run"], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
     assert r.returncode == 2 and "--layer is required" in (r.stdout + r.stderr)
 
 
@@ -219,7 +219,7 @@ def test_validate_gives_one_report_and_a_verdict_per_layer_with_fe_differences_e
 
 
 def test_monitor_header_has_the_layer_database_last_promote_and_pending_fe_files(chain_env):
-    from sweep_dashboard import render_dashboard
+    from engine.monitor.sweep_dashboard import render_dashboard
     env = chain_env
     day1(env)
     assert "last promote: none" in render_dashboard(use_color=False, layer=sl.get_layer("silver"))
@@ -251,7 +251,7 @@ def _obj(name, reads, otype="view", schema="app", source="manual", enabled=True)
 
 
 def _ddl(row, sql):
-    import sweep_objects as so
+    import engine.pipeline.sweep_objects as so
     p = so.ddl_path(row)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(sql)
@@ -264,13 +264,13 @@ def _objects_env(env, extra_ddl=""):
 
 
 def _run_objects(layer, **kw):
-    import sweep_objects as so
+    import engine.pipeline.sweep_objects as so
     with sl.use_layer(layer):
         return {f"{r['schema']}.{r['name']}": r for r in so.apply_objects(sl.get_layer(layer), **kw)}
 
 
 def test_apply_objects_creates_eligible_views_in_dependency_order_and_reports_why_the_rest_is_not(chain_env):
-    import sweep_objects as so
+    import engine.pipeline.sweep_objects as so
     env = chain_env
     _objects_env(env)
     env.manifest("silver", [{"schema": "app", "table": "t"}, {"schema": "app", "table": "later"}])           # `later` is in the manifest but does not exist yet
@@ -344,7 +344,7 @@ def test_a_report_only_layer_creates_nothing_and_lists_missing_and_extra_objects
 
 
 def test_sync_manifests_writes_additions_files_and_never_edits_a_manifest(chain_env):
-    import sweep_objects as so
+    import engine.pipeline.sweep_objects as so
     env = chain_env
     _objects_env(env, "CREATE TABLE app.p (id int, d int, PRIMARY KEY (id, d)) PARTITION BY RANGE (d); CREATE TABLE app.p1 PARTITION OF app.p FOR VALUES FROM (0) TO (10);"
                       "CREATE TABLE app.p2 PARTITION OF app.p FOR VALUES FROM (10) TO (20) PARTITION BY RANGE (id); CREATE TABLE app.p2a PARTITION OF app.p2 DEFAULT;"
@@ -374,7 +374,7 @@ def rows_of(path):
 
 
 def test_the_chain_objects_stage_applies_and_never_fails_the_chain(chain_env):
-    import sweep_promote as sp
+    import engine.pipeline.sweep_promote as sp
     env = chain_env
     _objects_env(env)
     good, bad = _obj("ok", ["app.t"]), _obj("bad", ["app.t"])
@@ -390,7 +390,7 @@ def test_the_chain_objects_stage_applies_and_never_fails_the_chain(chain_env):
 
 
 # ================================================================ 7.0.0: Partitions sheet, completeness, objects, post-promote verification
-import sweep_validate as sv  # noqa: E402
+import engine.checks.sweep_validate as sv  # noqa: E402
 
 PART = ("CREATE SCHEMA app; CREATE TABLE app.part (id int, d int, v text, PRIMARY KEY (id, d)) PARTITION BY RANGE (d); "
         "CREATE TABLE app.part1 PARTITION OF app.part FOR VALUES FROM (0) TO (10); CREATE TABLE app.part2 PARTITION OF app.part FOR VALUES FROM (10) TO (20);")
@@ -522,7 +522,7 @@ def test_manifest_completeness_a_b_c_and_chain_refuses_a_hop(chain_env, capsys):
     problems = _complete("silver")
     assert len(problems) == 1 and problems[0].startswith("(a) table app.extra_t is enabled in the bronze manifest but not in the silver manifest")
     assert rc.check_cmd("silver") == 1 and "[FAIL] manifest completeness" in capsys.readouterr().out
-    import sweep_promote as sp
+    import engine.pipeline.sweep_promote as sp
     assert sp.run_chain(until="silver", transport="program") == sp.EXIT_FAILED                                           # chain refuses before the hop
     assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.promote_log") == "0"                                   # nothing moved
     env.manifest("silver", rows + [{"schema": "app", "table": "extra_t", "enabled": "false"}])                           # a deliberate exclusion is written, not omitted
@@ -539,7 +539,7 @@ def test_manifest_completeness_a_b_c_and_chain_refuses_a_hop(chain_env, capsys):
 
 
 def test_objects_warnings_missing_not_in_manifest_and_created_although_a_dependency_is_not_listed(chain_env, capsys):
-    import sweep_objects as so
+    import engine.pipeline.sweep_objects as so
     env = chain_env
     _objects_env(env, "CREATE VIEW app.unlisted AS SELECT id FROM app.t; CREATE TABLE app.other (id int); CREATE VIEW app.undue AS SELECT id FROM app.other;")
     rows = [_obj("wanted", ["app.t"]), _obj("undue", ["app.other"])]

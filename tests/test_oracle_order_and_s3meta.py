@@ -7,10 +7,10 @@ import time
 
 import pytest
 
-import sweep_common as c
-from oracle import oracle_06_load_data as o6
-from oracle import oracle_06_order as order
-from sweep_s3meta import make_meta, meta_equal
+import engine.core.sweep_common as c
+from track_oracle import oracle_06_load_data as o6
+from track_oracle import oracle_06_order as order
+from engine.pipeline.sweep_s3meta import make_meta, meta_equal
 
 K = lambda t: ("s", t)          # noqa: E731
 
@@ -82,7 +82,7 @@ def _map(tmp_path, rows):
 
 
 def _row(path, schema, table, rank):
-    from sweep_s3meta import head_object
+    from engine.pipeline.sweep_s3meta import head_object
     m = head_object(str(path))
     return {"load_order_rank": rank, "owner": schema.upper(), "table_name": table.upper(), "target_schema": schema,
             "target_table": table, "file_format": "gzip", "size_bytes": path.stat().st_size, "size_mb": 0.01,
@@ -152,6 +152,6 @@ def test_unchanged_file_is_reloaded_when_its_target_table_was_truncated_by_hand(
 
 
 def test_tables_with_rows_handles_missing_tables(pg_db):
-    from sweep_loadpipe import tables_with_rows
+    from engine.pipeline.sweep_loadpipe import tables_with_rows
     c.run_psql("CREATE SCHEMA tw; CREATE TABLE tw.full_t (a int); INSERT INTO tw.full_t VALUES (1); CREATE TABLE tw.empty_t (a int);")
     assert tables_with_rows([("tw", "full_t"), ("tw", "empty_t"), ("tw", "missing_t")]) == {("tw", "full_t")}

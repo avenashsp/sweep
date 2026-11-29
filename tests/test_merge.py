@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from sweep_ddlfrag import SCHEMA_LEVEL, FragmentStore
-from sweep_merge import atomic_write_csv, backup_path, merge_csv, merge_json, read_csv_rows
+from engine.core.sweep_ddlfrag import SCHEMA_LEVEL, FragmentStore
+from engine.core.sweep_merge import atomic_write_csv, backup_path, merge_csv, merge_json, read_csv_rows
 
 HEADER = ["owner", "table_name", "value"]
 
@@ -70,7 +70,7 @@ def test_provenance_columns_and_one_backup(tmp_path):
 
 def test_log_line_says_merged_and_kept(tmp_path):
     import logging
-    import sweep_merge
+    import engine.core.sweep_merge as sweep_merge
 
     records = []
 
@@ -104,7 +104,7 @@ def test_atomic_write_never_leaves_a_half_written_file(tmp_path, monkeypatch):
     p = tmp_path / "m.csv"
     _seed(p)
     good = p.read_text()
-    import sweep_merge
+    import engine.core.sweep_merge as sweep_merge
     monkeypatch.setattr(sweep_merge.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
     with pytest.raises(OSError):
         atomic_write_csv(p, _rows(("X", "Y", "1")), HEADER)

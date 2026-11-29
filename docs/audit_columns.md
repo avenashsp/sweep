@@ -2,7 +2,7 @@
 
 Every table in every layer (bronze, silver, gold backup, gold) carries the same six audit columns. They record **who** created and
 changed a row, **when**, and - for rows the migration tools wrote - **which tool** wrote them. The single source of truth is the module
-`sweep_audit.py` (re-exported by `sweep_common.py`); every generator, loader, promote, model and check reads the definitions from there.
+`engine/core/sweep_audit.py` (re-exported by `engine/core/sweep_common.py`); every generator, loader, promote, model and check reads the definitions from there.
 
 | Column | Type | NULL? | Default |
 |---|---|---|---|

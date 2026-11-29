@@ -5,12 +5,12 @@ from collections import Counter
 
 import pytest
 
-import sweep_common as c
-from oracle import oracle_01_extract_mtd as o1
-from oracle import oracle_04_generate_ddl as o4
-from oracle import oracle_06_load_data as o6
-from oracle import oracle_06_pipeline as pl
-from oracle import oracle_08_audit as au
+import engine.core.sweep_common as c
+from track_oracle import oracle_01_extract_mtd as o1
+from track_oracle import oracle_04_generate_ddl as o4
+from track_oracle import oracle_06_load_data as o6
+from track_oracle import oracle_06_pipeline as pl
+from track_oracle import oracle_08_audit as au
 
 ACCOUNT = '''-- CONNECT BSS01001
 CREATE TABLE "BSS01001"."ACCOUNT"

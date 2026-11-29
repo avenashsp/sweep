@@ -5,8 +5,8 @@ import sys
 
 import pytest
 
-import sweep_jobs as jobs
-import sweep_platform as sp
+import engine.monitor.sweep_jobs as jobs
+import engine.core.sweep_platform as sp
 
 
 @pytest.fixture()
@@ -16,7 +16,7 @@ def registry(tmp_path, monkeypatch):
 
 
 def _add(path_str, name):
-    import sweep_jobs as j
+    import engine.monitor.sweep_jobs as j
     from pathlib import Path
     j.JOBS_METADATA_FILE = Path(path_str)
     for i in range(10):

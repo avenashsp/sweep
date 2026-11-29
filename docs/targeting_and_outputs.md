@@ -2,7 +2,7 @@
 
 ## 1. Uniform targeting flags
 
-Every step - Oracle 01-08, VSAM 01-07, `run-all` and the layer commands - understands the same selectors (implemented once in `sweep_targeting.py`):
+Every step - Oracle 01-08, VSAM 01-07, `run-all` and the layer commands - understands the same selectors (implemented once in `engine/core/sweep_targeting.py`):
 
 | Flag | Meaning |
 |---|---|
@@ -25,7 +25,7 @@ Notes: VSAM `--schemas` in Step 06 selects the files that load into those schema
 
 ## 2. Merge-safe outputs
 
-Before 6.0.0 every step overwrote its whole output. Now a **targeted run changes only its own entries** (`sweep_merge.py`):
+Before 6.0.0 every step overwrote its whole output. Now a **targeted run changes only its own entries** (`engine/core/sweep_merge.py`):
 
 | Output | Targeted run |
 |---|---|

@@ -1,8 +1,8 @@
 """Migration 1: log tables, track columns, delta/promote tables; legacy rows are copied, nothing is dropped."""
 import pytest
 
-import sweep_common as c
-import sweep_migrate as m
+import engine.core.sweep_common as c
+import engine.evolution.sweep_migrate as m
 
 pytestmark = pytest.mark.integration
 

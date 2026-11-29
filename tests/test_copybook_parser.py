@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from vsam.common_cobol import clean_copybook_lines, parse_copybook_tree, split_statements, unwrap_pseudo_text
-from vsam.common_copybook import parse_copybook
-from vsam.vsam_01_extract_copybooks import parse_copybook_with_keys
+from track_vsam.common_cobol import clean_copybook_lines, parse_copybook_tree, split_statements, unwrap_pseudo_text
+from track_vsam.common_copybook import parse_copybook
+from track_vsam.vsam_01_extract_copybooks import parse_copybook_with_keys
 
 DATA = Path(__file__).parent / "data" / "copybooks"
 

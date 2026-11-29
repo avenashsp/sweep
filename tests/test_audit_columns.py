@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-import sweep_audit as au
-import sweep_common as c
-from oracle import oracle_06_load_data as o6
-from oracle import oracle_06_pipeline as pl
+import engine.core.sweep_audit as au
+import engine.core.sweep_common as c
+from track_oracle import oracle_06_load_data as o6
+from track_oracle import oracle_06_pipeline as pl
 
 ROOT = Path(__file__).resolve().parent.parent
 SIX = ("createdby", "createddate", "modifiedby", "modifieddate", "createddate_m", "createdby_m")
@@ -27,7 +27,7 @@ def test_the_six_columns_have_the_exact_types_and_defaults():
 
 
 def test_vsam_ddl_has_all_six_and_keeps_legacy_variants():
-    from vsam.common_schema import build_table_ddl
+    from track_vsam.common_schema import build_table_ddl
     cols = [{"col_name": "ID", "sql_type": "integer"}, {"col_name": "created_at", "sql_type": "timestamp"},
             {"col_name": "created_by", "sql_type": "text"}]
     pre, _ = build_table_ddl("s", "t", cols, ["id"])
@@ -39,7 +39,7 @@ def test_vsam_ddl_has_all_six_and_keeps_legacy_variants():
 
 
 def test_oracle_generator_uses_the_audit_module():
-    src = (ROOT / "oracle" / "oracle_04_generate_ddl.py").read_text()
+    src = (ROOT / "track_oracle" / "oracle_04_generate_ddl.py").read_text()
     assert "sweep_audit.create_table_lines" in src and "sweep_audit.trigger_sql" in src
     assert "CURRENT_USER" not in src and "fn_update_audit_timestamp" not in src
 
@@ -184,7 +184,7 @@ def test_the_audit_trigger_does_not_block_fast_bulk(loader, gz_file):
 # =============================================================== reconcile / check
 @pytest.mark.integration
 def test_missing_audit_columns_are_reported(pg_db):
-    from sweep_reconcile import missing_audit_columns
+    from engine.checks.sweep_reconcile import missing_audit_columns
     c.run_psql("CREATE SCHEMA IF NOT EXISTS ai; DROP TABLE IF EXISTS ai.t; CREATE TABLE ai.t (id int, createdby varchar(40))")
     assert missing_audit_columns("ai", "t", c.PGDATABASE) == sorted(set(SIX) - {"createdby"})
     c.run_psql(au.add_columns_sql("ai", "t"))

@@ -25,11 +25,11 @@ sweep = "sweep:main"
 [tool.setuptools]
 # SWEEP resolves its inputs/outputs relative to the repository checkout, so install it editable:
 #   pip install -e .
-py-modules = [
-    "sweep", "sweep_bg", "sweep_common", "sweep_dashboard", "sweep_format",
-    "sweep_jobs", "sweep_metrics", "sweep_platform", "sweep_streaming",
+py-modules = ["sweep", "make_package"]
+packages = [
+    "engine", "engine.core", "engine.pipeline", "engine.evolution", "engine.checks", "engine.monitor",
+    "track_oracle", "track_vsam",
 ]
-packages = ["oracle", "vsam"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

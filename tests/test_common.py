@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-import sweep_common as c
+import engine.core.sweep_common as c
 
 
 def test_version_is_6_0_0():

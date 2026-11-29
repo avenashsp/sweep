@@ -56,7 +56,7 @@ python3 sweep.py logs --track oracle -f
 python3 sweep.py logs --track oracle -n 100
 
 # View a specific log file in the oracle logs directory
-python3 sweep.py logs --file oracle/logs/SWEEPB_oracle_06_load_data_20261108_154430.log
+python3 sweep.py logs --file track_oracle/logs/SWEEPB_oracle_06_load_data_20261108_154430.log
 ```
 
 ### Clean Cancellation (`stop`)
@@ -105,17 +105,17 @@ python3 sweep.py oracle extract --bg
 python3 sweep.py oracle extract --owners BSS01001,BSS01002
 
 # Specify a custom Oracle DDL dump file path
-python3 sweep.py oracle extract --file oracle/inputs/oracle_dump/oracle_master_ddl.sql
+python3 sweep.py oracle extract --file track_oracle/inputs/oracle_dump/oracle_master_ddl.sql
 
 # Standalone module equivalent (run from the repository root):
-python3 -m oracle.oracle_01_extract_mtd --owners BSS01001 --bg
+python3 -m track_oracle.oracle_01_extract_mtd --owners BSS01001 --bg
 ```
 
-* **Inputs**: `oracle/inputs/oracle_dump/*.sql` (or `--file`)
-* **Outputs**: `oracle/outputs/oracle_metadata/oracle_01_metadata_{tables,constraints,indexes,partitions,table_stats,sequences,objects}.csv`
+* **Inputs**: `track_oracle/inputs/oracle_dump/*.sql` (or `--file`)
+* **Outputs**: `track_oracle/outputs/oracle_metadata/oracle_01_metadata_{tables,constraints,indexes,partitions,table_stats,sequences,objects}.csv`
 * **NOT NULL (6.2.2)**: every NOT NULL column gets ONE `NOT_NULL` row (`NN_<table>_<column>`) in `oracle_01_metadata_constraints.csv` - whether the dump declares it inline in `CREATE TABLE` (`"BALANCE" NUMBER(15,2) DEFAULT 0 NOT NULL ENABLE`) or later with `ALTER TABLE ... MODIFY ("STATUS" DEFAULT 'A' NOT NULL ENABLE)`. A column that both declare is written once. Primary-key and identity columns get none (the key / the identity already enforces it). The `nullable` flag of `oracle_01_metadata_tables.csv` still shows the `CREATE TABLE` definition only.
-* **Report**: `oracle/reports/<db>_oracle_01_extract_report_<timestamp>.xlsx`
-* **Log**: `oracle/logs/<db>_oracle_01_extract_<timestamp>.log`
+* **Report**: `track_oracle/reports/<db>_oracle_01_extract_report_<timestamp>.xlsx`
+* **Log**: `track_oracle/logs/<db>_oracle_01_extract_<timestamp>.log`
 
 ---
 
@@ -136,13 +136,13 @@ python3 sweep.py oracle inventory --s3 "s3://your-migration-bucket/oracle-migrat
 python3 sweep.py oracle inventory --owners BSS01001 --tables BROKERACCOUNTDETAIL
 
 # Standalone module equivalent (run from the repository root):
-python3 -m oracle.oracle_02_inventory --owners BSS01001
+python3 -m track_oracle.oracle_02_inventory --owners BSS01001
 ```
 
 * **Inputs**: `ORACLE_S3_BUCKET`, Step 01 metadata extracts
-* **Outputs**: `oracle/outputs/oracle_02_s3_file_map.csv` (file-to-table map, ordered smallest to largest; a legacy copy `s3_file_map.csv` is also written)
-* **Report**: `oracle/reports/<db>_oracle_02_inventory_report_<timestamp>.xlsx`
-* **Log**: `oracle/logs/<db>_oracle_02_inventory_<timestamp>.log`
+* **Outputs**: `track_oracle/outputs/oracle_02_s3_file_map.csv` (file-to-table map, ordered smallest to largest; a legacy copy `s3_file_map.csv` is also written)
+* **Report**: `track_oracle/reports/<db>_oracle_02_inventory_report_<timestamp>.xlsx`
+* **Log**: `track_oracle/logs/<db>_oracle_02_inventory_<timestamp>.log`
 
 ---
 
@@ -163,13 +163,13 @@ python3 sweep.py oracle gate --tables BROKERACCOUNTDETAIL,SECURITYMASTER
 python3 sweep.py oracle gate --max-tables 10
 
 # Standalone module equivalent (run from the repository root):
-python3 -m oracle.oracle_03_type_gate --rows 1000
+python3 -m track_oracle.oracle_03_type_gate --rows 1000
 ```
 
 * **Inputs**: S3 CSV files, Step 01 extracts, `oracle_02_s3_file_map.csv`
-* **Outputs**: `oracle/outputs/oracle_03_gate_results.csv`, `oracle_03_gate_pass_tables.txt` (tables with no BLOCK findings; unprefixed legacy copies are also written)
-* **Report**: `oracle/reports/<db>_oracle_03_type_gate_report_<timestamp>.xlsx`
-* **Log**: `oracle/logs/<db>_oracle_03_type_gate_<timestamp>.log`
+* **Outputs**: `track_oracle/outputs/oracle_03_gate_results.csv`, `oracle_03_gate_pass_tables.txt` (tables with no BLOCK findings; unprefixed legacy copies are also written)
+* **Report**: `track_oracle/reports/<db>_oracle_03_type_gate_report_<timestamp>.xlsx`
+* **Log**: `track_oracle/logs/<db>_oracle_03_type_gate_<timestamp>.log`
 
 ---
 
@@ -187,16 +187,16 @@ python3 sweep.py oracle gen-ddl --bg
 python3 sweep.py oracle gen-ddl --owners BSS01001 --tables BROKERACCOUNTDETAIL
 
 # Standalone module equivalent (run from the repository root):
-python3 -m oracle.oracle_04_generate_ddl --owners BSS01001
+python3 -m track_oracle.oracle_04_generate_ddl --owners BSS01001
 ```
 
 * **Inputs**: Step 01 metadata extracts (and the dump file for view/trigger translation)
 * **Outputs** (one set per schema):
-  - `oracle/outputs/pre_load/<schema>_tables.sql` (bare tables + partitions)
-  - `oracle/outputs/post_load/<schema>_unique_and_pk.sql`, `_alter_statements.sql`, `_indexes.sql`, `_fk_not_valid.sql`, `_fk_validate.sql`, `_views.sql`, `_triggers.sql`
+  - `track_oracle/outputs/pre_load/<schema>_tables.sql` (bare tables + partitions)
+  - `track_oracle/outputs/post_load/<schema>_unique_and_pk.sql`, `_alter_statements.sql`, `_indexes.sql`, `_fk_not_valid.sql`, `_fk_validate.sql`, `_views.sql`, `_triggers.sql`
   - every `NOT_NULL` row of Step 01 (inline and `MODIFY`) becomes `ALTER TABLE ... ALTER COLUMN ... SET NOT NULL` in `_alter_statements.sql`; the bare tables of `pre_load` carry no NOT NULL, so the loader can reject bad rows instead of failing on them. CHECK constraints are added `NOT VALID` on purpose (validation is skipped per policy).
-* **Report**: `oracle/reports/<db>_oracle_04_generate_ddl_report_<timestamp>.xlsx`
-* **Log**: `oracle/logs/<db>_oracle_04_generate_ddl_<timestamp>.log`
+* **Report**: `track_oracle/reports/<db>_oracle_04_generate_ddl_report_<timestamp>.xlsx`
+* **Log**: `track_oracle/logs/<db>_oracle_04_generate_ddl_<timestamp>.log`
 
 ---
 
@@ -217,14 +217,14 @@ python3 sweep.py oracle apply-ddl --schemas BSS01001,BSS01002
 python3 sweep.py oracle apply-ddl --skip-meta
 
 # Standalone module equivalent (run from the repository root):
-python3 -m oracle.oracle_05_apply_ddl --schemas BSS01001
+python3 -m track_oracle.oracle_05_apply_ddl --schemas BSS01001
 ```
 
-* **Inputs**: `oracle/inputs/sweep_meta.sql`, `oracle/outputs/pre_load/*_tables.sql`
+* **Inputs**: `track_oracle/inputs/sweep_meta.sql`, `track_oracle/outputs/pre_load/*_tables.sql`
 * **Target DB**: Provisions the `sweep_ctl` control tables (`oracle_load_log`, `vsam_load_log`, ...), target schemas, and bare tables
 * **Exit code**: non-zero if any DDL script failed (the remaining scripts are still attempted and listed in the report)
-* **Report**: `oracle/reports/<db>_oracle_05_apply_ddl_report_<timestamp>.xlsx`
-* **Log**: `oracle/logs/<db>_oracle_05_apply_ddl_<timestamp>.log`
+* **Report**: `track_oracle/reports/<db>_oracle_05_apply_ddl_report_<timestamp>.xlsx`
+* **Log**: `track_oracle/logs/<db>_oracle_05_apply_ddl_<timestamp>.log`
 
 ---
 
@@ -263,10 +263,10 @@ python3 sweep.py oracle load-data --max-size-mb 100 --workers 4 --bg
 python3 sweep.py oracle load-data --min-size-mb 1000 --workers 2 --bg
 
 # Standalone module equivalent (run from the repository root):
-python3 -m oracle.oracle_06_load_data --workers 4 --bg
+python3 -m track_oracle.oracle_06_load_data --workers 4 --bg
 ```
 
-* **Inputs**: S3 CSV files, `oracle/outputs/oracle_02_s3_file_map.csv`, the foreign keys of `oracle/outputs/metadata/oracle_01_metadata_constraints.csv`, `sweep_stream.sh`
+* **Inputs**: S3 CSV files, `track_oracle/outputs/oracle_02_s3_file_map.csv`, the foreign keys of `track_oracle/outputs/metadata/oracle_01_metadata_constraints.csv`, `sweep_stream.sh`
 * **Outputs**: Data committed to Aurora PostgreSQL; audit logged in `sweep_ctl.oracle_load_log`; rejected rows in `sweep_ctl.load_rejects`
 * **Load order**: parent tables first. The dependency graph comes from the foreign keys extracted in Step 01 (the target tables have none yet on Day-1) plus any live foreign keys in PostgreSQL. Tables are loaded **level by level** (level 0 = tables that reference nobody); all files of a level finish before the next level starts, with parallel workers inside a level. Self-references and cycles share one level. Foreign keys stay enabled and the `FK_MISSING` check stays; the ordering removes the false orphans. With `--fast-bulk` the files are loaded smallest to largest instead.
 * **Temp storage / chunked load**: the staged path keeps the rows in temp tables, which live on the instance's local storage. Files of at least `--chunk-min-mb` (default 256 MB compressed) are therefore staged in chunks of `--chunk-rows` records (default 2,000,000) **inside the same single transaction**: each chunk is validated and applied, then its temp tables are emptied, so temp storage holds one chunk instead of the whole file. Counts, rejects, the reject limit, the ledger (`load_history`) and the row-count check are cumulative over all chunks; the delta is captured under **one sequence number and one `delta_registry` entry per file** (the union of all chunks; an empty target table or `--full` is still registered as one full copy); FE column rules work in chunks too. One difference from a single pass: a duplicate key that appears in two different chunks is applied as an update (last row wins) instead of being dropped as `DUP_IN_FILE`; the loaded data is the same. `promote` never chunks. The report column `load_path` shows `fast bulk`, `staged` or `staged, chunked` per file.
@@ -281,8 +281,8 @@ python3 -m oracle.oracle_06_load_data --workers 4 --bg
 * **Atomicity**: each file is one transaction (staging, validation, upsert, `oracle_load_log` row, delta capture, `COMMIT`); a failed or truncated stream leaves no rows behind. File names are shell-quoted, so keys with spaces, quotes or `;` are safe.
 * **Safety**: a failed "is the table empty?" / "does it have a PK?" lookup fails the file instead of guessing. Each file is bounded by `SWEEP_LOAD_TIMEOUT` (default 6 h). PostgreSQL 16 or later is required (`pg_input_is_valid`).
 * **Exit code**: non-zero if any file failed
-* **Report**: `oracle/reports/<db>_oracle_06_load_data_report_<timestamp>.xlsx`
-* **Log**: `oracle/logs/<db>_oracle_06_load_data_<timestamp>.log`
+* **Report**: `track_oracle/reports/<db>_oracle_06_load_data_report_<timestamp>.xlsx`
+* **Log**: `track_oracle/logs/<db>_oracle_06_load_data_<timestamp>.log`
 
 ---
 
@@ -308,13 +308,13 @@ python3 sweep.py oracle load-obj --stage all --schemas BSS01001 --bg
 python3 sweep.py oracle load-obj --stage all --only-loaded
 
 # Standalone module equivalent (run from the repository root):
-python3 -m oracle.oracle_07_load_objects --stage all --bg
+python3 -m track_oracle.oracle_07_load_objects --stage all --bg
 ```
 
-* **Inputs**: `oracle/outputs/post_load/<schema>_*.sql` (parsed by `oracle/oracle_07_parser.py`)
+* **Inputs**: `track_oracle/outputs/post_load/<schema>_*.sql` (parsed by `track_oracle/oracle_07_parser.py`)
 * **Target DB**: Builds PK constraints, indexes, foreign keys, views, triggers
-* **Report**: `oracle/reports/<db>_oracle_07_load_objects_report_<timestamp>.xlsx`
-* **Log**: `oracle/logs/<db>_oracle_07_load_objects_<timestamp>.log`
+* **Report**: `track_oracle/reports/<db>_oracle_07_load_objects_report_<timestamp>.xlsx`
+* **Log**: `track_oracle/logs/<db>_oracle_07_load_objects_<timestamp>.log`
 
 ---
 
@@ -335,18 +335,18 @@ python3 sweep.py oracle validate --schemas BSS01001
 python3 sweep.py oracle validate --tables BROKERACCOUNTDETAIL,SECURITYMASTER
 
 # Specify custom master Oracle SQL dump file (auto-extracts if metadata CSVs are missing)
-python3 sweep.py oracle validate --file oracle/inputs/oracle_dump/oracle_master_ddl.sql
+python3 sweep.py oracle validate --file track_oracle/inputs/oracle_dump/oracle_master_ddl.sql
 
 # Standalone module equivalent (run from the repository root):
-python3 -m oracle.oracle_08_validate --exact-counts
+python3 -m track_oracle.oracle_08_validate --exact-counts
 ```
 
 * **Inputs**: Oracle metadata extracts, PostgreSQL catalog, `sweep_ctl.oracle_load_log`
 * **Outputs**: Multi-tab parity audit Excel report (11 tabs, see `docs/sweep_outputs.md`)
 * **Nullability (6.2.2)**: a column is NOT NULL in Oracle when its `CREATE TABLE` says so OR a `NOT_NULL` constraint row exists (from `ALTER ... MODIFY ... NOT NULL` and the rows Step 01 writes for the inline ones); PostgreSQL is compared with that combined value (`NULLABILITY_MISMATCH` otherwise; the FE overlay still turns an FE-explained difference into `FE_CHANGED`). The constraint comparison skips the `NOT_NULL`, `DEFAULT` and `RAW_ALTER` rows - they are column rules, checked by the column comparison, not constraints of `pg_constraint`. A CHECK constraint that is `NOT VALID` by policy is reported `NOT_VALIDATED_BY_POLICY` (informational, not a discrepancy, counted as matched, counted in the Executive Summary); an unvalidated foreign key stays `CONSTRAINT_NOT_VALIDATED`.
 * **Exit code**: `0` only when the audit verdict is `PASS - 100% PARITY ACHIEVED`; `1` otherwise
-* **Report**: `oracle/reports/<db>_oracle_08_validate_report_<timestamp>.xlsx`
-* **Log**: `oracle/logs/<db>_oracle_08_validate_<timestamp>.log`
+* **Report**: `track_oracle/reports/<db>_oracle_08_validate_report_<timestamp>.xlsx`
+* **Log**: `track_oracle/logs/<db>_oracle_08_validate_<timestamp>.log`
 
 ---
 
