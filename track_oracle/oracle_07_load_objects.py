@@ -43,7 +43,7 @@ from engine.core.sweep_common import (
 )
 
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
-from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer, manifest_tables
+from engine.pipeline.sweep_layers import KINDS, add_layer_arg, ensure_layer, read_manifest
 from engine.evolution.sweep_fwd_ddl import fe_reason, load_fe_changes
 from track_oracle.oracle_07_parser import parse_sql_file_blocks, simplify_case_to_coalesce
 
@@ -136,6 +136,7 @@ def get_existing_catalog_objects():
         "constraints": set(),           # (schema, conname) and (schema, table, conname)
         "validated_constraints": set(), # (schema, conname)
         "indexes": set(),               # (schema, relname) and (schema, table, relname)
+        "attached_indexes": set(),      # (schema, relname) of an index that is attached to a parent (partition) index
         "views": set(),                 # (schema, relname)
         "triggers": set()               # (schema, table, tgname) and (schema, tgname)
     }
@@ -174,6 +175,11 @@ def get_existing_catalog_objects():
             iname = r["iname"].lower()
             catalog["indexes"].add((s, iname))
             catalog["indexes"].add((s, t, iname))
+
+        sql_att = ("SELECT LOWER(n.nspname) AS s, LOWER(c.relname) AS iname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid "
+                   "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'i'")
+        for r in query_db_dicts(sql_att):
+            catalog["attached_indexes"].add((r["s"].lower(), r["iname"].lower()))
 
         # 3. Existing Views
         sql_views = (
@@ -266,7 +272,11 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
     all_script_results = []
     all_object_actions = []
     fe = load_fe_changes()          # what applied FE files changed in this database
-    listed = manifest_tables(layer) if (layer is not None and layer.manifest_path.exists()) else None   # None = no restriction
+    # objects (indexes, constraints, triggers, ...) are applied to every table of the manifest INCLUDING the partition children (kind=partition);
+    # the children carry no data of their own in a load or promote (the parent routes the rows), but they need their indexes attached to the parent's
+    listed = ({(r["schema"], r["table"]) for r in read_manifest(layer, kinds=KINDS)}
+              if (layer is not None and layer.manifest_path.exists()) else None)   # None = no restriction
+    index_table = {}        # (schema, index name) -> table, from the CREATE INDEX statements seen so far (an ATTACH names only indexes)
 
     logger.info("Connecting to target database to evaluate tables and existing objects...")
     logger.info(f"Target Database: {PGUSER}@{PGHOST}:{PGPORT}/{PGDATABASE}")
@@ -326,6 +336,12 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
                 if obj_type == "SESSION":
                     session_headers.append(b["sql"])
                     continue
+
+                if obj_type == "INDEX":
+                    index_table[(s_name, o_name)] = t_name
+                elif obj_type == "INDEX_ATTACH":
+                    t_name = index_table.get((s_name, o_name), "")      # the child table the index belongs to
+                    b["table"] = t_name
 
                 target_table_id = f"{s_name}.{t_name}" if t_name else ""
 
@@ -400,9 +416,9 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
                         already_exists = True
                         exists_reason = f"Index {s_name}.{o_name} already exists."
                 elif obj_type == "INDEX_ATTACH":
-                    if (s_name, o_name) in catalog_objects["indexes"]:
+                    if (s_name, o_name) in catalog_objects["attached_indexes"]:
                         already_exists = True
-                        exists_reason = f"Child index {s_name}.{o_name} already exists/attached."
+                        exists_reason = f"Child index {s_name}.{o_name} is already attached."
                 elif obj_type == "VIEW":
                     if (s_name, o_name) in catalog_objects["views"]:
                         already_exists = True
@@ -528,6 +544,8 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
                             catalog_objects["indexes"].add((s_name, o_name))
                             if t_name:
                                 catalog_objects["indexes"].add((s_name, t_name, o_name))
+                        elif obj_type == "INDEX_ATTACH":
+                            catalog_objects["attached_indexes"].add((s_name, o_name))
                         elif obj_type == "VIEW":
                             catalog_objects["views"].add((s_name, o_name))
                         elif obj_type == "TRIGGER":
