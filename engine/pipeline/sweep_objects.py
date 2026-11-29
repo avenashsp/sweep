@@ -327,6 +327,26 @@ def apply_objects(layer, only=None, dry_run=False):
     for r, why in ineligible:
         if r in active:
             results.append({"object_type": r["object_type"], "schema": r["schema"], "name": r["name"], "status": "NOT_ELIGIBLE", "message": f"not eligible: {why}"})
+    by_key = {(x["schema"], x["name"]): x for x in order}
+    ddl_of = {}                                   # DDL text of the objects tried so far (dry run: a dependent object is tried together with them)
+    failed = set()                                # (schema, name) of the objects that failed in this run
+
+    def _pending_deps(x, seen=None):
+        """The not-yet-created objects of this run that `x` reads, dependencies first (dry run only: nothing is committed, so they are created
+        inside the trial transaction of `x`)."""
+        seen = set() if seen is None else seen
+        out = []
+        for dep in x["reads"]:
+            k = tuple(dep.split(".", 1))
+            d = by_key.get(k)
+            if d is None or k in seen or k not in ddl_of:
+                continue
+            seen.add(k)
+            out += _pending_deps(d, seen)
+            if not object_exists(d):
+                out.append(k)
+        return out
+
     for r in order:
         res = {"object_type": r["object_type"], "schema": r["schema"], "name": r["name"], "status": "", "message": ""}
         results.append(res)
@@ -345,10 +365,21 @@ def apply_objects(layer, only=None, dry_run=False):
         body = sql.rstrip()
         if not body.endswith(";"):                       # the COMMIT / ROLLBACK must never become part of the last statement
             body += ";"
-        out = run_psql_script("\\set ON_ERROR_STOP on\nBEGIN;\n" + body + "\n" + ("ROLLBACK;\n" if dry_run else "COMMIT;\n"))
+        key = (r["schema"], r["name"])
+        deps_sql = ""
+        if dry_run:
+            bad = [".".join(k) for k in (tuple(d.split(".", 1)) for d in r["reads"]) if k in failed]
+            if bad:
+                failed.add(key)
+                res.update(status="TRIAL_SKIPPED", message=f"not tried: it reads {', '.join(bad)}, which failed in this dry run")
+                continue
+            deps_sql = "".join(ddl_of[k].rstrip().rstrip(";") + ";\n" for k in _pending_deps(r))   # earlier objects it reads, created in the same trial
+            ddl_of[key] = body
+        out = run_psql_script("\\set ON_ERROR_STOP on\nBEGIN;\n" + deps_sql + body + "\n" + ("ROLLBACK;\n" if dry_run else "COMMIT;\n"))
         if out.returncode != 0:
             msg = clip_error(out.stderr or out.stdout or "psql failed")
             res.update(status="FAILED", message=msg)
+            failed.add(key)
             if not dry_run:
                 _log(layer.name, r, "FAILED", msg, sha)
             continue

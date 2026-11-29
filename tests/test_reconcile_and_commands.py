@@ -332,6 +332,33 @@ def test_apply_objects_dry_run_is_a_rolled_back_trial_and_a_failure_does_not_sto
     assert psql(env.dbs["silver"], "SELECT string_agg(name || ':' || status, ',' ORDER BY name) FROM sweep_ctl.object_log") == "broken:FAILED,fine:APPLIED,good:APPLIED"
 
 
+def test_apply_objects_dry_run_tries_a_view_on_a_view_with_its_base_view_and_rolls_everything_back(chain_env):
+    env = chain_env
+    _objects_env(env)
+    rows = [_obj("top", ["app.mid"]), _obj("mid", ["app.base"]), _obj("base", ["app.t"])]            # listed top-first: the order comes from the reads
+    _ddl(rows[0], "CREATE OR REPLACE VIEW app.top AS SELECT id FROM app.mid")
+    _ddl(rows[1], "CREATE OR REPLACE VIEW app.mid AS SELECT id FROM app.base")
+    _ddl(rows[2], "CREATE OR REPLACE VIEW app.base AS SELECT id FROM app.t")
+    sl.write_objects("silver", rows)
+    trial = _run_objects("silver", dry_run=True)
+    assert {k: v["status"] for k, v in trial.items()} == {"app.base": "TRIAL_OK", "app.mid": "TRIAL_OK", "app.top": "TRIAL_OK"}, trial
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app'") == "0"                 # nothing was kept
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.object_log") == "0"
+
+
+def test_apply_objects_dry_run_does_not_try_what_reads_a_view_that_failed(chain_env):
+    env = chain_env
+    _objects_env(env)
+    rows = [_obj("broken", ["app.t"]), _obj("child", ["app.broken"]), _obj("other", ["app.t"])]
+    _ddl(rows[0], "CREATE OR REPLACE VIEW app.broken AS SELECT nope FROM app.t")
+    _ddl(rows[1], "CREATE OR REPLACE VIEW app.child AS SELECT id FROM app.broken")
+    _ddl(rows[2], "CREATE OR REPLACE VIEW app.other AS SELECT id FROM app.t")
+    sl.write_objects("silver", rows)
+    trial = _run_objects("silver", dry_run=True)
+    assert trial["app.broken"]["status"] == "FAILED" and trial["app.other"]["status"] == "TRIAL_OK"
+    assert trial["app.child"]["status"] == "TRIAL_SKIPPED" and "app.broken" in trial["app.child"]["message"]
+
+
 def test_a_report_only_layer_creates_nothing_and_lists_missing_and_extra_objects(chain_env):
     env = chain_env
     _objects_env(env, "CREATE VIEW app.app_made AS SELECT 1 AS x;")
