@@ -25,7 +25,13 @@ from sweep_merge import atomic_write_csv
 logger = get_logger("sweep_layers", to_file=False)
 
 LAYERS_FILE = Path(os.environ.get("SWEEP_LAYERS_FILE") or (BASE_DIR / "sweep_layers.json"))
-MANIFEST_FIELDS = ["track", "schema", "table", "promote_mode", "conflict_policy", "enabled"]
+MANIFEST_FIELDS = ["track", "schema", "table", "promote_mode", "conflict_policy", "enabled", "kind", "parent"]
+KINDS = ("table", "partitioned", "partition")           # kind of a manifest row (7.0.0); an old manifest without the column = table
+DATA_KINDS = ("table", "partitioned")                   # what every consumer sees by default: tables and partitioned parents, never the children
+OBJECT_FIELDS = ["object_type", "schema", "name", "reads", "source", "enabled", "note"]
+OBJECT_TYPES = ("view", "materialized_view", "sequence", "function", "procedure", "trigger", "type")
+OBJECT_SOURCES = ("oracle_dump", "fe", "model", "manual")
+OBJECTS_MODES = ("apply", "report")
 TRACKS = ("oracle", "vsam", "model_output")
 PROMOTE_MODES = ("upsert", "replace", "insert_only")
 CONFLICT_POLICIES = ("source_wins", "keep_target")
@@ -49,11 +55,18 @@ class Layer:
     lock_timeout: str = "30s"
     statement_timeout: str = "0"
     conflict_policy: str = "source_wins"
+    objects: str = ""                    # "apply" (apply-objects creates the layer's views and other objects) | "report" (only reports; default for the last layer)
     downstream: str = field(default=None)
 
     @property
     def manifest_path(self):
         p = Path(self.manifest or f"layers/{self.name}_tables.csv")
+        return p if p.is_absolute() else _root() / p
+
+    @property
+    def objects_path(self):
+        """layers/<layer>_objects.csv: the schema-level objects (views, sequences, functions ...) of the layer (7.0.0)."""
+        p = Path(f"layers/{self.name}_objects.csv")
         return p if p.is_absolute() else _root() / p
 
     @property
@@ -92,6 +105,11 @@ def load_layers(path=None):
             raise LayerError(f"layer {l.name!r}: upstream must be {expected!r} (layers are listed in chain order), got {l.upstream!r}")
         if i:
             layers[i - 1].downstream = l.name
+        if l.objects and l.objects not in OBJECTS_MODES:
+            raise LayerError(f"layer {l.name!r}: \"objects\" must be one of {', '.join(OBJECTS_MODES)} (got {l.objects!r})")
+    for i, l in enumerate(layers):
+        if not l.objects:                # default: every layer applies its objects except the LAST one (gold = owned by the application): it only reports
+            l.objects = "report" if i == len(layers) - 1 else "apply"
     return layers
 
 
@@ -270,8 +288,12 @@ def _truthy(v):
     return str(v).strip().lower() in ("1", "true", "t", "yes", "y")
 
 
-def read_manifest(layer, include_disabled=False):
-    """Rows of layers/<layer>_tables.csv (schema / table lower-cased). [] when the manifest does not exist."""
+def read_manifest(layer, include_disabled=False, kinds=DATA_KINDS):
+    """
+    Rows of layers/<layer>_tables.csv (schema / table lower-cased). [] when the manifest does not exist.
+    `kinds` (default: tables and partitioned parents) says which rows the caller wants; the partition children (kind=partition) are only
+    returned to a caller that asks for them (`manifest_rows`). An old manifest without the kind / parent columns means kind=table.
+    """
     layer = layer if isinstance(layer, Layer) else get_layer(layer)
     path = layer.manifest_path
     if not path.exists():
@@ -288,15 +310,37 @@ def read_manifest(layer, include_disabled=False):
                 "promote_mode": (r.get("promote_mode") or "upsert").strip().lower(),
                 "conflict_policy": (r.get("conflict_policy") or layer.conflict_policy).strip().lower(),
                 "enabled": _truthy(r.get("enabled", "true")),
+                "kind": (r.get("kind") or "table").strip().lower(),
+                "parent": (r.get("parent") or "").strip().lower(),
             }
-            if include_disabled or row["enabled"]:
+            if (include_disabled or row["enabled"]) and (row["kind"] in kinds or row["kind"] not in KINDS):     # an unknown kind is never hidden: validation reports it
                 rows.append(row)
     return rows
 
 
+def manifest_rows(layer, kinds=DATA_KINDS, include_disabled=False):
+    """The ONE helper every consumer of the tables manifest uses to say which kinds of rows it wants (default: tables + partitioned parents)."""
+    return read_manifest(layer, include_disabled=include_disabled, kinds=kinds)
+
+
 def validate_manifest_rows(rows, name="manifest"):
     problems = []
+    seen = set()
+    listed = {(r["schema"], r["table"]) for r in rows}
     for r in rows:
+        key = (r["track"], r["schema"], r["table"])
+        if key in seen:
+            problems.append(f"{r['schema']}.{r['table']}: duplicate row (track {r['track']})")
+        seen.add(key)
+        kind = r.get("kind", "table")
+        if kind not in KINDS:
+            problems.append(f"{r['schema']}.{r['table']}: unknown kind {kind!r} (one of {', '.join(KINDS)})")
+        elif kind == "partition":
+            parent = r.get("parent", "")
+            if not parent or "." not in parent:
+                problems.append(f"{r['schema']}.{r['table']}: a partition row needs parent = schema.table of its parent")
+            elif tuple(parent.split(".", 1)) not in listed:
+                problems.append(f"{r['schema']}.{r['table']}: parent {parent} is not in the same manifest")
         if r["track"] not in TRACKS:
             problems.append(f"{r['schema']}.{r['table']}: unknown track {r['track']!r}")
         if r["promote_mode"] not in PROMOTE_MODES:
@@ -308,7 +352,7 @@ def validate_manifest_rows(rows, name="manifest"):
 
 
 def manifest_tables(layer):
-    """{(schema, table): row} of the ENABLED tables of a layer."""
+    """{(schema, table): row} of the ENABLED tables and partitioned parents of a layer (partition children are not listed)."""
     return {(r["schema"], r["table"]): r for r in read_manifest(layer)}
 
 
@@ -321,7 +365,8 @@ def write_manifest(layer, rows, *, force=False):
     if path.exists():
         (path.with_name(path.name + ".bak")).write_bytes(path.read_bytes())
     ordered = sorted(rows, key=lambda r: (r["track"], r["schema"], r["table"]))
-    atomic_write_csv(path, [{**r, "enabled": "true" if r.get("enabled", True) else "false"} for r in ordered], MANIFEST_FIELDS)
+    atomic_write_csv(path, [{**r, "kind": r.get("kind", "table"), "parent": r.get("parent", ""),
+                             "enabled": "true" if r.get("enabled", True) else "false"} for r in ordered], MANIFEST_FIELDS)
     return path
 
 
@@ -345,3 +390,54 @@ def restrict_to_manifest(layer, pairs, log=None, what="DDL"):
     if dropped:
         (log or logger).info(f"layer {layer.name}: {dropped} table(s) are not in the manifest and are left alone")
     return kept
+
+
+# -----------------------------------------------------------------------------
+# objects manifest (7.0.0): layers/<layer>_objects.csv - views and other schema-level objects
+# -----------------------------------------------------------------------------
+def read_objects(layer, include_disabled=False):
+    """Rows of layers/<layer>_objects.csv: {object_type, schema, name, reads [schema.name], source, enabled, note}. [] when the file does not exist."""
+    layer = layer if isinstance(layer, Layer) else get_layer(layer)
+    path = layer.objects_path
+    if not path.exists():
+        return []
+    rows = []
+    with open(path, newline="", encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            if not (r.get("name") or "").strip() or not (r.get("schema") or "").strip():
+                continue
+            row = {"object_type": (r.get("object_type") or "").strip().lower(), "schema": r["schema"].strip().lower(), "name": r["name"].strip().lower(),
+                   "reads": [x.strip().lower() for x in (r.get("reads") or "").split(";") if x.strip()],
+                   "source": (r.get("source") or "manual").strip().lower(), "enabled": _truthy(r.get("enabled", "true")), "note": (r.get("note") or "").strip()}
+            if include_disabled or row["enabled"]:
+                rows.append(row)
+    return rows
+
+
+def validate_object_rows(rows, name="objects manifest"):
+    problems, seen = [], set()
+    for r in rows:
+        key = (r["object_type"], r["schema"], r["name"])
+        if key in seen:
+            problems.append(f"{r['schema']}.{r['name']}: duplicate {r['object_type']} row")
+        seen.add(key)
+        if r["object_type"] not in OBJECT_TYPES:
+            problems.append(f"{r['schema']}.{r['name']}: unknown object_type {r['object_type']!r} (one of {', '.join(OBJECT_TYPES)})")
+        if r["source"] not in OBJECT_SOURCES:
+            problems.append(f"{r['schema']}.{r['name']}: unknown source {r['source']!r} (one of {', '.join(OBJECT_SOURCES)})")
+    if problems:
+        raise LayerError(f"{name}: " + "; ".join(problems))
+
+
+def write_objects(layer, rows, *, path=None, force=False):
+    """Writes layers/<layer>_objects.csv (or `path`); an existing file is only replaced with force (a .bak is kept)."""
+    layer = layer if isinstance(layer, Layer) else get_layer(layer)
+    path = Path(path) if path else layer.objects_path
+    if path.exists() and not force:
+        raise LayerError(f"{path} exists: it is reviewed by people, so it is not overwritten (use --force to replace it; a .bak is kept)")
+    if path.exists():
+        (path.with_name(path.name + ".bak")).write_bytes(path.read_bytes())
+    ordered = sorted(rows, key=lambda r: (r["object_type"], r["schema"], r["name"]))
+    atomic_write_csv(path, [{**r, "reads": ";".join(r.get("reads") or []), "enabled": "true" if r.get("enabled", True) else "false",
+                             "note": r.get("note", "")} for r in ordered], OBJECT_FIELDS)
+    return path

@@ -12,8 +12,8 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from sweep_common import META_CONSTRAINTS_CSV, META_TABLES_CSV, VSAM_OUTPUTS_DIR, get_logger, norm_col
-from sweep_layers import LayerError, MANIFEST_FIELDS, _root, chain, load_layers, read_manifest, write_manifest
+from sweep_common import META_CONSTRAINTS_CSV, META_PARTITIONS_CSV, META_TABLES_CSV, VSAM_OUTPUTS_DIR, get_logger, norm_col, partition_child_names
+from sweep_layers import LayerError, MANIFEST_FIELDS, _root, chain, load_layers, manifest_rows, write_manifest
 from sweep_merge import atomic_write_csv, atomic_write_text
 
 logger = get_logger("sweep_layers_cmds", to_file=False)
@@ -61,15 +61,38 @@ def vsam_tables():
     return [(s, t, k) for (s, t), k in sorted(out.items())]
 
 
-def _row(track, schema, table, keyed, enabled=True):
+def oracle_partitions():
+    """{(schema, table): [child names]} of every partitioned Oracle table, the names from the ONE naming function Step 04 uses (partition_child_names:
+    one child per metadata row + the DEFAULT partition of a RANGE table without MAXVALUE)."""
+    groups = {}
+    try:
+        with open(META_PARTITIONS_CSV, newline="", encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                o, t = (r.get("owner") or "").strip(), (r.get("table_name") or "").strip()
+                if o and t:
+                    groups.setdefault((o.lower(), norm_col(t)), []).append(r)
+    except OSError:
+        return {}
+    return {key: partition_child_names(key[1], rows) for key, rows in groups.items()}
+
+
+def _row(track, schema, table, keyed, enabled=True, kind="table", parent=""):
     mode = "upsert" if keyed else ("replace" if track == "vsam" else "insert_only")
-    return {"track": track, "schema": schema, "table": table, "promote_mode": mode, "conflict_policy": "source_wins", "enabled": enabled}
+    return {"track": track, "schema": schema, "table": table, "promote_mode": mode, "conflict_policy": "source_wins", "enabled": enabled,
+            "kind": kind, "parent": parent}
 
 
 def draft_manifests():
     """{layer: [rows]} per the layout: bronze = all Oracle + all VSAM; silver = all Oracle (VSAM / outputs come from review);
     gold_backup and gold = all Oracle (model outputs come from review)."""
-    ora = [_row("oracle", s, t, k) for s, t, k in oracle_tables()]
+    parts = oracle_partitions()
+    ora = []
+    for s, t, k in oracle_tables():
+        if (s, t) in parts:             # a partitioned parent + one row per child (same track, promote_mode and conflict_policy as the parent)
+            ora.append(_row("oracle", s, t, k, kind="partitioned"))
+            ora += [_row("oracle", s, child, k, kind="partition", parent=f"{s}.{t}") for child in parts[(s, t)]]
+        else:
+            ora.append(_row("oracle", s, t, k))
     vsm = [_row("vsam", s, t, k) for s, t, k in vsam_tables()]
     layers = [l.name for l in load_layers()]
     drafts = {}
@@ -90,6 +113,13 @@ def init_manifests(force=False):
         path = write_manifest(layer, rows, force=True)
         logger.info(f"Drafted {path}: {len(rows)} table(s)")
         result[name] = (path, rows)
+    try:                                           # views and other schema-level objects (layers/<layer>_objects.csv)
+        from sweep_objects import draft_objects
+        for name, (opath, n) in draft_objects(load_layers(), force=force).items():
+            if opath:
+                logger.info(f"Drafted {opath}: {n} object(s)")
+    except (LayerError, OSError, RuntimeError) as e:
+        logger.warning(f"objects not drafted: {e}")
     try:                                           # the SWEEP_MODEL headers of data_models/ draft the silver VSAM tables and the model_output rows
         from sweep_models import models_dir
         if models_dir().is_dir() and any(models_dir().glob("*.py")):
@@ -215,7 +245,7 @@ def scan_models(models_dir=None, write=True):
             writes_by[k].add(rel)
 
     bronze = chain()[0]
-    bronze_rows = read_manifest(bronze, include_disabled=True)
+    bronze_rows = manifest_rows(bronze, include_disabled=True)
     vsam_known = {(r["schema"], r["table"]) for r in bronze_rows if r["track"] == "vsam"}
     vsam_by_name = defaultdict(set)
     for s, t in vsam_known:

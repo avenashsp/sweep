@@ -31,7 +31,7 @@ import sweep_audit
 import sweep_common as c
 from sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, psql_base_args, psql_env, q, query_db_dicts, run_psql, run_psql_script
 from sweep_delta import REGISTRY, ensure_delta_table
-from sweep_layers import (LayerError, chain, get_layer, layer_conn, read_manifest, same_credentials, use_layer, validate_manifest_rows)
+from sweep_layers import (DATA_KINDS, KINDS, LayerError, chain, get_layer, layer_conn, manifest_rows, read_manifest, same_credentials, use_layer, validate_manifest_rows)
 from sweep_loadpipe import (ensure_reject_table, history_insert_sql, load_table_meta, parse_output, persist_failed_file_rejects,
                             probe_trigger_mode, record_history_failure, sequence_sql)
 from sweep_fwd_rules import load_rules, resolve_columns, rules_for
@@ -520,6 +520,21 @@ def record_failure(src, tgt, mrow, delta, message, opts):
                            mrow["schema"], mrow["table"], message)
 
 
+def check_partition_children(tgt, mrow, partition_children):
+    """Before any row of a partitioned parent is moved: every child the manifest lists under it must exist under that parent in the target database."""
+    parent = f"{mrow['schema']}.{mrow['table']}"
+    want = partition_children.get(parent, [])
+    if not want:
+        return
+    have = {(r["cs"].lower(), r["ct"].lower()) for r in query_db_dicts(
+        f"SELECT cn.nspname AS cs, c.relname AS ct FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid JOIN pg_namespace cn ON cn.oid = c.relnamespace "
+        f"WHERE i.inhparent = to_regclass({lit(q(mrow['schema']) + '.' + q(mrow['table']))})", dbname=tgt.database)}
+    missing = [f"{s}.{t}" for s, t in want if (s, t) not in have]
+    if missing:
+        raise PromoteError(f"partition(s) {', '.join(missing[:5])}{' ...' if len(missing) > 5 else ''} listed in the {tgt.name} manifest under {parent} "
+                           f"do not exist in {tgt.database}: nothing was copied (create them: the DDL of Step 04 / a controlled migration)")
+
+
 def promote_table(src, tgt, mrow, opts, meta_cache):
     """Applies every pending delta of one table in sequence order; stops at the first failure. Returns a result dict."""
     name = f"{mrow['schema']}.{mrow['table']}"
@@ -534,6 +549,13 @@ def promote_table(src, tgt, mrow, opts, meta_cache):
     except (PromoteError, RuntimeError) as e:
         res.update(status="FAILED", message=clip_error(e))
         return res
+    if deltas and mrow.get("kind") == "partitioned" and not opts["dry_run"]:
+        try:
+            check_partition_children(tgt, mrow, opts.get("partition_children") or {})
+        except (PromoteError, RuntimeError) as e:
+            res.update(status="FAILED", message=clip_error(e))
+            logger.error(f"{name}: {res['message']}")
+            return res
     if deltas:
         try:                                    # a data model's DDL (new table / column / index) arrives before the rows
             if replay_model_ddl(src, tgt, mrow, opts):
@@ -585,11 +607,24 @@ def check_hop(from_layer, to_layer):
 def select_rows(src, tgt, tables, logger_=logger):
     """Manifest rows of the target (enabled) that the source layer also owns, narrowed by --tables."""
     from sweep_targeting import Selector, SelectorError, parse_table_ref
-    tgt_rows = read_manifest(tgt)
+    all_rows = manifest_rows(tgt, kinds=KINDS)             # every kind, to validate the manifest and to resolve partition children to their parent
+    tgt_rows = [r for r in all_rows if r["kind"] in DATA_KINDS]        # promote moves tables and partitioned parents only: data goes ONCE, through the parent
     if not tgt_rows:
         raise LayerError(f"layer {tgt.name} has no enabled tables: {tgt.manifest_path} is missing or empty "
                          f"(python3 sweep.py layers init-manifests)")
-    validate_manifest_rows(tgt_rows, str(tgt.manifest_path))
+    validate_manifest_rows(manifest_rows(tgt, kinds=KINDS, include_disabled=True), str(tgt.manifest_path))
+    child_parent = {(r["schema"], r["table"]): r["parent"] for r in all_rows if r["kind"] == "partition"}
+    resolved = []
+    for t in (tables or []):                     # --tables naming a child: the parent runs instead (a child on its own would copy the data twice)
+        sch, name = parse_table_ref(t)
+        hit = [(k, par) for k, par in child_parent.items() if k[1] == name and (sch is None or k[0] == sch)]
+        if hit:
+            for k, par in hit:
+                logger_.info(f"{k[0]}.{k[1]} is a partition of {par}: promote runs {par} (the data moves once, through the parent)")
+                resolved.append(par)
+        else:
+            resolved.append(t)
+    tables = list(dict.fromkeys(resolved))
     src_keys = {(r["schema"], r["table"]) for r in read_manifest(src)}
     sel = Selector(tables=[parse_table_ref(t) for t in (tables or [])])
     try:
@@ -646,7 +681,10 @@ def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, worker
         raise LayerError("source and target layer must use the same host, port, user and password for the cross-database transfer "
                          "(the source psql inherits the target's credentials); use ~/.pgpass or aligned sweep.<layer>.env files")
     results = []
-    opts = {"run_id": current_run_id(), "full": full, "dry_run": dry_run, "transport": None, "force_full_without_delta": force_full_without_delta,
+    pc = {}
+    for r in manifest_rows(tgt, kinds=("partition",)):
+        pc.setdefault(r["parent"], []).append((r["schema"], r["table"]))
+    opts = {"partition_children": pc, "run_id": current_run_id(), "full": full, "dry_run": dry_run, "transport": None, "force_full_without_delta": force_full_without_delta,
             "allow_ddl": allow_ddl}
     with use_layer(tgt):
         from sweep_layers import verify_database
@@ -813,8 +851,25 @@ def _fwd_args(layer=None, **kw):
     return argparse.Namespace(**ns)
 
 
+def _objects_stage(layer, dry_run):
+    """`layers apply-objects` for one layer inside the chain (7.0.0). Never fails the chain: a failed or ineligible object is only reported."""
+    import sweep_objects
+    from sweep_layers import verify_database
+    try:
+        with use_layer(layer):
+            verify_database(layer)
+            results = sweep_objects.apply_objects(layer, dry_run=dry_run)
+    except (LayerError, RuntimeError, SystemExit) as e:
+        logger.warning(f"chain: objects of {layer.name} not processed: {clip_error(e) if not isinstance(e, SystemExit) else 'layer guard'}")
+        return
+    bad = [r for r in results if r["status"] in ("FAILED", "NOT_ELIGIBLE", "NO_DDL", "FE_MISSING", "MISSING")]
+    logger.info(f"chain: objects of {layer.name} ({layer.objects}): {sweep_objects.summary_line(results)}")
+    for r in bad[:10]:
+        logger.warning(f"chain: object {r['schema']}.{r['name']} ({r['object_type']}) {r['status']}: {r['message']}")
+
+
 def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None, dry_run=False, skip_models=False, allow_ddl=False,
-              models_args=None):
+              models_args=None, skip_objects=False):
     """
     The order of a Day-2 run (schema first, then data, per layer):
       load bronze from S3 (raw, no FE files ever) -> data promote bronze -> silver -> fwd-ddl apply (silver) -> RUN THE DATA MODELS in silver ->
@@ -840,6 +895,8 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
         if subprocess.run(cmd, cwd=str(c.BASE_DIR), env=os.environ.copy()).returncode != 0:
             logger.error(f"chain stopped: the {names[0]} load failed")
             return EXIT_FAILED
+    if load_cmds and not skip_objects:
+        _objects_stage(layers[0], dry_run)                    # bronze: after the loads
     if not reached("silver"):
         return 0
     hops = list(zip(layers, layers[1:]))                      # bronze->silver, silver->gold_backup, gold_backup->gold
@@ -850,6 +907,8 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
                 if code != 0:
                     logger.error("chain stopped: a data model failed (nothing was promoted to gold_backup)")
                     return code
+            if reached("models") and not skip_objects:
+                _objects_stage(src, dry_run)                  # silver: after the models ran, so views on model outputs are created in the same run
             if not reached("gold_backup"):
                 return 0
             if not skip_models:
@@ -872,6 +931,8 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
         if code != 0:
             logger.error(f"chain stopped at {tgt.name}: {src.name} -> {tgt.name} had failures (later layers are not touched)")
             return code
+        if tgt.name != layers[1].name and not skip_objects:
+            _objects_stage(tgt, dry_run)                      # gold_backup / gold: after their promote
         if src.upstream is None:           # data reached the first FE layer (silver): now its FE files, schema AFTER the raw data of bronze
             logger.info(f"chain: FE (fwd-ddl) files of {tgt.name}")
             if fd.cmd_apply(_fwd_args(tgt.name, dry_run=dry_run, allow_ddl=allow_ddl or tgt.allow_ddl)) != 0:

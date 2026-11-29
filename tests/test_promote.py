@@ -386,3 +386,50 @@ def test_dry_run_reports_all_rows_as_inserted_for_an_empty_target(chain_env):
     results, code = env.promote("bronze", "silver", dry_run=True)
     assert code == 0 and [(r["inserted"], r["updated"], r["unchanged"]) for r in results] == [(3, 0, 0)]
     assert psql(env.dbs["silver"], "SELECT count(*) FROM app.customer") == "0"
+
+
+# ================================================================ 7.0.0: partition children in the manifest
+PART_DDL = ("CREATE SCHEMA app; CREATE TABLE app.part (id int, d int, v text, PRIMARY KEY (id, d)) PARTITION BY RANGE (d); "
+            "CREATE TABLE app.part1 PARTITION OF app.part FOR VALUES FROM (0) TO (10); CREATE TABLE app.part2 PARTITION OF app.part FOR VALUES FROM (10) TO (20);")
+
+
+def _part_manifests(env, silver_children=("part1", "part2")):
+    rows = [{"schema": "app", "table": "part", "kind": "partitioned"}]
+    rows += [{"schema": "app", "table": ch, "kind": "partition", "parent": "app.part"} for ch in silver_children]
+    for l in LAYERS:
+        env.manifest(l, rows)
+
+
+def test_partition_rows_are_never_promoted_alone_a_child_in_tables_resolves_to_its_parent(chain_env):
+    env = chain_env
+    env.everywhere(PART_DDL)
+    _part_manifests(env)
+    src, tgt = sl.get_layer("bronze"), sl.get_layer("silver")
+    assert [(r["table"], r["kind"]) for r in sp.select_rows(src, tgt, None)] == [("part", "partitioned")]            # the children are not rows to move
+    assert [r["table"] for r in sp.select_rows(src, tgt, ["app.part2"])] == ["part"]                                    # --tables <child> runs the parent
+    assert [r["table"] for r in sp.select_rows(src, tgt, ["part1", "app.part2", "app.part"])] == ["part"]            # once, however it is asked for
+    env.bronze_load("id,d,v\n1,5,a\n2,15,b\n3,6,c\n", table="part")
+    results, code = env.promote("bronze", "silver", tables=["app.part1"])
+    assert code == 0 and [(r["table"], r["inserted"]) for r in results] == [("app.part", 3)]                           # the data moved ONCE, through the parent
+    assert psql(env.dbs["silver"], "SELECT (SELECT count(*) FROM app.part1) || '/' || (SELECT count(*) FROM app.part2)") == "2/1"
+
+
+def test_a_manifest_child_missing_in_the_target_stops_the_promote_before_any_data_moves(chain_env):
+    env = chain_env
+    env.everywhere(PART_DDL)
+    _part_manifests(env, silver_children=("part1", "part2", "part3"))                                                 # part3 is listed but does not exist
+    env.bronze_load("id,d,v\n1,5,a\n2,15,b\n", table="part")
+    results, code = env.promote("bronze", "silver")
+    assert code != 0 and results[0]["status"] == "FAILED"
+    assert "app.part3" in results[0]["message"] and "nothing was copied" in results[0]["message"]
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM app.part") == "0"                                              # no row moved
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.delta_registry") == "0"
+
+
+def test_an_invalid_partition_row_is_refused_by_promote(chain_env):
+    env = chain_env
+    env.everywhere(PART_DDL)
+    env.manifest("silver", [{"schema": "app", "table": "part", "kind": "partitioned"}, {"schema": "app", "table": "part1", "kind": "partition", "parent": "app.nope"}])
+    env.manifest("bronze", [{"schema": "app", "table": "part", "kind": "partitioned"}])
+    with pytest.raises(sl.LayerError, match="parent app.nope is not in the same manifest"):
+        env.promote("bronze", "silver")

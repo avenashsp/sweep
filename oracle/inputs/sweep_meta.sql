@@ -512,3 +512,20 @@ BEGIN
     END IF;
 END
 $ev$;
+
+-- -----------------------------------------------------------------------------
+-- 7.0.0: log of `layers apply-objects` (migration 4)
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS sweep_ctl.object_log (
+    id            bigserial PRIMARY KEY,
+    layer         text NOT NULL,
+    object_type   text NOT NULL,                 -- view / materialized_view / sequence / function / procedure / trigger / type
+    schema_name   text NOT NULL,
+    name          text NOT NULL,
+    status        text NOT NULL,                 -- APPLIED / FAILED
+    message       text,
+    ddl_sha       text,                          -- first 16 hex characters of the SHA-256 of the DDL file that was run
+    applied_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_sweep_object_log_object ON sweep_ctl.object_log (layer, schema_name, name, id);

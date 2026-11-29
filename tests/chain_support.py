@@ -15,7 +15,7 @@ from oracle import oracle_06_load_data as o6
 from oracle import oracle_06_order as order
 
 LAYERS = ["bronze", "silver", "gold_backup", "gold"]
-MANIFEST_HEADER = ["track", "schema", "table", "promote_mode", "conflict_policy", "enabled"]
+MANIFEST_HEADER = ["track", "schema", "table", "promote_mode", "conflict_policy", "enabled", "kind", "parent"]
 
 
 def psql(dbname, sql):

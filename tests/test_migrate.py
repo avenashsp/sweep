@@ -31,23 +31,23 @@ def _cols(table):
 
 def test_migration_copies_legacy_rows_and_renames(pg_db):
     c.run_psql(LEGACY_DDL)
-    assert m.migrate_current_database() == [1, 2, 3]
+    assert m.migrate_current_database() == [1, 2, 3, 4]
     assert c.run_psql("SELECT uri || '|' || loaded_rows FROM sweep_ctl.oracle_load_log", tuples_only=True) == "s3://b/oracle/a.csv.gz|10"
     vs = c.query_db_rows("SELECT uri || '|' || target_schema || '|' || loaded_rows FROM sweep_ctl.vsam_load_log ORDER BY 1")
     assert vs == ["s3://b/vsam/x#y.csv|bcs|3", "s3://b/vsam/x#y.csv|bss01104|4"]      # split at the LAST '#'
     assert c.run_psql("SELECT count(*) FROM sweep_ctl.load_log_legacy", tuples_only=True) == "3"   # kept, not dropped
     assert c.run_psql("SELECT to_regclass('sweep_ctl.load_log') IS NULL", tuples_only=True) == "t"
-    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "3"
+    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "4"
     for t in ("load_rejects", "load_audit"):
         assert any(x.startswith("track:") for x in _cols(t))
 
 
 def test_migration_is_idempotent(pg_db):
     c.run_psql(LEGACY_DDL)
-    assert m.migrate_current_database() == [1, 2, 3]
+    assert m.migrate_current_database() == [1, 2, 3, 4]
     assert m.migrate_current_database() == []
     assert c.run_psql("SELECT count(*) FROM sweep_ctl.oracle_load_log", tuples_only=True) == "1"
-    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "3"
+    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "4"
 
 
 def test_dry_run_changes_nothing(pg_db):
@@ -69,7 +69,7 @@ def test_failed_migration_rolls_back(pg_db, monkeypatch):
 def test_fresh_install_and_migrated_database_have_the_same_columns(pg_db):
     fresh = {t: _cols(t) for t in ("oracle_load_log", "vsam_load_log", "load_rejects", "load_audit",
                                     "delta_registry", "promote_log", "schema_version", "fwd_ddl_log", "fwd_ddl_changes",
-                                    "fwd_ddl_rules", "load_history", "model_run_log")}
+                                    "fwd_ddl_rules", "load_history", "model_run_log", "object_log")}
     c.run_psql(LEGACY_DDL)
     m.migrate_current_database()
     assert fresh == {t: _cols(t) for t in fresh}
@@ -89,7 +89,18 @@ def test_migration_2_adds_the_fe_and_history_tables_to_a_version_1_database(pg_d
     finally:
         m.MIGRATIONS[:] = monkey_all
     c.run_psql("DROP TABLE IF EXISTS sweep_ctl.fwd_ddl_log, sweep_ctl.fwd_ddl_changes, sweep_ctl.fwd_ddl_rules, sweep_ctl.load_history, sweep_ctl.model_run_log")
-    assert m.migrate_current_database() == [2, 3]                    # only the new migrations run
+    assert m.migrate_current_database() == [2, 3, 4]                 # only the new migrations run
     assert m.migrate_current_database() == []
-    assert c.run_psql("SELECT string_agg(version::text, ',' ORDER BY version) FROM sweep_ctl.schema_version", tuples_only=True) == "1,2,3"
+    assert c.run_psql("SELECT string_agg(version::text, ',' ORDER BY version) FROM sweep_ctl.schema_version", tuples_only=True) == "1,2,3,4"
     assert c.run_psql("SELECT count(*) FROM sweep_ctl.oracle_load_log", tuples_only=True) == "1"     # data of migration 1 untouched
+
+
+def test_migration_4_creates_the_object_log_and_is_idempotent(pg_db):
+    assert c.run_psql("SELECT to_regclass('sweep_ctl.object_log') IS NOT NULL", tuples_only=True) == "t"
+    c.run_psql("DROP TABLE sweep_ctl.object_log; DELETE FROM sweep_ctl.schema_version WHERE version = 4")
+    assert m.migrate_current_database() == [4]
+    assert m.migrate_current_database() == []
+    c.run_psql(m.CTL_OBJECTS_V4_SQL)                                      # the SQL itself can be run again (IF NOT EXISTS)
+    cols = c.run_psql("SELECT string_agg(column_name, ',' ORDER BY ordinal_position) FROM information_schema.columns "
+                      "WHERE table_schema = 'sweep_ctl' AND table_name = 'object_log'", tuples_only=True)
+    assert cols == "id,layer,object_type,schema_name,name,status,message,ddl_sha,applied_at"

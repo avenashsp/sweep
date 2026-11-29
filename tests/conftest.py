@@ -129,3 +129,9 @@ def loader_session():
     sweep_common.set_loader_tag(sweep_common.TAG_LOADER)
     yield
     sweep_common.set_loader_tag("")
+
+
+@pytest.fixture(autouse=True)
+def _objects_ddl_dir(tmp_path, monkeypatch):
+    """The per-object DDL files of `layers init-manifests` / `apply-objects` go to a temp folder, never into the repository's outputs."""
+    monkeypatch.setenv("SWEEP_OBJECTS_DDL_DIR", str(tmp_path / "objects_ddl"))

@@ -243,3 +243,147 @@ def test_layers_check_does_not_call_an_fe_dropped_column_drift(chain_env, capsys
     rc.check_cmd("silver")
     out = capsys.readouterr().out
     assert "schema drift vs bronze: none" in out
+
+
+# ================================================================ 7.0.0: objects manifest, apply-objects, sync-manifests
+def _obj(name, reads, otype="view", schema="app", source="manual", enabled=True):
+    return {"object_type": otype, "schema": schema, "name": name, "reads": reads, "source": source, "enabled": enabled, "note": ""}
+
+
+def _ddl(row, sql):
+    import sweep_objects as so
+    p = so.ddl_path(row)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(sql)
+
+
+def _objects_env(env, extra_ddl=""):
+    env.everywhere("CREATE SCHEMA app; CREATE TABLE app.t (id int PRIMARY KEY, v text); INSERT INTO app.t VALUES (1, 'a');" + extra_ddl)
+    for l in LAYERS:
+        env.manifest(l, [{"schema": "app", "table": "t"}])
+
+
+def _run_objects(layer, **kw):
+    import sweep_objects as so
+    with sl.use_layer(layer):
+        return {f"{r['schema']}.{r['name']}": r for r in so.apply_objects(sl.get_layer(layer), **kw)}
+
+
+def test_apply_objects_creates_eligible_views_in_dependency_order_and_reports_why_the_rest_is_not(chain_env):
+    import sweep_objects as so
+    env = chain_env
+    _objects_env(env)
+    env.manifest("silver", [{"schema": "app", "table": "t"}, {"schema": "app", "table": "later"}])           # `later` is in the manifest but does not exist yet
+    rows = [_obj("v2", ["app.v1"]), _obj("v1", ["app.t"]), _obj("v3", ["app.other"]), _obj("v4", ["app.later"]), _obj("seq1", [], otype="sequence"),
+            _obj("v5", ["app.v3"])]
+    for r in rows:
+        _ddl(r, {"view": f"CREATE OR REPLACE VIEW app.{r['name']} AS SELECT 1 AS x FROM app.t", "sequence": "CREATE SEQUENCE IF NOT EXISTS app.seq1"}[r["object_type"]])
+    sl.write_objects("silver", rows)
+    res = _run_objects("silver")
+    assert (res["app.v1"]["status"], res["app.v2"]["status"], res["app.seq1"]["status"]) == ("APPLIED", "APPLIED", "APPLIED"), res
+    assert res["app.v3"]["status"] == "NOT_ELIGIBLE" and res["app.v3"]["message"] == "not eligible: table app.other is not in the silver manifest"
+    assert res["app.v4"]["message"] == "not eligible: table app.later does not exist yet in silver"
+    assert res["app.v5"]["status"] == "NOT_ELIGIBLE" and "view app.v3 is itself not eligible" in res["app.v5"]["message"]
+    order = psql(env.dbs["silver"], "SELECT string_agg(name, ',' ORDER BY id) FROM sweep_ctl.object_log WHERE status = 'APPLIED'")
+    assert order.split(",")[0] == "seq1" and order.index("v1") < order.index("v2")                                  # sequences first, then views in dependency order
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app'") == "2"
+    assert psql(env.dbs["bronze"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app'") == "0"                 # one layer's run never touches another
+    again = _run_objects("silver")                                                                                  # a re-run is a no-op
+    assert again["app.v1"]["status"] == "UP_TO_DATE" and again["app.v2"]["status"] == "UP_TO_DATE"
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.object_log") == "3"
+    only = _run_objects("silver", only="app.v1")
+    assert set(only) == {"app.v1"}                                                                                  # --objects narrows the run
+    assert so.summary_line(list(only.values())) == "1 UP_TO_DATE"
+
+
+def test_apply_objects_reports_a_cycle_a_partition_child_and_a_fe_view(chain_env):
+    env = chain_env
+    _objects_env(env, "CREATE TABLE app.p (id int, d int, PRIMARY KEY (id, d)) PARTITION BY RANGE (d); CREATE TABLE app.p1 PARTITION OF app.p FOR VALUES FROM (0) TO (10);"
+                      "CREATE VIEW app.fe_present AS SELECT 1 AS x;")
+    env.manifest("silver", [{"schema": "app", "table": "t"}, {"schema": "app", "table": "p", "kind": "partitioned"},
+                            {"schema": "app", "table": "p1", "kind": "partition", "parent": "app.p"}])
+    rows = [_obj("va", ["app.vb"]), _obj("vb", ["app.va"]), _obj("vchild", ["app.p1"]), _obj("vparent", ["app.p"]),
+            _obj("fe_present", [], source="fe"), _obj("fe_absent", [], source="fe")]
+    for r in rows:
+        if r["source"] != "fe":
+            _ddl(r, f"CREATE OR REPLACE VIEW app.{r['name']} AS SELECT 1 AS x FROM app.t")
+    sl.write_objects("silver", rows)
+    res = _run_objects("silver")
+    assert res["app.va"]["status"] == res["app.vb"]["status"] == "NOT_ELIGIBLE" and "cycle between views" in res["app.va"]["message"]
+    assert res["app.vchild"]["status"] == "NOT_ELIGIBLE" and "partition child, not a valid reads target" in res["app.vchild"]["message"]
+    assert res["app.vparent"]["status"] == "APPLIED"                                                                # the parent is the valid target
+    assert (res["app.fe_present"]["status"], res["app.fe_absent"]["status"]) == ("FE_PRESENT", "FE_MISSING")        # FE views are only checked, never executed
+
+
+def test_apply_objects_dry_run_is_a_rolled_back_trial_and_a_failure_does_not_stop_the_others(chain_env):
+    env = chain_env
+    _objects_env(env)
+    rows = [_obj("good", ["app.t"]), _obj("broken", ["app.t"]), _obj("fine", ["app.t"])]
+    _ddl(rows[0], "CREATE OR REPLACE VIEW app.good AS SELECT id FROM app.t")
+    _ddl(rows[1], "CREATE OR REPLACE VIEW app.broken AS SELECT nope FROM app.t")
+    _ddl(rows[2], "CREATE OR REPLACE VIEW app.fine AS SELECT v FROM app.t")
+    sl.write_objects("silver", rows)
+    trial = _run_objects("silver", dry_run=True)
+    assert trial["app.good"]["status"] == "TRIAL_OK" and trial["app.broken"]["status"] == "FAILED" and trial["app.fine"]["status"] == "TRIAL_OK"
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app'") == "0"                 # rolled back
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.object_log") == "0"                              # a dry run logs nothing
+    real = _run_objects("silver")
+    assert (real["app.good"]["status"], real["app.broken"]["status"], real["app.fine"]["status"]) == ("APPLIED", "FAILED", "APPLIED")
+    assert psql(env.dbs["silver"], "SELECT string_agg(name || ':' || status, ',' ORDER BY name) FROM sweep_ctl.object_log") == "broken:FAILED,fine:APPLIED,good:APPLIED"
+
+
+def test_a_report_only_layer_creates_nothing_and_lists_missing_and_extra_objects(chain_env):
+    env = chain_env
+    _objects_env(env, "CREATE VIEW app.app_made AS SELECT 1 AS x;")
+    rows = [_obj("wanted", ["app.t"])]
+    _ddl(rows[0], "CREATE OR REPLACE VIEW app.wanted AS SELECT id FROM app.t")
+    sl.write_objects("gold", rows)
+    res = _run_objects("gold")
+    assert res["app.wanted"]["status"] == "MISSING" and res["app.app_made"]["status"] == "EXTRA"
+    assert psql(env.dbs["gold"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app' AND viewname = 'wanted'") == "0"      # no DDL ran in gold
+
+
+def test_sync_manifests_writes_additions_files_and_never_edits_a_manifest(chain_env):
+    import sweep_objects as so
+    env = chain_env
+    _objects_env(env, "CREATE TABLE app.p (id int, d int, PRIMARY KEY (id, d)) PARTITION BY RANGE (d); CREATE TABLE app.p1 PARTITION OF app.p FOR VALUES FROM (0) TO (10);"
+                      "CREATE TABLE app.p2 PARTITION OF app.p FOR VALUES FROM (10) TO (20) PARTITION BY RANGE (id); CREATE TABLE app.p2a PARTITION OF app.p2 DEFAULT;"
+                      "CREATE VIEW app.unlisted AS SELECT id FROM app.t;")
+    env.manifest("silver", [{"schema": "app", "table": "t"}, {"schema": "app", "table": "p", "kind": "partitioned"},
+                            {"schema": "app", "table": "p1", "kind": "partition", "parent": "app.p"}])
+    lay = sl.get_layer("silver")
+    before = lay.manifest_path.read_bytes()
+    with sl.use_layer(lay):
+        tpath, opath, nt, no = so.sync_manifests(lay)
+    assert lay.manifest_path.read_bytes() == before                                                              # the reviewed manifest is untouched
+    assert tpath.name == "silver_tables.additions.csv" and opath.name == "silver_objects.additions.csv"
+    added = {(r["table"], r["parent"]) for r in rows_of(tpath)}
+    assert added == {("p2", "app.p"), ("p2a", "app.p2")}                                                         # any depth; its direct parent; p1 is already listed
+    assert nt == 2 and any(r["name"] == "unlisted" and r["reads"] == "app.t" and r["object_type"] == "view" for r in rows_of(opath))
+    assert not any(r["name"] == "t" for r in rows_of(opath))
+    sl.write_objects("silver", [_obj("unlisted", ["app.t"])])                                                     # once listed it is not offered again
+    with sl.use_layer(lay):
+        _, opath2, _, no2 = so.sync_manifests(lay)
+    assert no2 == 0 and opath2 is None, rows_of(tmp_additions) if (tmp_additions := lay.objects_path.with_name('silver_objects.additions.csv')).exists() else no2
+
+
+def rows_of(path):
+    import csv as _csv
+    with open(path, newline="") as fh:
+        return list(_csv.DictReader(fh))
+
+
+def test_the_chain_objects_stage_applies_and_never_fails_the_chain(chain_env):
+    import sweep_promote as sp
+    env = chain_env
+    _objects_env(env)
+    good, bad = _obj("ok", ["app.t"]), _obj("bad", ["app.t"])
+    _ddl(good, "CREATE OR REPLACE VIEW app.ok AS SELECT id FROM app.t")
+    _ddl(bad, "CREATE OR REPLACE VIEW app.bad AS SELECT nope FROM app.t")
+    sl.write_objects("silver", [good, bad])
+    assert sp._objects_stage(sl.get_layer("silver"), False) is None                                               # a failed object is reported, nothing is raised
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app' AND viewname = 'ok'") == "1", \
+        str([(l, psql(env.dbs[l], "SELECT count(*) FROM pg_views WHERE viewname = 'ok'"), env.dbs[l]) for l in LAYERS]) + " " + \
+        psql(env.dbs["silver"], "SELECT coalesce(string_agg(name || ':' || status || ':' || coalesce(message, ''), ';'), 'no log') FROM sweep_ctl.object_log")
+    import inspect
+    assert "skip_objects" in inspect.signature(sp.run_chain).parameters

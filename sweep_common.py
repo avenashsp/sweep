@@ -877,6 +877,22 @@ def child_name(table_name, part_name):
     p = norm_col(part_name)
     return f"{t}_{p}"[:63]
 
+def partition_child_names(table_name, part_rows):
+    """
+    The names of the child partitions Step 04 creates for one Oracle partitioned table, in order: one per metadata row (child_name) plus the DEFAULT
+    partition `<table>_pdefault` of a RANGE table that has no MAXVALUE partition. This is the ONE naming implementation: generate_partition_ddl
+    (Step 04) and `layers init-manifests` both use it.
+    """
+    rows = list(part_rows or [])
+    names = [child_name(table_name, (r.get("partition_name") or "").strip()) for r in rows]
+    if rows and (rows[0].get("method") or "RANGE").upper().strip() == "RANGE":
+        has_max = any(all(bound_pg(x).upper() == "MAXVALUE" for x in split_bounds((r.get("bound") or "").strip())) and split_bounds((r.get("bound") or "").strip())
+                      for r in rows)
+        if not has_max:
+            names.append(child_name(table_name, "pdefault"))
+    return names
+
+
 def format_size_actual(mb_val):
     """
     Converts size in MB to actual human-readable size units:

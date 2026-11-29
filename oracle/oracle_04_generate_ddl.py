@@ -49,7 +49,7 @@ from sweep_common import (
     oracle_to_pg,
     bound_pg,
     split_bounds,
-    child_name,
+    partition_child_names,
     FILE_READ_ERRORS,
 )
 
@@ -65,6 +65,18 @@ KIND_SUFFIX = {"tables": "_tables.sql", "pk": "_unique_and_pk.sql", "alter": "_a
 DDL_FRAGMENT_ROOT = layer_dir(ORACLE_OUTPUTS_DIR / "ddl_fragments")
 
 logger = get_logger("oracle_04_generate_ddl", "oracle_04_generate_ddl")
+
+
+def sequence_ddl(schema_name, sq):
+    """The CREATE SEQUENCE statement of one Oracle sequence (Step 04 and `layers init-manifests` - the objects manifest - use this one)."""
+    s_name = norm_col(sq["sequence_name"])
+    inc = sq.get("increment_by") or 1
+    min_v = sq.get("min_value") or 1
+    start_v = sq.get("start_with") or 1
+    cache_v = sq.get("cache_size") or 20
+    cycle_v = "CYCLE" if sq.get("cycle") == "Y" else "NO CYCLE"
+    return (f"CREATE SEQUENCE IF NOT EXISTS {q(schema_name)}.{q(s_name)} "
+            f"INCREMENT BY {inc} MINVALUE {min_v} START WITH {start_v} CACHE {cache_v} {cycle_v};\n")
 
 
 def load_partitions():
@@ -144,10 +156,9 @@ def generate_partition_ddl(schema, table, part_rows):
     prev_bound = None
     has_max = False
 
-    for r in part_rows:
-        pname = r.get("partition_name", "").strip()
+    all_names = partition_child_names(table, part_rows)          # the shared naming function (also used by `layers init-manifests`)
+    for r, cname in zip(part_rows, all_names):
         bound_raw = r.get("bound", "").strip()
-        cname = child_name(table, pname)
         child_names.append(cname)
         child_q = f"{q(schema)}.{q(cname)}"
 
@@ -177,7 +188,7 @@ def generate_partition_ddl(schema, table, part_rows):
 
     # Add DEFAULT partition for RANGE if MAXVALUE wasn't explicitly present
     if method == "RANGE" and not has_max:
-        def_cname = child_name(table, "pdefault")
+        def_cname = all_names[-1]
         child_names.append(def_cname)
         def_q = f"{q(schema)}.{q(def_cname)}"
         child_stmts.append(f"CREATE TABLE IF NOT EXISTS {def_q} PARTITION OF {parent_q} DEFAULT;")
@@ -643,14 +654,7 @@ def generate_ddl(owners_filter=None, tables_filter=None, selector=None):
             if schema_seqs:
                 s_tables.write(f"-- Sequences ({len(schema_seqs)}) for {schema_name}\n")
                 for sq in schema_seqs:
-                    s_name = norm_col(sq["sequence_name"])
-                    inc = sq.get("increment_by") or 1
-                    min_v = sq.get("min_value") or 1
-                    start_v = sq.get("start_with") or 1
-                    cache_v = sq.get("cache_size") or 20
-                    cycle_v = "CYCLE" if sq.get("cycle") == "Y" else "NO CYCLE"
-                    s_tables.write(f"CREATE SEQUENCE IF NOT EXISTS {q(schema_name)}.{q(s_name)} "
-                                   f"INCREMENT BY {inc} MINVALUE {min_v} START WITH {start_v} CACHE {cache_v} {cycle_v};\n")
+                    s_tables.write(sequence_ddl(schema_name, sq))
                 s_tables.write("\n")
 
             for h in (s_pk, s_alter, s_idx, s_fk, s_val, s_views, s_trg):

@@ -222,3 +222,109 @@ def test_gold_must_be_selected_explicitly_never_by_default(layers_file, monkeypa
     assert sl.ensure_layer(argparse.Namespace(layer="gold"), db=False).name == "gold"
     monkeypatch.setenv("SWEEP_LAYER", "silver")
     assert sl.ensure_layer(argparse.Namespace(layer=None), db=False).name == "silver"   # the other layers may come from the environment
+
+
+# ================================================================ 7.0.0: manifest kind / parent, the helper, the objects manifest
+def _mrow(**kw):
+    return {"track": "oracle", "schema": "s1", "table": "a", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": True, **kw}
+
+
+def test_kind_and_parent_roundtrip_and_an_old_manifest_without_them_means_table(layers_file, tmp_path):
+    rows = [_mrow(table="p", kind="partitioned"), _mrow(table="p_2024", kind="partition", parent="s1.p"), _mrow(table="plain")]
+    sl.write_manifest("silver", rows)
+    path = sl.get_layer("silver").manifest_path
+    assert path.read_text().splitlines()[0] == "track,schema,table,promote_mode,conflict_policy,enabled,kind,parent"
+    assert [(r["table"], r["kind"]) for r in sl.read_manifest("silver")] == [("p", "partitioned"), ("plain", "table")]            # children are not in the default view
+    assert [r["table"] for r in sl.manifest_rows("silver", kinds=("partition",))] == ["p_2024"]
+    assert sl.manifest_rows("silver", kinds=("partition",))[0]["parent"] == "s1.p"
+    assert len(sl.manifest_rows("silver", kinds=sl.KINDS)) == 3
+    assert set(sl.manifest_tables("silver")) == {("s1", "p"), ("s1", "plain")}
+    old = "track,schema,table,promote_mode,conflict_policy,enabled\noracle,s1,a,upsert,source_wins,true\n"            # a 6.x manifest
+    path.write_text(old)
+    assert [(r["table"], r["kind"], r["parent"]) for r in sl.read_manifest("silver")] == [("a", "table", "")]
+
+
+def test_manifest_validation_rejects_a_partition_without_its_parent_a_duplicate_and_an_unknown_kind(layers_file):
+    ok = [_mrow(table="p", kind="partitioned"), _mrow(table="p_1", kind="partition", parent="s1.p")]
+    sl.validate_manifest_rows(ok)
+    with pytest.raises(sl.LayerError, match="parent s1.nope is not in the same manifest"):
+        sl.validate_manifest_rows([_mrow(table="p_1", kind="partition", parent="s1.nope")])
+    with pytest.raises(sl.LayerError, match="needs parent"):
+        sl.validate_manifest_rows([_mrow(table="p", kind="partitioned"), _mrow(table="p_1", kind="partition")])
+    with pytest.raises(sl.LayerError, match="duplicate row"):
+        sl.validate_manifest_rows([_mrow(), _mrow()])
+    with pytest.raises(sl.LayerError, match="unknown kind 'view'"):
+        sl.validate_manifest_rows([_mrow(kind="view")])
+
+
+def test_objects_manifest_roundtrip_validation_and_the_objects_key_default(layers_file, tmp_path):
+    rows = [{"object_type": "view", "schema": "S1", "name": "V1", "reads": ["s1.a", "s1.b"], "source": "oracle_dump", "enabled": True, "note": ""},
+            {"object_type": "function", "schema": "s1", "name": "f", "reads": [], "source": "oracle_dump", "enabled": False, "note": "not translated"}]
+    path = sl.write_objects("silver", rows)
+    assert path.name == "silver_objects.csv" and path.read_text().splitlines()[0] == "object_type,schema,name,reads,source,enabled,note"
+    got = sl.read_objects("silver")
+    assert [(r["object_type"], r["schema"], r["name"], r["reads"]) for r in got] == [("view", "s1", "v1", ["s1.a", "s1.b"])]
+    assert len(sl.read_objects("silver", include_disabled=True)) == 2
+    with pytest.raises(sl.LayerError, match="exists"):
+        sl.write_objects("silver", rows)
+    with pytest.raises(sl.LayerError, match="unknown object_type 'package'"):
+        sl.validate_object_rows([{**rows[0], "object_type": "package"}])
+    with pytest.raises(sl.LayerError, match="unknown source 'x'"):
+        sl.validate_object_rows([{**rows[0], "source": "x"}])
+    assert sl.read_objects("gold") == []                                                  # no file
+    assert [sl.get_layer(n).objects for n in ("bronze", "silver", "gold_backup", "gold")] == ["apply", "apply", "apply", "report"]      # the LAST layer only reports
+
+
+def test_the_objects_key_is_read_and_validated(tmp_path, monkeypatch):
+    from conftest import write_layers_file
+    f = write_layers_file(tmp_path / "l.json", {"bronze": "x"}, gold={"objects": "apply"}, bronze={"objects": "report"})
+    monkeypatch.setattr(sl, "LAYERS_FILE", f)
+    assert (sl.get_layer("bronze").objects, sl.get_layer("gold").objects) == ("report", "apply")
+    f = write_layers_file(tmp_path / "l2.json", {"bronze": "x"}, silver={"objects": "create"})
+    monkeypatch.setattr(sl, "LAYERS_FILE", f)
+    with pytest.raises(sl.LayerError, match='"objects" must be one of apply, report'):
+        sl.load_layers()
+
+
+def test_init_manifests_drafts_partition_children_with_the_step_04_naming(layers_file, tmp_path, monkeypatch):
+    meta = tmp_path / "meta"
+    meta.mkdir()
+    with open(meta / "tables.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["owner", "table_name", "column_name"])
+        w.writeheader()
+        for t in ("EVENTS", "PLAIN"):
+            w.writerow({"owner": "BSS01001", "table_name": t, "column_name": "ID"})
+    with open(meta / "parts.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["owner", "table_name", "partition_name", "bound", "method", "key_columns", "partition_position"])
+        w.writeheader()
+        w.writerow({"owner": "BSS01001", "table_name": "EVENTS", "partition_name": "P2023", "bound": "TO_DATE('2024-01-01', 'YYYY-MM-DD')", "method": "RANGE",
+                    "key_columns": "EVENTDATE", "partition_position": 1})
+        w.writerow({"owner": "BSS01001", "table_name": "EVENTS", "partition_name": "P2024", "bound": "TO_DATE('2025-01-01', 'YYYY-MM-DD')", "method": "RANGE",
+                    "key_columns": "EVENTDATE", "partition_position": 2})
+    monkeypatch.setattr(lc, "META_TABLES_CSV", meta / "tables.csv")
+    monkeypatch.setattr(lc, "META_CONSTRAINTS_CSV", meta / "none.csv")
+    monkeypatch.setattr(lc, "META_PARTITIONS_CSV", meta / "parts.csv")
+    monkeypatch.setattr(lc, "VSAM_OUTPUTS_DIR", tmp_path / "no_vsam")
+    lc.init_manifests()
+    from sweep_common import child_name
+    for layer in ("bronze", "silver", "gold_backup", "gold"):
+        rows = sl.manifest_rows(layer, kinds=sl.KINDS)
+        by = {(r["table"], r["kind"], r["parent"]) for r in rows}
+        assert by == {("events", "partitioned", ""), ("plain", "table", ""),
+                      (child_name("EVENTS", "P2023"), "partition", "bss01001.events"), (child_name("EVENTS", "P2024"), "partition", "bss01001.events"),
+                      (child_name("EVENTS", "pdefault"), "partition", "bss01001.events")}            # + the DEFAULT partition Step 04 adds to a RANGE table without MAXVALUE
+        assert {r["promote_mode"] for r in rows if r["table"] != "plain"} == {r["promote_mode"] for r in rows if r["table"] == "events"}
+        assert {r["table"] for r in sl.read_manifest(layer)} == {"events", "plain"}                  # every existing consumer still sees parents only
+    sl.validate_manifest_rows(sl.manifest_rows("bronze", kinds=sl.KINDS, include_disabled=True))
+
+
+def test_partition_child_names_are_the_ones_step_04_generates():
+    from oracle import oracle_04_generate_ddl as o4
+    from sweep_common import partition_child_names
+    rows = [{"partition_name": "P1", "bound": "TO_DATE('2024-01-01','YYYY-MM-DD')", "method": "RANGE", "key_columns": "D"},
+            {"partition_name": "P2", "bound": "TO_DATE('2025-01-01','YYYY-MM-DD')", "method": "RANGE", "key_columns": "D"}]
+    _, _, step4 = o4.generate_partition_ddl("s", "events", rows)
+    assert partition_child_names("events", rows) == step4 and step4[-1].endswith("pdefault")
+    rows[1]["bound"] = "MAXVALUE"
+    _, _, step4 = o4.generate_partition_ddl("s", "events", rows)
+    assert partition_child_names("events", rows) == step4 and not step4[-1].endswith("pdefault")           # a MAXVALUE partition: no extra default

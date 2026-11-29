@@ -276,6 +276,22 @@ END
 $ev$;
 """
 
+# Migration 4 (v7.0.0): the log of `layers apply-objects`
+CTL_OBJECTS_V4_SQL = """
+CREATE TABLE IF NOT EXISTS sweep_ctl.object_log (
+    id            bigserial PRIMARY KEY,
+    layer         text NOT NULL,
+    object_type   text NOT NULL,                 -- view / materialized_view / sequence / function / procedure / trigger / type
+    schema_name   text NOT NULL,
+    name          text NOT NULL,
+    status        text NOT NULL,                 -- APPLIED / FAILED
+    message       text,
+    ddl_sha       text,                          -- first 16 hex characters of the SHA-256 of the DDL file that was run
+    applied_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_sweep_object_log_object ON sweep_ctl.object_log (layer, schema_name, name, id);
+"""
+
 # Copies the rows of the old single load_log into the two new tables and renames it. Runs only while the old table
 # exists and has not been renamed yet, so a second run (or a fresh install) does nothing.
 LEGACY_COPY_SQL = """
@@ -313,8 +329,9 @@ MIGRATIONS = [
     (1, "log_tables_delta_registry_promote_log", CTL_OBJECTS_SQL + LEGACY_COPY_SQL),
     (2, "fwd_ddl_load_history_model_runs", CTL_OBJECTS_V2_SQL),
     (3, "audit_trigger_function_ddl_capture", CTL_OBJECTS_V3_SQL),
+    (4, "object_log", CTL_OBJECTS_V4_SQL),
 ]
-CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL      # the state a fresh install (sweep_meta.sql) creates
+CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL      # the state a fresh install (sweep_meta.sql) creates
 LATEST_VERSION = MIGRATIONS[-1][0]
 
 _VERSION_TABLE_SQL = """

@@ -15,7 +15,7 @@ from sweep_common import (MIN_PG_VERSION, ORACLE_REPORTS_DIR, clip_error, genera
                           query_db_dicts)
 from sweep_delta import TOOL_AUDIT_COLS
 from sweep_fwd_ddl import load_fe_changes
-from sweep_layers import LayerError, chain, get_layer, layer_conn, read_manifest, same_credentials, use_layer
+from sweep_layers import LayerError, chain, get_layer, layer_conn, manifest_rows, same_credentials, use_layer
 from sweep_targeting import Selector, SelectorError, parse_table_ref
 from sweep_validate import FE_STATUSES, FeLog
 
@@ -96,8 +96,8 @@ OK_STATUSES = ("MATCH",) + FE_STATUSES
 def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
     """Compares the tables both layers own. Returns the result rows (dicts)."""
     sel = Selector(tables=[parse_table_ref(t) for t in (tables or [])])
-    src_rows = {(r["schema"], r["table"]): r for r in read_manifest(src)}
-    tgt_rows = read_manifest(tgt)
+    src_rows = {(r["schema"], r["table"]): r for r in manifest_rows(src)}
+    tgt_rows = manifest_rows(tgt)
     try:
         sel.validate_tables([(r["schema"], r["table"]) for r in tgt_rows], what=f"the {tgt.name} manifest")
     except SelectorError as e:
@@ -221,7 +221,7 @@ def _check_layer(lay):
                 done = set()
             add("sweep_ctl migrated", "OK" if LATEST_VERSION in done else "FAIL",
                 f"schema version {max(done) if done else 'none'} (current {LATEST_VERSION}); run: python3 sweep.py migrate --layer {lay.name}")
-            tables = read_manifest(lay)
+            tables = manifest_rows(lay)
             add("manifest", "OK" if tables else "WARN", f"{len(tables)} enabled table(s) in {lay.manifest_path.name}")
             lacking = [f"{r['schema']}.{r['table']} ({', '.join(m)})" for r in tables
                        for m in [missing_audit_columns(r["schema"], r["table"], lay.database)] if m]
@@ -287,9 +287,9 @@ def check_cmd(layer=None):
 def schema_comparison(src, tgt, tables, felog):
     """Column by column comparison (name, type) of the manifest tables of a layer with its upstream; FE explained differences are FE_*."""
     sel = Selector(tables=[parse_table_ref(t) for t in (tables or [])])
-    src_rows = {(r["schema"], r["table"]) for r in read_manifest(src)}
+    src_rows = {(r["schema"], r["table"]) for r in manifest_rows(src)}
     rows = []
-    for r in read_manifest(tgt):
+    for r in manifest_rows(tgt):
         key = (r["schema"], r["table"])
         if key not in src_rows or not sel.matches(*key):
             continue

@@ -32,7 +32,7 @@ from pathlib import Path
 
 import sweep_audit
 from sweep_common import BASE_DIR, CTL_SCHEMA, clip_error, get_logger, get_timestamp, lit, parse_env_line, q, query_db_dicts, run_psql, run_psql_script
-from sweep_layers import LayerError, get_layer, layer_conn, read_manifest, use_layer, verify_database
+from sweep_layers import LayerError, get_layer, layer_conn, manifest_rows, use_layer, verify_database
 from sweep_merge import current_run_id
 from sweep_platform import group_popen_kwargs, kill_process_group
 
@@ -367,7 +367,7 @@ def promote_problems(models, layer=None):
     bronze = get_layer(layer.upstream) if layer.upstream else None
     if bronze is None:
         return []
-    promoted = {(r["schema"], r["table"]) for r in read_manifest(layer)}
+    promoted = {(r["schema"], r["table"]) for r in manifest_rows(layer)}
     problems = []
     for inp in sorted({i for m in models for i in m.inputs}):
         schema, table = inp.split(".")
@@ -427,7 +427,7 @@ def loaded_tables():
     names = set()
     for lname in ("bronze", SILVER):
         lay = get_layer(lname)
-        for r in read_manifest(lay, include_disabled=True):
+        for r in manifest_rows(lay, include_disabled=True):
             if r["track"] in ("oracle", "vsam"):
                 names.add((r["schema"], r["table"]))
         for tbl in ("oracle_load_log", "vsam_load_log"):
@@ -438,7 +438,7 @@ def loaded_tables():
             except RuntimeError:
                 pass
     try:                       # a table the silver manifest lists with track model_output is an explicit model output (DM03: bcs.bank is also an Oracle table)
-        names -= {(r["schema"], r["table"]) for r in read_manifest(get_layer(SILVER), include_disabled=True) if r["track"] == "model_output"}
+        names -= {(r["schema"], r["table"]) for r in manifest_rows(get_layer(SILVER), include_disabled=True) if r["track"] == "model_output"}
     except LayerError:
         pass
     return names
@@ -552,7 +552,7 @@ def run_model_process(model, env, execute, mode, timeout, log_path):
 
 def verify_outputs(model, layer):
     """K9: every output table exists and has a primary key, or is insert_only in the manifest. Returns a list of problems."""
-    manifest = {(r["schema"], r["table"]): r for r in read_manifest(layer, include_disabled=True)}
+    manifest = {(r["schema"], r["table"]): r for r in manifest_rows(layer, include_disabled=True)}
     problems = []
     for out in model.outputs:
         schema, table = out.split(".")

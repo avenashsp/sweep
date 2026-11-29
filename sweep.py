@@ -612,7 +612,7 @@ def cmd_chain(args):
     try:
         return sp.run_chain(until=args.until, load_cmds=load, workers=args.workers, transport=args.transport,
                             tables=[t for t in (args.tables or "").split(",") if t.strip()] or None, dry_run=args.dry_run,
-                            skip_models=args.skip_models, allow_ddl=args.allow_ddl,
+                            skip_models=args.skip_models, allow_ddl=args.allow_ddl, skip_objects=getattr(args, "skip_objects", False),
                             models_args={"models": [m for m in (args.models or "").split(",") if m.strip()] or None, "force": args.force_models,
                                          "workers": 1})
     except LayerError as e:
@@ -679,7 +679,13 @@ def cmd_layers(args):
         if args.layers_cmd == "check":
             import sweep_reconcile as rc
             return rc.check_cmd(args.layer)
-        print("Usage: python3 sweep.py layers {init-manifests,scan-models,reconcile,check} ...")
+        if args.layers_cmd == "sync-manifests":
+            import sweep_objects as so
+            return so.sync_manifests_cmd(args.layer, args.all_layers)
+        if args.layers_cmd == "apply-objects":
+            import sweep_objects as so
+            return so.apply_objects_cmd(ensure_layer(args, None, db=False).name, args.objects, args.dry_run)
+        print("Usage: python3 sweep.py layers {init-manifests,scan-models,sync-manifests,apply-objects,reconcile,check} ...")
         return 0
     except LayerError as e:
         return _layer_error(e)
@@ -780,6 +786,7 @@ def main():
     p_chain = subparsers.add_parser("chain", help="Load bronze from S3, then promote silver -> gold_backup -> gold (stops at the first failure)")
     p_chain.add_argument("--until", help="Stop after this stage: bronze, silver, models, gold_backup or gold (e.g. gold_backup, to review before gold)")
     p_chain.add_argument("--skip-models", action="store_true", help="Promote without running the data models")
+    p_chain.add_argument("--skip-objects", action="store_true", help="Do not run `layers apply-objects` after each layer's data step (views and other objects)")
     p_chain.add_argument("--allow-ddl", action="store_true", help="Also apply pending FE (fwd-ddl) files to gold_backup / gold")
     p_chain.add_argument("--tracks", default="oracle,vsam", help="Tracks to load into bronze: oracle, vsam or both (default both)")
     p_chain.add_argument("--skip-load", action="store_true", help="Do not load bronze (promote what bronze already holds)")
@@ -838,6 +845,14 @@ def main():
     l_init.add_argument("--force", action="store_true", help="Replace existing manifests (a .bak is kept)")
     l_scan = l_sub.add_parser("scan-models", help="Read the data models (SWEEP_MODEL headers) and DRAFT the silver VSAM list and the output tables for review")
     l_scan.add_argument("--models-dir", default=None, help="Folder with the data-model Python scripts (default data_models/; they are only read)")
+    l_syn = l_sub.add_parser("sync-manifests", help="Write the partition children and objects that exist in a layer's database but not in its manifests to "
+                                                    "layers/<layer>_tables.additions.csv / <layer>_objects.additions.csv for review (never edits a manifest)")
+    l_syn.add_argument("--layer", help="One layer")
+    l_syn.add_argument("--all-layers", action="store_true", help="Every layer")
+    l_obj = l_sub.add_parser("apply-objects", help="Create the views and other objects of layers/<layer>_objects.csv in a layer (eligible ones only; views are never promoted)")
+    add_layer_arg(l_obj)
+    l_obj.add_argument("--objects", help="Comma-separated schema.name list (default: all)")
+    l_obj.add_argument("--dry-run", action="store_true", help="Eligibility analysis + a trial creation in a transaction that is rolled back")
     l_rec = l_sub.add_parser("reconcile", help="Row counts + key hash of the tables of two layers (Excel report, exit code)")
     l_rec.add_argument("--from", dest="from_layer", required=True)
     l_rec.add_argument("--to", dest="to_layer", required=True)

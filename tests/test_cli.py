@@ -73,3 +73,15 @@ def test_oracle_load_data_forwards_the_chunk_flags_to_the_load_module(monkeypatc
     assert "--chunk-rows" not in seen[-1][1] and "--chunk-min-mb" not in seen[-1][1]                  # defaults come from the load module
     out = subprocess.run([sys.executable, "sweep.py", "oracle", "load-data", "--help"], cwd=sweep.BASE_DIR, capture_output=True, text=True).stdout
     assert "--chunk-rows" in out and "--chunk-min-mb" in out
+
+
+def test_layers_subcommands_sync_manifests_and_apply_objects_parse_and_chain_has_skip_objects(capsys):
+    import pytest
+    for argv, key in ((["layers", "sync-manifests", "--layer", "silver"], "silver"), (["layers", "sync-manifests", "--all-layers"], None)):
+        out = subprocess.run([sys.executable, str(sweep.BASE_DIR / "sweep.py")] + argv + ["--help"], capture_output=True, text=True)
+        assert out.returncode == 0 and "sync-manifests" in out.stdout
+    out = subprocess.run([sys.executable, str(sweep.BASE_DIR / "sweep.py"), "layers", "apply-objects", "--help"], capture_output=True, text=True)
+    assert out.returncode == 0 and "--objects" in out.stdout and "--dry-run" in out.stdout and "--layer" in out.stdout
+    out = subprocess.run([sys.executable, str(sweep.BASE_DIR / "sweep.py"), "chain", "--help"], capture_output=True, text=True)
+    assert "--skip-objects" in out.stdout
+    assert pytest is not None
