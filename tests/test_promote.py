@@ -490,3 +490,29 @@ def test_post_promote_verification_flags_rows_in_a_default_partition(chain_env):
     env.bronze_load("id,d,v\n1,5,a\n2,99,out of range\n", table="part")
     results, code = env.promote("bronze", "silver")
     assert code != 0 and "DEFAULT_PARTITION_ROWS" in results[0]["message"]
+
+
+# ---------------------------------------------------------------- 7.0.0: a full copy into an EMPTY keyless table is a plain insert (the keys come later, from Step 07)
+def _keyless_silver(env):
+    for l in LAYERS:
+        psql(env.dbs[l], "CREATE SCHEMA app; CREATE TABLE app.kl (id int" + (" PRIMARY KEY" if l == "bronze" else "") + ", v text);")
+        env.manifest(l, [{"schema": "app", "table": "kl"}])
+    env.bronze_load("id,v\n1,a\n2,b\n3,c\n", table="kl")
+
+
+def test_upsert_of_a_full_copy_into_an_empty_keyless_table_is_a_plain_insert(chain_env):
+    env = chain_env
+    _keyless_silver(env)
+    results, code = env.promote("bronze", "silver")
+    assert code == 0 and [(r["status"], r["inserted"], r["updated"]) for r in results] == [("SUCCESS", 3, 0)], results
+    assert psql(env.dbs["silver"], "SELECT string_agg(id || v, ',' ORDER BY id) FROM app.kl") == "1a,2b,3c"
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.delta_registry") == "1"
+
+
+def test_upsert_into_a_keyless_table_that_already_has_rows_still_fails_and_writes_nothing(chain_env):
+    env = chain_env
+    _keyless_silver(env)
+    psql(env.dbs["silver"], "INSERT INTO app.kl VALUES (9, 'x')")
+    results, code = env.promote("bronze", "silver", full=True, force_full_without_delta=True)
+    assert code != 0 and results[0]["status"] == "FAILED" and "has no key in silver" in results[0]["message"] and "already has rows" in results[0]["message"]
+    assert psql(env.dbs["silver"], "SELECT string_agg(id::text, ',' ORDER BY id) FROM app.kl") == "9"

@@ -373,7 +373,12 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     if mode == "upsert" and not keyed:
         if track == "model_output":
             raise PromoteError("SKIP keyless model output table: no primary key to upsert on (set promote_mode=insert_only in the manifest)")
-        raise PromoteError(f"{schema}.{table} has no key in {tgt.name} but promote_mode is upsert: use insert_only or replace")
+        # a full copy into an EMPTY keyless table (the keys come later, from Step 07) is a plain insert: nothing to match on, nothing to overwrite
+        empty = delta["full"] and query_db_dicts(f"SELECT NOT EXISTS (SELECT 1 FROM {q(schema)}.{q(table)}) AS e")[0]["e"].lower() in ("t", "true")
+        if not empty:
+            raise PromoteError(f"{schema}.{table} has no key in {tgt.name} but promote_mode is upsert and the table already has rows: "
+                               f"use insert_only or replace (or add the primary key first)")
+        mode = "insert_only"
     keep_target = policy == "keep_target" or (mode == "insert_only" and keyed)
     replace = mode == "replace"
     tgt_sql = f"{q(schema)}.{q(table)}"
