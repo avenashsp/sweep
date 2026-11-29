@@ -1,0 +1,15 @@
+      ******************************************************************
+      * COPYBOOK : DDMAST
+      * PURPOSE  : DEMAND DEPOSIT MASTER
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  DDM-RECORD.
+          05  DDM-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  DDM-ACCT-NBR                   PIC 9(12).
+          05  DDM-CUST-NAME                      PIC X(40).
+          05  DDM-BALANCE                        PIC S9(11)V99.
+          05  DDM-OPEN-DT                        PIC X(10).
+          05  DDM-STATUS                         PIC X(01).
+          05  DDM-BRANCH                         PIC 9(04).
+          05  FILLER                               PIC X(10).

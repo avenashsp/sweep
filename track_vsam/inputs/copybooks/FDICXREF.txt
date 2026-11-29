@@ -1,0 +1,14 @@
+      ******************************************************************
+      * COPYBOOK : FDICXREF
+      * PURPOSE  : FDIC ACCOUNT CROSS REFERENCE
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  FDX-RECORD.
+          05  FDX-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  FDX-XREF-ID                    PIC 9(08).
+          05  FDX-FDIC-ACCT                      PIC 9(10).
+          05  FDX-CERT-NBR                       PIC X(10).
+          05  FDX-INSURED-AMT                    PIC S9(11)V99.
+          05  FDX-STATUS                         PIC X(01).
+          05  FILLER                               PIC X(10).

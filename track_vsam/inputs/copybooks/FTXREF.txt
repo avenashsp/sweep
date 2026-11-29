@@ -1,0 +1,15 @@
+      ******************************************************************
+      * COPYBOOK : FTXREF
+      * PURPOSE  : FINTEC ACCOUNT CROSS REFERENCE
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  FTX-RECORD.
+          05  FTX-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  FTX-XREF-ID                    PIC 9(08).
+          05  FTX-FINTEC-ACCT                    PIC X(12).
+          05  FTX-FUND-CODE                      PIC X(06).
+          05  FTX-STATUS                         PIC X(01).
+          05  FTX-EFF-DATE                       PIC X(10).
+          05  FTX-SHARES                         PIC S9(9)V9(4).
+          05  FILLER                               PIC X(10).

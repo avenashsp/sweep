@@ -1,0 +1,13 @@
+      ******************************************************************
+      * COPYBOOK : XSAE05
+      * PURPOSE  : TRANSACTION CODE DESCRIPTION (transaction code to GL transaction code)
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  M405-TRANSCODE-DESCPT-REC.
+          05  M405-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  M405-KTRANCD                      PIC X(06).
+          05  M405-KORG                            PIC 9(04).
+          05  M405-DIVDESCR                        PIC X(40).
+          05  M405-INTTC                           PIC X(04).
+          05  FILLER                               PIC X(10).

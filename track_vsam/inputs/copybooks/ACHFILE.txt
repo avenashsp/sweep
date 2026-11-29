@@ -1,0 +1,15 @@
+      ******************************************************************
+      * COPYBOOK : ACHFILE
+      * PURPOSE  : ACH PAYMENT FILE
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  ACH-RECORD.
+          05  ACH-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  ACH-ID                         PIC 9(08).
+          05  ACH-ACCT-NBR                       PIC 9(12).
+          05  ACH-AMT                            PIC S9(7)V99.
+          05  ACH-EFF-DT                         PIC X(10).
+          05  ACH-STATUS-CD                      PIC X(01).
+          05  ACH-ORIG-NAME                      PIC X(30).
+          05  FILLER                               PIC X(10).

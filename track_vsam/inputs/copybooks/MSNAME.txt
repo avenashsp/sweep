@@ -1,0 +1,14 @@
+      ******************************************************************
+      * COPYBOOK : MSNAME
+      * PURPOSE  : MASTER NAME RECORD
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  MSN-RECORD.
+          05  MSN-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  MSN-NAME-ID                    PIC 9(08).
+          05  MSN-LAST-NAME                      PIC X(30).
+          05  MSN-FIRST-NAME                     PIC X(20).
+          05  MSN-TAX-ID                         PIC X(11).
+          05  MSN-PHONE                          PIC X(12).
+          05  FILLER                               PIC X(10).

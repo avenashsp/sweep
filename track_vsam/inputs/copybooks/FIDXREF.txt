@@ -1,0 +1,14 @@
+      ******************************************************************
+      * COPYBOOK : FIDXREF
+      * PURPOSE  : FIDELITY CROSS REFERENCE
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  FIDX-RECORD.
+          05  FIDX-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  FIDX-XREF-NBR                  PIC 9(08).
+          05  FIDX-FUND-CODE                     PIC X(06).
+          05  FIDX-ACCT                          PIC X(12).
+          05  FIDX-STATUS                        PIC X(01).
+          05  FIDX-EFF-DT                        PIC X(10).
+          05  FILLER                               PIC X(10).

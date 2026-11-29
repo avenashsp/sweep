@@ -1,0 +1,14 @@
+      ******************************************************************
+      * COPYBOOK : USA026
+      * PURPOSE  : PROGRAM BANK PRIMARY RECORD (bank name and statement mnemonic)
+      * SOURCE   : SWEEP 6.3.1 sample data set 2
+      ******************************************************************
+       01  USA026-PROGRAM-BANK-PRIMARY-REC.
+          05  USA026-KEY.
+             10  B-KORG                            PIC 9(04).
+             10  BANK-SEQ                          PIC 9(04).
+          05  BANK-NAME                            PIC X(60).
+          05  BANK-STATEMNT-MNEMONIC               PIC X(10).
+          05  BANK-CITY                            PIC X(30).
+          05  BANK-STATE                           PIC X(02).
+          05  FILLER                               PIC X(10).
