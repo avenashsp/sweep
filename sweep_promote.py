@@ -723,7 +723,24 @@ def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, worker
                 f"{sum(1 for r in results if r['status'] == 'SKIPPED')} skipped, {len(failed)} failed")
     for r in failed:
         logger.error(f"  FAILED {r['table']}: {r['message']}")
-    return results, (EXIT_FAILED if failed else 0)
+    code = EXIT_FAILED if failed else 0
+    if not dry_run and results:                                    # post-promote verification: counts per table and partition, partition indexes, default partitions
+        try:
+            from sweep_reconcile import verify_hop
+            gaps = verify_hop(src, tgt, results)
+        except (RuntimeError, LayerError) as e:
+            gaps = {"(verification)": [f"could not run: {clip_error(e)}"]}
+        if gaps:
+            logger.error(f"post-promote verification {src.name} -> {tgt.name}: {len(gaps)} table(s) with gaps (the data was NOT rolled back):")
+            for table, found in sorted(gaps.items()):
+                logger.error(f"  GAP {table}: {'; '.join(found)}")
+                for r in results:
+                    if r["table"] == table:
+                        r["message"] = (r["message"] + "; " if r["message"] else "") + "verification: " + "; ".join(found)
+            code = EXIT_FAILED
+        else:
+            logger.info(f"post-promote verification {src.name} -> {tgt.name}: counts, partitions and indexes match")
+    return results, code
 
 
 def _has_version_table(dbname):
@@ -926,6 +943,17 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
             if fd.cmd_promote(_fwd_args(tgt.name, from_layer=src.name, to_layer=tgt.name, allow_ddl=allow_ddl or tgt.allow_ddl, dry_run=dry_run)) != 0:
                 logger.error(f"chain stopped: fwd-ddl promote {src.name} -> {tgt.name} failed")
                 return EXIT_FAILED
+        from sweep_reconcile import manifest_completeness       # the same completeness rules as `layers check`, before a hop starts
+        try:
+            with use_layer(tgt):
+                problems = manifest_completeness(tgt, scope="chain")
+        except (RuntimeError, LayerError) as e:
+            problems = [f"could not be checked: {clip_error(e)}"]
+        if problems:
+            logger.error(f"chain stopped before {src.name} -> {tgt.name}: manifest completeness ({len(problems)} problem(s)); nothing was moved:")
+            for pr in problems[:20]:
+                logger.error(f"  {pr}")
+            return EXIT_FAILED
         results, code = promote(src.name, tgt.name, tables=tables, dry_run=dry_run, workers=workers, transport=transport,
                                 ignore_pending_fwd=dry_run, ignore_model_status=skip_models or dry_run, allow_ddl=allow_ddl)
         if code != 0:

@@ -7,6 +7,7 @@ sweep_validate.py - the checks shared by Oracle Step 08, VSAM Step 07, `layers r
   * FE overlay (I3): a difference that an applied FE file explains is classified FE_ADDED / FE_CHANGED / FE_DROPPED, counts as PASS
     and is listed in the `FE_Changes` sheet. Nothing else is ever hidden.
 """
+import re
 from collections import defaultdict
 
 from sweep_common import CTL_SCHEMA, lit, q, query_db_dicts
@@ -194,3 +195,121 @@ def drop_discrepancies(discrepancies, schema, table, column=None, categories=Non
                     and (column is None or d.get("Object_Name") == column)
                     and (categories is None or d.get("Object_Category") in categories))]
     discrepancies[:] = keep
+
+
+# -----------------------------------------------------------------------------
+# 7.0.0: partitions (Partitions sheet), inventory totals, index comparison
+# -----------------------------------------------------------------------------
+PART_OK, PART_ROWCOUNT, PART_MISSING = "OK", "ROWCOUNT_MISMATCH", "MISSING_IN_TARGET"
+PART_EXTRA, PART_INDEX, PART_DEFAULT_ROWS = "EXTRA_IN_TARGET", "INDEX_MISMATCH", "DEFAULT_PARTITION_ROWS"
+PART_FAILURES = (PART_ROWCOUNT, PART_MISSING, PART_EXTRA, PART_INDEX)       # DEFAULT_PARTITION_ROWS is a warning, OK is OK
+PARTITION_COLUMNS = ["parent", "partition", "rows_source", "rows_target", "indexes_source", "indexes_target", "status", "note"]
+_NOT_USER_SCHEMAS = "('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_delta', 'sweep_meta')"
+
+
+def partition_children(dbname=None):
+    """[{parent: 'schema.table', child: (schema, table), is_default}] every partition (any depth, direct parent) of the database."""
+    rows = query_db_dicts(
+        "SELECT pn.nspname AS ps, p.relname AS pt, cn.nspname AS cs, c.relname AS ct, "
+        "coalesce(pg_get_expr(c.relpartbound, c.oid), '') = 'DEFAULT' AS is_default "
+        "FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid JOIN pg_namespace cn ON cn.oid = c.relnamespace "
+        "JOIN pg_class p ON p.oid = i.inhparent JOIN pg_namespace pn ON pn.oid = p.relnamespace "
+        f"WHERE p.relkind = 'p' AND c.relispartition AND cn.nspname NOT IN {_NOT_USER_SCHEMAS} ORDER BY 1, 2, 3, 4", dbname=dbname)
+    return [{"parent": f"{r['ps'].lower()}.{r['pt'].lower()}", "child": (r["cs"].lower(), r["ct"].lower()),
+             "is_default": r["is_default"] in ("t", "true")} for r in rows]
+
+
+def index_signatures(pairs, dbname=None):
+    """{(schema, table): {index name: definition without the schema qualification of the table}} for the given tables."""
+    pairs = sorted(set(pairs))
+    out = {p: {} for p in pairs}
+    for i in range(0, len(pairs), 200):
+        part = pairs[i:i + 200]
+        cond = " OR ".join(f"(schemaname = {lit(s)} AND tablename = {lit(t)})" for s, t in part)
+        for r in query_db_dicts(f"SELECT schemaname AS s, tablename AS t, indexname AS n, indexdef AS d FROM pg_indexes WHERE {cond}", dbname=dbname):
+            d = re.sub(r'\bON\s+(?:ONLY\s+)?(?:"?[\w$]+"?\.)?("?[\w$]+"?)', r"ON \1", r["d"], count=1, flags=re.I)
+            out[(r["s"].lower(), r["t"].lower())][r["n"].lower()] = re.sub(r"\s+", " ", d).strip().lower()
+    return out
+
+
+def partition_comparison(src_db, tgt_db, manifest_children=None, parents=None, superset=False):
+    """
+    The rows of the Partitions sheet: one per partition child of `parents` (default: every partitioned parent) found in the manifest (`manifest_children`
+    = [(parent 'schema.table', (schema, table))]) or in either database. Counts are EXACT counts of the child tables. status (the first that applies):
+    MISSING_IN_TARGET, EXTRA_IN_TARGET, ROWCOUNT_MISMATCH, INDEX_MISMATCH, DEFAULT_PARTITION_ROWS (a warning: the rows mean a child partition is missing), OK.
+    A parent whose children sum differs from the parent's own count gets an extra row `(sum of children)` with ROWCOUNT_MISMATCH.
+    superset=True (gold, where the application adds rows): a target with MORE rows than the source is not a mismatch.
+    """
+    src_kids = {(k["parent"], k["child"]): k["is_default"] for k in partition_children(src_db)}
+    tgt_kids = {(k["parent"], k["child"]): k["is_default"] for k in partition_children(tgt_db)}
+    wanted = set(src_kids) | set(tgt_kids) | {(p, tuple(ch)) for p, ch in (manifest_children or [])}
+    if parents is not None:
+        wanted = {w for w in wanted if w[0] in parents}
+    if not wanted:
+        return []
+    exists_src, exists_tgt = _existing_tables(src_db), _existing_tables(tgt_db)
+    pairs = {ch for _, ch in wanted}
+    cs = exact_counts([p for p in pairs if p in exists_src], src_db)
+    ct = exact_counts([p for p in pairs if p in exists_tgt], tgt_db)
+    isg, itg = index_signatures([p for p in pairs if p in exists_src], src_db), index_signatures([p for p in pairs if p in exists_tgt], tgt_db)
+    rows = []
+    for parent, ch in sorted(wanted):
+        in_s, in_t = ch in exists_src, ch in exists_tgt
+        rs, rt = cs.get(ch, ""), ct.get(ch, "")
+        ns, nt = (len(isg.get(ch, {})) if in_s else ""), (len(itg.get(ch, {})) if in_t else "")
+        notes = []
+        if not in_t:
+            status = PART_MISSING
+            notes.append("the partition does not exist in the target layer")
+        elif not in_s:
+            status = PART_EXTRA
+            notes.append("the partition exists only in the target layer")
+        elif rs != rt and not (superset and rt > rs):
+            status = PART_ROWCOUNT
+            notes.append(f"rows {rs} -> {rt}")
+        elif isg.get(ch, {}) != itg.get(ch, {}):
+            status = PART_INDEX
+            a, b = isg.get(ch, {}), itg.get(ch, {})
+            diff = sorted(n for n in set(a) & set(b) if a[n] != b[n])
+            notes.append("missing in target: " + (", ".join(sorted(set(a) - set(b))) or "-") + "; extra in target: " + (", ".join(sorted(set(b) - set(a))) or "-")
+                         + ("; different definition: " + ", ".join(diff) if diff else ""))
+        elif (tgt_kids.get((parent, ch)) or src_kids.get((parent, ch))) and rt not in ("", 0):
+            status = PART_DEFAULT_ROWS
+            notes.append(f"{rt} row(s) in the DEFAULT partition: a child partition is missing")
+        else:
+            status = PART_OK
+        rows.append({"parent": parent, "partition": f"{ch[0]}.{ch[1]}", "rows_source": rs, "rows_target": rt, "indexes_source": ns, "indexes_target": nt,
+                     "status": status, "note": "; ".join(notes)})
+    for parent in sorted({w[0] for w in wanted}):             # parent count = sum of its children (default partition included), in each database
+        ps, pt = tuple(parent.split(".", 1))
+        for label, db, kids, ex, counts in (("source", src_db, src_kids, exists_src, cs), ("target", tgt_db, tgt_kids, exists_tgt, ct)):
+            if (ps, pt) not in ex or not any(k[0] == parent for k in kids):
+                continue
+            total = exact_counts([(ps, pt)], db).get((ps, pt), 0)
+            kid_sum = sum(counts.get(ch, 0) for (p, ch) in kids if p == parent)
+            if total != kid_sum:
+                rows.append({"parent": parent, "partition": "(sum of children)", "rows_source": kid_sum if label == "source" else "",
+                             "rows_target": kid_sum if label == "target" else "", "indexes_source": "", "indexes_target": "", "status": PART_ROWCOUNT,
+                             "note": f"{label}: the parent holds {total} row(s), its partitions {kid_sum}"})
+    return rows
+
+
+def partition_failures(rows):
+    return [r for r in rows if r["status"] in PART_FAILURES]
+
+
+def inventory(dbname=None):
+    """{'tables', 'partitioned parents', 'partitions', 'views', 'other objects'} of the database (views are never row-counted)."""
+    from sweep_objects import db_objects
+    r = query_db_dicts(
+        "SELECT count(*) FILTER (WHERE c.relkind = 'r' AND NOT c.relispartition) AS tables, count(*) FILTER (WHERE c.relkind = 'p') AS parents, "
+        "count(*) FILTER (WHERE c.relispartition AND c.relkind IN ('r', 'p')) AS parts FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        f"WHERE n.nspname NOT IN {_NOT_USER_SCHEMAS} AND n.nspname NOT LIKE 'pg\\_%'", dbname=dbname)[0]
+    objs = db_objects(dbname)
+    views = sum(1 for t, _, _ in objs if t in ("view", "materialized_view"))
+    return {"tables": int(r["tables"]), "partitioned parents": int(r["parents"]), "partitions": int(r["parts"]), "views": views, "other objects": len(objs) - views}
+
+
+def inventory_metrics(dbname=None, prefix=""):
+    """Summary rows ({Metric, Value}) of the separate totals every report lists."""
+    return [{"Metric": f"{prefix}{k}", "Value": v} for k, v in inventory(dbname).items()]

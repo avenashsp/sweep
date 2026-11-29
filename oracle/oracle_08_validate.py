@@ -91,7 +91,7 @@ from sweep_targeting import add_targeting_args, selector_or_exit, validate_or_ex
 from sweep_layers import add_layer_arg, ensure_layer
 from oracle.oracle_08_catalog import fetch_target_postgres_catalogs, test_db_connection
 from oracle.oracle_08_audit import (
-    compare_columns, compare_constraints, compare_indexes, compare_schemas, compare_sequences,
+    compare_columns, compare_constraints, compare_indexes, compare_partitions, compare_schemas, compare_sequences,
     compare_tables, compare_views_and_triggers, reconcile_row_counts,
 )
 
@@ -258,6 +258,8 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
 
     column_comparison, oracle_cols_map = compare_columns(db_connected, discrepancies, meta, pg_cat, schemas_filter, tables_filter)
 
+    partitions_comparison = compare_partitions(db_connected, discrepancies, meta, pg_cat, schemas_filter, tables_filter)
+
     constraints_comparison, oracle_cons_map = compare_constraints(db_connected, discrepancies, meta, pg_cat, schemas_filter, tables_filter)
 
     index_comparison, oracle_idx_map = compare_indexes(db_connected, discrepancies, meta, pg_cat, schemas_filter, tables_filter)
@@ -349,6 +351,11 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
 
     verdict_label = "PASS - 100% PARITY ACHIEVED" if is_overall_pass else ("ATTENTION NEEDED: DISCREPANCIES FOUND" if db_connected else "AUDIT COMPLETED OFFLINE (DB UNREACHABLE)")
 
+    try:
+        from sweep_validate import inventory
+        totals = inventory() if db_connected else {}
+    except RuntimeError:
+        totals = {}
     exec_summary = [
         {"Metric": "Audit Execution Timestamp", "Value": ts, "Parity_Assessment": "COMPLETED"},
         {"Metric": "Master Oracle Dump Source", "Value": str(dump_file or "oracle/inputs/oracle_dump/"), "Parity_Assessment": "VERIFIED"},
@@ -365,6 +372,10 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
         {"Metric": "Indexes (Unique & Secondary)", "Value": f"{total_idx_matched} of {total_idx_ora} Matched", "Parity_Assessment": f"{round((total_idx_matched/max(total_idx_ora,1))*100,1)}%"},
         {"Metric": "Database Sequences", "Value": f"{total_seq_matched} of {total_seq_ora} Matched", "Parity_Assessment": f"{round((total_seq_matched/max(total_seq_ora,1))*100,1)}%"},
         {"Metric": "Views & Materialized Views", "Value": f"{total_views_matched} of {total_views_ora} Matched", "Parity_Assessment": f"{round((total_views_matched/max(total_views_ora,1))*100,1)}%"},
+        {"Metric": "Partitions (children found in the dump / PostgreSQL)", "Value": f"{sum(1 for p in partitions_comparison if p['status'] == 'OK')} of "
+                                                                                       f"{sum(1 for p in partitions_comparison if p['partition'] != '(sum of children)')} OK",
+         "Parity_Assessment": f"{sum(1 for p in partitions_comparison if p['status'] == 'DEFAULT_PARTITION_ROWS')} DEFAULT-PARTITION WARNING(S)"},
+        *[{"Metric": f"Total: {k}", "Value": v, "Parity_Assessment": "SEPARATE TOTAL (partitions and views are not in the table total)"} for k, v in totals.items()],
         {"Metric": "Table Triggers", "Value": f"{total_trgs_matched} of {total_trgs_ora} Matched", "Parity_Assessment": f"{round((total_trgs_matched/max(total_trgs_ora,1))*100,1)}%"},
         {"Metric": "Table Row Count Parity", "Value": f"{row_matched_cnt} of {len(row_count_audit)} Tables Aligned", "Parity_Assessment": f"{round((row_matched_cnt/max(len(row_count_audit),1))*100,1)}%"},
         {"Metric": "Ledger (rows vs sweep_ctl.load_history)", "Value": f"{sum(1 for lr in ledger if lr['ledger_status'] not in (LEDGER_MISMATCH, LEDGER_BASELINE_UNKNOWN))} of {len(ledger)} Tables Match"
@@ -401,6 +412,7 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
         "Sequence_Comparison": sequence_comparison,
         "Views_and_Triggers": views_triggers_comparison,
         "Row_Count_Audit": row_count_audit,
+        "Partitions": partitions_comparison or [{"status": "no partitioned tables"}],
         "FE_Changes": felog.sheet(),
         "Discrepancies": discrepancies if discrepancies else [{"Status": "Zero discrepancies detected. 100% object and data parity achieved."}]
     }

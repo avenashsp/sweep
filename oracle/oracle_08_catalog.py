@@ -62,7 +62,8 @@ def fetch_tables(catalog):
             COALESCE(s.n_live_tup, 0) AS stat_live_rows,
             CASE WHEN i.inhparent IS NOT NULL THEN true ELSE false END AS is_partition_child,
             pn.nspname AS parent_schema,
-            p.relname AS parent_table
+            p.relname AS parent_table,
+            COALESCE(pg_get_expr(c.relpartbound, c.oid), '') = 'DEFAULT' AS is_default_partition
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         LEFT JOIN pg_stat_user_tables s ON s.schemaname = n.nspname AND s.relname = c.relname

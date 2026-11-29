@@ -17,7 +17,8 @@ from sweep_delta import TOOL_AUDIT_COLS
 from sweep_fwd_ddl import load_fe_changes
 from sweep_layers import LayerError, chain, get_layer, layer_conn, manifest_rows, same_credentials, use_layer
 from sweep_targeting import Selector, SelectorError, parse_table_ref
-from sweep_validate import FE_STATUSES, FeLog
+from sweep_validate import (FE_STATUSES, PART_DEFAULT_ROWS, PART_FAILURES, PART_OK, FeLog, _existing_tables, exact_counts, inventory, inventory_metrics, partition_comparison,
+                            partition_failures)
 
 logger = get_logger("sweep_reconcile", "sweep_reconcile")
 
@@ -166,6 +167,53 @@ def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
     return out
 
 
+def partition_report(src, tgt, rows):
+    """
+    The Partitions sheet of a comparison src -> tgt: one row per partition child of the compared partitioned parents (kind=partitioned in the target
+    manifest), plus the failures split by how strict the parent's track is (Oracle / model_output enforced, VSAM and gold informational).
+    Returns (rows, enforced failures, informational failures).
+    """
+    strict = {r["table"]: r["enforced"] for r in rows}
+    parents = {f"{r['schema']}.{r['table']}" for r in manifest_rows(tgt, kinds=("partitioned",))} & set(strict)
+    if not parents:
+        return [], [], []
+    kids = [(r["parent"], (r["schema"], r["table"])) for r in manifest_rows(tgt, kinds=("partition",))]
+    prow = partition_comparison(src.database, tgt.database, kids, parents, superset=tgt.name == "gold")
+    bad, info = [], []
+    for p in partition_failures(prow):
+        (bad if strict.get(p["parent"], True) and tgt.name != "gold" else info).append(p)
+    return prow, bad, info
+
+
+STRICT_TRACKS = ("oracle", "model_output")        # row counts must be equal after a hop; VSAM (informational outside silver) and gold (the application changes it) are not enforced
+
+
+def verify_hop(src, tgt, results):
+    """
+    Post-promote verification (7.0.0) of the tables a hop APPLIED (status SUCCESS): row count equality source vs target per table and per partition for
+    the strict tracks (Oracle, model outputs), the partitions' index sets, and no rows in a default partition. gold is informational (the application
+    changes data there) and VSAM stays informational. Returns {table: [gap, ...]}; the data itself is never rolled back.
+    """
+    if tgt.name == "gold":
+        return {}
+    touched = [r["table"] for r in results if r["status"] == "SUCCESS" and r.get("track") in STRICT_TRACKS]
+    if not touched:
+        return {}
+    pairs = [tuple(t.split(".", 1)) for t in touched]
+    gaps = {}
+    sc, tc = exact_counts(pairs, src.database), exact_counts(pairs, tgt.database)
+    for t, p in zip(touched, pairs):
+        if sc.get(p) != tc.get(p):
+            gaps.setdefault(t, []).append(f"rows {sc.get(p)} in {src.name} -> {tc.get(p)} in {tgt.name}")
+    parents = {f"{r['schema']}.{r['table']}" for r in manifest_rows(tgt, kinds=("partitioned",))} & set(touched)
+    if parents:
+        kids = [(r["parent"], (r["schema"], r["table"])) for r in manifest_rows(tgt, kinds=("partition",))]
+        for p in partition_comparison(src.database, tgt.database, kids, parents):
+            if p["status"] in PART_FAILURES or p["status"] == PART_DEFAULT_ROWS:
+                gaps.setdefault(p["parent"], []).append(f"partition {p['partition']}: {p['status']} ({p['note']})")
+    return gaps
+
+
 def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
     """CLI entry: prints the result, writes the Excel report, returns the exit code (non-zero on an enforced mismatch)."""
     src, tgt = get_layer(from_layer), get_layer(to_layer)
@@ -178,6 +226,14 @@ def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
         rows = reconcile_tables(src, tgt, tables, exact, felog)
     bad = [r for r in rows if r["status"] not in OK_STATUSES and r["enforced"]]
     info = [r for r in rows if r["status"] not in OK_STATUSES and not r["enforced"]]
+    with use_layer(tgt):
+        prow, pbad, pinfo = partition_report(src, tgt, rows)
+        totals = inventory_metrics(tgt.database, prefix="Target ")
+    bad = bad + pbad
+    info = info + pinfo
+    for p in prow:
+        if p["status"] != PART_OK:
+            print(f"{p['status'] + (' (informational)' if p in pinfo else ''):<26} {p['parent']} / {p['partition']}  {p['rows_source']} -> {p['rows_target']}  {p['note']}")
     for r in rows:
         mark = r["status"] if r["enforced"] or r["status"] in OK_STATUSES else r["status"] + " (informational)"
         print(f"{mark:<26} {r['table']:<50} {r.get('src_rows', '-'):>10} {r.get('tgt_rows', '-'):>10}  {r['message']}")
@@ -185,11 +241,13 @@ def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
     generate_excel_report(report, {
         "Summary": [{"Metric": "From", "Value": src.name}, {"Metric": "To", "Value": tgt.name},
                     {"Metric": "Comparison", "Value": ("superset check, " if tgt.name == "gold" else "") + ("exact" if exact else f"sampled 1/{SAMPLE_MOD}")},
-                    {"Metric": "Tables compared", "Value": len(rows)}, {"Metric": "Mismatches (enforced)", "Value": len(bad)},
+                    {"Metric": "Tables compared", "Value": len(rows)}, {"Metric": "Partitions compared", "Value": len(prow)}, *totals,
+                    {"Metric": "Mismatches (enforced)", "Value": len(bad)},
                     {"Metric": "Mismatches (informational)", "Value": len(info)},
                     {"Metric": "Differences explained by FE files", "Value": len(felog.rows)},
                     {"Metric": "Verdict", "Value": "MATCH" if not bad else "DIFFERENT - do not chain deltas yet"}],
         "Tables": rows or [{"status": "no tables in common"}],
+        "Partitions": prow or [{"status": "no partitioned tables compared"}],
         "FE_Changes": felog.sheet()})
     logger.info(f"reconcile {src.name} -> {tgt.name}: {len(rows)} table(s), {len(bad)} enforced mismatch(es), {len(info)} informational; report {report}")
     return 1 if bad else 0
@@ -198,6 +256,45 @@ def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
 # -----------------------------------------------------------------------------
 # check
 # -----------------------------------------------------------------------------
+def manifest_completeness(lay, scope="check"):
+    """
+    Problems ([str]) of the manifests of `lay` (7.0.0), used by `layers check` (scope "check") and by `chain` before a hop (scope "chain"):
+      (a) every enabled row (table, partitioned parent, partition, object) of the UPSTREAM layer is an enabled row of this layer's manifest - a deliberate
+          exclusion is written as enabled=false, never by omission;
+      (b) every enabled table / partitioned parent / partition of this layer's manifest exists in its database (scope "chain": only those the upstream
+          layer also lists - the ones that receive data in this hop; tables an FE file creates later do not block the hop);
+      (c) every enabled partition's parent has all the manifest children in the database.
+    Must run inside use_layer(lay) for (b) and (c).
+    """
+    from sweep_layers import KINDS, read_objects
+    problems = []
+    mine = manifest_rows(lay, kinds=KINDS)                                               # enabled rows: (b) and (c)
+    mine_keys = {(r["schema"], r["table"]) for r in manifest_rows(lay, kinds=KINDS, include_disabled=True)}      # a deliberate exclusion is a row with enabled=false
+    up = get_layer(lay.upstream) if lay.upstream else None
+    up_rows = manifest_rows(up, kinds=KINDS) if up else []
+    for r in up_rows:
+        if (r["schema"], r["table"]) not in mine_keys:
+            problems.append(f"(a) {r['kind']} {r['schema']}.{r['table']} is enabled in the {up.name} manifest but not in the {lay.name} manifest "
+                            f"(write it with enabled=false for a deliberate exclusion)")
+    if up:
+        mine_objs = {(r["object_type"], r["schema"], r["name"]) for r in read_objects(lay, include_disabled=True)}
+        for r in read_objects(up):
+            if (r["object_type"], r["schema"], r["name"]) not in mine_objs:
+                problems.append(f"(a) {r['object_type']} {r['schema']}.{r['name']} is enabled in the {up.name} objects manifest but not in the {lay.name} one "
+                                f"(write it with enabled=false for a deliberate exclusion)")
+    existing = _existing_tables(lay.database)
+    up_keys = {(r["schema"], r["table"]) for r in up_rows}
+    for r in mine:
+        key = (r["schema"], r["table"])
+        if (key not in existing) and (scope == "check" or key in up_keys):
+            problems.append(f"(b) {r['kind']} {r['schema']}.{r['table']} is in the {lay.name} manifest but does not exist in {lay.database}")
+    for parent in sorted({r["parent"] for r in mine if r["kind"] == "partition"}):
+        gone = [f"{r['schema']}.{r['table']}" for r in mine if r["kind"] == "partition" and r["parent"] == parent and (r["schema"], r["table"]) not in existing]
+        if gone and tuple(parent.split(".", 1)) in existing:
+            problems.append(f"(c) partitioned parent {parent} lacks {len(gone)} manifest partition(s) in {lay.database}: {', '.join(gone[:3])}{' ...' if len(gone) > 3 else ''}")
+    return problems
+
+
 def _check_layer(lay):
     """List of (check, status, detail) for one layer. status: OK / WARN / FAIL."""
     from sweep_loadpipe import probe_trigger_mode
@@ -223,6 +320,20 @@ def _check_layer(lay):
                 f"schema version {max(done) if done else 'none'} (current {LATEST_VERSION}); run: python3 sweep.py migrate --layer {lay.name}")
             tables = manifest_rows(lay)
             add("manifest", "OK" if tables else "WARN", f"{len(tables)} enabled table(s) in {lay.manifest_path.name}")
+            problems = manifest_completeness(lay) if lay.manifest_path.exists() else []
+            add("manifest completeness", "OK" if not problems else "FAIL",
+                "every upstream row is in this manifest, every row exists in the database, every partitioned parent has its children" if not problems
+                else f"{len(problems)} problem(s): " + "; ".join(problems[:3]) + (" ..." if len(problems) > 3 else ""))
+            try:
+                import sweep_objects as so
+                miss, extra, undue = so.objects_status(lay)
+                add("objects", "OK" if not (miss or extra or undue) else "WARN",
+                    "the objects of the manifest match the database" if not (miss or extra or undue)
+                    else "; ".join(x for x in (f"eligible but missing: {', '.join(miss[:3])}" if miss else "", f"not in the manifest: {', '.join(extra[:3])}" if extra else "",
+                                              f"created although a dependency is not in the manifest: {', '.join(undue[:3])}" if undue else "") if x)
+                    + (f" (layer objects={lay.objects}: nothing is created here)" if lay.objects == "report" else ""))
+            except RuntimeError as e:
+                add("objects", "WARN", f"not compared: {clip_error(e)}")
             lacking = [f"{r['schema']}.{r['table']} ({', '.join(m)})" for r in tables
                        for m in [missing_audit_columns(r["schema"], r["table"], lay.database)] if m]
             add("audit columns", "OK" if not lacking else "WARN",
@@ -359,6 +470,11 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
             bad = [x for x in rec if x["status"] not in OK_STATUSES and x["enforced"]]
             info = [x for x in rec if x["status"] not in OK_STATUSES and not x["enforced"]]
             sheets["Reconcile"] = rec or [{"status": "no tables in common"}]
+            prow, pbad, pinfo = partition_report(up, lay, rec)
+            sheets["Partitions"] = prow or [{"status": "no partitioned tables compared"}]
+            components.append({"component": f"partitions vs {up.name}", "verdict": "PASS" if not pbad else "FAIL",
+                               "detail": f"{len(prow)} partition row(s), {len(pbad)} enforced difference(s), {len(pinfo)} informational, "
+                                         f"{sum(1 for p in prow if p['status'] == PART_DEFAULT_ROWS)} default-partition warning(s)"})
             components.append({"component": f"reconcile with {up.name} ({'superset' if lay.name == 'gold' else 'equal'})",
                                "verdict": "PASS" if not bad else "FAIL",
                                "detail": f"{len(rec)} table(s), {len(bad)} enforced difference(s), {len(info)} informational"})
@@ -377,6 +493,20 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
                            "detail": f"{len(ledger)} table(s), {len(led_bad)} mismatch(es)"})
         fe_rows = felog.sheet()
     overall = "PASS" if all(c["verdict"] == "PASS" for c in components) else "FAIL"
+    objects_detail = ""
+    try:
+        import sweep_objects as so
+        with use_layer(lay):
+            miss, extra, undue = so.objects_status(lay)
+            inv = inventory(lay.database)
+        objects_detail = (f"{len(miss)} eligible object(s) missing, {len(extra)} not in the manifest, {len(undue)} present although a dependency is not in the manifest"
+                          + (f" (layer objects={lay.objects}: nothing is created here)" if lay.objects == "report" else ""))
+        sheets["Objects"] = ([{"object": o, "finding": "MISSING"} for o in miss] + [{"object": o, "finding": "NOT_IN_MANIFEST"} for o in extra]
+                             + [{"object": o, "finding": "DEPENDENCY_NOT_IN_MANIFEST"} for o in undue]) or [{"finding": "objects match the manifest"}]
+        components.append({"component": "objects vs manifest (warnings only)", "verdict": "PASS", "detail": objects_detail})
+        components.append({"component": "totals", "verdict": "INFO", "detail": ", ".join(f"{k} {v}" for k, v in inv.items())})
+    except (RuntimeError, LayerError) as e:
+        components.append({"component": "objects vs manifest (warnings only)", "verdict": "PASS", "detail": f"not compared: {clip_error(e)}"})
     for c in components:
         print(f"[{c['verdict']:<5}] {c['component']}: {c['detail']}")
     print(f"VERDICT {lay.name} ({lay.database}): {overall}")

@@ -216,7 +216,7 @@ Cross-tabulates rows against schemas:
 ### 2.3 VSAM Step 07 & Oracle Step 08: Validation Reports
 
 > **6.1.0:** both reports gain the ledger check (`ledger_rows`, `ledger_status` = `LEDGER_MATCH` / `LEDGER_MISMATCH`, `ledger_note` in `Row_Count_Audit` / `RowCounts`; VSAM also a `Ledger` sheet) and an `FE_Changes` sheet listing the differences an applied FE file explains (`FE_ADDED` / `FE_CHANGED` / `FE_DROPPED`, they count as PASS and appear as such in the statuses). The Oracle executive summary has two new lines: the ledger and the FE-explained differences.
-* **Oracle:** `oracle/reports/<db>_oracle_08_validate_report_<timestamp>.xlsx` (11 tabs, `FE_Changes` is new in 6.1.0: `Executive_Summary`, `Schema_Comparison`, `Table_Comparison`, `Column_Comparison`, `Constraints_Comparison`, `Index_Comparison`, `Sequence_Comparison`, `Views_and_Triggers`, `Row_Count_Audit`, `Discrepancies`). The step exits `0` only for a full-parity verdict.
+* **Oracle:** `oracle/reports/<db>_oracle_08_validate_report_<timestamp>.xlsx` (11 tabs, `FE_Changes` is new in 6.1.0: `Executive_Summary`, `Schema_Comparison`, `Table_Comparison`, `Column_Comparison`, `Constraints_Comparison`, `Index_Comparison`, `Sequence_Comparison`, `Views_and_Triggers`, `Row_Count_Audit`, `Partitions` (7.0.0), `Discrepancies`). The step exits `0` only for a full-parity verdict.
 * **VSAM:** `vsam/reports/<db>_vsam_07_validate_report_<timestamp>.xlsx` (7 tabs: `FileReconciliation`, `RowCounts`, `ColumnAudit`, `TypeAudit`, `PKAudit`, `Ledger`, `FE_Changes`). The step exits `1` when files are not loaded, columns are missing or types mismatch.
 
 Includes side-by-side reconciliation of:
@@ -293,7 +293,7 @@ Every step ends its log with one compact summary block (a single log record, ali
 | `sweep_ctl.model_run_log` | one row per model run: status (`SUCCESS` / `FAILED` / `SKIPPED`), mode, exit code, log file, input sequences, result line, `ddl_capture` (the DDL the model ran, replayed by promote) |
 | `sweep_ctl.model_ddl_history` | DDL commands captured in a model session (event trigger `sweep_capture_ddl`), keyed by `<run_id>:<model>` (6.3.0) |
 | `data_models/logs/<db>_<model>_<ts>.log`, `data_models/work/<model>/<run_id>/` | output and generated files of a model run (git-ignored) |
-| `reports/<db>_validate_<layer>_<ts>.xlsx` | `validate`: sheets `Summary`, `Reconcile`, `Schema`, `Ledger`, `FE_Changes` |
+| `reports/<db>_validate_<layer>_<ts>.xlsx` | `validate`: sheets `Summary`, `Reconcile`, `Partitions`, `Schema`, `Ledger`, `Objects`, `FE_Changes` |
 | `sweep_ctl.oracle_load_log` / `sweep_ctl.vsam_load_log` | one row per Oracle file / per VSAM file and destination schema (S3 LastModified, ETag, size as loaded) |
 | `sweep_ctl.load_rejects`, `sweep_ctl.load_audit` | shared by both tracks, `track` column (`oracle` / `vsam`) |
 | `sweep_ctl.delta_registry` | applied deltas: sequence number per table, source URI(s), rows inserted / updated, `full_copy`, captured columns, `purged_at` |

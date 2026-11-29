@@ -387,3 +387,170 @@ def test_the_chain_objects_stage_applies_and_never_fails_the_chain(chain_env):
         psql(env.dbs["silver"], "SELECT coalesce(string_agg(name || ':' || status || ':' || coalesce(message, ''), ';'), 'no log') FROM sweep_ctl.object_log")
     import inspect
     assert "skip_objects" in inspect.signature(sp.run_chain).parameters
+
+
+# ================================================================ 7.0.0: Partitions sheet, completeness, objects, post-promote verification
+import sweep_validate as sv  # noqa: E402
+
+PART = ("CREATE SCHEMA app; CREATE TABLE app.part (id int, d int, v text, PRIMARY KEY (id, d)) PARTITION BY RANGE (d); "
+        "CREATE TABLE app.part1 PARTITION OF app.part FOR VALUES FROM (0) TO (10); CREATE TABLE app.part2 PARTITION OF app.part FOR VALUES FROM (10) TO (20);")
+KIDS = [("app.part", ("app", "part1")), ("app.part", ("app", "part2"))]
+
+
+def _part_env(env, track="oracle"):
+    env.everywhere(PART)
+    rows = [{"schema": "app", "table": "part", "kind": "partitioned", "track": track}] + \
+           [{"schema": "app", "table": ch, "kind": "partition", "parent": "app.part", "track": track} for ch in ("part1", "part2")]
+    for l in LAYERS:
+        env.manifest(l, rows)
+    env.everywhere("INSERT INTO app.part VALUES (1, 5, 'a'), (2, 15, 'b'), (3, 6, 'c')")
+
+
+def _prow(env, src="bronze", tgt="silver", kids=KIDS, **kw):
+    return {r["partition"]: r for r in sv.partition_comparison(env.dbs[src], env.dbs[tgt], kids, {"app.part"}, **kw)}
+
+
+def test_partitions_sheet_ok_rowcount_missing_extra_index_and_default_partition_statuses(chain_env):
+    env = chain_env
+    _part_env(env)
+    got = _prow(env)
+    assert {k: v["status"] for k, v in got.items()} == {"app.part1": "OK", "app.part2": "OK"}
+    assert (got["app.part1"]["rows_source"], got["app.part1"]["rows_target"], got["app.part1"]["indexes_source"], got["app.part1"]["indexes_target"]) == (2, 2, 1, 1)
+    psql(env.dbs["silver"], "INSERT INTO app.part VALUES (4, 7, 'x')")                                                    # one more row in silver part1
+    assert _prow(env)["app.part1"]["status"] == "ROWCOUNT_MISMATCH" and "rows 2 -> 3" in _prow(env)["app.part1"]["note"]
+    psql(env.dbs["silver"], "DELETE FROM app.part WHERE id = 4")
+    psql(env.dbs["bronze"], "CREATE INDEX ix_part1_v ON app.part1 (v)")                                                   # an index only the upstream partition has
+    st = _prow(env)["app.part1"]
+    assert st["status"] == "INDEX_MISMATCH" and "missing in target: ix_part1_v" in st["note"]
+    psql(env.dbs["silver"], "DROP TABLE app.part2")
+    assert _prow(env)["app.part2"]["status"] == "MISSING_IN_TARGET"
+    psql(env.dbs["silver"], "CREATE TABLE app.part3 PARTITION OF app.part FOR VALUES FROM (20) TO (30)")
+    both = _prow(env, kids=KIDS + [("app.part", ("app", "part3"))])
+    assert both["app.part3"]["status"] == "EXTRA_IN_TARGET"
+    for l in ("bronze", "silver"):                                                                                         # rows in a DEFAULT partition mean a missing child
+        psql(env.dbs[l], "CREATE TABLE IF NOT EXISTS app.part_def PARTITION OF app.part DEFAULT; INSERT INTO app.part VALUES (50, 99, 'out of range')")
+    assert _prow(env, kids=KIDS + [("app.part", ("app", "part_def"))])["app.part_def"]["status"] == "DEFAULT_PARTITION_ROWS"
+    assert "DEFAULT partition" in _prow(env, kids=KIDS + [("app.part", ("app", "part_def"))])["app.part_def"]["note"]
+
+
+def test_the_parent_count_must_equal_the_sum_of_its_children(chain_env, monkeypatch):
+    env = chain_env
+    _part_env(env)
+    real = sv.exact_counts
+    monkeypatch.setattr(sv, "exact_counts", lambda pairs, dbname=None, chunk=40: {k: (v + 1 if k == ("app", "part") else v) for k, v in real(pairs, dbname).items()})
+    bad = [r for r in sv.partition_comparison(env.dbs["bronze"], env.dbs["silver"], KIDS, {"app.part"}) if r["partition"] == "(sum of children)"]
+    assert bad and all(r["status"] == "ROWCOUNT_MISMATCH" and "its partitions" in r["note"] for r in bad)
+
+
+def test_inventory_lists_separate_totals_and_views_are_never_row_counted(chain_env):
+    env = chain_env
+    _part_env(env)
+    psql(env.dbs["silver"], "CREATE VIEW app.v AS SELECT id FROM app.part; CREATE SEQUENCE app.s1")
+    inv = sv.inventory(env.dbs["silver"])
+    assert inv == {"tables": 0, "partitioned parents": 1, "partitions": 2, "views": 1, "other objects": 1}
+
+
+def _sheets(path):
+    import openpyxl
+    wb = openpyxl.load_workbook(path)
+    return {n: [[c.value for c in row] for row in wb[n].iter_rows()] for n in wb.sheetnames}
+
+
+def _latest_report(pattern):
+    reports = sorted(rc.ORACLE_REPORTS_DIR.glob(pattern))
+    return reports[-1]
+
+
+def test_reconcile_report_has_a_partitions_sheet_totals_and_a_partition_failure_is_enforced_for_oracle_only(chain_env, capsys, monkeypatch):
+    env = chain_env
+    monkeypatch.setattr(rc, "ORACLE_REPORTS_DIR", env.tmp / "reports")
+    _part_env(env)
+    assert rc.reconcile_cmd("bronze", "silver", exact=True) == 0
+    sheets = _sheets(_latest_report("*_layers_reconcile_bronze_to_silver_*.xlsx"))
+    assert "Partitions" in sheets, list(sheets)
+    assert [r[6] for r in sheets["Partitions"][1:]] == ["OK", "OK"], sheets["Partitions"]
+    summary = {r[0]: r[1] for r in sheets["Summary"][1:]}
+    assert summary["Partitions compared"] == 2 and summary["Target partitioned parents"] == 1 and summary["Target partitions"] == 2 and "Target views" in summary
+    psql(env.dbs["bronze"], "CREATE INDEX ix_part1_v ON app.part1 (v)")                                                   # a partition-only gap: same rows
+    assert rc.reconcile_cmd("bronze", "silver", exact=True) == 1                                                          # enforced (oracle track)
+    assert "INDEX_MISMATCH" in capsys.readouterr().out
+
+
+def test_a_partition_gap_is_informational_for_vsam_in_gold_backup_and_for_gold(chain_env, capsys):
+    env = chain_env
+    _part_env(env, track="vsam")
+    psql(env.dbs["silver"], "CREATE INDEX ix_part1_v ON app.part1 (v)")                                                   # same rows, one index only upstream
+    assert rc.reconcile_cmd("silver", "gold_backup", exact=True) == 0                                                     # VSAM is informational outside silver
+    assert "INDEX_MISMATCH (informational)" in capsys.readouterr().out
+    psql(env.dbs["bronze"], "CREATE INDEX ix_part1_v ON app.part1 (v)")
+    assert rc.reconcile_cmd("bronze", "silver", exact=True) == 0 and "INDEX_MISMATCH" not in capsys.readouterr().out      # now equal
+    psql(env.dbs["bronze"], "CREATE INDEX ix_part2_v ON app.part2 (v)")
+    assert rc.reconcile_cmd("bronze", "silver", exact=True) == 1                                                          # VSAM is enforced in silver
+    capsys.readouterr()
+    _part_env_oracle = [{"schema": "app", "table": "part", "kind": "partitioned"}] + \
+                       [{"schema": "app", "table": ch, "kind": "partition", "parent": "app.part"} for ch in ("part1", "part2")]
+    for l in ("gold_backup", "gold"):
+        env.manifest(l, _part_env_oracle)
+    psql(env.dbs["gold_backup"], "CREATE INDEX ix_part2_v ON app.part2 (v)")
+    assert rc.reconcile_cmd("gold_backup", "gold", exact=True) == 0 and "(informational)" in capsys.readouterr().out    # gold: the application owns it
+
+
+def test_validate_has_a_partitions_component_and_the_objects_totals(chain_env, capsys, monkeypatch):
+    env = chain_env
+    monkeypatch.setattr(rc, "ORACLE_REPORTS_DIR", env.tmp / "reports")
+    _part_env(env)
+    assert rc.validate_layer_cmd("silver", None, True, ("oracle",)) == 0
+    out = capsys.readouterr().out
+    assert "partitions vs bronze" in out and "objects vs manifest" in out and "totals" in out
+    sheets = _sheets(_latest_report("*_validate_silver_*.xlsx"))
+    assert "Partitions" in sheets and "Objects" in sheets
+
+
+def _complete(layer):
+    with sl.use_layer(layer):
+        return rc.manifest_completeness(sl.get_layer(layer))
+
+
+def test_manifest_completeness_a_b_c_and_chain_refuses_a_hop(chain_env, capsys):
+    env = chain_env
+    _part_env(env)
+    assert _complete("silver") == []
+    # (a) an enabled upstream row missing in the next layer's manifest (omission, not enabled=false)
+    env.everywhere("CREATE TABLE app.extra_t (id int PRIMARY KEY)")
+    rows = [{"schema": "app", "table": "part", "kind": "partitioned"}] + [{"schema": "app", "table": ch, "kind": "partition", "parent": "app.part"} for ch in ("part1", "part2")]
+    env.manifest("bronze", rows + [{"schema": "app", "table": "extra_t"}])
+    problems = _complete("silver")
+    assert len(problems) == 1 and problems[0].startswith("(a) table app.extra_t is enabled in the bronze manifest but not in the silver manifest")
+    assert rc.check_cmd("silver") == 1 and "[FAIL] manifest completeness" in capsys.readouterr().out
+    import sweep_promote as sp
+    assert sp.run_chain(until="silver", transport="program") == sp.EXIT_FAILED                                           # chain refuses before the hop
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.promote_log") == "0"                                   # nothing moved
+    env.manifest("silver", rows + [{"schema": "app", "table": "extra_t", "enabled": "false"}])                           # a deliberate exclusion is written, not omitted
+    assert _complete("silver") == []
+    # (b) a manifest table that does not exist in the layer's database
+    env.manifest("silver", rows + [{"schema": "app", "table": "extra_t", "enabled": "false"}, {"schema": "app", "table": "ghost"}])
+    assert [p for p in _complete("silver") if p.startswith("(b)")] == ["(b) table app.ghost is in the silver manifest but does not exist in " + env.dbs["silver"]]
+    # (c) a partitioned parent whose manifest children are not all in the database
+    env.manifest("silver", rows + [{"schema": "app", "table": "part3", "kind": "partition", "parent": "app.part"}, {"schema": "app", "table": "extra_t", "enabled": "false"}])
+    c_probs = [p for p in _complete("silver") if p.startswith("(c)")]
+    assert len(c_probs) == 1 and "app.part lacks 1 manifest partition(s)" in c_probs[0] and "app.part3" in c_probs[0]
+    for p in _complete("silver"):
+        assert p[:3] in ("(a)", "(b)", "(c)")
+
+
+def test_objects_warnings_missing_not_in_manifest_and_created_although_a_dependency_is_not_listed(chain_env, capsys):
+    import sweep_objects as so
+    env = chain_env
+    _objects_env(env, "CREATE VIEW app.unlisted AS SELECT id FROM app.t; CREATE TABLE app.other (id int); CREATE VIEW app.undue AS SELECT id FROM app.other;")
+    rows = [_obj("wanted", ["app.t"]), _obj("undue", ["app.other"])]
+    _ddl(rows[0], "CREATE OR REPLACE VIEW app.wanted AS SELECT id FROM app.t")
+    sl.write_objects("silver", rows)
+    with sl.use_layer("silver"):
+        miss, extra, undue = so.objects_status(sl.get_layer("silver"))
+    assert miss == ["app.wanted (view)"] and extra == ["app.unlisted (view)"] and undue == ["app.undue (view)"]
+    assert rc.check_cmd("silver") == 0                                                                                    # warnings, never a failure
+    out = capsys.readouterr().out
+    assert "[WARN] objects:" in out and "eligible but missing: app.wanted (view)" in out and "not in the manifest: app.unlisted (view)" in out
+    assert "created although a dependency is not in the manifest: app.undue (view)" in out
+    sl.write_objects("gold", rows[:1])                                                                                    # a report-only layer says so
+    assert rc.check_cmd("gold") == 0 and "layer objects=report: nothing is created here" in capsys.readouterr().out

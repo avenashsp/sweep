@@ -157,3 +157,37 @@ def test_reconcile_and_schema_comparison_list_an_audit_name_clash_without_failin
     clash = [r for r in rows if r["status"] == "AUDIT_NAME_CLASH"]
     assert [(r["column_name"], r["source_type"], r["target_type"]) for r in clash] == [("createdby", "character varying(100)", "character varying(40)")]
     assert not [r for r in rows if r["status"] in ("TYPE_DIFFERENCE", "MISSING_IN_TARGET")]
+
+
+# ---------------------------------------------------------------- 7.0.0: Oracle step 08 Partitions sheet (focused unit tests, no database)
+def _pg_tables(*children, parent=("s", "events")):
+    return {"tables": [{"table_schema": s, "table_name": t, "is_partition_child": True, "parent_schema": parent[0], "parent_table": parent[1],
+                        "is_default_partition": t.endswith("_pdefault")} for s, t in children]}
+
+
+def test_step_08_compares_the_child_set_with_the_metadata_and_flags_oracle_only_postgres_only_and_default_rows():
+    from oracle.oracle_08_audit import compare_partitions
+    from sweep_common import partition_child_names
+    meta = {"partitions": [{"owner": "S", "table_name": "EVENTS", "partition_name": "P1", "bound": "TO_DATE('2024-01-01','YYYY-MM-DD')", "method": "RANGE", "key_columns": "D"},
+                           {"owner": "S", "table_name": "EVENTS", "partition_name": "P2", "bound": "TO_DATE('2025-01-01','YYYY-MM-DD')", "method": "RANGE", "key_columns": "D"}]}
+    names = partition_child_names("events", meta["partitions"])                    # events_p1, events_p2, events_pdefault
+    cat = _pg_tables(("s", names[0]), ("s", names[2]), ("s", "events_stray"))      # p2 was not created, a stray child exists
+    disc = []
+    rows = compare_partitions(True, disc, meta, cat, count_fn=lambda pairs: {p: (7 if p[1].endswith("pdefault") else 3) for p in pairs} | {("s", "events"): 3 + 7 + 3},
+                              index_fn=lambda pairs: {p: {"pk": "x"} for p in pairs})
+    by = {r["partition"]: r["status"] for r in rows}
+    assert by == {"s.events_p1": "OK", "s.events_p2": "MISSING_IN_TARGET", "s.events_pdefault": "DEFAULT_PARTITION_ROWS", "s.events_stray": "EXTRA_IN_TARGET"}
+    assert {d["Discrepancy_Type"] for d in disc} == {"MISSING_IN_TARGET", "EXTRA_IN_TARGET"}                              # the default-partition rows are only a warning
+    assert [r for r in rows if r["partition"] == "s.events_p1"][0]["rows_target"] == 3
+
+
+def test_step_08_fails_when_the_parent_holds_more_than_its_children_and_is_quiet_when_offline():
+    from oracle.oracle_08_audit import compare_partitions
+    meta = {"partitions": [{"owner": "S", "table_name": "EVENTS", "partition_name": "P1", "bound": "MAXVALUE", "method": "RANGE", "key_columns": "D"}]}
+    cat = _pg_tables(("s", "events_p1"))
+    disc = []
+    rows = compare_partitions(True, disc, meta, cat, count_fn=lambda pairs: {p: (5 if p == ("s", "events") else 3) for p in pairs}, index_fn=lambda pairs: {})
+    assert [r["status"] for r in rows] == ["OK", "ROWCOUNT_MISMATCH"] and rows[1]["partition"] == "(sum of children)"
+    assert disc and disc[0]["Discrepancy_Type"] == "ROWCOUNT_MISMATCH"
+    off = compare_partitions(False, [], meta, cat)
+    assert [r["status"] for r in off] == ["DB_UNREACHABLE"]

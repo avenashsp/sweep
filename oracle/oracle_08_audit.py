@@ -871,3 +871,68 @@ def reconcile_row_counts(db_connected, discrepancies, exact_counts, meta, oracle
         })
     return row_count_audit
 
+
+
+# -----------------------------------------------------------------------------
+# 7.0.0: Partitions sheet - the child set of every partitioned table, Oracle dump vs PostgreSQL
+# -----------------------------------------------------------------------------
+def compare_partitions(db_connected, discrepancies, meta, pg_cat, schemas_filter=None, tables_filter=None, count_fn=None, index_fn=None):
+    """
+    One row per partition child: from oracle_metadata_partitions.csv (names through the Step 04 naming function, DEFAULT partition included) and from
+    PostgreSQL (pg_inherits). status: OK / MISSING_IN_TARGET (Oracle only: the child was not created) / EXTRA_IN_TARGET (PostgreSQL only) /
+    DEFAULT_PARTITION_ROWS (a warning: rows in a DEFAULT partition mean a child partition is missing). Counts are EXACT counts of the child table.
+    The parent's count must equal the sum of its children (a mismatch is a failure). The failures are also added to `discrepancies`.
+    """
+    from sweep_common import partition_child_names
+    from sweep_validate import PART_DEFAULT_ROWS, PART_EXTRA, PART_MISSING, PART_OK, PART_ROWCOUNT, exact_counts, index_signatures
+    count_fn = count_fn or exact_counts
+    index_fn = index_fn or index_signatures
+    groups = defaultdict(list)
+    for p in meta.get("partitions", []):
+        o, t = (p.get("owner") or "").lower().strip(), norm_col(p.get("table_name") or "")
+        if o and t:
+            groups[(o, t)].append(p)
+    oracle_kids = {(o, t): partition_child_names(t, rows) for (o, t), rows in groups.items()}
+    pg_kids = defaultdict(dict)                       # parent (schema, table) -> {child (schema, table): is default partition}
+    for r in pg_cat["tables"]:
+        if r.get("is_partition_child") and (r.get("parent_table") or ""):
+            parent = ((r.get("parent_schema") or r["table_schema"]).lower(), r["parent_table"].lower())
+            pg_kids[parent][(r["table_schema"].lower(), r["table_name"].lower())] = str(r.get("is_default_partition") or "").lower() in ("t", "true", "1", "yes") \
+                or r["table_name"].lower().endswith("_pdefault")
+    rows, pairs = [], set()
+    parents = sorted(set(oracle_kids) | set(pg_kids))
+    parents = [p for p in parents if (not schemas_filter or p[0] in schemas_filter) and (not tables_filter or tables_filter.matches(*p))]
+    for parent in parents:
+        pairs |= {(parent[0], c) for c in oracle_kids.get(parent, [])} | set(pg_kids.get(parent, {}))
+    counts = count_fn(sorted(pairs)) if db_connected and pairs else {}
+    idx = index_fn(sorted(pairs)) if db_connected and pairs else {}
+    for parent in parents:
+        ora_names = {(parent[0], c) for c in oracle_kids.get(parent, [])}
+        pg_names = set(pg_kids.get(parent, {}))
+        for ch in sorted(ora_names | pg_names):
+            note, status = "", PART_OK
+            if not db_connected:
+                status, note = "DB_UNREACHABLE", ""
+            elif ch in ora_names and ch not in pg_names:
+                status, note = PART_MISSING, "in the Oracle dump, not created in PostgreSQL"
+            elif ch in pg_names and ch not in ora_names and oracle_kids.get(parent):
+                status, note = PART_EXTRA, "in PostgreSQL only (not in oracle_metadata_partitions.csv)"
+            elif pg_kids.get(parent, {}).get(ch) and counts.get(ch, 0):
+                status, note = PART_DEFAULT_ROWS, f"{counts.get(ch)} row(s) in the DEFAULT partition: a child partition is missing"
+            rows.append({"parent": f"{parent[0]}.{parent[1]}", "partition": f"{ch[0]}.{ch[1]}", "rows_source": "", "rows_target": counts.get(ch, ""),
+                         "indexes_source": "", "indexes_target": len(idx.get(ch, {})) if ch in pg_names else "", "status": status, "note": note})
+            if status in (PART_MISSING, PART_EXTRA):
+                discrepancies.append({"Object_Category": "PARTITION", "Target_Schema": parent[0], "Target_Table": parent[1], "Object_Name": ch[1],
+                                      "Discrepancy_Type": status, "Oracle_Expected": "partition exists" if status == PART_MISSING else "no such partition",
+                                      "Postgres_Actual": "missing" if status == PART_MISSING else "present",
+                                      "Actionable_Recommendation": "Re-run Step 04 / 05 for the table." if status == PART_MISSING else "Review the extra partition."})
+        if db_connected and pg_names:                  # the parent holds exactly what its children hold
+            ptotal = count_fn([parent]).get(parent, 0)
+            kid_sum = sum(counts.get(ch, 0) for ch in pg_names)
+            if ptotal != kid_sum:
+                rows.append({"parent": f"{parent[0]}.{parent[1]}", "partition": "(sum of children)", "rows_source": "", "rows_target": kid_sum,
+                             "indexes_source": "", "indexes_target": "", "status": PART_ROWCOUNT, "note": f"the parent holds {ptotal} row(s), its partitions {kid_sum}"})
+                discrepancies.append({"Object_Category": "PARTITION", "Target_Schema": parent[0], "Target_Table": parent[1], "Object_Name": parent[1],
+                                      "Discrepancy_Type": PART_ROWCOUNT, "Oracle_Expected": f"{kid_sum} (sum of partitions)", "Postgres_Actual": f"{ptotal}",
+                                      "Actionable_Recommendation": "Rows outside the partitions cannot exist: check the table inheritance."})
+    return rows

@@ -189,7 +189,8 @@ def test_model_outputs_upsert_changed_rows_only_and_keyless_outputs_are_skipped(
     psql(env.dbs["gold_backup"], "INSERT INTO models.summary VALUES (1, 100), (2, 999), (5, 500)")       # 5 exists only in the target
     results, code = env.promote("silver", "gold_backup")
     by = {r["table"]: r for r in results}
-    assert code == 0 and by["models.summary"]["status"] == "SUCCESS" and by["models.keyless"]["status"] == "SKIPPED"
+    assert code != 0 and by["models.summary"]["status"] == "SUCCESS" and by["models.keyless"]["status"] == "SKIPPED"      # row 5 only exists in the target: the verification flags it (7.0.0)
+    assert "verification: rows 3 in silver -> 4 in gold_backup" in by["models.summary"]["message"]
     assert (by["models.summary"]["inserted"], by["models.summary"]["updated"], by["models.summary"]["unchanged"]) == (1, 1, 1)
     assert rows(env, "gold_backup", "models.summary", "id, total") == "1:100,2:200,3:300,5:500"     # nothing deleted
     psql(env.dbs["gold"], "INSERT INTO models.summary VALUES (1, 100), (2, 999), (3, 3), (5, 500)")  # gold is in step; the application changed row 3
@@ -277,7 +278,8 @@ def test_promote_counts_a_row_that_breaks_several_rules_once(chain_env):
         psql(env.dbs[l], "CREATE SCHEMA app; CREATE TABLE app.strict (id int PRIMARY KEY, a text NOT NULL, b text NOT NULL)")
     env.bronze_load("id,a,b\n1,x,y\n2,,\n3,x,\n", table="strict")        # row 2 breaks two NOT NULL rules, row 3 one
     results, code = env.promote("bronze", "silver")
-    assert code == 0 and results[0]["status"] == "SUCCESS", results
+    assert code != 0 and results[0]["status"] == "SUCCESS", results                                  # 7.0.0: the two rejected rows are a gap the post-promote verification reports
+    assert "verification: rows 3 in bronze -> 1 in silver" in results[0]["message"]
     assert (results[0]["inserted"], results[0]["rejected"]) == (1, 2)                               # two rejected ROWS (three reasons)
     assert psql(env.dbs["silver"], "SELECT inserted || '/' || rejected FROM sweep_ctl.promote_log") == "1/2"
     assert psql(env.dbs["silver"], "SELECT count(*) || '/' || count(DISTINCT row_no) FROM sweep_ctl.load_rejects WHERE track = 'oracle'") == "3/2"
@@ -433,3 +435,58 @@ def test_an_invalid_partition_row_is_refused_by_promote(chain_env):
     env.manifest("bronze", [{"schema": "app", "table": "part", "kind": "partitioned"}])
     with pytest.raises(sl.LayerError, match="parent app.nope is not in the same manifest"):
         env.promote("bronze", "silver")
+
+
+# ================================================================ 7.0.0: post-promote verification
+def test_post_promote_verification_reports_a_gap_with_a_non_zero_exit_and_never_rolls_the_data_back(chain_env):
+    env = chain_env
+    day1(env)
+    psql(env.dbs["silver"], "INSERT INTO app.customer (id, name, qty) VALUES (99, 'only in silver', 1)")                 # silver holds a row bronze does not
+    env.bronze_load(DELTA1)
+    results, code = env.promote("bronze", "silver")
+    assert code != 0                                                                                                      # counts differ after the hop
+    assert results[0]["status"] == "SUCCESS" and "verification: rows 4 in bronze -> 5 in silver" in results[0]["message"]
+    assert rows(env, "silver") == "1:a:10,2:b2:20,3:c:30,4:d:40,99:only in silver:1"                                       # the data is applied and stays
+
+
+def test_post_promote_verification_passes_when_counts_match_and_is_informational_for_gold_and_vsam(chain_env):
+    env = chain_env
+    day1(env)
+    env.bronze_load(DELTA1)
+    for a, b in zip(LAYERS, LAYERS[1:]):
+        results, code = env.promote(a, b)
+        assert code == 0 and results[0]["message"] == ""
+    psql(env.dbs["gold"], "INSERT INTO app.customer (id, name, qty) VALUES (500, 'application row', 1)")                  # the application adds a row in gold
+    env.bronze_load("id,name,qty\n4,d,41\n")
+    for a, b in zip(LAYERS, LAYERS[1:]):
+        results, code = env.promote(a, b)
+        assert code == 0                                                                                                  # gold is informational
+    for l in LAYERS:
+        env.manifest(l, [{"schema": "app", "table": "customer", "track": "vsam"}])
+    psql(env.dbs["silver"], "INSERT INTO app.customer (id, name, qty) VALUES (98, 'extra', 1)")
+    env.bronze_load("id,name,qty\n4,d,42\n")
+    results, code = env.promote("bronze", "silver")
+    assert code == 0                                                                                                      # VSAM stays informational in the verification
+
+
+def test_post_promote_verification_checks_the_partitions_and_their_indexes(chain_env):
+    env = chain_env
+    env.everywhere(PART_DDL)
+    _part_manifests(env)
+    psql(env.dbs["bronze"], "CREATE INDEX ix_part1_v ON app.part1 (v)")                                                   # silver's partition lacks this index
+    env.bronze_load("id,d,v\n1,5,a\n2,15,b\n", table="part")
+    results, code = env.promote("bronze", "silver")
+    assert code != 0 and "INDEX_MISMATCH" in results[0]["message"] and "app.part1" in results[0]["message"]
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM app.part") == "2"                                                # the rows are there
+
+
+def test_post_promote_verification_flags_rows_in_a_default_partition(chain_env):
+    env = chain_env
+    env.everywhere(PART_DDL + "CREATE TABLE app.part_def PARTITION OF app.part DEFAULT;")
+    rows_ = [{"schema": "app", "table": "part", "kind": "partitioned"}] + [{"schema": "app", "table": ch, "kind": "partition", "parent": "app.part"}
+                                                                         for ch in ("part1", "part2", "part_def")]
+    for l in LAYERS:
+        env.manifest(l, rows_)
+    env.bronze_load("id,d,v\n1,5,a\n2,99,out of range\n", table="part")
+    results, code = env.promote("bronze", "silver")
+    assert code != 0 and "DEFAULT_PARTITION_ROWS" in results[0]["message"]

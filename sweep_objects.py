@@ -276,6 +276,26 @@ def layer_context(layer):
     return tables, children, db_relations()
 
 
+def objects_status(layer):
+    """
+    (missing, extra, undue) of the connected database against the layer's objects manifest (call it inside use_layer): `missing` = eligible objects
+    apply-objects has not created, `extra` = objects present but not in the manifest, `undue` = objects present although a dependency is not in the
+    layer's manifest. Each entry reads 'schema.name (type)'.
+    """
+    layer = layer if hasattr(layer, "objects") else get_layer(layer)
+    rows = read_objects(layer, include_disabled=True)
+    enabled = [r for r in rows if r["enabled"]]
+    have = db_objects()
+    tables, children, existing = layer_context(layer)
+    order, ineligible = analyse(layer, enabled, tables, children, existing)
+    label = lambda r: f"{r['schema']}.{r['name']} ({r['object_type']})"
+    missing = [label(r) for r in order if (r["object_type"], r["schema"], r["name"]) not in have]
+    undue = [label(r) for r, _ in ineligible if (r["object_type"], r["schema"], r["name"]) in have]
+    listed = {(r["object_type"], r["schema"], r["name"]) for r in rows}
+    extra = [f"{s}.{n} ({t})" for t, s, n in sorted(have - listed)]
+    return missing, extra, undue
+
+
 def apply_objects(layer, only=None, dry_run=False):
     """
     `layers apply-objects` for one layer (inside use_layer(layer)). Returns a list of result dicts {object_type, schema, name, status, message}:
