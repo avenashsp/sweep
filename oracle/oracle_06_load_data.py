@@ -68,7 +68,7 @@ from sweep_targeting import Selector, add_targeting_args, selector_or_exit, vali
 from sweep_layers import add_layer_arg, ensure_layer, require_bronze, restrict_to_manifest
 from sweep_delta import ensure_delta_table, fast_registry_sql
 from sweep_fwd_rules import resolve_columns, rules_for
-from sweep_loadpipe import history_insert_sql, record_history_failure, sequence_sql, tables_with_rows
+from sweep_loadpipe import discard_audit_m_columns, history_insert_sql, record_history_failure, sequence_sql, tables_with_rows
 from sweep_migrate import require_migrated
 from sweep_merge import current_run_id
 logger = get_logger("oracle_06_load_data", "oracle_06_load_data")
@@ -278,6 +278,7 @@ def plan_file(job, region):
     res = resolve_columns(file_cols, meta["columns"], rules)
     if res.problem:
         return "", file_cols, meta, res, None, res.problem
+    discard_audit_m_columns(res, schema, table, logger)       # createddate_m / createdby_m of the source are never loaded
     plan, problem = plan_load(meta, res.table_cols)
     return "", file_cols, meta, res, plan, problem
 

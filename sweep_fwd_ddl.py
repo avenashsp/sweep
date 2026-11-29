@@ -489,7 +489,7 @@ SELECT '@@FWDCHG@@' || json_build_object('kind', kind, 'action', action, 'schema
 """)
     # audit post-step (6.3.0): every table the file created or altered carries the six canonical audit columns and the audit trigger
     # (the FE file itself stays untouched; it runs in silver only). It runs after the diff, so the columns are not listed as FE changes.
-    s.append(sweep_audit.ensure_for_query_sql(f"SELECT schema AS s, tbl AS t FROM _fd{n} WHERE kind IN ('table', 'column') AND action <> 'dropped' AND tbl IS NOT NULL"))
+    s.append(sweep_audit.ensure_for_query_sql(f"SELECT schema AS s, tbl AS t FROM _fd{n} WHERE kind IN ('table', 'column') AND action <> 'dropped' AND tbl IS NOT NULL", normalize=layer.name == "silver"))      # silver: an existing audit-named column is normalised
     s.append(compat_sql(n, src_cols, rules))
     if not force and apply_:
         s.append(f"DO $blk$ BEGIN IF EXISTS (SELECT 1 FROM _chk{n} WHERE status = 'BLOCK') THEN RAISE EXCEPTION 'FWD_BLOCK: compatibility check failed for {f.name}'; END IF; END $blk$;\n")

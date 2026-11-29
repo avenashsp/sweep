@@ -7,6 +7,7 @@ constraints, indexes, sequences, views/triggers, row counts). Each takes the par
 metadata (`meta`) and the PostgreSQL catalogs (`pg_cat`) and returns its comparison rows;
 `discrepancies` is an accumulator list shared across levels.
 """
+import sweep_audit
 import re
 from collections import defaultdict
 
@@ -15,7 +16,7 @@ from sweep_common import get_logger, norm_col, oracle_to_pg
 logger = get_logger("oracle_08_validate", "oracle_08_validate")
 
 # Native FDICSweep application audit columns added by the framework
-AUDIT_COLUMNS = {"createdby_m", "createddate_m", "modifiedby", "modifieddate"}
+AUDIT_COLUMNS = set(sweep_audit.AUDIT_NAMES)      # the six canonical audit columns
 
 
 # -----------------------------------------------------------------------------
@@ -364,7 +365,11 @@ def compare_columns(db_connected, discrepancies, meta, pg_cat, schemas_filter, t
                 act_null_bool = bool(pg_c.get("is_nullable"))
                 null_match = "MATCH" if exp_null_bool == act_null_bool else "MISMATCH"
 
-                if not compat:
+                if is_audit and (not compat or null_match == "MISMATCH"):
+                    # a SOURCE column named like one of the six audit columns: the table has the canonical column (the data is loaded into it),
+                    # so a type / nullability difference is expected - informational, counts as PASS, listed in the report
+                    overall_status = sweep_audit.AUDIT_NAME_CLASH
+                elif not compat:
                     overall_status = "TYPE_MISMATCH"
                     discrepancies.append({
                         "Object_Category": "COLUMN", "Target_Schema": s, "Target_Table": t,

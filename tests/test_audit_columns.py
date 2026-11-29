@@ -189,3 +189,95 @@ def test_missing_audit_columns_are_reported(pg_db):
     assert missing_audit_columns("ai", "t", c.PGDATABASE) == sorted(set(SIX) - {"createdby"})
     c.run_psql(au.add_columns_sql("ai", "t"))
     assert missing_audit_columns("ai", "t", c.PGDATABASE) == []
+
+
+# =============================================================== 7.0.0: a SOURCE column named like an audit column (Oracle staged load)
+@pytest.mark.integration
+def test_clash_column_values_overlong_createdby_is_rejected_not_truncated_and_the_rest_loads(loader, gz_file):
+    _t("ba", "t", "id int PRIMARY KEY, v text")
+    long_name = "X" * 41
+    o = _load(gz_file, "a.csv.gz", f"id,v,createdby\n1,a,SRC_USER\n2,b,{long_name}\n3,c,{'Y' * 40}\n", "ba", "t")
+    assert (o.status, o.inserted, o.rejected) == ("SUCCESS", 2, 1), o.error
+    assert _q("SELECT string_agg(id || ':' || createdby, ',' ORDER BY id) FROM ba.t") == f"1:SRC_USER,3:{'Y' * 40}"          # 40 characters fit, 41 do not
+    assert _q("SELECT reason || '|' || detail FROM sweep_ctl.load_rejects WHERE target_table = 't' AND target_schema = 'ba'") == \
+        f"{au.REJECT_TOO_LONG}|createdby has 41 characters, the limit is 40 (never truncated)"
+
+
+@pytest.mark.integration
+def test_clash_date_columns_are_converted_unparseable_ones_rejected_and_modified_follows_created(loader, gz_file):
+    _t("bb", "t", "id int PRIMARY KEY, v text")
+    o = _load(gz_file, "a.csv.gz", "id,v,createddate\n1,a,2020-01-15 10:30:00\n2,b,15-JAN-2021\n3,c,not-a-date\n4,d,\n", "bb", "t")
+    assert (o.status, o.inserted, o.rejected) == ("SUCCESS", 3, 1), o.error
+    assert _q("SELECT createddate::text FROM bb.t WHERE id = 1") == "2020-01-15 10:30:00"
+    assert _q("SELECT createddate::text FROM bb.t WHERE id = 2") == "2021-01-15 00:00:00"
+    assert _q("SELECT count(*) FROM bb.t WHERE id = 3") == "0"
+    assert _q("SELECT reason FROM sweep_ctl.load_rejects WHERE target_schema = 'bb'") == "BAD_VALUE"
+    assert _q("SELECT count(*) FROM bb.t WHERE modifieddate = createddate") == "3"                      # first insert: equal (also when only createddate came from the file)
+    assert _q("SELECT count(*) FROM bb.t WHERE id = 4 AND createddate = modifieddate AND createddate IS NOT NULL") == "1"         # NULL -> default now()
+
+
+@pytest.mark.integration
+def test_source_m_columns_are_discarded_with_one_warning_per_table(loader, gz_file, grab):
+    _t("bc", "t", "id int PRIMARY KEY, v text")
+    msgs = grab(o6.logger)
+    o = _load(gz_file, "a.csv.gz", "id,v,createdby_m,createddate_m\n1,a,EVIL,2001-01-01 00:00:00\n", "bc", "t")
+    assert (o.status, o.inserted) == ("SUCCESS", 1), o.error
+    assert _q("SELECT createdby_m || '|' || (createddate_m > now() - interval '1 hour')::text FROM bc.t") == "dcc_migration|true"      # the code wrote them, not the file
+    o = _load(gz_file, "b.csv.gz", "id,v,createdby_m,createddate_m\n2,b,EVIL,2001-01-01 00:00:00\n", "bc", "t")
+    assert o.status == "SUCCESS"
+    assert sum("createdby_m" in m and "discarded" in m for m in msgs) == 1                             # one warning per table
+
+
+@pytest.mark.integration
+def test_clash_case_created_and_m_columns_of_an_existing_row_are_never_overwritten(loader, gz_file):
+    _t("bd", "t", "id int PRIMARY KEY, v text")
+    _load(gz_file, "a.csv.gz", "id,v,createdby,createddate,modifiedby\n1,a,SRC,2020-01-01 00:00:00,SRC_MOD\n", "bd", "t")
+    before = _q("SELECT createdby || createddate::text || createddate_m::text || createdby_m FROM bd.t")
+    o = _load(gz_file, "b.csv.gz", "id,v,createdby,createddate,modifiedby\n1,CHANGED,OTHER,2030-01-01 00:00:00,OTHER_MOD\n", "bd", "t")
+    assert (o.updated, o.unchanged) == (1, 0)
+    assert _q("SELECT createdby || createddate::text || createddate_m::text || createdby_m FROM bd.t") == before
+    assert _q("SELECT modifiedby = SESSION_USER FROM bd.t") == "t" and _q("SELECT v FROM bd.t") == "CHANGED"
+
+
+# =============================================================== 7.0.0: the post-step NORMALISES an existing audit-named column
+def _norm(table):
+    c.run_psql(au.ensure_for_query_sql(f"SELECT 'na' AS s, '{table}' AS t", normalize=True))
+
+
+@pytest.mark.integration
+def test_post_step_normalises_type_default_nulls_and_not_null_and_is_idempotent(pg_db):
+    c.set_loader_tag("")
+    c.run_psql("CREATE SCHEMA na; CREATE TABLE na.t (id int, createdby varchar(100), modifiedby text, createddate date, modifieddate varchar(30), "
+               "createddate_m varchar(10) NOT NULL DEFAULT 'x', createdby_m varchar(40) NOT NULL DEFAULT 'y');"
+               "INSERT INTO na.t VALUES (1, 'SRC', 'SRC2', '2020-01-02', '2020-01-03 04:05:06', 'x', 'y'), (2, NULL, NULL, NULL, NULL, 'x', 'y');")
+    _norm("t")
+    types = _q("SELECT string_agg(column_name || '=' || data_type || coalesce('(' || character_maximum_length || ')', '') || '/' || is_nullable, ',' ORDER BY column_name) "
+               "FROM information_schema.columns WHERE table_schema = 'na' AND table_name = 't' AND column_name <> 'id'")
+    assert "createdby=character varying(40)/NO" in types and "modifiedby=character varying(40)/NO" in types
+    assert "createddate=timestamp without time zone/NO" in types and "modifieddate=timestamp without time zone/NO" in types
+    assert "createdby_m=character varying(40)/YES" in types and "createddate_m=character varying(10)/YES" in types      # only default + nullability; the type is only reported
+    assert _q("SELECT createdby || '|' || modifiedby || '|' || createddate::text || '|' || modifieddate::text FROM na.t WHERE id = 1") == "SRC|SRC2|2020-01-02 00:00:00|2020-01-03 04:05:06"
+    assert _q("SELECT createdby = SESSION_USER AND modifiedby = SESSION_USER AND createddate IS NOT NULL AND modifieddate IS NOT NULL FROM na.t WHERE id = 2") == "t"      # NULLs got the defaults
+    assert _q("SELECT pg_get_expr(adbin, adrelid) FROM pg_attrdef WHERE adrelid = 'na.t'::regclass AND adnum = (SELECT attnum FROM pg_attribute WHERE attrelid = 'na.t'::regclass AND attname = 'createdby')") == "SESSION_USER"
+    assert _q("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'na.t'::regclass AND tgname = 'trg_sweep_audit'") == "1"
+    snapshot = _q("SELECT string_agg(t::text, ';' ORDER BY id) FROM na.t t")
+    _norm("t")                                                                                    # idempotent: no change, no error
+    assert _q("SELECT string_agg(t::text, ';' ORDER BY id) FROM na.t t") == snapshot
+
+
+@pytest.mark.integration
+def test_post_step_stops_on_a_createdby_longer_than_40_characters_naming_table_column_and_rows(pg_db):
+    c.set_loader_tag("")
+    c.run_psql(f"CREATE SCHEMA na; CREATE TABLE na.t (id int, createdby varchar(100)); INSERT INTO na.t VALUES (1, '{'Z' * 41}'), (2, '{'Z' * 50}'), (3, 'ok');")
+    with pytest.raises(RuntimeError) as e:
+        _norm("t")
+    assert "na.t.createdby" in str(e.value) and "2 value(s) are longer than 40 characters" in str(e.value)
+    assert _q("SELECT data_type || character_maximum_length FROM information_schema.columns WHERE table_schema = 'na' AND table_name = 't' AND column_name = 'createdby'") == "character varying100"   # untouched
+
+
+@pytest.mark.integration
+def test_without_normalize_an_existing_audit_named_column_is_left_alone(pg_db):
+    c.set_loader_tag("")
+    c.run_psql("CREATE SCHEMA na; CREATE TABLE na.t (id int, createdby varchar(100))")
+    c.run_psql(au.ensure_for_query_sql("SELECT 'na' AS s, 't' AS t"))                                       # gold backup / gold: the old skip-existing behaviour
+    assert _q("SELECT character_maximum_length FROM information_schema.columns WHERE table_schema = 'na' AND table_name = 't' AND column_name = 'createdby'") == "100"

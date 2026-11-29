@@ -78,13 +78,24 @@ def _reject_inserts(i, f, meta_cols, arbiter, keyed):
             f"FROM {raw} r) x WHERE x._reason IS NOT NULL;\n")
 
     defaults = f.get("defaults") or {}
-    typed = [c for c in f["present"] if not _is_text(meta_cols[c]["type"]) and c not in defaults]
+    typed = [c for c in f["present"] if not _is_text(meta_cols[c]["type"]) and c not in defaults and c not in sweep_audit.MAX_LENGTH]      # createdby / modifiedby: own reason below
     if typed:
         tests = ", ".join(
             f"CASE WHEN NOT pg_input_is_valid(NULLIF(btrim(r.{q(c)}, {WS}), ''), {lit(meta_cols[c]['type'])}) "
             f"THEN {lit(c + ' = ')} || quote_literal(left(r.{q(c)}, 100)) END" for c in typed)
         out.append(
             f"INSERT INTO _rej SELECT {i}, x._dest, x._row_no, 'BAD_VALUE', array_to_string(x.bad, '; '), "
+            f"to_jsonb(x) - '_row_no' - 'bad' - '_dest' FROM ("
+            f"SELECT r.*, {dest} AS _dest, array_remove(ARRAY[{tests}], NULL) AS bad FROM {raw} r "
+            f"WHERE NOT EXISTS (SELECT 1 FROM _rej b WHERE b.f = {i} AND b.row_no = r._row_no)) x WHERE cardinality(x.bad) > 0;\n")
+
+    longs = [c for c in sweep_audit.MAX_LENGTH if c in f["present"] and c in meta_cols and c not in defaults]
+    if longs:                                    # a createdby / modifiedby value from the source longer than varchar(40): REJECTED, never truncated
+        tests = ", ".join(f"CASE WHEN char_length(btrim(r.{q(c)}, {WS})) > {sweep_audit.MAX_LENGTH[c]} THEN {lit(c + ' has ')} || "
+                          f"char_length(btrim(r.{q(c)}, {WS})) || {lit(' characters, the limit is ' + str(sweep_audit.MAX_LENGTH[c]) + ' (never truncated)')} END"
+                          for c in longs)
+        out.append(
+            f"INSERT INTO _rej SELECT {i}, x._dest, x._row_no, {lit(sweep_audit.REJECT_TOO_LONG)}, array_to_string(x.bad, '; '), "
             f"to_jsonb(x) - '_row_no' - 'bad' - '_dest' FROM ("
             f"SELECT r.*, {dest} AS _dest, array_remove(ARRAY[{tests}], NULL) AS bad FROM {raw} r "
             f"WHERE NOT EXISTS (SELECT 1 FROM _rej b WHERE b.f = {i} AND b.row_no = r._row_no)) x WHERE cardinality(x.bad) > 0;\n")
@@ -131,7 +142,7 @@ def build_unit_script(unit):
         for st in stmts:
             add(st)
         add(stage)
-        nn = [c for c in f["present"] if cols[c]["notnull"] and c not in arbiter]
+        nn = [c for c in f["present"] if cols[c]["notnull"] and c not in arbiter and c not in sweep_audit.AUDIT_SET]     # a NULL audit value gets its default
         if nn:
             tests = ", ".join(f"CASE WHEN s.{q(c)} IS NULL THEN {lit(c)} END" for c in nn)
             add(f"INSERT INTO _rej SELECT {i}, s._dest, s._row_no, 'NOT_NULL', col, to_jsonb(s) - '_row_no' - '_dest' "

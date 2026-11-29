@@ -304,7 +304,7 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
                 "Postgres_Actual": f"{lr['actual_rows']} rows - {lr['note']}",
                 "Actionable_Recommendation": "Rows were deleted or added outside the loaders; review sweep_ctl.load_history and reload the table."})
     ledger_bad = sum(1 for lr in ledger if lr["ledger_status"] == LEDGER_MISMATCH)
-    fe_ok = ("MATCH", "AUDIT_COLUMN_OK") + FE_STATUSES
+    fe_ok = ("MATCH", "AUDIT_COLUMN_OK", "AUDIT_NAME_CLASH") + FE_STATUSES
 
     # -------------------------------------------------------------------------
     # LEVEL 9: Executive Summary Dashboard & Verdict

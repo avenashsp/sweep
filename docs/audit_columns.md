@@ -25,8 +25,17 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
 5. An **update changes only `modifiedby` and `modifieddate`**. `createdby`, `createddate`, `createddate_m` and `createdby_m` of an existing row are
    never overwritten by a loader (the trigger keeps them; the loaders' `ON CONFLICT DO UPDATE` lists none of them and the `IS DISTINCT FROM`
    guard excludes all six). Exception: DM03 flips `createdby_m` of a bank it enriched from `dcc_migration` to `fe_migration`; `createddate_m` stays.
-6. A **source column that is named like one of the six** (an Oracle table with a `CREATEDBY` column) is kept as data but takes the standard type,
+6. (7.0.0, all tracks) A **source column that is named like one of the six** (an Oracle table with a `CREATEDBY` column) is kept as data but takes the standard type,
    NOT NULL (for the four) and default; NULLs in the file are filled with the defaults.
+   Rules of the clash case (Oracle, VSAM; since 7.0.0 VSAM no longer skips the column):
+   * the table has ONE column with that name, with the canonical definition, and it carries the source data; a NULL gets the default
+     (`createdby` / `modifiedby` = `SESSION_USER`, `createddate` / `modifieddate` = `now()`; when only `createddate` is in the file `modifieddate` follows it, so a first insert has them equal);
+   * `createdby` / `modifiedby` longer than 40 characters: the **row is rejected** (`sweep_ctl.load_rejects`, reason `AUDIT_VALUE_TOO_LONG`, detail "createdby has 41 characters, the limit is 40 (never truncated)"), the rest of the file loads;
+   * `createddate` / `modifieddate`: converted by PostgreSQL's timestamp parser, the same one every other date column uses (`2020-01-15 10:30:00`, `15-JAN-2021`, ...); a value that cannot be parsed is rejected (`BAD_VALUE`);
+   * `createddate_m` / `createdby_m` in a source file: the values are **discarded** (one warning per table; only the code writes them);
+   * on an existing row only `modifiedby` / `modifieddate` change; `created*` and the `_m` columns are never overwritten, and the six never count in the change guard;
+   * **FE files and data models:** when a table ALREADY has one of the four names with a non-canonical definition, the audit post-step (silver only) **normalises** it: type to `varchar(40)` / `timestamp` (safe cast), `SET DEFAULT`, NULLs filled with the default, `SET NOT NULL`. A `createdby` / `modifiedby` value longer than 40 characters stops the step with an error naming table, column and number of rows (never truncated). An existing `_m` column only gets the canonical default and nullability; a different type is reported with a warning. Idempotent. Gold backup and gold only get the same change through the usual promote / FE flow;
+   * validators: a type / nullability difference on these six names is the informational status `AUDIT_NAME_CLASH` (counts as PASS, listed in the Oracle step 08 / VSAM step 07 / `layers reconcile` / schema comparison reports).
 7. **Legacy variants** (`created_at`, `created_by`, `modified_date`, `updated_at`, ...) are never touched by any DDL code - no rename, relabel or drop.
    A model whose target carries them fills them with `CURRENT_TIMESTAMP` / `SESSION_USER`.
 8. There is **no** `audit-columns apply`, no `--drop-legacy`, no migration of existing tables: the data is reloaded fresh into tables that are

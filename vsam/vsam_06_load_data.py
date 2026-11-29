@@ -36,6 +36,7 @@ from pathlib import Path
 
 import pandas as pd
 
+import sweep_audit
 import sweep_common
 from sweep_common import (
     VSAM_LOAD_LOG_TABLE,
@@ -210,6 +211,9 @@ def expected_key(task, tg):
     return key
 
 
+_M_WARNED_VSAM = set()
+
+
 def apply_fwd_rules(spec, table_cols, tr, worker_id=0):
     """
     FE loader rules for one file (sweep_fwd_rules): ignored columns stay in the raw table but leave the typed one (`_skip<n>`), renamed
@@ -227,6 +231,12 @@ def apply_fwd_rules(spec, table_cols, tr, worker_id=0):
             raw.append(f"_skip_fe{pos}")
         else:
             raw.append(tr.rename.get(name, name) if not name.startswith("_skip") else name)
+    for pos, name in enumerate(raw):             # createddate_m / createdby_m of the source are discarded: only the code writes them
+        if name in sweep_audit.DISCARD_COLUMNS:
+            raw[pos] = f"_skip_m{pos}"
+            if (spec["table"], name) not in _M_WARNED_VSAM:
+                _M_WARNED_VSAM.add((spec["table"], name))
+                logger.warning(f"[Worker {worker_id}] {spec['table']}: source column {name} is discarded - only the code writes createddate_m / createdby_m")
     spec["raw_cols"] = raw
     spec["defaults"] = dict(res.defaults)
     spec["present"] = [c for c in raw if not c.startswith("_skip")] + list(res.defaults)

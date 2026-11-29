@@ -448,7 +448,7 @@ def test_the_single_pass_script_keeps_unsuffixed_counters_and_promotes_signature
     import inspect
     params = list(inspect.signature(pl.build_staged_script).parameters)
     assert params == ["schema", "table", "header_cols", "stream_cmd", "meta", "plan", "trigger_mode", "max_rejects", "uri", "log_sql", "track",
-                      "copy_from", "keep_target", "capture", "pre_sql", "apply_pre_sql", "post_sql", "dry_run_sql", "raw_cols", "col_map", "defaults", "audit"]
+                      "copy_from", "keep_target", "capture", "pre_sql", "apply_pre_sql", "post_sql", "dry_run_sql", "raw_cols", "col_map", "defaults", "audit", "plain_if_empty"]
     meta = {"columns": {"id": {"type": "integer", "notnull": False, "hasdef": False, "identity": "", "generated": ""}}, "keys": [], "checks": [],
             "fks": [], "triggers": []}
     plan = {"present": {"id"}, "arbiter": None, "alt_keys": [], "not_null": [], "checks": [], "skipped_checks": [], "fks": [], "identity": False}

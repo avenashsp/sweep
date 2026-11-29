@@ -121,3 +121,39 @@ def test_fe_overlay_classifies_only_what_an_applied_file_explains():
     assert log.counts() == {"FE_DROPPED": 3, "FE_ADDED": 2, "FE_CHANGED": 1}
     assert {r["fe_file"] for r in log.sheet()} == {"FE2_a.sql", "FE3_b.sql", "FE4_c.sql", "FE5_d.sql", "FE6_e.sql"}
     assert FeLog(FeIndex()).sheet()[0]["fe_status"] == "NONE"
+
+
+# ---------------------------------------------------------------- 7.0.0: AUDIT_NAME_CLASH is informational
+def test_a_type_difference_on_an_audit_named_column_is_audit_name_clash_and_counts_as_pass():
+    import sweep_audit as au
+    from sweep_validate import FE_STATUSES
+    from vsam import vsam_07_validate as v7
+    assert au.AUDIT_NAME_CLASH == "AUDIT_NAME_CLASH"
+    assert set(v7.AUDIT_REQUIRED) == set(au.AUDIT_NAMES)
+    rows = [{"match": "OK"}, {"match": "AUDIT_NAME_CLASH"}, {"match": "MISMATCH"}]
+    assert sum(1 for r in rows if r["match"] not in ("OK", "AUDIT_NAME_CLASH") + tuple(FE_STATUSES)) == 1          # only the real mismatch is a failure
+
+
+def test_oracle_step_08_treats_audit_name_clash_as_a_pass_status():
+    import inspect
+    from oracle import oracle_08_validate, oracle_08_audit
+    assert '"AUDIT_NAME_CLASH"' in inspect.getsource(oracle_08_validate)
+    assert "sweep_audit.AUDIT_NAME_CLASH" in inspect.getsource(oracle_08_audit)
+    assert oracle_08_audit.AUDIT_COLUMNS == {"createdby", "createddate", "modifiedby", "modifieddate", "createddate_m", "createdby_m"}
+
+
+@pytest.mark.integration
+def test_reconcile_and_schema_comparison_list_an_audit_name_clash_without_failing(chain_env):
+    import sweep_audit as au
+    from chain_support import psql as p
+    import sweep_reconcile as rc
+    env = chain_env
+    env.everywhere("CREATE SCHEMA app; CREATE TABLE app.t (id int PRIMARY KEY, v text);" + au.add_columns_sql("app", "t"))
+    p(env.dbs["bronze"], "ALTER TABLE app.t ALTER COLUMN createdby TYPE varchar(100)")                      # an upstream source type that differs
+    for l in ("bronze", "silver"):
+        env.manifest(l, [{"schema": "app", "table": "t"}])
+    import sweep_layers as sl
+    rows = rc.schema_comparison(sl.get_layer("bronze"), sl.get_layer("silver"), None, rc.FeLog(rc.load_fe_changes(env.dbs["silver"])))
+    clash = [r for r in rows if r["status"] == "AUDIT_NAME_CLASH"]
+    assert [(r["column_name"], r["source_type"], r["target_type"]) for r in clash] == [("createdby", "character varying(100)", "character varying(40)")]
+    assert not [r for r in rows if r["status"] in ("TYPE_DIFFERENCE", "MISSING_IN_TARGET")]

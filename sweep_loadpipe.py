@@ -168,10 +168,14 @@ def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_
         for i, c in enumerate(header_cols):
             if c in exprs:
                 sel_items[i] = f"COALESCE(s.{q(c)}, {exprs[c]})"
+                if c == "modifieddate" and "createddate" in header_cols:        # like the trigger: modifieddate falls back to createddate, so a first insert has them equal
+                    sel_items[i] = f"COALESCE(s.{q(c)}, s.{q('createddate')}, {exprs[c]})"
+        file_cols_in = list(header_cols)
         for c in sweep_audit.AUDIT_NAMES:
             if c in cols and c not in header_cols:
                 header_cols.append(c)
-                sel_items.append(exprs[c])
+                # modifieddate falls back to createddate (like the trigger), so a first insert has them equal even when only createddate is in the file
+                sel_items.append(f"COALESCE(s.{q('createddate')}, {exprs[c]})" if c == "modifieddate" and "createddate" in file_cols_in else exprs[c])
     head = ", ".join(q(c) for c in header_cols)
     ins_cols = f"INSERT INTO {tgt} AS t ({head})" + (" OVERRIDING SYSTEM VALUE" if identity else "")
     select = f"SELECT {', '.join(sel_items)} FROM {stg} AS s {where}"
@@ -226,6 +230,24 @@ def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_
     out.append(f"INSERT INTO _c SELECT 'unchanged{sfx}', (SELECT n FROM _c WHERE k = 'staged{sfx}') - "
                f"(SELECT sum(n) FROM _c WHERE k IN ('inserted{sfx}', 'updated{sfx}'));\n")
     return out
+
+
+_M_WARNED = set()
+
+
+def discard_audit_m_columns(res, schema, table, log):
+    """
+    Step 06 loaders: a source column named createddate_m / createdby_m is DISCARDED (the code is the only writer of the two _m columns). The
+    columns leave the typed staging like an FE ignore-column rule; one warning per table. `res` is a sweep_fwd_rules.Resolution (changed in place).
+    """
+    dropped = [c for c in sweep_audit.DISCARD_COLUMNS if c in res.col_map]
+    for c in dropped:
+        res.table_cols.remove(c)
+        res.ignored.append(res.col_map.pop(c))
+    if dropped and (schema, table) not in _M_WARNED:
+        _M_WARNED.add((schema, table))
+        log.warning(f"{schema}.{table}: source column(s) {', '.join(dropped)} are discarded - only the code writes createddate_m / createdby_m")
+    return dropped
 
 
 def sequence_sql(schema, table, meta):

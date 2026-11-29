@@ -282,3 +282,107 @@ def test_promote_counts_a_row_that_breaks_several_rules_once(chain_env):
     assert psql(env.dbs["silver"], "SELECT inserted || '/' || rejected FROM sweep_ctl.promote_log") == "1/2"
     assert psql(env.dbs["silver"], "SELECT count(*) || '/' || count(DISTINCT row_no) FROM sweep_ctl.load_rejects WHERE track = 'oracle'") == "3/2"
     assert psql(env.dbs["silver"], "SELECT rows_read || '/' || rows_inserted || '/' || rows_rejected FROM sweep_ctl.load_history") == "3/1/2"
+
+
+# ================================================================ 7.0.0: a FULL copy into an EMPTY target is a plain INSERT
+EMPTY_CUSTOMER = "CREATE SCHEMA app; CREATE TABLE app.customer (id int PRIMARY KEY, name text, qty int, modifieddate timestamp);"
+
+
+def _debug_script(tmp_path, monkeypatch, layer, table="app.customer"):
+    d = tmp_path / "dbg"
+    monkeypatch.setenv("SWEEP_PROMOTE_DEBUG_DIR", str(d))
+    return lambda: sorted(d.glob(f"{layer}_{table}_*.sql"))
+
+
+def _branches(script):
+    """(text before the apply block, plain branch, keyed branch) of the generated script: the LAST if / else / endif triple is the apply step."""
+    i = script.rindex("\\if :tgt_empty\n")
+    j = script.index("\\else\n", i)
+    k = script.index("\\endif\n", j)
+    return script[:i], script[i:j], script[j:k]
+
+
+def test_first_promote_into_an_empty_target_is_a_plain_insert_with_exact_counts(chain_env, tmp_path, monkeypatch):
+    env = chain_env
+    env.everywhere(EMPTY_CUSTOMER)
+    for l in LAYERS:
+        env.manifest(l, [{"schema": "app", "table": "customer"}])
+    scripts = _debug_script(tmp_path, monkeypatch, "silver")
+    env.bronze_load("id,name,qty\n1,a,10\n2,b,20\n3,c,30\n")
+    results, code = env.promote("bronze", "silver")
+    assert code == 0 and [(r["status"], r["inserted"], r["updated"], r["unchanged"]) for r in results] == [("SUCCESS", 3, 0, 0)]
+    assert rows(env, "silver") == "1:a:10,2:b:20,3:c:30"
+    assert psql(env.dbs["silver"], "SELECT inserted || '/' || updated || '/' || unchanged FROM sweep_ctl.promote_log") == "3/0/0"
+    assert psql(env.dbs["silver"], "SELECT rows_inserted || '/' || rows_updated || '/' || rows_unchanged FROM sweep_ctl.load_history WHERE source = 'promote'") == "3/0/0"
+    script = scripts()[0].read_text()
+    before, plain, keyed = _branches(script)
+    assert "LOCK TABLE" in before and "SHARE ROW EXCLUSIVE MODE" in before and "AS tgt_empty \\gset" in before and "count(*)" not in before.split("tgt_empty")[0].split("LOCK TABLE")[-1]
+    assert "INSERT INTO" in plain and "ON CONFLICT" not in plain and "_existing" not in plain and "IS DISTINCT FROM" not in plain
+    assert "ON CONFLICT" in keyed and "_existing" in keyed and "IS DISTINCT FROM" in keyed        # the non-empty variant is the unchanged keyed upsert
+    wrapped = before[before.index("\\if :tgt_empty\n\\else\n"):before.index("\\endif\n")]
+    assert "PARTITION BY" in wrapped and "DUP_IN_FILE" in wrapped                       # the per-key duplicate pass sits in the else branch
+
+
+def test_the_stream_transport_runs_the_same_if_else_block(chain_env, tmp_path, monkeypatch):
+    env = chain_env
+    env.everywhere(EMPTY_CUSTOMER)
+    for l in LAYERS:
+        env.manifest(l, [{"schema": "app", "table": "customer"}])
+    scripts = _debug_script(tmp_path, monkeypatch, "silver")
+    env.bronze_load("id,name,qty\n1,a,10\n2,b,20\n")
+    results, code = env.promote("bronze", "silver", transport="stream")
+    assert code == 0 and [(r["inserted"], r["updated"], r["unchanged"]) for r in results] == [(2, 0, 0)]
+    assert rows(env, "silver") == "1:a:10,2:b:20"
+    text = scripts()[0].read_text()
+    assert "@@STREAM_DATA@@" in text and text.index("@@STREAM_DATA@@") < text.index("\\if :tgt_empty")     # the block follows the streamed data
+    assert "FROM PROGRAM" not in text
+
+
+def test_a_non_empty_target_keeps_the_keyed_upsert_and_a_delta_has_no_if_block(chain_env, tmp_path, monkeypatch):
+    env = chain_env
+    day1(env)                                                         # every layer already holds rows
+    scripts = _debug_script(tmp_path, monkeypatch, "silver")
+    env.bronze_load(DELTA1)
+    results, code = env.promote("bronze", "silver")                   # a captured delta (not a full copy): never the if block
+    assert code == 0 and [(r["inserted"], r["updated"]) for r in results] == [(1, 1)]
+    assert "tgt_empty" not in scripts()[0].read_text()
+    results, code = env.promote("bronze", "silver", full=True, force_full_without_delta=True)       # a FULL copy into a NON-empty target: keyed path, counts as before
+    assert code == 0 and [(r["inserted"], r["updated"], r["unchanged"]) for r in results] == [(0, 0, 4)]
+    assert rows(env, "silver") == "1:a:10,2:b2:20,3:c:30,4:d:40"
+
+
+def test_a_duplicate_key_in_the_plain_insert_path_fails_and_rolls_back(chain_env):
+    env = chain_env
+    for l in LAYERS:
+        psql(env.dbs[l], "CREATE SCHEMA app; CREATE TABLE app.dup (id int" + (" PRIMARY KEY" if l != "bronze" else "") + ", v text);")
+        env.manifest(l, [{"schema": "app", "table": "dup"}])
+    env.bronze_load("id,v\n1,a\n1,b\n2,c\n", table="dup")            # the keyless source holds the key 1 twice
+    results, code = env.promote("bronze", "silver")
+    assert code != 0 and results[0]["status"] == "FAILED" and "duplicate key" in results[0]["message"].lower()
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM app.dup") == "0"                     # nothing was written, the error is not hidden
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.delta_registry") == "0"
+    assert "FAILED" in psql(env.dbs["silver"], "SELECT string_agg(status, ',') FROM sweep_ctl.load_history WHERE source = 'promote'")
+
+
+def test_the_plain_insert_works_for_a_partitioned_parent(chain_env):
+    env = chain_env
+    ddl = ("CREATE SCHEMA app; CREATE TABLE app.part (id int, d int, v text, PRIMARY KEY (id, d)) PARTITION BY RANGE (d); "
+           "CREATE TABLE app.part1 PARTITION OF app.part FOR VALUES FROM (0) TO (10); CREATE TABLE app.part2 PARTITION OF app.part FOR VALUES FROM (10) TO (20);")
+    env.everywhere(ddl)
+    for l in LAYERS:
+        env.manifest(l, [{"schema": "app", "table": "part"}])
+    env.bronze_load("id,d,v\n1,5,a\n2,15,b\n3,6,c\n", table="part")
+    results, code = env.promote("bronze", "silver")
+    assert code == 0 and [(r["inserted"], r["updated"], r["unchanged"]) for r in results] == [(3, 0, 0)]
+    assert psql(env.dbs["silver"], "SELECT (SELECT count(*) FROM app.part1) || '/' || (SELECT count(*) FROM app.part2)") == "2/1"      # routed to the children
+
+
+def test_dry_run_reports_all_rows_as_inserted_for_an_empty_target(chain_env):
+    env = chain_env
+    env.everywhere(EMPTY_CUSTOMER)
+    for l in LAYERS:
+        env.manifest(l, [{"schema": "app", "table": "customer"}])
+    env.bronze_load("id,name,qty\n1,a,10\n2,b,20\n3,c,30\n")
+    results, code = env.promote("bronze", "silver", dry_run=True)
+    assert code == 0 and [(r["inserted"], r["updated"], r["unchanged"]) for r in results] == [(3, 0, 0)]
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM app.customer") == "0"

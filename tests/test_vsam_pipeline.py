@@ -125,3 +125,54 @@ def test_vsam_row_with_two_not_null_violations_is_one_rejected_row(pg_db, tmp_pa
     res = v6.run_unit("kk", [_spec(p, 1, p.name)], 1, {"max_rejects": 0, "heads": {}, "replica": False}, {})
     assert res[0]["status"] == "SUCCESS", res[0]["error"]
     assert (res[0]["total_records"], res[0]["rows_loaded"], res[0]["rows_rejected"]) == (3, 1, 2)
+
+
+# =============================================================== 7.0.0: a copybook / file column named like an audit column
+def test_vsam_ddl_keeps_a_data_column_named_like_an_audit_column_as_the_canonical_column(caplog):
+    from vsam.common_schema import build_table_ddl
+    cols = [{"col_name": "ID", "sql_type": "integer"}, {"col_name": "CREATEDBY", "sql_type": "text"}, {"col_name": "createddate", "sql_type": "date"},
+            {"col_name": "createdby_m", "sql_type": "text"}]
+    pre, _ = build_table_ddl("bcs", "t", cols, ["id"])
+    assert pre.count('"createdby"') == 1 and pre.count('"createddate"') == 1 and pre.count('"createdby_m"') == 1          # ONE column each: the canonical one
+    assert '"createdby" character varying(40) NOT NULL DEFAULT SESSION_USER' in pre
+    assert '"createddate" timestamp without time zone NOT NULL DEFAULT now()' in pre
+    assert "createdby_m\" character varying(40) DEFAULT" in pre and "NOT NULL DEFAULT nullif" not in pre
+    assert "clash" not in caplog.text and "skipping" not in caplog.text                                                  # the old warning is gone
+
+
+def _aspec(path, i, name, raw_cols):
+    s = _spec(path, i, name)
+    s["raw_cols"] = list(raw_cols)
+    s["columns_meta"] = [{"col_name": c, "sql_type": "text"} for c in raw_cols]
+    return s
+
+
+@pytest.mark.integration
+def test_vsam_clash_columns_keep_data_null_gets_default_overlong_and_bad_dates_rejected_m_columns_discarded(pg_db, tmp_path):
+    import sweep_audit as au
+    c.set_loader_tag(c.TAG_LOADER)
+    c.run_psql("CREATE SCHEMA IF NOT EXISTS bcs; CREATE TABLE bcs.kk (a int PRIMARY KEY, b text);\n" + au.add_columns_sql("bcs", "kk"))
+    p = tmp_path / "f.csv"
+    p.write_text("a,b,createdby,createddate,createdby_m,createddate_m\n"
+                 "1,x,SRC_USER,2020-01-15 10:30:00,EVIL,2001-01-01 00:00:00\n"
+                 "2,y,,,EVIL,2001-01-01 00:00:00\n"
+                 f"3,z,{'Q' * 41},2020-01-15,EVIL,2001-01-01 00:00:00\n"
+                 "4,w,OK,not-a-date,EVIL,2001-01-01 00:00:00\n")
+    res = v6.run_unit("kk", [_aspec(p, 1, p.name, ["a", "b", "createdby", "createddate", "createdby_m", "createddate_m"])], 1,
+                      {"max_rejects": 0, "heads": {}, "replica": False}, {})
+    assert res[0]["status"] == "SUCCESS", res[0]["error"]
+    assert (res[0]["total_records"], res[0]["rows_loaded"], res[0]["rows_rejected"]) == (4, 2, 2)
+    q = lambda sql: c.run_psql(sql, tuples_only=True)
+    assert q("SELECT createdby || '|' || createddate::text FROM bcs.kk WHERE a = 1") == "SRC_USER|2020-01-15 10:30:00"       # the data is kept
+    assert q("SELECT createdby = SESSION_USER AND createddate = modifieddate FROM bcs.kk WHERE a = 2") == "t"                   # NULL -> default, both from one now()
+    assert q("SELECT count(*) FROM bcs.kk WHERE a IN (3, 4)") == "0"                                                           # overlong / unparseable: rejected
+    assert q("SELECT string_agg(DISTINCT reason, ',') FROM sweep_ctl.load_rejects WHERE target_table = 'kk'") == "AUDIT_VALUE_TOO_LONG,BAD_VALUE"
+    assert q("SELECT count(*) FROM bcs.kk WHERE createdby_m = 'dcc_migration' AND createddate_m > now() - interval '1 hour'") == "2"       # _m source values discarded
+    # an existing row: only modifiedby / modifieddate move
+    before = q("SELECT createdby || createddate::text || createddate_m::text || createdby_m FROM bcs.kk WHERE a = 1")
+    p2 = tmp_path / "g.csv"
+    p2.write_text("a,b,createdby,createddate\n1,CHANGED,OTHER,2030-01-01 00:00:00\n")
+    res = v6.run_unit("kk", [_aspec(p2, 1, p2.name, ["a", "b", "createdby", "createddate"])], 1, {"max_rejects": 0, "heads": {}, "replica": False}, {})
+    assert res[0]["status"] == "SUCCESS", res[0]["error"]
+    assert q("SELECT createdby || createddate::text || createddate_m::text || createdby_m FROM bcs.kk WHERE a = 1") == before
+    assert q("SELECT b || '|' || (modifiedby = SESSION_USER)::text FROM bcs.kk WHERE a = 1") == "CHANGED|true"

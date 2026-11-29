@@ -394,3 +394,33 @@ def test_the_audit_post_step_adds_missing_columns_skips_existing_ones_and_create
     c.set_loader_tag("")
     psql(db, "INSERT INTO app.fresh (id) VALUES (1)")
     assert psql(db, "SELECT createdby = SESSION_USER AND createdby_m IS NULL AND createddate_m IS NULL FROM app.fresh") == "t"
+
+
+# ---------------------------------------------------------------- 7.0.0: the post-step normalises an existing audit-named column in silver
+def test_the_post_step_normalises_an_existing_audit_column_in_silver_and_is_idempotent(fwd, capsys):
+    db = fwd.env.dbs["silver"]
+    c.set_loader_tag("")
+    psql(db, "INSERT INTO app.customer (id, name) VALUES (90, 'null-dates')")                           # modifieddate IS NULL in the fixture table
+    assert psql(db, "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'customer' AND column_name = 'modifieddate'") == "YES"
+    fwd.write("FE1_touch.sql", "ALTER TABLE app.customer ADD COLUMN extra int;\n")
+    assert fd.cmd_apply(fwd.args()) == 0
+    assert psql(db, "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'customer' AND column_name = 'modifieddate'") == "NO"
+    assert psql(db, "SELECT count(*) FROM app.customer WHERE modifieddate IS NULL") == "0"            # NULLs were filled with the default
+    assert psql(db, "SELECT pg_get_expr(adbin, adrelid) FROM pg_attrdef WHERE adrelid = 'app.customer'::regclass AND adnum = "
+                    "(SELECT attnum FROM pg_attribute WHERE attrelid = 'app.customer'::regclass AND attname = 'modifieddate')") == "now()"
+    before = psql(db, "SELECT string_agg(modifieddate::text, ',' ORDER BY id) FROM app.customer")
+    fwd.write("FE2_again.sql", "ALTER TABLE app.customer ADD COLUMN extra2 int;\n")
+    assert fd.cmd_apply(fwd.args()) == 0
+    assert psql(db, "SELECT string_agg(modifieddate::text, ',' ORDER BY id) FROM app.customer") == before      # idempotent
+
+
+def test_the_post_step_stops_a_file_when_createdby_has_overlong_values_and_names_table_column_rows(fwd, capsys):
+    db = fwd.env.dbs["silver"]
+    c.set_loader_tag("")
+    psql(db, f"ALTER TABLE app.customer ADD COLUMN createdby varchar(100); UPDATE app.customer SET createdby = '{'Z' * 45}' WHERE id = 1")
+    fwd.write("FE1_touch.sql", "ALTER TABLE app.customer ADD COLUMN extra int;\n")
+    assert fd.cmd_apply(fwd.args()) != 0                                                              # FAILED, rolled back
+    out = capsys.readouterr()
+    assert "app.customer.createdby" in out.out + out.err and "1 value(s) are longer than 40 characters" in out.out + out.err
+    assert psql(db, "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'customer' AND column_name = 'extra'") == "0"
+    assert psql(db, "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'customer' AND column_name = 'createdby'") == "100"

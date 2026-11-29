@@ -294,7 +294,7 @@ def main():
             act_base = pg_base_type(db_info["data_type"])
             exp_len = c.get("len_display", "")
             act_len = db_info["char_max_len"] or db_info["numeric_precision"] or ""
-            type_match = "OK" if exp_base == act_base else "MISMATCH"
+            type_match = "OK" if exp_base == act_base else ("AUDIT_NAME_CLASH" if col in AUDIT_REQUIRED else "MISMATCH")      # a copybook field named like an audit column: informational
 
             type_audit_rows.append({
                 "schema": schema, "table": table, "column": col,
@@ -387,7 +387,7 @@ def main():
     logger.info(f"Excel Report: {report_file}")
 
     missing_cols = sum(1 for r in col_audit_rows if r["status"] not in ("OK",) + FE_STATUSES)
-    type_mismatches = sum(1 for r in type_audit_rows if r["match"] not in ("OK",) + FE_STATUSES)
+    type_mismatches = sum(1 for r in type_audit_rows if r["match"] not in ("OK", "AUDIT_NAME_CLASH") + FE_STATUSES)
     pk_issues = sum(1 for r in pk_audit_rows if r["match"] not in ("OK", "ACTIVE_PK") + FE_STATUSES)
     not_loaded = sum(1 for r in recon if r["load_status"] == "NOT_LOADED")
 

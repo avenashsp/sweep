@@ -129,6 +129,7 @@ def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
             both = [c for c in stypes if c in ttypes and c not in TOOL_AUDIT_COLS]
             common = [c for c in both if stypes[c] == ttypes[c]]                    # only columns of the same type are compared
             type_diff = [c for c in both if stypes[c] != ttypes[c]]
+            audit_clash = [c for c in stypes if c in ttypes and c in TOOL_AUDIT_COLS and stypes[c] != ttypes[c]]      # informational (AUDIT_NAME_CLASH)
             keycols = [k for k in _key_columns(*key, tgt.database) if k in common]
             sn, sc, sh = fingerprint(*key, src.database, common, keycols, exact)
             tn, tc, th = fingerprint(*key, tgt.database, common, keycols, exact)
@@ -152,6 +153,7 @@ def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
             for c in only_tgt:
                 felog.column(key[0], key[1], c, "EXTRA_IN_PG")
             row["type_differences"] = "; ".join(f"{c} ({stypes[c]} vs {ttypes[c]})" for c in type_diff)
+            row["audit_name_clash"] = "; ".join(f"{c} ({stypes[c]} vs {ttypes[c]})" for c in audit_clash)        # never a failure, but listed
             row["status"] = "MATCH" if row["rows_match"] and row["hash_match"] else "MISMATCH"
             if row["status"] == "MATCH" and unexplained:
                 row["status"] = "TYPE_DIFFERENCE"
@@ -300,7 +302,10 @@ def schema_comparison(src, tgt, tables, felog):
         for c in missing_audit_columns(*key, tgt.database):         # the six canonical audit columns are expected in every table
             rows.append({**base, "column_name": c, "source_type": stypes.get(c, ""), "target_type": "", "status": "MISSING_AUDIT_COLUMN"})
         for c in sorted(set(stypes) | set(ttypes)):
-            if c in TOOL_AUDIT_COLS:
+            if c in TOOL_AUDIT_COLS:                    # the six audit columns: never compared, but a type difference is listed (informational)
+                a, b = stypes.get(c, ""), ttypes.get(c, "")
+                if a and b and a != b:
+                    rows.append({**base, "column_name": c, "source_type": a, "target_type": b, "status": "AUDIT_NAME_CLASH"})
                 continue
             a, b = stypes.get(c, ""), ttypes.get(c, "")
             if a and b:

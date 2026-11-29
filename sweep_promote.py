@@ -419,6 +419,7 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
                                                                             delta.get("origin_layer") or src.name, seq, delta["covers"])
                                                        if capture and len(delta.get("covers") or ()) > 1 else ""),
         raw_cols=raw_cols, col_map=resolution.col_map, defaults=resolution.defaults, audit="copy",
+        plain_if_empty=bool(delta["full"]) and keyed and not replace,
         dry_run_sql=dry_run_counts_sql(tgt_sql, header_cols, tmeta["columns"], plan, keep_target, replace) if dry else None)
     tag_opt = sweep_audit.session_options(sweep_audit.TAG_MODEL if track == "model_output" else sweep_audit.TAG_LOADER)      # session tag by track
     res = run_apply_script(script, transport, argv, ("-c synchronous_commit=off" if not dry else "-c statement_timeout=0") + " " + tag_opt)

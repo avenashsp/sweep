@@ -69,7 +69,7 @@ def build_table_ddl(schema, table, columns, key_cols):
     pre_load: CREATE TABLE without PK constraint.
     post_load: ALTER TABLE ADD CONSTRAINT pk.
     Deduplicates column names (case-insensitive) — first occurrence wins.
-    Skips data columns whose names clash with reserved audit column names.
+    A data column named like one of the six audit columns is NOT skipped: its data is loaded into the canonical column (7.0.0).
     """
     col_lines = []
     seen_cols = set()  # normalised names already emitted
@@ -86,11 +86,8 @@ def build_table_ddl(schema, table, columns, key_cols):
             )
             continue
         # Reserve audit column names for the audit block below
-        if col_name_raw in AUDIT_COL_NAMES:
-            logger.warning(
-                "Data column '%s' in %s.%s clashes with audit column name — skipping data column.",
-                col_name_raw, schema, table
-            )
+        if col_name_raw in AUDIT_COL_NAMES:      # a source column named like an audit column KEEPS its data: it is the canonical column
+            seen_cols.add(col_name_raw)
             continue
         seen_cols.add(col_name_raw)
         col_type = c.get("sql_type") or "text"

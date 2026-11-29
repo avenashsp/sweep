@@ -460,7 +460,7 @@ def audit_post_step(model, layer, ddl, tag):
             pairs.add((sch.strip('"'), tbl.strip('"')))
     if pairs:
         values = ", ".join(f"({lit(s_)}, {lit(t_)})" for s_, t_ in sorted(pairs))
-        res = run_psql_script(sweep_audit.ensure_for_query_sql(f"SELECT * FROM (VALUES {values}) v(s, t)"), dbname=_db(layer),
+        res = run_psql_script(sweep_audit.ensure_for_query_sql(f"SELECT * FROM (VALUES {values}) v(s, t)", normalize=True), dbname=_db(layer),
                               options=sweep_audit.session_options(sweep_audit.TAG_MODEL, capture=tag))      # captured like the model's own DDL
         if res.returncode != 0:
             raise RuntimeError(res.stderr or res.stdout or "psql failed")

@@ -22,6 +22,11 @@ CAPTURE_SETTING = "sweep.capture"        # session setting: '<run id>:<model>' -
 TAG_LOADER = "dcc_migration"
 TAG_MODEL = "fe_migration"
 TAGS = (TAG_LOADER, TAG_MODEL)
+# a SOURCE column named like an audit column (7.0.0): kept with its data in the canonical column; see docs/audit_columns.md
+MAX_LENGTH = {"createdby": 40, "modifiedby": 40}          # a longer source value is REJECTED (load_rejects), never truncated
+DISCARD_COLUMNS = ("createddate_m", "createdby_m")        # the code is the only writer of the two _m columns: source values are discarded
+REJECT_TOO_LONG = "AUDIT_VALUE_TOO_LONG"                  # reason in sweep_ctl.load_rejects
+AUDIT_NAME_CLASH = "AUDIT_NAME_CLASH"                     # informational validator status: the source type of one of the six differs from the canonical one
 
 TRIGGER_NAME = "trg_sweep_audit"
 FUNCTION = "sweep_ctl.fn_audit_cols"
@@ -128,22 +133,71 @@ def assert_loader_sql():
             f"'{LOADER_SETTING} is not set: a loader session must set it (createdby_m would be NULL)'; END IF; END $a$;\n")
 
 
-def ensure_for_query_sql(query):
+def _normalise_block():
+    """PL/pgSQL (inside the table loop of ensure_for_query_sql, variables r and a): an EXISTING column with the name of one of the six is brought to
+    the canonical definition instead of being skipped. createdby / modifiedby: type varchar(40) (a value longer than 40 characters STOPS with an error
+    naming table, column and number of rows - never truncated); createddate / modifieddate: timestamp; then SET DEFAULT, NULLs filled with the default,
+    SET NOT NULL. createddate_m / createdby_m: only the canonical default and NULL-ability (a different type is reported with a WARNING). Idempotent."""
+    defaults = {c[0]: c[3] for c in AUDIT_COLUMNS}
+    return f"""
+    FOR a IN SELECT att.attname::text AS n, format_type(att.atttypid, att.atttypmod) AS t, att.attnotnull AS nn
+               FROM pg_attribute att WHERE att.attrelid = to_regclass(format('%I.%I', r.s, r.t)) AND att.attnum > 0 AND NOT att.attisdropped
+                AND att.attname IN ('createdby', 'modifiedby', 'createddate', 'modifieddate', 'createddate_m', 'createdby_m')
+    LOOP
+      IF a.n IN ('createddate_m', 'createdby_m') THEN
+        IF a.t <> (CASE a.n WHEN 'createdby_m' THEN '{VC}' ELSE '{TS}' END) THEN
+          RAISE WARNING 'audit column %.%.% has type % (canonical: %): not changed, the type conflict is only reported', r.s, r.t, a.n, a.t,
+                        (CASE a.n WHEN 'createdby_m' THEN '{VC}' ELSE '{TS}' END);
+        END IF;
+        EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I SET DEFAULT %s', r.s, r.t, a.n, (CASE a.n WHEN 'createdby_m' THEN $d${defaults['createdby_m']}$d$ ELSE $d${defaults['createddate_m']}$d$ END));
+        IF a.nn THEN EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I DROP NOT NULL', r.s, r.t, a.n); END IF;
+      ELSE
+        IF a.n IN ('createdby', 'modifiedby') THEN
+          IF a.t <> '{VC}' THEN
+            EXECUTE format('SELECT count(*) FROM %I.%I WHERE char_length(%I::text) > 40', r.s, r.t, a.n) INTO n_bad;
+            IF n_bad > 0 THEN
+              RAISE EXCEPTION 'audit column %.%.%: % value(s) are longer than 40 characters; the column is not changed (never truncated)', r.s, r.t, a.n, n_bad;
+            END IF;
+            EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I TYPE {VC} USING %I::text::{VC}', r.s, r.t, a.n, a.n);
+          END IF;
+        ELSIF a.t <> '{TS}' THEN
+          EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I TYPE {TS} USING %I::text::{TS}', r.s, r.t, a.n, a.n);
+        END IF;
+        EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I SET DEFAULT %s', r.s, r.t, a.n,
+                       (CASE WHEN a.n IN ('createdby', 'modifiedby') THEN $d$SESSION_USER$d$ ELSE $d$now()$d$ END));
+        IF NOT a.nn THEN
+          has_trg := EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass(format('%I.%I', r.s, r.t)) AND tgname = '{TRIGGER_NAME}');
+          IF has_trg THEN EXECUTE format('ALTER TABLE %I.%I DISABLE TRIGGER {TRIGGER_NAME}', r.s, r.t); END IF;
+          EXECUTE format('UPDATE %I.%I SET %I = %s WHERE %I IS NULL', r.s, r.t, a.n,
+                         (CASE WHEN a.n IN ('createdby', 'modifiedby') THEN $d$SESSION_USER$d$ ELSE $d$now()$d$ END), a.n);
+          IF has_trg THEN EXECUTE format('ALTER TABLE %I.%I ENABLE TRIGGER {TRIGGER_NAME}', r.s, r.t); END IF;
+          EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I SET NOT NULL', r.s, r.t, a.n);
+        END IF;
+      END IF;
+    END LOOP;
+"""
+
+
+def ensure_for_query_sql(query, normalize=False):
     """
     An idempotent DO block that gives every table returned by `query` (columns: s = schema, t = table; duplicates and tables that do not exist,
     views, partition children and sweep_ctl / sweep_delta / system schemas are skipped) the six audit columns and the audit trigger. The
     post-step of fwd-ddl (tables an FE file created or altered) and of the models runner (tables a model wrote) is built from it.
+    normalize=True (silver, where FE files and models run): a column that ALREADY has the name of one of the six is first brought to the canonical
+    definition (see _normalise_block); otherwise an existing column is left as it is.
     """
     alters = "".join(f"ALTER TABLE %I.%I ADD COLUMN IF NOT EXISTS {column_def(c)};\n" for c in AUDIT_COLUMNS)
     trig = (f"DROP TRIGGER IF EXISTS {TRIGGER_NAME} ON %I.%I;\n"
             f"CREATE TRIGGER {TRIGGER_NAME} BEFORE INSERT OR UPDATE ON %I.%I FOR EACH ROW EXECUTE FUNCTION {FUNCTION}();")
     n_alter = len(AUDIT_COLUMNS)
     args_alter = ", ".join(["r.s, r.t"] * n_alter)
-    return (f"DO $audit$ DECLARE r record; BEGIN\n"
+    norm = _normalise_block() if normalize else ""
+    return (f"DO $audit$ DECLARE r record; a record; n_bad bigint; has_trg boolean; BEGIN\n"
             f"  FOR r IN SELECT DISTINCT x.s, x.t FROM ({query}) x\n"
             f"    JOIN pg_class c ON c.oid = to_regclass(format('%I.%I', x.s, x.t))\n"
             f"   WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND x.s NOT IN ('sweep_ctl', 'sweep_delta', 'sweep_meta', 'pg_catalog', 'information_schema')\n"
             f"  LOOP\n"
+            f"{norm}"
             f"    EXECUTE format($q${alters}$q$, {args_alter});\n"
             f"    EXECUTE format($q${trig}$q$, r.s, r.t, r.s, r.t);\n"
             f"  END LOOP;\nEND $audit$;\n")
