@@ -1,4 +1,4 @@
-# SWEEP Migration Framework - Complete CLI Flags Reference (v7.1.0)
+# SWEEP Migration Framework - Complete CLI Flags Reference (v7.2.0)
 
 Complete flags reference for all CLI commands and python scripts in the **SWEEP Unified Data Migration Framework** across both **Oracle** and **VSAM** tracks.
 
@@ -33,13 +33,13 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | Step | Script / Command | Available Flags |
 | :---: | :--- | :--- |
 | **01** | `vsam.vsam_01_extract_copybooks`<br>`python3 sweep.py vsam extract` | `'-h, --help'`, `'--bg'`, `'--copybook COPYBOOK'`, `'--dry-run'` |
-| **02** | `vsam.vsam_02_inventory`<br>`python3 sweep.py vsam inventory` | `'-h, --help'`, `'--s3 S3'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--file FILE'`, `'--filename FILENAME'`, `'--company COMPANY'`, `'--dry-run'`, `'--tbl-col {headers,copybook}'`, `'--bg'` |
-| **03** | `vsam.vsam_03_type_gate`<br>`python3 sweep.py vsam type-gate` | `'-h, --help'`, `'--workers WORKERS'`, `'--rows N|all'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--file FILE'`, `'--filename FILENAME'`, `'--company COMPANY'`, `'--dry-run'` |
-| **04** | `vsam.vsam_04_generate_ddl`<br>`python3 sweep.py vsam gen-ddl` | `'-h, --help'`, `'--execute'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--company COMPANY'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
+| **02** | `vsam.vsam_02_inventory`<br>`python3 sweep.py vsam inventory` | `'-h, --help'`, `'--s3 S3'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--file FILE'`, `'--filename FILENAME'`, `'--company COMPANY'`, `'--dry-run'`, `'--tbl-col {headers,copybook}'`, `'--agile-mode {cpy,infer}'`, `'--bg'` |
+| **03** | `vsam.vsam_03_type_gate`<br>`python3 sweep.py vsam type-gate` | `'-h, --help'`, `'--workers WORKERS'`, `'--rows N|all'`, `'--agile-mode {cpy,infer}'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--file FILE'`, `'--filename FILENAME'`, `'--company COMPANY'`, `'--dry-run'` |
+| **04** | `vsam.vsam_04_generate_ddl`<br>`python3 sweep.py vsam gen-ddl` | `'-h, --help'`, `'--execute'`, `'--agile-mode {cpy,infer}'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--company COMPANY'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
 | **05** | `vsam.vsam_05_apply_ddl`<br>`python3 sweep.py vsam apply-ddl` | `'-h, --help'`, `'--skip-meta'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
 | **06** | `vsam.vsam_06_load_data`<br>`python3 sweep.py vsam load-data` | `'-h, --help'`, `'--workers WORKERS'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--file FILE'`, `'--filename FILENAME'`, `'--company COMPANY'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'`, `'--limit-files LIMIT_FILES'`, `'--force-truncate'`, `'--reload'`, `'--full'`, `'--max-rejects MAX_REJECTS'`, `'--bg'` |
 | **07** | `vsam.vsam_07_validate`<br>`python3 sweep.py vsam validate` | `'-h, --help'`, `'--exact-counts'`, `'--bg'`, `'--tables TABLES'`, `'--schema, --schemas SCHEMA'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--company COMPANY'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
-| **All** | `python3 sweep.py vsam run-all` | `'-h, --help'`, `'--workers WORKERS'`, `'--force-truncate'`, `'--tbl-col {headers,copybook}'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--company COMPANY'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
+| **All** | `python3 sweep.py vsam run-all` | `'-h, --help'`, `'--workers WORKERS'`, `'--force-truncate'`, `'--tbl-col {headers,copybook}'`, `'--agile-mode {cpy,infer}'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--company COMPANY'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
 
 ---
 
@@ -53,7 +53,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | `python3 sweep.py monitor` | `'-w, --watch'`, `'--interval INTERVAL'`, `'--track {all,oracle,vsam}'`, `'--no-color'`, `'-h, --help'` |
 | `python3 sweep.py logs` | `'-f, --follow'`, `'-n, --lines LINES'`, `'--track {oracle,vsam}'`, `'--file FILE'`, `'-h, --help'` |
 | `python3 sweep.py stop` | `'--name NAME'`, `'--kill-db'`, `'-h, --help'` |
-| `python3 sweep.py run-all` | `'-h, --help'`, `'--track {oracle,vsam,all}'`, `'--workers WORKERS'`, `'--force-truncate'`, `'--tbl-col {headers,copybook}'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--company COMPANY'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
+| `python3 sweep.py run-all` | `'-h, --help'`, `'--track {oracle,vsam,all}'`, `'--workers WORKERS'`, `'--force-truncate'`, `'--tbl-col {headers,copybook}'`, `'--agile-mode {cpy,infer}'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--company COMPANY'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
 
 ---
 
@@ -150,6 +150,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | `--chunk-min-mb` | float | 256 | Oracle Step 06: only files at least this big (compressed size) are loaded in chunks | `--chunk-min-mb 100` |
 | `--staging` | choice | auto | Oracle / VSAM Step 06, `promote`, `chain`: where the big staging tables live: `temp` (TEMP tables, the instance's local disk), `cluster` (UNLOGGED tables in `sweep_stage`, the cluster volume) or `auto` (cluster for big work). Flag > env `SWEEP_STAGING` > default | `--staging cluster` |
 | `--staging-min-mb` | float | 256 | The `auto` threshold: compressed MB of an S3 file (load; VSAM: sum of the group's files) or uncompressed MB of the source delta / table (promote). Env `SWEEP_STAGING_MIN_MB` | `--staging-min-mb 100` |
+| `--agile-mode` | choice: `cpy`, `infer` | `cpy` (or `SWEEP_AGILE_MODE`) | VSAM Steps 02, 03, 04, `vsam run-all`, `run-all` - AGILETIC source company only. `cpy`: handled like every other company (columns, key, types from the copybook). `infer`: the copybook is ignored: columns = file headers, types inferred from the data, key = `korg_overrides` row or the unique column combination found in the data (applied as `AUTO_DISCOVERED(n)`; review it before Step 04). Steps 02-04 must use the same mode (Step 04 refuses a different one) | `python3 sweep.py vsam type-gate --agile-mode infer` |
 | `--force-pk` | flag | false | VSAM Step 05: apply EVERY copybook primary key, whatever Step 03 found (default: a key whose data cannot carry it is not applied). VSAM Step 06: load the eligible records of a source with an invalid key and reject the key violations to `load_rejects`; skip a file without the key column; do not load a table without a primary key (no snapshot replace). Also on `run-all` | `python3 sweep.py vsam apply-ddl --force-pk` |
 | `--trigger-mode` | choice | auto | Oracle Step 06: how triggers are switched off while loading: `replica` (session_replication_role, no lock), `disable` (ALTER TABLE DISABLE TRIGGER), `auto` | `--trigger-mode disable` |
 | `--bg` | flag | false | Run as detached background daemon *(CLI only)* | `python3 sweep.py oracle load-data --bg` |
@@ -208,6 +209,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | `--s3 S3` | string | `VSAM_S3_BUCKET`| S3 prefix to discover flat files | `--s3 s3://my-bucket/vsam/` |
 | `--company COMPANY`| string | all companies | Comma-separated company tokens to filter | `--company FDIC` |
 | `--tbl-col MODE` | choice: `headers`, `copybook` | `headers` (or `VSAM_TBL_COL`) | Table column names: the S3 file headers, or the mapped copybook column names. Datatypes always come from the mapped copybook column. Stored in `vsam_02_column_map.csv` for Steps 03-07 | `--tbl-col copybook` |
+| `--agile-mode MODE` | choice: `cpy`, `infer` | `cpy` (or `SWEEP_AGILE_MODE`) | AGILETIC source company only: `cpy` = like every other company, `infer` = copybook ignored, columns / types / key from the file. Same mode in Steps 02-04 | `--agile-mode infer` |
 | `--bg` | flag | false | Run in background daemon *(CLI only)* | `python3 sweep.py vsam inventory --bg` |
 
 ---
@@ -222,6 +224,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | `--workers WORKERS`| integer | `4` | Parallel profiling worker threads | `--workers 8` |
 | `--rows N\|all` | integer or `all` | `VSAM_ANALYZE_MAX_ROWS`, else all | Rows read per file. `all` checks every row even when the env variable is set. Only the first N rows are checked, so a key unique there may still have later duplicates | `--rows 1000` |
 | `--company COMPANY`| string | all companies | Comma-separated company tokens to filter | `--company FDIC` |
+| `--agile-mode MODE` | choice: `cpy`, `infer` | `cpy` (or `SWEEP_AGILE_MODE`) | AGILETIC source company only: `cpy` = like every other company, `infer` = copybook ignored, columns / types / key from the file. Same mode in Steps 02-04 | `--agile-mode infer` |
 | `--bg` | flag | false | Run in background daemon *(CLI only)* | `python3 sweep.py vsam type-gate --bg` |
 
 ---
@@ -235,6 +238,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | `-h, --help` | flag | - | Show help message and exit | `python3 sweep.py vsam gen-ddl -h` |
 | `--company COMPANY`| string | all companies | Comma-separated company filter | `--company FDIC` |
 | `--execute` | flag | false | Apply table DDL immediately to PostgreSQL | `--execute` |
+| `--agile-mode MODE` | choice: `cpy`, `infer` | `cpy` (or `SWEEP_AGILE_MODE`) | AGILETIC source company only. Must be the mode Step 03 recorded, otherwise Step 04 stops (re-run Step 03). In `infer` the DDL uses the inferred columns / types and the AUTO_DISCOVERED key (`-- key source: AUTO_DISCOVERED(n)`) | `--agile-mode infer` |
 | `--bg` | flag | false | Run in background daemon | `python3 sweep.py vsam gen-ddl --bg` |
 
 ---
@@ -400,6 +404,7 @@ Details: [layers_and_promote.md](layers_and_promote.md).
 | `SWEEP_LAYER` | Layer for steps without `--layer` (never selects `gold`) | unset |
 | `SWEEP_LAYERS_FILE` | Alternative layer profile file | `sweep_layers.json` |
 | `SWEEP_DELTA_RETENTION_DAYS` | Days a delta table is kept after every layer applied it (`promote --purge`) | `14` |
+| `SWEEP_AGILE_MODE` | `cpy` or `infer`: the default of `--agile-mode` (AGILETIC source company only) | `cpy` |
 | `SWEEP_STAGING` | `auto`, `cluster` or `temp`: where big staging tables live (see `--staging`) | `auto` |
 | `SWEEP_STAGING_MIN_MB` | The `auto` staging threshold in MB | `256` |
 | `SWEEP_PROMOTE_TRANSPORT` | `program`, `stream` or `auto` | `auto` |

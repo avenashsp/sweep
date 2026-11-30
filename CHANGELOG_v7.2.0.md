@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.2.0] - 2026-11-30
+
+The VSAM datatype standard, the `type_overrides` sheet, and `--agile-mode`.
+
+### Changed (behaviour change: read this before reloading)
+- **VSAM standard type rules (copybook -> PostgreSQL).** `PIC X(n)` / `A(n)` -> `varchar(n)`; packed `COMP-3` and zoned `DISPLAY` `9(p)V9(s)` -> **always `numeric(p+s, s)`**, also when `s = 0` (a `DISPLAY 9(n)` code column now becomes `numeric(n,0)` and loses its leading zeros: pin it to `varchar(n)` with a `type_overrides` row); binary `COMP` / `COMP-4` / `COMP-5` / `BINARY` without `V` -> `smallint` (1-4 digits) / `integer` (5-9) / `bigint` (10-18) / `numeric(p,0)` (>18), with `V` `numeric(p+s, s)`; `COMP-1` `real`, `COMP-2` `double precision`; edited pictures -> `text`. `p` and `s` count digits only; `field_lengths()` is consistent. Before: digits-only pictures were `integer` / `bigint` whatever the USAGE. Existing tables are not migrated: reload fresh in bronze and promote through the layers.
+- **Step 03 data-driven decisions** (no column-name hard-coding; `TypeDecisions` / `TypeReview` sheets): `char(n)` when every non-empty value has length exactly `n` before trimming, else `varchar(n)` (a longer value widens to `varchar(max + 4)` as before); `date` / `timestamp` when >= 80% of the non-sentinel, non-empty values are calendar-valid (year 1900-2200) in ONE of `YYYYMMDD`, `YYYY-MM-DD`, `YYYY_MM_DD`, `MM/DD/YYYY` / `YYYYMMDDHHMMSS`, `YYYY-MM-DD HH:MM:SS[.ffffff]`, `YYYY-MM-DDTHH:MM:SS` (compact digit formats only for columns whose copybook picture can hold a date, so an 8-digit amount stays `numeric(8,0)`; `YYYY_MM_DD` is now `date`, not `varchar(10)`); a `COMP` field of 5-9 digits becomes `bigint` when a value is > 2147483647; `POSSIBLE_BYTEA` (every value exactly `2n` hex digits, one with A-F) is a REVIEW flag, never applied automatically. Sentinel dates (`00000000`, `99999999`, `0000-00-00`, `9999-99-99`, ... also with a time part) are legal values, counted per date column and loaded as NULL. A column the data retyped to a date is no longer forced back to `text` for a few invalid values (those rows are rejected). `validate_types` understands `smallint`, `char(n)`, `bytea` and date / timestamp from digit strings.
+- **Step 06 loader conversion is type-aware** (VSAM only; Oracle and promote are unchanged): `varchar(n)` rtrim (an empty value is NULL), `char(n)` plain cast (an all-blank value is NULL), `date` / `timestamp` sentinel -> NULL with every format parsed explicitly (an invalid date is a per-row `BAD_VALUE`), `bytea` decoded with `decode(..., 'hex')` (also `0x...`), numbers plain casts. The six audit columns keep the plain rules. Bounded `character varying(n)` / `character(n)` are validated; only unbounded text skips the validation.
+- **`--agile-mode cpy|infer` (AGILETIC only; default `cpy`, env `SWEEP_AGILE_MODE`; Steps 02, 03, 04, `vsam run-all`, `run-all`).** `cpy` handles an AGILETIC file exactly like every other company - this CHANGES today's behaviour (an AGILETIC file with a copybook used to be inferred). `infer` ignores the copybook even when one exists (Step 02 skips the copybook mapping): columns = file headers, types inferred from the data (dates / timestamps in separated formats with sentinel handling), key = a `korg_overrides` row, else the unique column combination found in the data (positional search over the first 8 columns over all rows read; marked SAMPLE with `--rows N`), **applied by Step 04** as `AUTO_DISCOVERED(n)` and listed by Step 03 (`AutoDiscoveredKeys` sheet, WARNING) for review before Step 04. Step 03 records the mode (`vsam_03_type_gate.json`, status CSV); Step 04 stops when given a different mode. `layers init-manifests` reads the Step 03 profile when the load matrix has no key, so an applied AUTO_DISCOVERED key drafts `upsert`, not `replace`.
+
+### Added
+- **The `type_overrides` sheet is wired in** (it was read by `load_type_overrides()` but never used): columns `sourcecompany`, `filename`, `column`, `datatype`; matched like `korg_overrides`; precedence **sheet > Step 03 data-driven decision > copybook standard**; applied in Step 04 (DDL), used by Step 03 (`validate_types`, `OVERRIDE_APPLIED`, `OverridesApplied` sheet) and by Step 07 (compares the effective type). `datatype` must be on the whitelist (varchar / char / text / smallint / integer / bigint / numeric / real / double precision / date / timestamp / bytea / boolean, optional `(n[,m])`); an invalid row or a column the table does not have is ignored with a WARNING that names the row.
+- New module `track_vsam/common_types.py` (sentinels, calendar-valid dates, `char(n)` / `bytea` decisions, the datatype whitelist, `--agile-mode` helpers).
+
+### Tests
+- `tests/test_copybook_parser.py` (every row of the standard), `tests/test_vsam_pipeline.py` (conversion expressions run by PostgreSQL, a typed file loaded through the unit script), `tests/test_colmap.py` (sheet matching / whitelist / warnings, precedence, data-driven decisions, `validate_types`), `tests/test_vsam_e2e.py` (types decided and loaded end to end, `cpy` vs `infer`, the AUTO_DISCOVERED key applied, a `korg_overrides` row wins, Step 04 refuses a different mode, the init-manifests draft), `tests/test_cli.py` (`--agile-mode` flag / env / default and the `run-all` pass-through).
+
+### Notes
+- Version 7.2.0; the changelog file is `CHANGELOG_v7.2.0.md`.
+
+---
+
 ## [7.1.0] - 2026-11-30
 
 Big staging tables on the cluster volume instead of the instance's local disk.

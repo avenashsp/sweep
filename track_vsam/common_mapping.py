@@ -372,22 +372,75 @@ def copybook_ref():
 
 
 def load_type_overrides():
-    """Reads type_overrides from vsam_master_overrides.xlsx (fallback type_overrides.csv)."""
+    """Reads type_overrides from vsam_master_overrides.xlsx (fallback type_overrides.csv) as {(COMPANY, FILENAME, column): datatype} (raw, unvalidated)."""
     ov = {}
+    for row in type_override_rows():
+        if row["company"] and row["filename"] and row["column"] and row["datatype"]:
+            ov[(row["company"], row["filename"], row["column"])] = row["datatype"]
+    return ov
+
+
+def type_override_rows():
+    """
+    The rows of the `type_overrides` sheet (columns sourcecompany, filename, column, datatype) as dicts {row, company, filename, column, datatype};
+    company / filename upper case, column normalised with norm_col, datatype as written. The sheet is read afresh on every call (a person edits it
+    between steps). Falls back to type_overrides.csv next to the workbook.
+    """
+    rows = []
     if MASTER_OVERRIDES_FILE.exists():
         try:
-            import pandas as pd
             df = pd.read_excel(MASTER_OVERRIDES_FILE, sheet_name="type_overrides", dtype=str).fillna("")
-            for _, r in df.iterrows():
-                co = str(r.get("sourcecompany", "")).strip().upper()
-                fn = str(r.get("filename", "")).strip().upper()
-                col = norm_col(str(r.get("column", "")))
-                dt = str(r.get("datatype", "")).strip()
-                if co and fn and col and dt:
-                    ov[(co, fn, col)] = dt
-        except FILE_READ_ERRORS as exc:
+            for i, (_, r) in enumerate(df.iterrows(), start=2):          # row 1 is the header
+                rows.append({"row": i, "company": str(r.get("sourcecompany", "")).strip().upper(), "filename": str(r.get("filename", "")).strip().upper(),
+                             "column": norm_col(str(r.get("column", ""))), "datatype": str(r.get("datatype", "")).strip()})
+        except (FILE_READ_ERRORS, ValueError) as exc:           # ValueError: the workbook has no such sheet
             logger.warning(f"Could not read type_overrides: {exc}")
-    if not ov:
-        for r in _side_csv("type_overrides.csv"):
-            ov[(r["company"].upper(), r["source_file"].upper(), norm_col(r["column"]))] = r["sql_type"].strip()
-    return ov
+    if not rows:
+        for i, r in enumerate(_side_csv("type_overrides.csv"), start=2):
+            rows.append({"row": i, "company": r["company"].upper(), "filename": r["source_file"].upper(), "column": norm_col(r["column"]),
+                         "datatype": r["sql_type"].strip()})
+    return [r for r in rows if r["company"] or r["filename"] or r["column"] or r["datatype"]]
+
+
+def _source_names(source_company, source_filename, s3_filename):
+    """The names a sheet row may use for a source (the matching of korg_overrides): s3 filename (with or without extension), source filename, COMPANY_SOURCE / COMPANY|SOURCE."""
+    cands = set()
+    for s in (source_filename, s3_filename):
+        if s:
+            cands.add(s.upper())
+            cands.add(re.sub(r"\.csv(?:\.gz)?$", "", s, flags=re.I).upper())
+    if source_company and source_filename:
+        cands.add(f"{source_company.upper()}_{source_filename.upper()}")
+        cands.add(f"{source_company.upper()}|{source_filename.upper()}")
+    return cands
+
+
+def resolve_type_overrides(source_company, source_filename, s3_filename, table_columns=None, log=None):
+    """
+    {table column: PostgreSQL type} the `type_overrides` sheet fixes for one source (a person decided: it wins over the data-driven decision and
+    the copybook type). A row matches on company + source filename (or s3 filename), case insensitive. A row whose datatype is not on the whitelist, or
+    whose column is not a column of the table (`table_columns`, when given), is IGNORED with a WARNING that names the row - never silently.
+    """
+    from track_vsam.common_types import valid_datatype
+    log = log or logger
+    cands = _source_names(source_company, source_filename, s3_filename)
+    known = {norm_col(c) for c in table_columns} if table_columns is not None else None
+    out = {}
+    for r in type_override_rows():
+        base = re.sub(r"\.csv(?:\.gz)?$", "", r["filename"], flags=re.I)
+        if not (r["filename"] in cands or base in cands):
+            continue
+        if r["company"] and source_company and r["company"] != str(source_company).strip().upper():
+            continue
+        where = f"type_overrides row {r['row']} ({r['company']} | {r['filename']} | {r['column']} | {r['datatype']})"
+        dt = valid_datatype(r["datatype"])
+        if not r["column"]:
+            log.warning(f"{where} ignored: no column")
+        elif dt is None:
+            log.warning(f"{where} ignored: '{r['datatype']}' is not a valid PostgreSQL type (varchar / char / text / smallint / integer / bigint / numeric / real / "
+                        f"double precision / date / timestamp / bytea / boolean, with an optional (n[,m]))")
+        elif known is not None and r["column"] not in known:
+            log.warning(f"{where} ignored: the table has no column '{r['column']}'")
+        else:
+            out[r["column"]] = dt
+    return out

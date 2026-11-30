@@ -1,6 +1,6 @@
-# SWEEP Unified Data Migration Framework (v7.1.0)
+# SWEEP Unified Data Migration Framework (v7.2.0)
 
-> **7.1.0 - staging of big files and big promotes in UNLOGGED cluster-volume tables (`--staging`, `sweep_stage`, `layers cleanup-stage`). 7.0.0 - repository layout (engine/, track_oracle/, track_vsam/), partition and object manifests, validators that count them, plain-INSERT promote, FE file names and audit columns.** FE SQL files are named `FE<number>_<description>.sql`; every table carries the six canonical audit columns (`docs/audit_columns.md`); the real data models DM01-DM06 run in silver and their DDL is replayed to gold backup / gold (`docs/data_models.md`).
+> **7.2.0 - the VSAM datatype standard, the `type_overrides` sheet and `--agile-mode cpy|infer`.** 7.1.0 - staging of big files and big promotes in UNLOGGED cluster-volume tables (`--staging`, `sweep_stage`, `layers cleanup-stage`). 7.0.0 - repository layout (engine/, track_oracle/, track_vsam/), partition and object manifests, validators that count them, plain-INSERT promote, FE file names and audit columns.** FE SQL files are named `FE<number>_<description>.sql`; every table carries the six canonical audit columns (`docs/audit_columns.md`); the real data models DM01-DM06 run in silver and their DDL is replayed to gold backup / gold (`docs/data_models.md`).
 >
 > **6.1.0 - FE SQL files, validation and data models.** `sweep.py fwd-ddl` applies the forward-engineering SQL files of `fwd_ddl/` in silver and moves them on to gold_backup and gold - never in bronze, the raw source mirror (immutable, one transaction per file, pragmas the loaders obey); every load attempt is a row of `sweep_ctl.load_history` and the ledger check compares each table with it; `sweep.py validate --layer L` gives one report and a verdict per layer; the data models are scripts of `data_models/` that `sweep.py models run` runs in silver (only silver credentials, delta mode, update in place) between the silver and gold_backup promotes. See `fwd_ddl.md` and `data_models.md`.
 
@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary
 
-**SWEEP** (v7.1.0) is an enterprise-grade, high-throughput unified database migration framework built to migrate multi-terabyte financial datasets from both **Oracle SQL DDL dumps** and **VSAM flat files (COBOL copybooks)** into **AWS RDS Aurora PostgreSQL** with per-file transactional atomicity on the Oracle track, loud failures instead of silent data loss, and high ingestion velocity.
+**SWEEP** (v7.2.0) is an enterprise-grade, high-throughput unified database migration framework built to migrate multi-terabyte financial datasets from both **Oracle SQL DDL dumps** and **VSAM flat files (COBOL copybooks)** into **AWS RDS Aurora PostgreSQL** with per-file transactional atomicity on the Oracle track, loud failures instead of silent data loss, and high ingestion velocity.
 
 Unlike traditional migration tools that stage gigabytes or terabytes of CSV data onto local bastion disks or perform slow row-by-row ORM inserts, SWEEP uses a **zero-disk streaming pipeline** that pulls compressed data directly from Amazon S3, uncompresses it in memory via Unix pipes, and streams it into PostgreSQL with the CSV `\copy` protocol (Oracle track; the VSAM track routes rows by schema and sends them as batched `INSERT`s - see "Reliability & Safety Guarantees").
 
@@ -58,6 +58,9 @@ In the VSAM pipeline, Step 06 (`vsam load-data`) applies primary keys itself and
 - **Keys are never guessed.** A primary key comes only from a copybook KEY/KEM group (with every key column reliably mapped) or from a person (`korg_overrides`); positional auto-discovery only produces a *candidate* that is reported, not applied. A key that cannot be applied is an error.
 - **A failed VSAM file leaves no partial data** (one transaction per file); a file is reloaded only when its S3 LastModified / ETag / size changed (or with `--reload`).
 
+### 3a. VSAM datatype standard (7.2.0)
+The type of a VSAM column **always comes from the matched copybook field**: `PIC X(n)` -> `varchar(n)`; packed `COMP-3` and zoned `DISPLAY` digits -> **always `numeric(p+s, s)`** (also when `s = 0`; never `real`); binary `COMP` / `COMP-4` / `COMP-5` / `BINARY` -> `smallint` (1-4 digits), `integer` (5-9), `bigint` (10-18), `numeric(p,0)` (>18), or `numeric(p+s, s)` with `V`; `COMP-1` / `COMP-2` -> `real` / `double precision`; edited pictures -> `text`. The **data** decides only: `char(n)` when every non-empty value has length exactly `n` (before trimming), widening of too-short `varchar(n)`, `date` / `timestamp` when >= 80% of the non-sentinel values are calendar-valid dates in ONE format (an 8-digit amount that is not a date stays numeric), `bigint` for a `COMP` field that holds a value > 2147483647, and the review-only flag `POSSIBLE_BYTEA`. **Sentinel dates** (`00000000`, `99999999`, `0000-00-00`, `9999-99-99`, ...) are legal values loaded as `NULL`. A person decides last through the **`type_overrides` sheet** (precedence: sheet > data > copybook). Step 06 converts per type (`varchar` rtrim, `char` plain, dates parsed explicitly, `bytea` decoded). A `DISPLAY 9(n)` code column loses its leading zeros: pin it to `varchar(n)` with a `type_overrides` row. Full table and rules: [commands_vsam.md](commands_vsam.md#datatype-standard-copybook---postgresql-720).
+
 ### 3b. Header-to-Copybook Column Mapping (VSAM Step 02)
 VSAM files always have a header row, but its names and column order differ from the copybook. Step 02 maps every S3 header to a copybook column (overrides sheet -> previous run -> exact name -> similarity + Hungarian optimal assignment) and writes the result to `vsam_02_column_map.csv` and a `ColumnMapping` sheet. **Table columns are named after the S3 headers by default (`--tbl-col headers`); datatypes come from the mapped copybook column**, and `--tbl-col copybook` names the columns after the copybook instead. A column whose data does not fit its copybook type is loaded as `text`, so a wrong match can never turn values into NULL.
 
@@ -70,7 +73,7 @@ VSAM files always have a header row, but its names and column order differ from 
 ### 5. Key Candidates (never applied)
 - When copybooks are missing, unique columns are searched sequentially from left to right (up to 8 columns) and **reported as candidates only** (`candidate key (not applied)`); a guessed key is never applied. A key becomes a primary key only when it comes from a copybook KEY group (every key column an ACCEPTED match) or from `korg_overrides`.
 - A copybook key that cannot be applied (duplicates in the data, key columns missing from the file) is an **error**: Step 03 reports `PK_ERROR` and Step 06 does not load that source. A file without a copybook is loaded without a key (keyless).
-- For the **AGILETIC** source company, column names and datatypes are inferred from S3 CSV headers and data.
+- For the **AGILETIC** source company the default `--agile-mode cpy` handles it like every other company (columns, key, types from the copybook); `--agile-mode infer` ignores the copybook (columns = headers, types inferred, key = `korg_overrides` row or the unique combination found in the data, applied as `AUTO_DISCOVERED(n)` after review). Steps 02-04 must use the same mode (7.2.0).
 
 ### 6. Transaction Logging & Idempotency (`sweep_ctl.oracle_load_log` / `vsam_load_log`)
 - **Both tracks work the same way:** each file is loaded in **one transaction** through temp staging tables - bulk `\copy` into an all-text temp table, set-based validation in SQL (`pg_input_is_valid`, NOT NULL, CHECK, FK, key rules), upsert, row-count check (`read = inserted + updated + unchanged + rejected + duplicates`), `load_rejects` and load log rows, delta capture, `COMMIT`. A truncated or corrupt stream, a count mismatch or any error rolls the whole file back and leaves no rows behind.
@@ -84,7 +87,7 @@ VSAM files always have a header row, but its names and column order differ from 
 - PostgreSQL **16 or later** is required (`pg_input_is_valid`); the loaders and `sweep.py check` verify it.
 - The primary key of `sweep_ctl.oracle_load_log` is `uri` (`vsam_load_log`: `uri, target_schema`); see `docs/sweep_outputs.md` for the full column list.
 
-### 7. Reliability & Safety Guarantees (v7.1.0)
+### 7. Reliability & Safety Guarantees (v7.2.0)
 - **Exit codes:** every step exits non-zero when it cannot do its job (missing inputs, failed loads, failed DDL, failed validation), so `run-all` and CI stop at the first failing step.
 - **No shell injection:** S3 keys and file names are never interpolated into shell command lines. Python callers use argument lists; the one `\copy ... FROM PROGRAM '...'` command string is built with `shlex.quote`. Keys containing spaces, quotes, `;` or `$()` load correctly.
 - **Stream errors are visible:** S3 / gzip failures surface as errors (not as "empty file"); header and sample peeks check the pipeline's exit status and stderr.
@@ -109,7 +112,7 @@ VSAM files always have a header row, but its names and column order differ from 
 
 ```
 sweep/
-├── sweep.py                     # Root unified CLI entrypoint (v7.1.0)
+├── sweep.py                     # Root unified CLI entrypoint (v7.2.0)
 ├── make_package.py              # builds the encoded docx package of the codebase (without tests/)
 ├── sweep_stream.sh              # Zero-disk S3-to-PostgreSQL streaming Unix pipe
 ├── sweep_layers.json            # layer profiles (database names, guards)
@@ -185,6 +188,7 @@ sweep/
 │   ├── common_copybook.py       #   copybook parsing, SQL types, profile merging
 │   ├── common_schema.py         #   target DDL and live PostgreSQL inspection
 │   ├── common_files.py          #   S3/local file access, delimiters, CSV/JSON helpers
+│   ├── common_types.py          #   the datatype standard helpers: sentinel / calendar-valid dates, char(n) and bytea decisions, the type_overrides whitelist, --agile-mode
 │   ├── inputs/                  # vsam_master_mapping.xlsx, overrides, copybooks/
 │   ├── outputs/                 # CSV outputs, gen_ddl/ consolidated SQL scripts (git-ignored)
 │   ├── reports/                 # Formatted Excel audit reports (git-ignored)
@@ -195,7 +199,7 @@ sweep/
 ├── layers/                      # layer manifests <layer>_tables.csv, drafts
 ├── tests/                       # pytest suite (unit + PostgreSQL integration tests)
 ├── .github/workflows/ci.yml     # CI: compile, pyflakes, pytest against PostgreSQL 16
-├── docs/                        # DOCUMENTATION (v7.1.0)
+├── docs/                        # DOCUMENTATION (v7.2.0)
 │   ├── project_overview.md      # Architecture, executive summary, design principles
 │   ├── commands_oracle.md       # Complete CLI command reference for Oracle track
 │   ├── commands_vsam.md         # Complete CLI command reference for VSAM track
@@ -206,7 +210,7 @@ sweep/
 │   ├── fwd_ddl.md               # FE SQL files: fwd-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM06, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v7.1.0.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v7.2.0.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

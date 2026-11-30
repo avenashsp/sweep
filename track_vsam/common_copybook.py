@@ -8,6 +8,7 @@ import pandas as pd
 from engine.core.sweep_common import norm_col
 from track_vsam.common_cobol import read_copybook_tree
 from track_vsam.common_config import FN
+from track_vsam.common_types import detect_date_type
 
 
 def norm_usage(u):
@@ -68,12 +69,13 @@ def infer_columns_from_df(df: pd.DataFrame) -> list:
         col_series = val.iloc[:, 0] if isinstance(val, pd.DataFrame) else val
         s_clean = col_series.dropna().astype(str).str.strip()
         s_non_empty = s_clean[s_clean != ""]
+        # dates / timestamps: >= 80% of the non-sentinel values are calendar-valid dates in ONE separated format (YYYY-MM-DD, YYYY_MM_DD, MM/DD/YYYY,
+        # YYYY-MM-DD HH:MM:SS, YYYY-MM-DDTHH:MM:SS); sentinel dates (0000-00-00, 9999-99-99, ...) are legal values that Step 06 loads as NULL
+        date_decision = detect_date_type(s_non_empty, allow_digits_only=False) if len(s_non_empty) else {"type": None}
         if s_non_empty.empty:
             sql_type = "text"
-        elif (s_non_empty.str.fullmatch(r"^\d{4}-\d{2}-\d{2}$").sum() / len(s_non_empty)) >= 0.8:
-            sql_type = "date"
-        elif (s_non_empty.str.fullmatch(r"^\d{4}_\d{2}_\d{2}$").sum() / len(s_non_empty)) >= 0.8:
-            sql_type = "varchar(10)"
+        elif date_decision["type"]:
+            sql_type = date_decision["type"]
         elif (s_non_empty.str.fullmatch(r"^-?\d+$").sum() / len(s_non_empty)) == 1.0:
             max_len = int(s_non_empty.str.len().max())
             sql_type = "integer" if max_len <= 9 else "bigint"
@@ -94,37 +96,75 @@ def infer_columns_from_df(df: pd.DataFrame) -> list:
 # -----------------------------------------------------------------------------
 # Copybook Parser
 # -----------------------------------------------------------------------------
-def sql_type(pic, usage):
+def usage_kind(usage):
+    """The storage class of a field: 'comp1' / 'comp2' (floating), 'binary' (COMP, COMP-4, COMP-5, BINARY), 'packed' (COMP-3) or 'zoned' (DISPLAY / none)."""
     u = norm_usage(usage)
     if u == "COMP-1":
-        return "real"
+        return "comp1"
     if u == "COMP-2":
+        return "comp2"
+    if u in ("COMP", "COMP-4", "COMP-5"):
+        return "binary"
+    if u == "COMP-3":
+        return "packed"
+    return "zoned"
+
+
+def _expand_pic(pic):
+    return re.sub(r"([A-Za-z9])\((\d+)\)", lambda m: m.group(1) * int(m.group(2)), (pic or "").upper().replace(" ", ""))
+
+
+def pic_digits(pic):
+    """(p, s, signed) of a numeric picture S9(p)V9(s) / 9(p)V9(s): the DIGITS before and after the implied decimal point (the sign S and the V are not
+    digits). None for a picture that is not purely numeric (alphanumeric, edited Z / $ / comma / . pictures, unknown)."""
+    p = _expand_pic(pic)
+    if not p or "9" not in p or not set(p) <= set("S9V"):
+        return None
+    ip, _, dp = p.replace("S", "").partition("V")
+    return len(ip), len(dp), "S" in p
+
+
+def sql_type(pic, usage):
+    """
+    The STANDARD copybook -> PostgreSQL type (7.2.0):
+      PIC X(n) / A(n)                              varchar(n)   (the data may turn it into char(n), see Step 03)
+      packed COMP-3 and zoned DISPLAY 9(p)V9(s)    numeric(p+s, s)  ALWAYS numeric, also when s = 0; never real / float
+      binary COMP / COMP-4 / COMP-5 / BINARY       1-4 digits smallint | 5-9 integer | 10-18 bigint | >18 numeric(p,0); with V numeric(p+s, s)
+      COMP-1 real, COMP-2 double precision
+      anything else (edited pictures, unknown)     text
+    """
+    kind = usage_kind(usage)
+    if kind == "comp1":
+        return "real"
+    if kind == "comp2":
         return "double precision"
-    p = re.sub(r"([A-Za-z9])\((\d+)\)", lambda m: m.group(1) * int(m.group(2)), (pic or "").upper())
-    if p and set(p) <= set("S9V"):
-        ip, _, dp = p.replace("S", "").partition("V")
-        tot = len(ip) + len(dp)
-        if not dp:
-            return "integer" if tot <= 9 else "bigint" if tot <= 18 else f"numeric({tot},0)"
-        return f"numeric({tot},{len(dp)})"
-    if p and set(p) <= set("XA9") and ("X" in p or "A" in p):
-        return f"varchar({len(p)})"
+    num = pic_digits(pic)
+    if num:
+        p, s, _signed = num
+        tot = p + s
+        if kind == "binary" and s == 0:
+            return "smallint" if tot <= 4 else "integer" if tot <= 9 else "bigint" if tot <= 18 else f"numeric({tot},0)"
+        return f"numeric({tot},{s})"
+    x = _expand_pic(pic)
+    if x and set(x) <= set("XA9") and ("X" in x or "A" in x):
+        return f"varchar({len(x)})"
     return "text"
 
 
 def field_lengths(pic, usage):
-    u = norm_usage(usage)
-    if u == "COMP-1":
+    """(display length, storage length in bytes) of a field - consistent with sql_type: p and s count digits only."""
+    kind = usage_kind(usage)
+    if kind == "comp1":
         return 4, 4
-    if u == "COMP-2":
+    if kind == "comp2":
         return 8, 8
-    p = re.sub(r"([A-Za-z9])\((\d+)\)", lambda m: m.group(1) * int(m.group(2)), (pic or "").upper())
-    if "X" in p or "A" in p:
-        return len(p), len(p)
-    digits = p.count("9")
-    if u in ("COMP", "COMP-4", "COMP-5"):
+    x = _expand_pic(pic)
+    if "X" in x or "A" in x:
+        return len(x), len(x)
+    digits = x.count("9")
+    if kind == "binary":
         return digits, 2 if digits <= 4 else 4 if digits <= 9 else 8
-    if u == "COMP-3":
+    if kind == "packed":
         return digits, digits // 2 + 1
     return digits, digits
 
@@ -175,9 +215,9 @@ def merge_type(a, b):
     if a == b:
         return a
     ta, tb = a.lower(), b.lower()
-    va, vb = re.fullmatch(r"varchar\((\d+)\)", ta), re.fullmatch(r"varchar\((\d+)\)", tb)
+    va, vb = re.fullmatch(r"(?:var)?char\((\d+)\)", ta), re.fullmatch(r"(?:var)?char\((\d+)\)", tb)
     if va and vb:
-        return f"varchar({max(int(va.group(1)), int(vb.group(1)))})"
+        return f"varchar({max(int(va.group(1)), int(vb.group(1)))})"      # char(n) with char(n) is handled by a == b above; any other mix is varchar
     na, nb = _num_info(ta), _num_info(tb)
     if na and nb:
         if na[0] == "any" or nb[0] == "any":

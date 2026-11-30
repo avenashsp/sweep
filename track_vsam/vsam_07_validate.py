@@ -34,6 +34,7 @@ from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer
 from engine.evolution.sweep_fwd_ddl import load_fe_changes
 from engine.checks.sweep_validate import FE_STATUSES, LEDGER_MISMATCH, FeLog, ledger_check
 from track_vsam.common_colmap import effective_columns_meta
+from track_vsam.common_mapping import resolve_type_overrides
 from track_vsam.vsam_common import OUT, load_csv_safe, read_json
 
 logger = get_logger("vsam_07_validate", "vsam_07_validate")
@@ -252,11 +253,13 @@ def main():
         co = src_rows["source_company"].iloc[0] if not src_rows.empty and "source_company" in src_rows.columns else ""
         src = src_rows[src_col].iloc[0] if not src_rows.empty and src_col in src_rows.columns else ""
         tg_entry = tg_prof.get(f"{co}|{src}", {})
-        type_overrides = tg_entry.get("type_overrides", {})
+        type_overrides = dict(tg_entry.get("type_overrides", {}))
         expected_cols = effective_columns_meta(co, src, expected_cols)     # Step 02 column map (table column names)
 
         if not expected_cols:
             expected_cols = tg_entry.get("columns", [])
+        # the type_overrides sheet wins over the Step 03 decision and the copybook type (the EFFECTIVE type is what the table must have)
+        type_overrides.update(resolve_type_overrides(co, src, "", [c["col_name"] for c in expected_cols]))
 
         key_cols_raw = src_rows["key_columns"].iloc[0] if not src_rows.empty and "key_columns" in src_rows.columns else ""
         if not key_cols_raw and tg_entry.get("pk_cols"):

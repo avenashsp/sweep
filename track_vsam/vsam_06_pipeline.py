@@ -42,7 +42,55 @@ CREATE FUNCTION pg_temp.sw_last3(t text) RETURNS text LANGUAGE sql IMMUTABLE AS
 
 
 def _is_text(type_name):
+    """Unbounded text / character varying: no validation. Bounded character varying(n) / character(n) are NOT text here: their length is validated."""
     return type_name in TEXT_TYPES
+
+
+# -----------------------------------------------------------------------------
+# type-aware conversion of a file column (7.2.0 standard; the formats and sentinels mirror track_vsam/common_types.py)
+# -----------------------------------------------------------------------------
+_DATE_NORM = """CASE WHEN @V@ IS NULL THEN NULL
+  WHEN @V@ ~ '@SENT@' THEN NULL
+  WHEN @V@ ~ '^\\d{8}$' THEN substr(@V@, 1, 4) || '-' || substr(@V@, 5, 2) || '-' || substr(@V@, 7, 2)
+  WHEN @V@ ~ '^\\d{4}_\\d{2}_\\d{2}$' THEN replace(@V@, '_', '-')
+  WHEN @V@ ~ '^\\d{2}/\\d{2}/\\d{4}$' THEN substr(@V@, 7, 4) || '-' || substr(@V@, 1, 2) || '-' || substr(@V@, 4, 2)@TS@
+  ELSE @V@ END"""
+_TS_NORM = """
+  WHEN @V@ ~ '^\\d{14}$' THEN substr(@V@, 1, 4) || '-' || substr(@V@, 5, 2) || '-' || substr(@V@, 7, 2) || ' ' || substr(@V@, 9, 2) || ':' || substr(@V@, 11, 2) || ':' || substr(@V@, 13, 2)
+  WHEN @V@ ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN replace(@V@, 'T', ' ')"""
+
+
+def date_norm_sql(v, timestamp=False):
+    """SQL that turns a trimmed text value `v` into the ISO text PostgreSQL casts: sentinel dates -> NULL, YYYYMMDD / YYYY_MM_DD / MM/DD/YYYY (and for
+    timestamps YYYYMMDDHHMMSS / ...T...) parsed explicitly; anything else is passed through so that an invalid value fails the validation (BAD_VALUE)."""
+    from track_vsam.common_types import SENTINEL_RE
+    return (_DATE_NORM.replace("@TS@", _TS_NORM if timestamp else "").replace("@SENT@", SENTINEL_RE.pattern).replace("@V@", v))
+
+
+def value_exprs(col, pg_type, audit=False):
+    """
+    (valid, cast) SQL for the file column `col` (for example r."amount") loaded into a table column of format_type `pg_type`; `valid` is None when the
+    value needs no validation. varchar(n): trailing spaces are removed (the standard says trim); char(n): the value is cast as it is (an all-blank value
+    is NULL); date / timestamp: sentinels -> NULL, the formats parsed explicitly; bytea: hex digits decoded (a plain cast would be wrong); smallint /
+    integer / bigint / numeric / real: a plain cast of the trimmed value. The six audit columns keep the plain rules.
+    """
+    t = (pg_type or "").lower()
+    plain = f"NULLIF(btrim({col}, {WS}), '')"
+    if audit:
+        return (None if _is_text(pg_type) else f"pg_input_is_valid({plain}, {lit(pg_type)})"), f"{plain}::{pg_type}"
+    if t.startswith("character varying("):
+        v = f"NULLIF(rtrim({col}, {WS}), '')"
+        return f"pg_input_is_valid({v}, {lit(pg_type)})", f"{v}::{pg_type}"
+    if t.startswith("character("):
+        v = f"CASE WHEN btrim({col}, {WS}) = '' THEN NULL ELSE {col} END"
+        return f"pg_input_is_valid({v}, {lit(pg_type)})", f"({v})::{pg_type}"
+    if t == "date" or t.startswith("timestamp"):
+        norm = date_norm_sql(plain, timestamp=t.startswith("timestamp"))
+        return f"pg_input_is_valid({norm}, {lit(pg_type)})", f"({norm})::{pg_type}"
+    if t == "bytea":
+        hx = f"regexp_replace({plain}, '^0[xX]', '')"
+        return f"pg_input_is_valid('\\x' || {hx}, 'bytea')", f"decode({hx}, 'hex')"
+    return (None if _is_text(pg_type) else f"pg_input_is_valid({plain}, {lit(pg_type)})"), f"{plain}::{pg_type}"
 
 
 def dest_expr(route_col, alias="r"):
@@ -79,11 +127,16 @@ def _reject_inserts(i, f, meta_cols, arbiter, keyed, S=None):
             f"FROM {raw} r) x WHERE x._reason IS NOT NULL;\n")
 
     defaults = f.get("defaults") or {}
-    typed = [c for c in f["present"] if not _is_text(meta_cols[c]["type"]) and c not in defaults and c not in sweep_audit.MAX_LENGTH]      # createdby / modifiedby: own reason below
-    if typed:
-        tests = ", ".join(
-            f"CASE WHEN NOT pg_input_is_valid(NULLIF(btrim(r.{q(c)}, {WS}), ''), {lit(meta_cols[c]['type'])}) "
-            f"THEN {lit(c + ' = ')} || quote_literal(left(r.{q(c)}, 100)) END" for c in typed)
+    audit_names = set(sweep_audit.AUDIT_SET)
+    tests_l = []
+    for c in f["present"]:
+        if c in defaults or c in sweep_audit.MAX_LENGTH:           # createdby / modifiedby: their own reason below
+            continue
+        valid, _cast = value_exprs(f"r.{q(c)}", meta_cols[c]["type"], audit=c in audit_names)
+        if valid:
+            tests_l.append(f"CASE WHEN NOT {valid} THEN {lit(c + ' = ')} || quote_literal(left(r.{q(c)}, 100)) END")
+    if tests_l:
+        tests = ", ".join(tests_l)
         out.append(
             f"INSERT INTO _rej SELECT {i}, x._dest, x._row_no, 'BAD_VALUE', array_to_string(x.bad, '; '), "
             f"to_jsonb(x) - '_row_no' - 'bad' - '_dest' FROM ("
@@ -102,7 +155,7 @@ def _reject_inserts(i, f, meta_cols, arbiter, keyed, S=None):
             f"WHERE NOT EXISTS (SELECT 1 FROM _rej b WHERE b.f = {i} AND b.row_no = r._row_no)) x WHERE cardinality(x.bad) > 0;\n")
 
     sel = ", ".join((f"({defaults[c]})::{meta_cols[c]['type']} AS {q(c)}" if c in defaults else
-                     f"NULLIF(btrim(r.{q(c)}, {WS}), '')::{meta_cols[c]['type']} AS {q(c)}") for c in f["present"])
+                     f"{value_exprs(f'r.{q(c)}', meta_cols[c]['type'], audit=c in audit_names)[1]} AS {q(c)}") for c in f["present"])
     stage = (f"{S.create_as(S.s_i(i))} SELECT r._row_no, {dest} AS _dest, {sel} FROM {raw} r "
              f"WHERE NOT EXISTS (SELECT 1 FROM _rej b WHERE b.f = {i} AND b.row_no = r._row_no);\nDROP TABLE {raw};\n")
     return out, stage

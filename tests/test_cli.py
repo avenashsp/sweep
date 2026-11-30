@@ -157,3 +157,45 @@ def test_force_pk_is_accepted_by_vsam_apply_ddl_load_data_and_both_run_all_comma
     except SystemExit:
         pass
     assert "--force-pk" not in seen[-1][1]                                                        # default: today's rule
+
+
+def test_agile_mode_flag_is_on_inventory_type_gate_gen_ddl_and_both_run_all_commands_and_forwarded(monkeypatch):
+    for argv in (["vsam", "inventory"], ["vsam", "type-gate"], ["vsam", "gen-ddl"], ["vsam", "run-all"], ["run-all"]):
+        out = subprocess.run([sys.executable, "sweep.py", *argv, "--help"], cwd=sweep.BASE_DIR, capture_output=True, text=True)
+        assert out.returncode == 0 and "--agile-mode {cpy,infer}" in out.stdout, argv
+    seen = []
+    monkeypatch.setattr(sweep, "run_or_bg", lambda name, cmd, bg=False: seen.append((name, cmd)))
+    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "sweep_layers.json"))
+    for argv, name in ((["vsam", "inventory"], "vsam_02_inventory"), (["vsam", "type-gate"], "vsam_03_type_gate"), (["vsam", "gen-ddl", "--layer", "bronze"], "vsam_04_generate_ddl")):
+        monkeypatch.setattr(sys, "argv", ["sweep.py", *argv, "--agile-mode", "infer"])
+        try:
+            sweep.main()
+        except SystemExit:
+            pass
+        assert seen[-1][0] == name and seen[-1][1][seen[-1][1].index("--agile-mode") + 1] == "infer"
+        monkeypatch.setattr(sys, "argv", ["sweep.py", *argv])
+        try:
+            sweep.main()
+        except SystemExit:
+            pass
+        assert "--agile-mode" not in seen[-1][1]                                                  # nothing given: env / default are applied inside the step
+    # run-all passes the mode to steps 02, 03 and 04 only
+    runs = []
+    monkeypatch.setattr(sweep, "pipeline_or_bg", lambda name, label, commands, bg_cmd, bg=False: runs.append((commands, bg_cmd)))
+    for argv in (["vsam", "run-all", "--layer", "bronze"], ["run-all", "--track", "vsam", "--layer", "bronze"], ["run-all", "--track", "all"]):
+        monkeypatch.setattr(sys, "argv", ["sweep.py", *argv, "--agile-mode", "infer"])
+        try:
+            sweep.main()
+        except SystemExit:
+            pass
+        commands, bg_cmd = runs[-1]
+        with_flag = [next((c for c in cmd if str(c).startswith("track_vsam.")), "") for cmd in commands if "--agile-mode" in cmd]
+        assert sorted(with_flag) == ["track_vsam.vsam_02_inventory", "track_vsam.vsam_03_type_gate", "track_vsam.vsam_04_generate_ddl"], (argv, with_flag)
+        assert bg_cmd[bg_cmd.index("--agile-mode") + 1] == "infer"
+
+
+def test_agile_mode_env_is_used_by_the_steps_and_a_bad_value_exits_2(tmp_path):
+    env = dict(__import__("os").environ, SWEEP_AGILE_MODE="fast", PYTHONPATH=str(sweep.BASE_DIR))
+    for module in ("vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl"):
+        r = subprocess.run([sys.executable, "-m", f"track_vsam.{module}", "--dry-run"], cwd=sweep.BASE_DIR, env=env, capture_output=True, text=True)
+        assert r.returncode == 2 and "--agile-mode must be one of cpy, infer" in r.stdout + r.stderr, module

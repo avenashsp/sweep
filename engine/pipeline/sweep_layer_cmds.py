@@ -45,17 +45,32 @@ def oracle_tables():
 
 
 def vsam_tables():
-    """[(schema, table, keyed)] of every VSAM target of the Step 02 load matrix."""
+    """
+    [(schema, table, keyed)] of every VSAM target of the Step 02 load matrix. A table is keyed when ANY of its load-matrix rows carries a key, or - when the
+    load matrix has none - when the Step 03 profile of one of its sources found a VALID key (copybook, korg_overrides, or the AUTO_DISCOVERED key of
+    `--agile-mode infer`, which Step 04 applies): the manifest draft then says `upsert`, not `replace`.
+    """
     lm = VSAM_OUTPUTS_DIR / "vsam_02_load_matrix.csv"
     if not lm.exists():
         lm = VSAM_OUTPUTS_DIR / "load_matrix.csv"
+    profile = {}
+    for name in ("vsam_03_type_gate.json", "type_gate.json"):
+        try:
+            profile = json.loads((VSAM_OUTPUTS_DIR / name).read_text(encoding="utf-8"))
+            break
+        except (OSError, ValueError):
+            continue
     out = {}
     try:
         with open(lm, newline="", encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
                 key = ((r.get("target_schema") or "").strip().lower(), (r.get("target_table") or "").strip().lower())
                 if key[0] and key[1]:
-                    out[key] = out.get(key, False) or bool((r.get("key_columns") or "").strip())
+                    keyed = bool((r.get("key_columns") or "").strip())
+                    if not keyed:
+                        tg = profile.get(f"{r.get('source_company', '')}|{r.get('source_filename', r.get('source_file', ''))}") or {}
+                        keyed = bool(tg.get("pk_valid") and tg.get("pk_cols"))
+                    out[key] = out.get(key, False) or keyed
     except OSError:
         logger.warning(f"{lm} not found: no VSAM tables in the drafts (run VSAM Steps 02-03 first)")
     return [(s, t, k) for (s, t), k in sorted(out.items())]

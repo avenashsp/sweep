@@ -41,6 +41,7 @@ import engine.monitor.sweep_bg as sweep_bg
 from engine.core.sweep_targeting import add_targeting_args
 from engine.pipeline.sweep_layers import LayerError, add_layer_arg, ensure_layer, get_layer
 from engine.pipeline.sweep_loadpipe import add_staging_args
+from track_vsam.common_types import add_agile_arg
 
 logger = get_logger("sweep_cli", to_file=False)
 
@@ -493,6 +494,7 @@ def handle_vsam(args):
         if getattr(args, "s3", None): c.extend(["--s3", args.s3])
         c.extend(targeting(args))
         if getattr(args, "tbl_col", None): c.extend(["--tbl-col", args.tbl_col])
+        if getattr(args, "agile_mode", None): c.extend(["--agile-mode", args.agile_mode])
         run_or_bg("vsam_02_inventory", c, getattr(args, "bg", False))
 
     # Step 03: Type Gate - PK verification & schema col detection
@@ -501,6 +503,7 @@ def handle_vsam(args):
         if getattr(args, "workers", None): c.extend(["--workers", str(args.workers)])
         if getattr(args, "rows", None): c.extend(["--rows", str(args.rows)])
         c.extend(targeting(args))
+        if getattr(args, "agile_mode", None): c.extend(["--agile-mode", args.agile_mode])
         run_or_bg("vsam_03_type_gate", c, getattr(args, "bg", False))
 
     # Step 04: Generate DDL (pre_load + post_load)
@@ -509,6 +512,7 @@ def handle_vsam(args):
         c.extend(targeting(args, skip=("file", "filename")))
         c.extend(layer_flags(args))
         if getattr(args, "execute", False): c.append("--execute")
+        if getattr(args, "agile_mode", None): c.extend(["--agile-mode", args.agile_mode])
         run_or_bg("vsam_04_generate_ddl", c, getattr(args, "bg", False))
 
     # Step 05: Apply the DDL: tables and the copybook primary keys
@@ -546,10 +550,11 @@ def handle_vsam(args):
     elif cmd == "run-all":
         workers = getattr(args, "workers", DEFAULT_WORKERS)
         fp = ["--force-pk"] if getattr(args, "force_pk", False) else []
+        ag = ["--agile-mode", args.agile_mode] if getattr(args, "agile_mode", None) else []
         extra = ["--force-truncate"] if getattr(args, "force_truncate", False) else []
         tbl = ["--tbl-col", args.tbl_col] if getattr(args, "tbl_col", None) else []
-        commands = [step("vsam", m, *(["--workers", workers, *extra, *fp] if m == "vsam_06_load_data" else fp if m == "vsam_05_apply_ddl" else tbl if m == "vsam_02_inventory" else []), *runall_targeting(args, m)) for m in VSAM_STEPS]
-        bg_cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "vsam", "run-all", "--workers", str(workers), *extra, *fp, *tbl, *targeting(args, skip=("file", "filename")), *(["--rows", str(args.rows)] if getattr(args, "rows", None) else [])]
+        commands = [step("vsam", m, *(["--workers", workers, *extra, *fp] if m == "vsam_06_load_data" else fp if m == "vsam_05_apply_ddl" else tbl + ag if m == "vsam_02_inventory" else ag if m in ("vsam_03_type_gate", "vsam_04_generate_ddl") else []), *runall_targeting(args, m)) for m in VSAM_STEPS]
+        bg_cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "vsam", "run-all", "--workers", str(workers), *extra, *fp, *ag, *tbl, *targeting(args, skip=("file", "filename")), *(["--rows", str(args.rows)] if getattr(args, "rows", None) else [])]
         pipeline_or_bg("vsam_full_pipeline", "VSAM Full", commands, bg_cmd, getattr(args, "bg", False))
 
 
@@ -726,11 +731,12 @@ def cmd_run_all(args):
             sys.exit(2)
         logger.info("Executing End-to-End Migration for BOTH Oracle and VSAM tracks...")
         fp = ["--force-pk"] if getattr(args, "force_pk", False) else []
+        ag = ["--agile-mode", args.agile_mode] if getattr(args, "agile_mode", None) else []
         extra = ["--force-truncate"] if getattr(args, "force_truncate", False) else []
         tbl = ["--tbl-col", args.tbl_col] if getattr(args, "tbl_col", None) else []
         oracle_cmds = [step("oracle", m, *(["--workers", workers] if m == "oracle_06_load_data" else [])) for m in ORACLE_STEPS]
-        vsam_cmds = [step("vsam", m, *(["--workers", workers, *extra, *fp] if m == "vsam_06_load_data" else fp if m == "vsam_05_apply_ddl" else tbl if m == "vsam_02_inventory" else [])) for m in VSAM_STEPS]
-        bg_cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "run-all", "--track", "all", "--workers", str(workers), *extra, *fp, *tbl, *(["--rows", str(args.rows)] if getattr(args, "rows", None) else [])]
+        vsam_cmds = [step("vsam", m, *(["--workers", workers, *extra, *fp] if m == "vsam_06_load_data" else fp if m == "vsam_05_apply_ddl" else tbl + ag if m == "vsam_02_inventory" else ag if m in ("vsam_03_type_gate", "vsam_04_generate_ddl") else [])) for m in VSAM_STEPS]
+        bg_cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "run-all", "--track", "all", "--workers", str(workers), *extra, *fp, *ag, *tbl, *(["--rows", str(args.rows)] if getattr(args, "rows", None) else [])]
         pipeline_or_bg("sweep_all_tracks", "Oracle + VSAM", oracle_cmds + vsam_cmds, bg_cmd, getattr(args, "bg", False))
 
 
@@ -755,6 +761,7 @@ def main():
     p_all.add_argument("--track", choices=["oracle", "vsam", "all"], default="all", help="Migration track to execute (default: all)")
     p_all.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help=f"Parallel workers (default: {DEFAULT_WORKERS})")
     p_all.add_argument("--force-truncate", action="store_true", help="Pass --force-truncate to the VSAM load step")
+    add_agile_arg(p_all)
     p_all.add_argument("--force-pk", action="store_true", help="VSAM: Step 05 applies every copybook primary key, Step 06 rejects the key violations instead of refusing the source")
     p_all.add_argument("--tbl-col", choices=["headers", "copybook"], help="VSAM table column names: S3 file headers (default) or copybook column names")
     p_all.add_argument("--rows", metavar="N|all", help="Rows per file for the VSAM type gate (Step 03): a number or 'all'")
@@ -987,6 +994,7 @@ def main():
     v_inv.add_argument("--company", help="Comma-separated companies")
     v_inv.add_argument("--tbl-col", choices=["headers", "copybook"], help="Table column names: S3 file headers (default) or mapped copybook column names")
     add_targeting_args(v_inv, company=True, file=True)
+    add_agile_arg(v_inv)
     v_inv.add_argument("--bg", action="store_true", help="Run in background")
 
     v_gate = v_sub.add_parser("type-gate", aliases=["gate"], help="Step 03: PK uniqueness verification & schema column detection")
@@ -994,11 +1002,13 @@ def main():
     v_gate.add_argument("--company", help="Comma-separated company tokens to filter")
     add_targeting_args(v_gate, company=True, file=True)
     v_gate.add_argument("--rows", metavar="N|all", help="Rows to read per file: a number or 'all' (default: VSAM_ANALYZE_MAX_ROWS, else all)")
+    add_agile_arg(v_gate)
     v_gate.add_argument("--bg", action="store_true", help="Run in background")
 
     v_ddl = v_sub.add_parser("gen-ddl", aliases=["ddl"], help="Step 04: Generate DDL (tables + PK in gen_ddl)")
     v_ddl.add_argument("--company", help="Comma-separated companies")
     v_ddl.add_argument("--execute", action="store_true", help="Execute generated pre-load DDL")
+    add_agile_arg(v_ddl)
     add_targeting_args(v_ddl, company=True)
     add_layer_arg(v_ddl)
     v_ddl.add_argument("--bg", action="store_true", help="Run in background")
@@ -1042,6 +1052,7 @@ def main():
     v_runall = v_sub.add_parser("run-all", help="Execute complete VSAM 7-step pipeline end-to-end")
     v_runall.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel workers")
     v_runall.add_argument("--force-truncate", action="store_true", help="Pass --force-truncate to the VSAM load step")
+    add_agile_arg(v_runall)
     v_runall.add_argument("--force-pk", action="store_true", help="Step 05 applies every copybook primary key, Step 06 rejects the key violations instead of refusing the source")
     v_runall.add_argument("--tbl-col", choices=["headers", "copybook"], help="Table column names: S3 file headers (default) or copybook column names")
     v_runall.add_argument("--rows", metavar="N|all", help="Rows per file for the VSAM type gate (Step 03): a number or 'all'")

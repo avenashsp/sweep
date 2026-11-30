@@ -52,6 +52,8 @@ from engine.evolution.sweep_migrate import CTL_ALL_SQL
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer
 from track_vsam.vsam_common import get_all_active_schemas, get_korg_override_pkey, load_csv_safe, OUT
+from track_vsam.common_mapping import resolve_type_overrides
+from track_vsam.common_types import add_agile_arg, is_agiletic as is_agiletic_company, resolve_agile_mode
 
 logger = get_logger("vsam_04_generate_ddl", "vsam_04_generate_ddl")
 
@@ -125,10 +127,16 @@ def main():
     parser = argparse.ArgumentParser(description="Step 04: Generate PostgreSQL DDL for VSAM tables.")
     parser.add_argument("--execute", action="store_true", help="Apply pre-load DDL to PostgreSQL immediately")
     parser.add_argument("--bg", action="store_true", help="Run in background")
+    add_agile_arg(parser)
     add_targeting_args(parser, company=True)
     add_layer_arg(parser)
     args = parser.parse_args()
     sel = selector_or_exit(args, logger)
+    try:
+        agile_mode = resolve_agile_mode(args.agile_mode)
+    except ValueError as e:
+        logger.error(f"Invalid selection: {e}")
+        sys.exit(2)
     ensure_layer(args, logger, required=bool(args.execute), db=bool(args.execute), ddl_what="Step 04 (generate DDL)")
     store = FragmentStore(layer_dir(VSAM_OUTPUTS_DIR / "ddl_fragments"))
 
@@ -157,6 +165,15 @@ def main():
     tg_prof = {}
     if tg_file.exists():
         tg_prof = json.loads(tg_file.read_text(encoding="utf-8"))
+
+    # --agile-mode must be the one Step 03 profiled the AGILETIC sources with (the columns, types and key of an inferred source come from that profile)
+    recorded = {str(v.get("agile_mode")) for k, v in tg_prof.items() if isinstance(v, dict) and "|" in k and " | " not in k
+                and is_agiletic_company(k.split("|", 1)[0]) and v.get("agile_mode") in ("cpy", "infer")}
+    if recorded and recorded != {agile_mode}:
+        logger.error(f"--agile-mode {agile_mode} differs from the mode Step 03 recorded for the AGILETIC sources ({', '.join(sorted(recorded))}): "
+                     f"re-run Step 03 with --agile-mode {agile_mode} (python3 sweep.py vsam type-gate --agile-mode {agile_mode}), or run Step 04 with the recorded mode")
+        sys.exit(1)
+    logger.info(f"AGILETIC mode: {agile_mode}")
 
     # Prepare output directories (nothing is cleaned: a targeted run must not destroy the DDL of other tables)
     VSAM_GEN_DDL_DIR.mkdir(parents=True, exist_ok=True)
@@ -221,14 +238,19 @@ def main():
         sc_display = schema_col if (schema_col and schema_col.upper() != "NO_KORG") else "NO_KORG"
 
         # Check for AGILETIC source company
-        is_agiletic = "AGILETIC" in str(co).upper()
+        is_agiletic = is_agiletic_company(co) and agile_mode == "infer"      # cpy (default): handled like every other company
 
         # A key is applied ONLY when it comes from the copybook KEY group (Step 02: every key column an ACCEPTED match,
         # already in the load matrix) or from korg_overrides. Nothing is guessed and Step 03's profile is never a source
         # of keys; a source without a trusted key is created (and loaded) without a primary key.
+        if is_agiletic:
+            # --agile-mode infer: Step 03 profile -> Step 04 DDL -> database. The key is the one Step 03 found valid (the korg_overrides row, else the unique
+            # combination found in the data, tag AUTO_DISCOVERED); the copybook key is ignored.
+            key_cols = [norm_col(c) for c in (tg.get("pk_cols") or [])] if tg.get("pk_valid") else []
         if not key_cols:
             first_fn = src_rows["s3_filename"].iloc[0] if "s3_filename" in src_rows.columns else ""
             key_cols = get_korg_override_pkey(co, src, first_fn)
+        key_tag = f"AUTO_DISCOVERED({len(key_cols)})" if (is_agiletic and key_cols and tg.get("pk_source") == "AUTO_DISCOVERED") else ""
 
         if is_agiletic:
             # For AGILETIC: directly create column names and datatype inferred from CSV in Step 03
@@ -258,7 +280,17 @@ def main():
             })
             continue
 
-        # Apply dynamic type overrides (regex date types DATE / VARCHAR(10) & widened varchars)
+        # Final type of a column: the type_overrides SHEET (a person decided) > the Step 03 data-driven decision > the standard copybook type.
+        # The sheet is read here again, so a row added after Step 03 takes effect without re-running it.
+        type_overrides = dict(type_overrides)
+        all_cols = [c.get("col_name", "") for c in columns_meta]
+        for co_i, src_i, fn_i in dict.fromkeys(zip(src_rows["source_company"], src_rows[src_col], src_rows["s3_filename"] if "s3_filename" in src_rows.columns else [""] * len(src_rows))):
+            sheet = resolve_type_overrides(co_i, src_i, fn_i, all_cols)
+            if sheet:
+                type_overrides.update(sheet)
+                logger.info(f"  [OVERRIDE_APPLIED] {schema}.{table}: type_overrides sheet fixes {', '.join(f'{c}->{t}' for c, t in sheet.items())}")
+
+        # Apply the type decisions (data-driven + sheet)
         effective_cols = []
         for c in columns_meta:
             c_eff = dict(c)
@@ -268,6 +300,8 @@ def main():
             effective_cols.append(c_eff)
 
         pre_sql, post_sql = build_table_ddl(schema, table, effective_cols, key_cols)
+        if post_sql and key_tag:
+            post_sql = f"-- key source: {key_tag}\n{post_sql}"
         per_schema_pre.setdefault(schema, []).append(pre_sql)
         _add_fragment(frag_pre, schema, table, pre_sql)
         if post_sql:
@@ -279,6 +313,8 @@ def main():
         for act_s in get_all_active_schemas():
             act_tables = per_schema_pre.setdefault(act_s, [])
             act_pre_sql, act_post_sql = build_table_ddl(act_s, table, effective_cols, key_cols)
+            if act_post_sql and key_tag:
+                act_post_sql = f"-- key source: {key_tag}\n{act_post_sql}"
             if act_pre_sql not in act_tables:
                 act_tables.append(act_pre_sql)
                 _add_fragment(frag_pre, act_s, table, act_pre_sql)
@@ -287,7 +323,7 @@ def main():
                     _add_fragment(frag_post, act_s, table, act_post_sql)
 
         data_cols = [c for c in effective_cols if c.get("is_filler") != "YES"]
-        pk_desc = f"pk={','.join(key_cols)}" if key_cols else "NO_PK"
+        pk_desc = (f"pk={','.join(key_cols)}" + (f" ({key_tag})" if key_tag else "")) if key_cols else "NO_PK"
         status_desc = "DDL_OK" if key_cols else "DDL_OK (NO_PK)"
         report.append({
             "schema": schema, "table": table, "status": status_desc,

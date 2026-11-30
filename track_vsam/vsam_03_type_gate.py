@@ -43,9 +43,14 @@ from engine.core.sweep_common import (
     FILE_READ_ERRORS,
     norm_col,
 )
+import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_merge import merge_csv, merge_json
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from track_vsam.common_colmap import effective_columns_meta
+from track_vsam.common_copybook import _expand_pic, usage_kind
+from track_vsam.common_mapping import resolve_type_overrides
+from track_vsam.common_types import (add_agile_arg, char_length_decision, detect_date_type, is_agiletic as is_agiletic_company, pg_date_valid, possible_bytea,
+                                     resolve_agile_mode)
 from track_vsam.vsam_common import (
     _opener,
     check_schema_col_is_pk,
@@ -331,63 +336,104 @@ def detect_schema_col(df, target_schemas):
     return best_col, best_map
 
 
-def detect_type_overrides(df, columns_meta):
+def _col_series(df, df_col):
+    """The column AS READ (no trimming: the char(n) decision looks at raw lengths), NaN dropped."""
+    val = df[df_col]
+    return (val.iloc[:, 0] if isinstance(val, pd.DataFrame) else val).dropna().astype(str)
+
+
+def _date_candidate(pic):
+    """'date' / 'timestamp' when the COPYBOOK picture can hold one: PIC 9(8), X(8), X(10) (date) or 9(14), X(14), X(19), X(26) (timestamp); else None."""
+    x = _expand_pic(pic)
+    if not x:
+        return None
+    digits = set(x) == {"9"}
+    alpha = set(x) <= set("XA")
+    n = len(x)
+    if (digits and n == 8) or (alpha and n in (8, 10)):
+        return "date"
+    if (digits and n == 14) or (alpha and n in (14, 19, 26)):
+        return "timestamp"
+    return None
+
+
+def profile_types(df, columns_meta):
     """
-    Profiles actual column values using regexes (NO column name hardcoding) to:
-      1. Detect date formats:
-         - Values matching YYYY-MM-DD -> DATE datatype
-         - Values matching YYYY_MM_DD -> VARCHAR(10) datatype
-      2. Dynamic Length Auto-Widening:
-         - If actual max string length > declared varchar/char length, auto-widen.
-    Returns: dict of {col_name: overridden_sql_type}
+    The STANDARD data-driven type decisions (7.2.0) - the type always comes from the matched copybook field, the data decides ONLY here
+    (no column name is ever looked at):
+      a) PIC X(n) / A(n): char(n) when EVERY non-empty value has length exactly n BEFORE trimming, else varchar(n); a longer value widens to varchar(max + 4)
+      b) PIC X(n) holding hex (every non-empty value exactly 2n hex digits, at least one with A-F): only the REVIEW flag POSSIBLE_BYTEA, never applied
+      c) date / timestamp: >= 80% of the non-sentinel values are calendar-valid dates (year 1900-2200) in ONE format (YYYYMMDD, YYYY-MM-DD, YYYY_MM_DD,
+         MM/DD/YYYY; YYYYMMDDHHMMSS, YYYY-MM-DD HH:MM:SS[.ffffff], YYYY-MM-DDTHH:MM:SS); compact digit formats only for columns whose copybook picture
+         can hold a date (9(8), X(8), X(10) / 9(14), X(14), X(19), X(26)), so an 8-digit amount stays numeric(8,0)
+      d) a binary integer field (COMP, 5-9 digits) becomes bigint when an observed value is greater than 2147483647
+      e) sentinel dates (00000000, 99999999, 0000-00-00, 9999-99-99, ...) are legal values loaded as NULL; they are counted per date column
+    The six audit columns keep their canonical types. Returns {"overrides": {col: type}, "reasons": {col: text}, "review": [{col, flag, detail}],
+    "sentinels": {col: n}, "decided": {col, ...}} ("decided" = the columns the data retyped to date / timestamp / bigint).
     """
-    overrides = {}
+    out = {"overrides": {}, "reasons": {}, "review": [], "sentinels": {}, "decided": set()}
     if df is None or df.empty or not columns_meta:
-        return overrides
-
+        return out
     for c in columns_meta:
-        col_name = c["col_name"]                      # table column (override key)
-        df_col = c.get("header") or col_name          # column name in the file
-        orig_type = c.get("sql_type", "text")
-        if df_col not in df.columns:
+        name = c["col_name"]
+        df_col = c.get("header") or name
+        orig = str(c.get("sql_type") or "text").lower()
+        if df_col not in df.columns or name in sweep_audit.AUDIT_SET:
+            continue
+        raw = _col_series(df, df_col)
+        stripped = raw.str.strip()
+        non_empty = stripped[stripped != ""]
+        if non_empty.empty:
+            continue
+        pic, usage = c.get("pic") or "", c.get("usage") or ""
+        cand = _date_candidate(pic)
+
+        # c) + e) dates / timestamps (a cheap shape test first: most columns are not dates)
+        loose = non_empty.str.fullmatch(r"[0-9][0-9\-_/: T.]{7,25}")
+        if loose.mean() >= 0.5:
+            dt = detect_date_type(non_empty, allow_digits_only=cand is not None)
+            if dt["type"]:
+                out["overrides"][name] = dt["type"]
+                out["decided"].add(name)
+                out["sentinels"][name] = dt["sentinels"]
+                out["reasons"][name] = (f"{dt['type'].upper()}: {dt['valid']:,} of {dt['non_sentinel']:,} non-sentinel values are valid {dt['format']} "
+                                        f"({dt['share']:.0%}); {dt['sentinels']:,} sentinel value(s) load as NULL")
+                continue
+
+        # a) / b) alphanumeric pictures
+        alpha_pic = bool(re.fullmatch(r"[XA]+", _expand_pic(pic))) if pic else orig.startswith("varchar(")
+        m = re.fullmatch(r"(?:var)?char\((\d+)\)", orig)
+        if m and alpha_pic:
+            n = int(m.group(1))
+            if possible_bytea(raw.tolist() if len(raw) < 200000 else raw.sample(200000, random_state=1).tolist(), n):
+                out["review"].append({"col_name": name, "flag": "POSSIBLE_BYTEA", "detail": f"PIC X({n}): every value is exactly {2 * n} hex digits "
+                                                                                           f"(add a type_overrides row `bytea` to apply it)"})
+            typ, why = char_length_decision(raw[stripped != ""].tolist() if len(raw) < 200000 else raw[stripped != ""].sample(200000, random_state=1).tolist(), n)
+            if typ and typ != orig:
+                out["overrides"][name] = typ
+                out["reasons"][name] = why
             continue
 
-        val = df[df_col]
-        col_series = val.iloc[:, 0] if isinstance(val, pd.DataFrame) else val
-        s_clean = col_series.dropna().astype(str).str.strip()
-        s_non_empty = s_clean[s_clean != ""]
-        if s_non_empty.empty:
-            continue
+        # d) binary integers
+        if orig == "integer" and usage_kind(usage) == "binary":
+            nums = pd.to_numeric(non_empty, errors="coerce").dropna()
+            if not nums.empty and (nums.max() > 2147483647 or nums.min() < -2147483648):
+                out["overrides"][name] = "bigint"
+                out["decided"].add(name)
+                out["reasons"][name] = f"BIGINT: a COMP field of 5-9 digits holds {int(nums.abs().max()):,} (> 2147483647)"
+    return out
 
-        total_cnt = len(s_non_empty)
 
-        # 1. Regex date detection (NO hardcoded column names)
-        # Check standard ISO hyphen date YYYY-MM-DD
-        match_hyp = int(s_non_empty.str.fullmatch(r"^\d{4}-\d{2}-\d{2}$").sum())
-        # Check underscore date YYYY_MM_DD (e.g. 2026_09_21, sentinels 9999_99_99)
-        match_und = int(s_non_empty.str.fullmatch(r"^\d{4}_\d{2}_\d{2}$").sum())
-
-        if match_hyp / total_cnt >= 0.8:
-            overrides[col_name] = "date"
-        elif match_und / total_cnt >= 0.8:
-            overrides[col_name] = "varchar(10)"
-        else:
-            # 2. Dynamic Length Auto-Widening for Varchar / Char
-            curr_type = orig_type.lower()
-            m = re.search(r"\((\d+)\)", curr_type)
-            if m:
-                decl_len = int(m.group(1))
-                actual_max = int(s_non_empty.str.len().max())
-                if actual_max > decl_len:
-                    widened_len = max(decl_len, actual_max + 4)
-                    overrides[col_name] = f"varchar({widened_len})"
-
-    return overrides
+def detect_type_overrides(df, columns_meta):
+    """{col_name: type} of the data-driven decisions of profile_types (kept for callers that only want the overrides)."""
+    return profile_types(df, columns_meta)["overrides"]
 
 
 def validate_types(df, columns_meta, type_overrides=None):
     """
-    Check actual data against expected SQL types, using type_overrides if present.
+    Check actual data against expected SQL types, using type_overrides if present. Understands the standard types: smallint / integer / bigint ranges,
+    numeric, real / double precision, char(n) / varchar(n) (length after trimming trailing spaces), date / timestamp (digit strings, underscores,
+    MM/DD/YYYY; sentinel dates load as NULL), bytea (hex), boolean (not checked).
     Returns list of {col, type, bad_count, sample} dicts.
     """
     issues = []
@@ -398,29 +444,37 @@ def validate_types(df, columns_meta, type_overrides=None):
 
     for c in columns_meta:
         name = c["col_name"]
-        t = type_overrides.get(name, c["sql_type"])
+        t = str(type_overrides.get(name, c["sql_type"]) or "text").lower()
         df_col = c.get("header") or name
         if df_col not in df.columns:
             continue
-        val = df[df_col]
-        col_series = val.iloc[:, 0] if isinstance(val, pd.DataFrame) else val
-        s = col_series.dropna().astype(str).str.strip()
+        raw = _col_series(df, df_col)
+        s = raw.str.strip()
         s = s[s != ""]
         if s.empty:
             continue
         bad_mask = None
-        if t in ("integer", "bigint"):
-            bad_mask = ~s.str.fullmatch(r"-?\d+")
-        elif t.startswith("numeric"):
+        if t in ("smallint", "integer", "bigint"):
+            lim = {"smallint": 32767, "integer": 2147483647, "bigint": 9223372036854775807}[t]
+            digits = s.str.fullmatch(r"-?\d+")
+            nums = pd.to_numeric(s.where(digits), errors="coerce")
+            bad_mask = ~digits | (nums.abs() > lim) | (nums.isna() & digits)
+        elif t.startswith("numeric") or t.startswith("decimal"):
             bad_mask = ~s.str.fullmatch(r"-?(\d+(\.\d*)?|\.\d+)")
+        elif t in ("real", "double precision"):
+            bad_mask = ~s.str.fullmatch(r"-?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?")
         elif t.startswith("varchar") or t.startswith("char"):
             vlen = re.search(r"\((\d+)\)", t)
             if vlen:
-                bad_mask = s.str.len() > int(vlen.group(1))
-        elif t == "date":
-            bad_mask = ~s.str.fullmatch(r"\d{4}-\d{2}-\d{2}")
-        elif t.startswith("timestamp"):
-            bad_mask = ~s.str.fullmatch(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?")
+                r_ = raw[raw.str.strip() != ""].str.rstrip()
+                bad_mask = r_.str.len() > int(vlen.group(1))
+                s = r_
+        elif t in ("date", "timestamp") or t.startswith("timestamp"):
+            kind = "timestamp" if t.startswith("timestamp") else "date"
+            ok = {v: pg_date_valid(v, kind) for v in s.unique()}
+            bad_mask = ~s.map(ok)
+        elif t == "bytea":
+            bad_mask = ~s.str.fullmatch(r"(0[xX])?([0-9A-Fa-f]{2})*")
 
         if bad_mask is not None and bad_mask.any():
             bad_count = int(bad_mask.sum())
@@ -434,14 +488,14 @@ def validate_types(df, columns_meta, type_overrides=None):
     return issues
 
 
-def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mode="quality", korg_map=None, target_table=None, cb_key=None):
+def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mode="quality", korg_map=None, target_table=None, cb_key=None, agile_mode="cpy"):
     """
     Profile a single source file group (possibly multiple versions).
     Reads ONLY the latest file version for evaluation, then returns the result
     to be applied across all file versions in the group.
     """
     co, src = source_key.split("|", 1) if "|" in source_key else ("", source_key)
-    is_agiletic = "AGILETIC" in str(co).upper()
+    is_agiletic = is_agiletic_company(co) and agile_mode == "infer"      # cpy (default): an AGILETIC source is handled like every other company
 
     # Sort files to find the latest version
     sorted_rows = sorted(
@@ -452,6 +506,8 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
     latest_row = sorted_rows[0]
     first_fn = latest_row.get("s3_filename", "") or Path(latest_row["full_path"]).name
 
+    if is_agiletic:
+        key_cols = []              # --agile-mode infer: the copybook key is ignored (the korg_overrides row, then the data, decide below)
     # Priority 2: If key_cols is empty, check korg_overrides in vsam_master_overrides.xlsx
     if not key_cols:
         override_pkeys = get_korg_override_pkey(co, src, first_fn)
@@ -474,7 +530,9 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
         "schema_disc_map": {},
         "type_issues": [],
         "type_overrides": {},
-        "rows_total": 0
+        "rows_total": 0,
+        "agile_mode": agile_mode,
+        "pk_source": "COPYBOOK" if key_cols else "NONE",
     }
 
     if key_cols:
@@ -513,16 +571,21 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
     key_cols_df = [hdr_of.get(k, k) for k in key_cols]   # key columns as named in the file
 
     if is_agiletic:
-        # AGILETIC: Directly create column names and datatype by inferring from S3 CSV file and data
+        # --agile-mode infer: the copybook is IGNORED. Columns = the file headers, types inferred from the data (infer_columns_from_df + the date /
+        # sentinel handling of the standard); the key = a korg_overrides row (it wins) or else the unique column combination found in the data.
         inferred_cols = infer_columns_from_df(df)
         result["columns"] = inferred_cols
         result["type_overrides"] = {c["col_name"]: c["sql_type"] for c in inferred_cols}
         result["issues"].append(f"AGILETIC_INFERRED_COLUMNS:{len(inferred_cols)}_columns")
-        logger.info(f"  [AGILETIC] Inferred {len(inferred_cols)} columns directly from CSV data for {source_key}")
-
-        # Only get key columns from mapped copybook. If no copybook, auto detect key columns in positional order.
-        has_copybook = bool(columns_meta)
-        if has_copybook and key_cols:
+        logger.info(f"  [AGILETIC-INFER] Inferred {len(inferred_cols)} columns from the file headers and data for {source_key} (copybook ignored)")
+        sheet = resolve_type_overrides(co, src, first_fn, [c["col_name"] for c in inferred_cols])
+        result["override_applied"] = sheet
+        if sheet:
+            result["type_overrides"].update(sheet)
+            result["issues"].append(f"OVERRIDE_APPLIED:{len(sheet)}_columns({', '.join(f'{c}->{t}' for c, t in list(sheet.items())[:5])})")
+        key_cols = get_korg_override_pkey(co, src, first_fn)
+        if key_cols:
+            result["pk_source"] = "KORG_OVERRIDE"
             result["extracted_pk_cols"] = list(key_cols)
             col_map = resolve_df_key_cols(df.columns, key_cols)
             actual_key_cols = [col_map[k] for k in key_cols if k in col_map]
@@ -539,7 +602,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                     result["pk_type"] = "NO_PK"
                     comp_msg = f"PK_COMPROMISED: {detail}" if detail else msg
                     result["issues"].append(comp_msg)
-                    result["pk_error"] = f"Copybook primary key ({', '.join(key_cols)}) cannot be applied: {comp_msg}"
+                    result["pk_error"] = f"korg_overrides primary key ({', '.join(key_cols)}) cannot be applied: {comp_msg}"
                     result["status"] = "PK_ERROR"
                     logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. Step 06 will not load this source.")
             else:
@@ -548,21 +611,34 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                 result["pk_cols"] = []
                 result["pk_type"] = "NO_PK"
                 result["issues"].append(f"KEY_COLS_MISSING_IN_DATA:{','.join(missing)}")
-                result["pk_error"] = f"Copybook primary key column(s) not found in the file: {', '.join(missing)}"
+                result["pk_error"] = f"korg_overrides primary key column(s) not found in the file: {', '.join(missing)}"
                 result["status"] = "PK_ERROR"
                 logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. Step 06 will not load this source.")
         else:
             discovered = find_unique_key_columns_sequential(df, max_cols=8)
             result["extracted_pk_cols"] = []
-            result["candidate_pk_cols"] = list(discovered) if discovered else []
             result["pk_valid"] = False
             result["pk_cols"] = []
             result["pk_type"] = "NO_PK"
             if discovered:
-                result["issues"].append(f"KEY_CANDIDATE_NOT_APPLIED({len(discovered)}): {', '.join(discovered)}")
-                logger.info(f"  [AGILETIC-KEY-CANDIDATE] {source_key}: unique columns {', '.join(discovered)} (not applied)")
+                auto = [norm_col(c) for c in discovered]
+                sampled = bool(MAX_ROWS)
+                result["pk_source"] = "AUTO_DISCOVERED"
+                result["auto_pk_cols"] = auto
+                result["auto_pk_sample"] = sampled
+                result["candidate_pk_cols"] = list(auto)
+                result["extracted_pk_cols"] = list(auto)
+                result["pk_valid"] = True
+                result["pk_cols"] = list(auto)
+                result["pk_type"] = "SINGLE" if len(auto) == 1 else f"COMPOSITE({len(auto)})"
+                result["issues"].append(f"AUTO_DISCOVERED({len(auto)}): {', '.join(auto)}" + (f" [SAMPLE: first {MAX_ROWS:,} rows]" if sampled else ""))
+                logger.warning(f"  [AUTO-DISCOVERED KEY] {source_key}: {', '.join(auto)} is APPLIED as the primary key by Step 04"
+                               + (f" - found in a SAMPLE of the first {MAX_ROWS:,} rows only" if sampled else f" - unique over all {len(df):,} rows read")
+                               + "; review it BEFORE Step 04 and override it with a korg_overrides row")
             else:
+                result["pk_source"] = "NONE"
                 result["issues"].append("NO_UNIQUE_DATA_UPTO_8_COLS")
+                logger.info(f"  [AGILETIC-INFER] {source_key}: no unique column combination in the first 8 columns: the table is created without a primary key")
     else:
         # Other source companies: follow existing process
         has_copybook = bool(columns_meta)
@@ -616,22 +692,38 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
             else:
                 result["issues"].append("NO_UNIQUE_DATA_UPTO_8_COLS")
 
-        # Dynamic Datatype Profiling (Regex dates + Dynamic Varchar Auto-Widening)
+        # Standard datatype decisions (7.2.0): the copybook type, retyped by the DATA only where the standard says so (profile_types), and by a
+        # person last (the type_overrides sheet wins over both)
         if columns_meta:
-            type_overrides = detect_type_overrides(df, columns_meta)
+            po = profile_types(df, columns_meta)
+            type_overrides = po["overrides"]
             result["type_overrides"] = type_overrides
+            result["type_reasons"] = po["reasons"]
+            result["type_review"] = po["review"]
+            result["date_sentinels"] = po["sentinels"]
             if type_overrides:
                 retyped_desc = [f"{c}->{t}" for c, t in type_overrides.items()]
                 result["issues"].append(f"DYNAMIC_TYPES:{len(type_overrides)}_columns({', '.join(retyped_desc[:5])})")
-                logger.info(f"  [DYNAMIC-TYPES] {source_key}: {len(type_overrides)} column type adjustment(s) applied ({', '.join(retyped_desc[:5])})")
+                logger.info(f"  [DYNAMIC-TYPES] {source_key}: {len(type_overrides)} column type decision(s) from the data ({', '.join(retyped_desc[:5])})")
+            for rv in po["review"]:
+                result["issues"].append(f"{rv['flag']}:{rv['col_name']}")
+                logger.warning(f"  [REVIEW] {source_key}: {rv['flag']} {rv['col_name']} - {rv['detail']}")
+            sheet = resolve_type_overrides(co, src, first_fn, [c["col_name"] for c in columns_meta])
+            result["override_applied"] = sheet
+            if sheet:
+                type_overrides.update(sheet)
+                result["issues"].append(f"OVERRIDE_APPLIED:{len(sheet)}_columns({', '.join(f'{c}->{t}' for c, t in list(sheet.items())[:5])})")
+                logger.info(f"  [OVERRIDE_APPLIED] {source_key}: {len(sheet)} type(s) fixed by the type_overrides sheet ({', '.join(f'{c}->{t}' for c, t in sheet.items())})")
 
             type_issues = validate_types(df, columns_meta, type_overrides)
             result["type_issues"].extend(type_issues)
             if type_issues:
                 result["issues"].append(f"TYPE_MISMATCHES:{len(type_issues)}_columns")
-                # A numeric/date type that the data violates would turn those values into NULL at load time
-                # (e.g. a header matched to the wrong copybook column). Keep the data: fall back to text.
-                fallback = [ti["col_name"] for ti in type_issues if not re.match(r"(var)?char", ti["sql_type"])]
+                # A numeric type that the data violates would turn those values into NULL at load time (e.g. a header matched to the wrong
+                # copybook column). Keep the data: fall back to text - except where the DATA decided the type (a date / timestamp column with
+                # a few invalid values rejects those rows as BAD_VALUE) or a person did (the sheet).
+                keep = set(po["decided"]) | set(sheet)
+                fallback = [ti["col_name"] for ti in type_issues if not re.match(r"(var)?char", ti["sql_type"]) and ti["col_name"] not in keep]
                 for cn in fallback:
                     type_overrides[cn] = "text"
                 if fallback:
@@ -689,7 +781,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
             schema_col_found = None
             is_pk_status = "NO_SCHEMA_COL"
 
-    has_copybook = bool(columns_meta and cb_key and cb_key != "NO_COPYBOOK")
+    has_copybook = bool(columns_meta and cb_key and cb_key != "NO_COPYBOOK") and not is_agiletic       # --agile-mode infer: the copybook is ignored
 
     # RULE 1: If there is no copybook and no korg mapping, directly load it in the bcs schema.
     if not has_copybook and not schema_col_found:
@@ -740,9 +832,15 @@ def main():
                         help="Rows to read per file: a number, or 'all'. Default: VSAM_ANALYZE_MAX_ROWS (all rows when unset or 0). "
                              "Only the first N rows are checked, so a key that is unique there may still have duplicates later.")
     parser.add_argument("--bg", action="store_true", help="Run in background")
+    add_agile_arg(parser)
     add_targeting_args(parser, company=True, file=True)
     args = parser.parse_args()
     sel = selector_or_exit(args, logger)
+    try:
+        agile_mode = resolve_agile_mode(args.agile_mode)
+    except ValueError as e:
+        logger.error(f"Invalid selection: {e}")
+        sys.exit(2)
     global MAX_ROWS
     if args.rows is not None:
         try:
@@ -750,6 +848,7 @@ def main():
         except ValueError as e:
             logger.error(f"Invalid selection: {e}")
             sys.exit(2)
+    logger.info(f"AGILETIC mode: {agile_mode} ({'copybook columns, keys and types, like every other company' if agile_mode == 'cpy' else 'copybook ignored: columns, types and key come from the file'})")
     logger.info(f"Rows read per file: {MAX_ROWS if MAX_ROWS else 'all'}"
                 + (" (sampled: PK uniqueness is only checked within these rows)" if MAX_ROWS else ""))
 
@@ -800,6 +899,10 @@ def main():
     pk_rows = []
     schema_col_rows = []
     type_issue_rows = []
+    type_decision_rows = []     # the data-driven type decisions of the standard (char / date / timestamp / bigint), with the reason
+    type_review_rows = []       # REVIEW flags (POSSIBLE_BYTEA): never applied automatically
+    override_rows = []          # the type_overrides sheet rows applied
+    auto_key_rows = []          # --agile-mode infer: the keys found in the data and APPLIED by Step 04 - to review before Step 04
 
     total = len(lm.groupby(["source_company", src_col]))
     done = 0
@@ -830,7 +933,7 @@ def main():
         try:
             result = profile_source(
                 source_key_std, rows_meta, key_cols, target_schemas, columns_meta,
-                korg_map=korg_map, target_table=target_table, cb_key=cb_key
+                korg_map=korg_map, target_table=target_table, cb_key=cb_key, agile_mode=agile_mode
             )
         except Exception as e:  # noqa: BLE001 - worker boundary: record the failure for this item and continue
             logger.exception(f"Error profiling {source_key_std}: {e}")
@@ -892,7 +995,9 @@ def main():
                 "is PK valid": is_pk_valid_str,
                 "has schema_col?": has_schema_col_str,
                 "schema_col": schema_col_name,
-                "Full S3 URI": file_rec["full_path"]
+                "Full S3 URI": file_rec["full_path"],
+                "agile mode": result.get("agile_mode", "cpy") if is_agiletic_company(co) else "n/a",
+                "key source": result.get("pk_source", "NONE"),
             })
 
             gate_rows.append({
@@ -907,7 +1012,9 @@ def main():
                 "pk_type": result["pk_type"],
                 "pk_cols": ", ".join(result["pk_cols"]),
                 "pk_valid": "YES" if result["pk_valid"] else "NO",
-                "pk_origin": "COPYBOOK" if result.get("extracted_pk_cols") else ("CANDIDATE" if result.get("candidate_pk_cols") else "NONE"),
+                "pk_origin": ("CANDIDATE" if result.get("pk_source") == "AUTO_DISCOVERED" else "COPYBOOK" if result.get("extracted_pk_cols") else
+                              ("CANDIDATE" if result.get("candidate_pk_cols") else "NONE")),
+                "agile_mode": result.get("agile_mode", "cpy") if is_agiletic_company(co) else "n/a",
                 "copybook": copybook_display,
                 "schema_col": schema_col_name,
                 "schema_col_is_pk": result.get("schema_col_is_pk", "NO_SCHEMA_COL"),
@@ -945,6 +1052,20 @@ def main():
 
         for ti in result["type_issues"]:
             type_issue_rows.append({"source_key": source_key_display, **ti})
+        sheet_cols = result.get("override_applied") or {}
+        for cn, tp in (result.get("type_overrides") or {}).items():
+            if cn not in sheet_cols:
+                type_decision_rows.append({"source_key": source_key_display, "column": cn, "type": tp,
+                                           "reason": (result.get("type_reasons") or {}).get(cn, "")})
+        for rv in result.get("type_review") or []:
+            type_review_rows.append({"source_key": source_key_display, "column": rv["col_name"], "flag": rv["flag"], "detail": rv["detail"]})
+        if result.get("pk_source") == "AUTO_DISCOVERED":
+            auto_key_rows.append({"source_key": source_key_display, "table": target_table, "key_columns": ", ".join(result.get("auto_pk_cols") or []),
+                                  "tag": f"AUTO_DISCOVERED({len(result.get('auto_pk_cols') or [])})",
+                                  "basis": f"SAMPLE: first {MAX_ROWS:,} rows" if result.get("auto_pk_sample") else f"all {result.get('rows_total', 0):,} rows read",
+                                  "applied_by_step_04": "YES", "override_with": "a korg_overrides row (company, filename, pkey)"})
+        for cn, tp in sheet_cols.items():
+            override_rows.append({"source_key": source_key_display, "column": cn, "type": tp, "flag": "OVERRIDE_APPLIED"})
 
     # Save outputs
     OUT.mkdir(parents=True, exist_ok=True)
@@ -972,7 +1093,11 @@ def main():
         "GateSummary": gate_rows,
         "PKVerification": pk_rows,
         "SchemaColumnDetect": schema_col_rows,
-        "TypeIssues": type_issue_rows if type_issue_rows else [{"info": "No type issues found"}]
+        "TypeIssues": type_issue_rows if type_issue_rows else [{"info": "No type issues found"}],
+        "TypeDecisions": type_decision_rows or [{"info": "No data-driven type decision (every column keeps its copybook type)"}],
+        "TypeReview": type_review_rows or [{"info": "Nothing to review (no POSSIBLE_BYTEA)"}],
+        "OverridesApplied": override_rows or [{"info": "No type_overrides sheet row applied"}],
+        "AutoDiscoveredKeys": auto_key_rows or [{"info": "No key was discovered from the data (--agile-mode infer only)"}],
     })
 
     logger.info(f"Type Gate Complete: {len(gate_rows)} total file version(s) evaluated across {total} source table(s).")

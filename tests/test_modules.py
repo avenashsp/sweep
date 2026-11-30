@@ -17,7 +17,7 @@ MODULES = [
     "sweep", "make_package", "engine", *[f"engine.{cat}" for cat in ENGINE], *[f"engine.{cat}.{m}" for cat, mods in ENGINE.items() for m in mods],
     "track_oracle.oracle_07_parser", "track_oracle.oracle_08_audit", "track_oracle.oracle_08_catalog",
     "track_vsam.common_config", "track_vsam.common_mapping", "track_vsam.common_records", "track_vsam.common_copybook",
-    "track_vsam.common_schema", "track_vsam.common_files", "track_vsam.vsam_common",
+    "track_vsam.common_schema", "track_vsam.common_files", "track_vsam.common_types", "track_vsam.vsam_common",
 ] + [f"track_oracle.{m}" for m in sweep.ORACLE_STEPS] + [f"track_vsam.{m}" for m in sweep.VSAM_STEPS]
 
 

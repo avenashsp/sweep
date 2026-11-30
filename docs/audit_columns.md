@@ -25,6 +25,7 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
 5. An **update changes only `modifiedby` and `modifieddate`**. `createdby`, `createddate`, `createddate_m` and `createdby_m` of an existing row are
    never overwritten by a loader (the trigger keeps them; the loaders' `ON CONFLICT DO UPDATE` lists none of them and the `IS DISTINCT FROM`
    guard excludes all six). Exception: DM03 flips `createdby_m` of a bank it enriched from `dcc_migration` to `fe_migration`; `createddate_m` stays.
+6. (7.2.0) The VSAM datatype standard (the `char(n)` / `date` / `timestamp` / `bytea` conversions of Step 06, the data-driven type decisions of Step 03 and the `type_overrides` sheet) **never touches the six audit column names**: they keep their canonical types and the audit rules below.
 6. (7.0.0, all tracks) A **source column that is named like one of the six** (an Oracle table with a `CREATEDBY` column) is kept as data but takes the standard type,
    NOT NULL (for the four) and default; NULLs in the file are filled with the defaults.
    Rules of the clash case (Oracle, VSAM; since 7.0.0 VSAM no longer skips the column):

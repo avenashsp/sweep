@@ -188,3 +188,122 @@ def test_column_overrides_sheet_is_read(tmp_path, monkeypatch):
     assert cm.overrides_for(ov, "OTHER", "ACHFILE", "x.csv") == {}
     monkeypatch.setattr(cm, "MASTER_OVERRIDES_FILE", tmp_path / "missing.xlsx")
     assert cm.load_column_overrides() == {}
+
+
+# ================================================================ 7.2.0: effective types and the type_overrides SHEET (sheet > data > copybook)
+import track_vsam.common_mapping as cmap  # noqa: E402
+import track_vsam.vsam_03_type_gate as tg  # noqa: E402
+
+
+def _workbook(tmp_path, monkeypatch, rows, korg=None):
+    path = tmp_path / "vsam_master_overrides.xlsx"
+    with pd.ExcelWriter(path) as xw:
+        pd.DataFrame(rows, columns=["sourcecompany", "filename", "column", "datatype"]).to_excel(xw, sheet_name="type_overrides", index=False)
+        pd.DataFrame(korg or [], columns=["filename", "pkey"]).to_excel(xw, sheet_name="korg_overrides", index=False)
+    monkeypatch.setattr(cmap, "MASTER_OVERRIDES_FILE", path)
+    return path
+
+
+class _Log:
+    def __init__(self):
+        self.warnings = []
+
+    def warning(self, msg, *a):
+        self.warnings.append(msg)
+
+
+def test_the_sheet_is_matched_like_korg_overrides_validated_and_warned_never_silent(tmp_path, monkeypatch):
+    _workbook(tmp_path, monkeypatch, [
+        ["FDICSWP", "ACHFILE", "account_number", "varchar(12)"],            # matches by the source filename
+        ["fdicswp", "achfile.csv.gz", "amount", "numeric(12,2)"],             # case-insensitive, the s3 filename with its extension
+        ["FDICSWP", "ACHFILE", "status_code", "money"],                       # not on the whitelist
+        ["FDICSWP", "ACHFILE", "no_such_column", "text"],                     # the table has no such column
+        ["OTHERCO", "ACHFILE", "amount", "text"],                             # another company: not this source
+        ["FDICSWP", "OTHERFILE", "amount", "text"],                           # another file
+        ["FDICSWP", "ACHFILE", "effective_date", "Timestamp"],                # normalised
+    ])
+    log = _Log()
+    got = cmap.resolve_type_overrides("FDICSWP", "ACHFILE", "fdicswp_fdic_achfile.csv.gz", ["account_number", "amount", "status_code", "effective_date"], log=log)
+    assert got == {"account_number": "varchar(12)", "amount": "numeric(12,2)", "effective_date": "timestamp"}
+    assert len(log.warnings) == 2 and any("money" in w and "row 4" in w for w in log.warnings) and any("no_such_column" in w and "row 5" in w for w in log.warnings)
+    got2 = cmap.resolve_type_overrides("FDICSWP", "X", "achfile.csv.gz", None, log=_Log())
+    assert got2 == {"account_number": "varchar(12)", "amount": "numeric(12,2)", "no_such_column": "text", "effective_date": "timestamp"}      # the s3 filename (case, extension) also matches
+
+
+@pytest.mark.parametrize("raw,ok", [("varchar(10)", "varchar(10)"), ("Character Varying(5)", "varchar(5)"), ("CHAR(3)", "char(3)"), ("numeric(10,2)", "numeric(10,2)"),
+                                    ("numeric", "numeric"), ("int", "integer"), ("bigint", "bigint"), ("double precision", "double precision"), ("date", "date"),
+                                    ("timestamp", "timestamp"), ("bytea", "bytea"), ("boolean", "boolean"), ("text", "text"), ("smallint", "smallint"), ("real", "real"),
+                                    ("varchar", None), ("char", None), ("text(5)", None), ("money", None), ("numeric(2,5)", None), ("varchar(0)", None), ("", None), ("date(3)", None)])
+def test_the_datatype_whitelist(raw, ok):
+    from track_vsam.common_types import valid_datatype
+    assert valid_datatype(raw) == ok
+
+
+def _source_file(tmp_path, header, rows):
+    p = tmp_path / "FDICSWP_FDIC_ACHFILE_FLAT_20240101.csv"
+    p.write_text("\n".join([",".join(header)] + [",".join(r) for r in rows]) + "\n")
+    return p
+
+
+def _meta(name, pic, sql, usage=""):
+    return {"col_name": name, "header": name, "pic": pic, "usage": usage, "sql_type": sql}
+
+
+def test_precedence_sheet_over_data_over_copybook(tmp_path, monkeypatch):
+    f = _source_file(tmp_path, ["eff", "code", "amt", "note"], [["20240101", "AB", "12345678", "x"], ["20240215", "CD", "87654321", "y"], ["99999999", "EF", "11223344", "z"]])
+    meta = [_meta("eff", "9(8)", "numeric(8,0)"), _meta("code", "X(2)", "varchar(2)"), _meta("amt", "9(8)", "numeric(8,0)"), _meta("note", "X(1)", "varchar(1)")]
+    rows = [{"full_path": str(f), "s3_filename": f.name}]
+    _workbook(tmp_path, monkeypatch, [])
+    r = tg.profile_source("FDICSWP|ACHFILE", rows, [], ["bcs"], meta)
+    assert r["type_overrides"] == {"eff": "date", "code": "char(2)", "note": "char(1)"}                      # the DATA decided; the 8-digit amount stays numeric(8,0)
+    assert "amt" not in r["type_overrides"] and r["date_sentinels"] == {"eff": 1} and r["override_applied"] == {}
+    # the sheet wins over the data decision (eff -> varchar(8)) and over the copybook (amt -> numeric(10,2)); a bad row is ignored
+    _workbook(tmp_path, monkeypatch, [["FDICSWP", "ACHFILE", "eff", "varchar(8)"], ["FDICSWP", "ACHFILE", "amt", "numeric(10,2)"], ["FDICSWP", "ACHFILE", "code", "money"]])
+    r = tg.profile_source("FDICSWP|ACHFILE", rows, [], ["bcs"], meta)
+    assert r["type_overrides"]["eff"] == "varchar(8)" and r["type_overrides"]["amt"] == "numeric(10,2)" and r["type_overrides"]["code"] == "char(2)"
+    assert r["override_applied"] == {"eff": "varchar(8)", "amt": "numeric(10,2)"} and any(i.startswith("OVERRIDE_APPLIED:2_columns") for i in r["issues"])
+
+
+def test_data_driven_decisions_char_varchar_dates_bigint_bytea_review():
+    df = pd.DataFrame({"code": ["AB", "CD", "EF"], "name": ["Al", "Bo ", ""], "long": ["abcdefghij", "x", "y"], "hexv": ["0A1B", "FFFF", "1234"], "d8": ["20240101", "20240215", "99999999"],
+                       "amt": ["12345678", "87654321", "11223344"], "ts": ["20240101123000", "20240102000000", "0" * 14], "bin": ["3000000000", "5", "7"], "us": ["2024_01_01", "2024_02_02", "9999_99_99"],
+                       "slash": ["01/31/2024", "12/01/2023", "02/30/2024"], "iso": ["2024-01-01 10:00:00", "2024-01-02 11:00:00", "2024-01-03 12:00:00.5"], "notdate": ["20241399", "20240101", "99999999"],
+                       "hex4": ["0A1B", "FFFF", "ABCD"]})
+    meta = [_meta("code", "X(2)", "varchar(2)"), _meta("name", "X(5)", "varchar(5)"), _meta("long", "X(5)", "varchar(5)"), _meta("hexv", "X(2)", "varchar(2)"),
+            _meta("d8", "9(8)", "numeric(8,0)"), _meta("amt", "9(8)", "numeric(8,0)"), _meta("ts", "9(14)", "numeric(14,0)"), _meta("bin", "9(9)", "integer", "COMP"),
+            _meta("us", "X(10)", "varchar(10)"), _meta("slash", "X(10)", "varchar(10)"), _meta("iso", "X(26)", "varchar(26)"), _meta("notdate", "9(8)", "numeric(8,0)"),
+            _meta("hex4", "X(2)", "varchar(2)"), _meta("createddate", "9(8)", "numeric(8,0)")]
+    df["createddate"] = ["20240101", "20240102", "20240103"]
+    r = tg.profile_types(df, meta)
+    o = r["overrides"]
+    assert o["code"] == "char(2)" and "name" not in o                                 # every non-empty value exactly n (raw): char(n); a trimmed / shorter one: varchar(n)
+    assert o["long"] == "varchar(14)"                                                  # a longer value widens to varchar(max + 4)
+    assert o["d8"] == "date" and r["sentinels"]["d8"] == 1 and o["ts"] == "timestamp" and o["us"] == "date" and o["slash"] != "date"           # 02/30/2024 is not a date: 2 of 3 = 67% < 80%
+    assert "amt" not in o                                                              # an 8-digit amount that is not a date stays numeric(8,0)
+    assert o["bin"] == "bigint" and o["iso"] == "timestamp"
+    assert "notdate" not in o                                                          # 1 invalid + 1 valid of 2 non-sentinel = 50%
+    assert "createddate" not in o                                                      # the six audit columns keep their canonical type
+    assert {(x["col_name"], x["flag"]) for x in r["review"]} == {("hexv", "POSSIBLE_BYTEA"), ("hex4", "POSSIBLE_BYTEA")} and "hex4" not in o or o.get("hex4") != "bytea"
+    assert all(v != "bytea" for v in o.values())                                       # POSSIBLE_BYTEA is a REVIEW flag, never applied automatically
+    assert tg.validate_types(df, meta, o) == [] or all(i["col_name"] in ("slash", "notdate") for i in tg.validate_types(df, meta, o))
+
+
+def test_validate_types_understands_the_standard_types():
+    df = pd.DataFrame({"s": ["1", "40000"], "i": ["1", "3000000000"], "b": ["1", "2"], "d": ["20240101", "20241301"], "t": ["20240101120000", "2024-01-01 25:00:00"], "n": ["1.5", "x"],
+                       "c": ["abc", "abcdef"], "y": ["0A", "ZZ"]})
+    meta = [_meta("s", "", "smallint"), _meta("i", "", "integer"), _meta("b", "", "bigint"), _meta("d", "", "date"), _meta("t", "", "timestamp"), _meta("n", "", "numeric(5,2)"),
+            _meta("c", "", "char(3)"), _meta("y", "", "bytea")]
+    bad = {x["col_name"]: x["bad_count"] for x in tg.validate_types(df, meta)}
+    assert bad == {"s": 1, "i": 1, "d": 1, "t": 1, "n": 1, "c": 1, "y": 1}
+
+
+def test_agile_mode_flag_env_default_and_only_agiletic_companies(monkeypatch):
+    from track_vsam.common_types import is_agiletic, resolve_agile_mode
+    monkeypatch.delenv("SWEEP_AGILE_MODE", raising=False)
+    assert resolve_agile_mode() == "cpy" and resolve_agile_mode("infer") == "infer"
+    monkeypatch.setenv("SWEEP_AGILE_MODE", "infer")
+    assert resolve_agile_mode() == "infer" and resolve_agile_mode("cpy") == "cpy"                  # flag > env > default
+    monkeypatch.setenv("SWEEP_AGILE_MODE", "fast")
+    with pytest.raises(ValueError):
+        resolve_agile_mode()
+    assert is_agiletic("AGILETIC") and is_agiletic("agiletic_x") and not is_agiletic("FDICSWP") and not is_agiletic("")

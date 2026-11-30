@@ -205,3 +205,82 @@ def test_the_vsam_cluster_script_runs_and_leaves_nothing_in_sweep_stage(pg_db, t
     assert c.run_psql("SELECT count(*) FROM bcs.t", tuples_only=True) == "2"
     assert c.run_psql("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'sweep_stage' AND c.relkind IN ('r', 'p')",
                       tuples_only=True) == "0"
+
+
+# ================================================================ 7.2.0: type-aware conversion of the file columns (the standard)
+from track_vsam.vsam_06_pipeline import date_norm_sql, value_exprs  # noqa: E402
+
+
+def _convert(pg_type, values):
+    """[(value, 'BAD' | cast text | 'NULL')] of the Step 06 expressions run by PostgreSQL."""
+    valid, cast = value_exprs("v", pg_type)
+    rows = ",".join("(NULL)" if v is None else "(" + c.lit(v) + ")" for v in values)
+    sql = ("SELECT string_agg(coalesce(v, '~NULL~') || '=>' || CASE WHEN " + (f"({valid}) IS FALSE" if valid else "false") + " THEN 'BAD' ELSE coalesce((" + cast
+           + ")::text, 'NULL') END, '|' ORDER BY ord) FROM (SELECT row_number() OVER () AS ord, v FROM (VALUES " + rows + ") t(v)) x")
+    out = c.run_psql(sql, tuples_only=True, unaligned=True)
+    return [tuple(p.split("=>", 1)) for p in out.split("|")]
+
+
+@pytest.mark.integration
+def test_every_date_format_is_parsed_explicitly_sentinels_are_null_and_an_invalid_date_is_bad(pg_db):
+    got = dict(_convert("date", ["20240315", "2024-03-15", "2024_03_15", "03/15/2024", "00000000", "99999999", "0000-00-00", "9999-99-99", "0000_00_00", "9999_99_99",
+                                 "9999-99-99 99:99:99", "20241345", "abc", "20230229", "20240229", "  20240315  ", ""]))
+    assert [got[k] for k in ("20240315", "2024-03-15", "2024_03_15", "03/15/2024", "20240229", "  20240315  ")] == ["2024-03-15"] * 4 + ["2024-02-29", "2024-03-15"]
+    assert all(got[k] == "NULL" for k in ("00000000", "99999999", "0000-00-00", "9999-99-99", "0000_00_00", "9999_99_99", "9999-99-99 99:99:99", ""))
+    assert got["20241345"] == "BAD" and got["abc"] == "BAD" and got["20230229"] == "BAD"
+
+
+@pytest.mark.integration
+def test_timestamp_formats_and_their_sentinels(pg_db):
+    got = dict(_convert("timestamp without time zone", ["20240315123045", "2024-03-15 10:11:12", "2024-03-15T10:11:12", "2024-03-15 10:11:12.123456", "20240315", "2024_03_15",
+                                                       "00000000000000", "99999999999999", "0000-00-00 00:00:00", "9999-99-99 99:99:99", "20240315256099", "xyz"]))
+    assert got["20240315123045"] == "2024-03-15 12:30:45" and got["2024-03-15 10:11:12"] == "2024-03-15 10:11:12" and got["2024-03-15T10:11:12"] == "2024-03-15 10:11:12"
+    assert got["2024-03-15 10:11:12.123456"] == "2024-03-15 10:11:12.123456" and got["20240315"] == "2024-03-15 00:00:00" and got["2024_03_15"] == "2024-03-15 00:00:00"
+    assert all(got[k] == "NULL" for k in ("00000000000000", "99999999999999", "0000-00-00 00:00:00", "9999-99-99 99:99:99"))
+    assert got["20240315256099"] == "BAD" and got["xyz"] == "BAD"
+
+
+@pytest.mark.integration
+def test_varchar_is_rtrimmed_char_is_a_plain_cast_bytea_is_decoded_numbers_are_plain_casts(pg_db):
+    vc = dict(_convert("character varying(5)", ["ab   ", "  ab", "abcdefg", "", "     "]))
+    assert vc["ab   "] == "ab" and vc["  ab"] == "  ab" and vc["abcdefg"] == "BAD" and vc[""] == "NULL" and vc["     "] == "NULL"      # trailing spaces only; leading are kept
+    ch = dict(_convert("character(5)", ["ab", "abcde", "     ", "abcdef"]))
+    assert ch["ab"] == "ab" and ch["abcde"] == "abcde" and ch["     "] == "NULL" and ch["abcdef"] == "BAD"
+    by = dict(_convert("bytea", ["0A1B", "0xFF00", "abc", "ZZ", ""]))
+    assert by["0A1B"] == "\\x0a1b" and by["0xFF00"] == "\\xff00" and by["abc"] == "BAD" and by["ZZ"] == "BAD" and by[""] == "NULL"        # decoded, not cast
+    assert dict(_convert("smallint", ["12", "-5", "32768", "x"])) == {"12": "12", "-5": "-5", "32768": "BAD", "x": "BAD"}
+    assert dict(_convert("numeric(9,2)", ["x", "12.5 ", "1234567890"])) == {"x": "BAD", "12.5 ": "12.50", "1234567890": "BAD"}
+    assert dict(_convert("integer", ["2147483647", "2147483648"])) == {"2147483647": "2147483647", "2147483648": "BAD"}
+    assert dict(_convert("bigint", ["3000000000"])) == {"3000000000": "3000000000"}
+
+
+def test_the_audit_columns_keep_the_plain_rules_and_unbounded_text_is_not_validated():
+    valid, cast = value_exprs('r."createddate"', "timestamp without time zone", audit=True)
+    assert "pg_input_is_valid(NULLIF(btrim(" in valid and "CASE WHEN" not in valid and cast.startswith("NULLIF(btrim(")      # no date normalisation for the six audit names
+    assert value_exprs('r."t"', "text")[0] is None and value_exprs('r."t"', "character varying")[0] is None                 # the text shortcut: unbounded only
+    assert value_exprs('r."t"', "character varying(10)")[0] and value_exprs('r."t"', "character(10)")[0]                      # bounded ones are validated (length)
+    assert "9{8}" in date_norm_sql("v") and "\\d{8}" in date_norm_sql("v") and "\\d{14}" not in date_norm_sql("v") and "\\d{14}" in date_norm_sql("v", timestamp=True)
+
+
+@pytest.mark.integration
+def test_a_typed_file_loads_through_the_unit_script_with_bad_values_rejected_per_row(pg_db, tmp_path):
+    import engine.pipeline.sweep_loadpipe as lp
+    c.run_psql("CREATE SCHEMA bcs; CREATE TABLE bcs.typed (id int PRIMARY KEY, code char(2), name varchar(6), born date, seen timestamp, amt smallint, raw bytea);")
+    (tmp_path / "f.csv").write_text("id,code,name,born,seen,amt,raw\n1,AB,ann   ,20240315,20240315123045,12,0A1B\n2,CD,bob,9999-99-99,00000000000000,7,\n"
+                                    "3,EF,carl,20241345,20240315000000,5,FF\n4,GH,dee,2024_03_15,2024-03-15 01:02:03,40000,\n")
+    cols = {k: {"type": t, "notnull": False, "hasdef": False, "identity": "", "generated": ""} for k, t in
+            (("id", "integer"), ("code", "character(2)"), ("name", "character varying(6)"), ("born", "date"), ("seen", "timestamp without time zone"),
+             ("amt", "smallint"), ("raw", "bytea"))}
+    cols["id"]["notnull"] = True
+    unit = _unit(["id"])
+    unit["cols"], unit["table"], unit["layer"], unit["run_id"] = cols, "typed", "bronze", "t1"
+    unit["stage"] = lp.StageNames("temp")
+    f = unit["files"][0]
+    f.update(raw_cols=list(cols), present=list(cols), stream_cmd=f"cat {tmp_path / 'f.csv'}")
+    res = c.run_psql_script(build_unit_script(unit))
+    assert res.returncode == 0, res.stderr
+    assert c.run_psql("SELECT string_agg(id || ':' || code || ':' || name || ':' || coalesce(born::text, 'N') || ':' || coalesce(seen::text, 'N') || ':' || amt || ':' || "
+                      "coalesce(raw::text, 'N'), ' ' ORDER BY id) FROM bcs.typed", tuples_only=True) == \
+        "1:AB:ann:2024-03-15:2024-03-15 12:30:45:12:\\x0a1b 2:CD:bob:N:N:7:N"
+    rej = c.run_psql("SELECT string_agg(row_no || ':' || reason || ':' || detail, ' | ' ORDER BY row_no) FROM sweep_ctl.load_rejects WHERE target_table = 'typed'", tuples_only=True)
+    assert "3:BAD_VALUE:born = '20241345'" in rej and "4:BAD_VALUE:amt = '40000'" in rej

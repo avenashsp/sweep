@@ -34,6 +34,7 @@ from engine.core.sweep_common import (
     FILE_READ_ERRORS,
     norm_col,
 )
+from track_vsam.common_types import add_agile_arg, is_agiletic as is_agiletic_company, resolve_agile_mode
 from track_vsam.common_colmap import (
     COLMAP_FIELDS, finalize_entries, load_column_overrides, load_previous_map, map_columns, no_copybook_entries,
     overrides_for, resolve_tbl_col, table_column_names, TBL_COL_CHOICES, translate_key_columns,
@@ -338,15 +339,22 @@ def main():
                         help="Table column names: 'headers' = S3 file headers (default, or VSAM_TBL_COL env) or "
                              "'copybook' = names of the mapped copybook columns. Datatypes always come from the "
                              "mapped copybook column.")
+    add_agile_arg(parser)
     parser.add_argument("--bg", action="store_true", help="Run in background")
     args = parser.parse_args()
     tbl_col = resolve_tbl_col(args.tbl_col)
+    try:
+        agile_infer = resolve_agile_mode(args.agile_mode) == "infer"
+    except ValueError as e:
+        logger.error(f"Invalid selection: {e}")
+        sys.exit(2)
 
     sel = selector_or_exit(args, logger)
 
     logger.info("=" * 75)
     logger.info("SWEEP VSAM MIGRATION - STEP 02: S3 DISCOVERY & INVENTORY MAPPING")
     logger.info("=" * 75)
+    logger.info(f"AGILETIC mode: {'infer (the copybook of AGILETIC sources is ignored)' if agile_infer else 'cpy (handled like every other company)'}")
 
     schemas_ref, korg = ref_tables()
     master_info = load_master_copybook_info()
@@ -460,6 +468,8 @@ def main():
             files_found = find_copybook_files(name, key) if name else []
             cb_key = (name or "").upper().split(".")[0] if name else ""
             cb_cols = cb_cols_map.get(cb_key) or cb_cols_map.get(g_src, set())
+            if agile_infer and is_agiletic_company(g_tok):       # --agile-mode infer: the copybook of an AGILETIC source is ignored (like no_copybook_entries)
+                name, files_found, cb_key, cb_cols = "", [], "", set()
 
             if not cb_cols and files_found:
                 try:
@@ -588,6 +598,9 @@ def main():
             elif key in cbo:
                 cp = Path(cbo[key]) if Path(cbo[key]).is_absolute() else COPYBOOK_DIR / cbo[key]
                 files_found, name = ([cp], cbo[key]) if cp.exists() else ([], "")
+
+            if agile_infer and is_agiletic_company(tok):       # --agile-mode infer: the copybook of an AGILETIC source is ignored
+                files_found, name = [], ""
 
             cb_found = bool(name and files_found and any(f.exists() for f in files_found))
             if cb_found:

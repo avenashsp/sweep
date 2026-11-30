@@ -52,6 +52,8 @@ from track_vsam.common_mapping import (  # noqa: F401
     match_source,
     copybook_ref,
     load_type_overrides,
+    resolve_type_overrides,
+    type_override_rows,
 )
 from track_vsam.common_records import (  # noqa: F401
     is_key_group_or_field,
@@ -163,6 +165,8 @@ __all__ = [
     "match_source",
     "copybook_ref",
     "load_type_overrides",
+    "resolve_type_overrides",
+    "type_override_rows",
     "is_key_group_or_field",
     "check_schema_col_is_pk",
     "is_sentinel_or_empty_val",

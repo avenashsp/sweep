@@ -88,8 +88,8 @@ def test_headers_map_to_copybook_types_and_snapshots_replace_keyless_tables(repo
     cols = q("SELECT string_agg(column_name || ':' || data_type, ',' ORDER BY ordinal_position) FROM information_schema.columns "
              "WHERE table_schema = 'bss01104' AND table_name = 'stg_achfile_v' AND column_name NOT IN "
              "('createddate','createdby','modifieddate','modifiedby','createddate_m','createdby_m')")
-    assert cols == ("status_code:character varying,b_korg:integer,amount:numeric,account_number:integer,"
-                    "effective_date:date,extra_note:text")                  # header names, copybook / data types
+    assert cols == ("status_code:character,b_korg:numeric,amount:numeric,account_number:numeric,"
+                    "effective_date:date,extra_note:text")                  # header names; the 7.2.0 standard: X(1) all one char -> char(1), zoned 9(n) -> numeric, X(10) dates -> date
     assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "20"
     import openpyxl
     report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
@@ -313,3 +313,146 @@ def test_step_5_does_not_recreate_a_table_an_fe_file_dropped_and_reports_fe_chan
     assert "FE_CHANGED: bcs.stg_bcsxref_rec_v was dropped by FE9_drop.sql; it is not recreated" in r.stdout + r.stderr
     assert q("SELECT to_regclass('bcs.stg_bcsxref_rec_v') IS NULL") == "t"                         # not recreated
     assert q("SELECT to_regclass('bss01104.stg_achfile_v') IS NOT NULL") == "t"                     # the others are untouched
+
+
+# ================================================================ 7.2.0: the type standard end to end, and --agile-mode cpy | infer
+import json  # noqa: E402
+
+import pandas as pd  # noqa: E402
+
+TYPE_COPYBOOK = """\
+       01  TYP-REC.                                                     00010001
+           05  TYP-KEY.                                                 00020001
+               10  TYP-ID                 PIC 9(4).                     00030001
+           05  TYP-DATA.                                                00040001
+               10  TYP-CODE               PIC X(2).                     00050001
+               10  TYP-EFF                PIC 9(8).                     00060001
+               10  TYP-AMT                PIC 9(8).                     00070001
+               10  TYP-BIG                PIC 9(9) COMP.                00080001
+               10  TYP-HEX                PIC X(2).                     00090001
+               10  TYP-TS                 PIC 9(14).                    00100001
+"""
+
+
+def step(repo_dir, env, name, *extra, check=True):
+    r = subprocess.run([sys.executable, "-m", f"track_vsam.{name}", *extra], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    if check:
+        assert r.returncode == 0, f"{name} {extra} failed:\n{r.stdout[-2500:]}\n{r.stderr[-2500:]}"
+    return r
+
+
+def column_types(table):
+    return dict(x.split("|") for x in q(f"SELECT column_name || '|' || CASE WHEN data_type = 'character' THEN 'char(' || character_maximum_length || ')' "
+                                        f"WHEN data_type = 'character varying' THEN 'varchar(' || character_maximum_length || ')' "
+                                        f"WHEN data_type = 'numeric' THEN CASE WHEN numeric_precision IS NULL THEN 'numeric' ELSE 'numeric(' || numeric_precision || ',' || numeric_scale || ')' END ELSE data_type END "
+                                        f"FROM information_schema.columns WHERE table_name = '{table}' AND table_schema = 'bcs'").split("\n"))
+
+
+def _overrides_workbook(tmp_path, korg=(), copybooks=()):
+    path = tmp_path / "overrides.xlsx"
+    with pd.ExcelWriter(path) as xw:
+        pd.DataFrame(list(korg), columns=["filename", "pkey"]).to_excel(xw, sheet_name="korg_overrides", index=False)
+        pd.DataFrame([], columns=["sourcecompany", "filename", "header", "copybook_column"]).to_excel(xw, sheet_name="column_overrides", index=False)
+        pd.DataFrame([], columns=["sourcecompany", "filename", "column", "datatype"]).to_excel(xw, sheet_name="type_overrides", index=False)
+        pd.DataFrame(list(copybooks), columns=["filename", "copybook"]).to_excel(xw, sheet_name="copybook_overrides", index=False)
+    return path
+
+
+def test_the_standard_types_are_decided_by_the_copybook_and_the_data_and_the_load_converts_them(repo, tmp_path):
+    d, data, env = repo
+    env = dict(env, VSAM_MASTER_OVERRIDES=str(_overrides_workbook(tmp_path, copybooks=[["TYPEFILE", "TYPEFILE.txt"]])))
+    (d / "track_vsam" / "inputs" / "copybooks" / "TYPEFILE.txt").write_text(TYPE_COPYBOOK)
+    hdr = ["typ_id", "typ_code", "typ_eff", "typ_amt", "typ_big", "typ_hex", "typ_ts"]
+    write_csv(data / "FDICSWP_FDIC_TYPEFILE_FLAT_20240101.csv", hdr, [
+        ["1", "AB", "20240101", "12345678", "3000000000", "0A1B", "20240101123045"], ["2", "CD", "20240215", "87654321", "5", "FFFF", "20240102000000"],
+        ["3", "EF", "99999999", "11223344", "7", "1234", "00000000000000"], ["4", "GH", "20241345", "22334455", "9", "AAAA", "20240103010101"],
+        ["5", "IJ", "20240301", "33445566", "11", "BEEF", "20240104020202"], ["6", "KL", "20240401", "44556677", "13", "CAFE", "20240105030303"],
+        ["7", "MN", "20240501", "55667788", "15", "DEAD", "20240106040404"]])
+    for name in STEPS[:5]:
+        step(d, env, name)
+    tbl = next(x for x in q("SELECT table_name FROM information_schema.tables WHERE table_name LIKE '%typefile%' AND table_schema = 'bcs'").split("\n"))
+    t = column_types(tbl)
+    assert t["typ_id"] == "numeric(4,0)"                      # zoned 9(4): ALWAYS numeric (the copybook type)
+    assert t["typ_code"] == "char(2)"                          # PIC X(2), every value exactly 2 characters: char(n)
+    assert t["typ_eff"] == "date"                              # PIC 9(8), calendar-valid YYYYMMDD at >= 80% of the non-sentinel values
+    assert t["typ_amt"] == "numeric(8,0)"                      # an 8-digit amount that is not a date stays numeric
+    assert t["typ_big"] == "bigint"                            # COMP of 5-9 digits holds 3000000000 (> 2147483647)
+    assert t["typ_hex"] == "varchar(8)"                        # hex text is wider than X(2): widened, and only REVIEWED as POSSIBLE_BYTEA - never bytea
+    assert t["typ_ts"] == "timestamp without time zone"
+    prof = json.loads((d / "track_vsam" / "outputs" / "vsam_03_type_gate.json").read_text())
+    entry = next(v for k, v in prof.items() if "|" in k and " | " not in k and "TYPEFILE" in k)
+    assert any(i.startswith("POSSIBLE_BYTEA:typ_hex") for i in entry["issues"]) and entry["date_sentinels"]["typ_eff"] == 1
+    step(d, env, "vsam_06_load_data")
+    assert q(f"SELECT count(*) FROM bcs.{tbl}") == "6" and q(f"SELECT count(*) FROM bcs.{tbl} WHERE typ_eff IS NULL") == "1"                 # row 3: sentinel date -> NULL; row 4 rejected
+    assert q(f"SELECT typ_ts IS NULL FROM bcs.{tbl} WHERE typ_id = 3") == "t"                                                            # the all-zero timestamp sentinel -> NULL
+    rej = q("SELECT row_no || ':' || reason FROM sweep_ctl.load_rejects WHERE uri LIKE '%TYPEFILE%'")
+    assert "BAD_VALUE" in rej and q(f"SELECT count(*) FROM bcs.{tbl} WHERE typ_id = 4") == "0"                                            # the invalid date 20241345 is rejected per row
+
+
+AGILE_ROWS = [["A", "104", "1.5", "1001", "2024-01-01"], ["A", "112", "3.0", "1002", "2024-01-02"], ["B", "104", "4.5", "1003", "2024-01-03"], ["B", "112", "6.0", "1004", "2024-01-04"]]
+AGILE_HDR = ["status_code", "b_korg", "amount", "account_number", "effective_date"]
+
+
+def _agile_repo(repo, tmp_path):
+    d, data, env = repo
+    write_csv(data / "FDICSWP_AGILETIC_ACHFILE_FLAT_20240101.csv", AGILE_HDR, AGILE_ROWS)
+    env = dict(env, VSAM_MASTER_OVERRIDES=str(_overrides_workbook(tmp_path)))
+    return d, data, env
+
+
+def _agile_table():
+    return next(x for x in q("SELECT table_name FROM information_schema.tables WHERE table_schema = 'bcs' AND table_name LIKE '%achfile%'").split("\n"))
+
+
+def test_agile_mode_cpy_handles_an_agiletic_file_like_every_other_company(repo, tmp_path):
+    d, data, env = _agile_repo(repo, tmp_path)
+    for name in STEPS[:5]:
+        step(d, env, name, *(("--agile-mode", "cpy") if name in ("vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl") else ()))
+    t = column_types(_agile_table())
+    assert t["account_number"] == "numeric(9,0)" and t["b_korg"] == "numeric(4,0)" and t["amount"] == "numeric(9,2)"      # the copybook types (standard), not inferred ones
+    prof = json.loads((d / "track_vsam" / "outputs" / "vsam_03_type_gate.json").read_text())
+    entry = next(v for k, v in prof.items() if "|" in k and " | " not in k and "AGILETIC" in k)
+    assert entry["agile_mode"] == "cpy" and entry["pk_source"] == "COPYBOOK" and not entry.get("auto_pk_cols")
+    assert q(f"SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid WHERE i.indisprimary AND c.relname = '{_agile_table()}'") != "0"
+
+
+def test_agile_mode_infer_ignores_the_copybook_infers_types_and_applies_the_discovered_key(repo, tmp_path):
+    d, data, env = _agile_repo(repo, tmp_path)
+    for name in STEPS[:5]:
+        step(d, env, name, *(("--agile-mode", "infer") if name in ("vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl") else ()))
+    lm_rows = pd.read_csv(d / "track_vsam" / "outputs" / "vsam_02_load_matrix.csv", dtype=str).fillna("")
+    assert set(lm_rows.loc[lm_rows["source_company"].str.upper() == "AGILETIC", "copybook_map"]) == {"NO_COPYBOOK"}                              # Step 02: the copybook is skipped
+    t = column_types(_agile_table())
+    assert t["account_number"] == "integer" and t["status_code"] == "varchar(10)" and t["effective_date"] == "date" and t["amount"] == "numeric"          # inferred from the data
+    prof = json.loads((d / "track_vsam" / "outputs" / "vsam_03_type_gate.json").read_text())
+    entry = next(v for k, v in prof.items() if "|" in k and " | " not in k and "AGILETIC" in k)
+    assert entry["agile_mode"] == "infer" and entry["pk_source"] == "AUTO_DISCOVERED" and entry["auto_pk_cols"] and entry["pk_valid"]
+    pk_sql = "\n".join(p.read_text() for p in (d / "track_vsam" / "outputs" / "gen_ddl").rglob("*_pk.sql"))
+    assert f"-- key source: AUTO_DISCOVERED({len(entry['auto_pk_cols'])})" in pk_sql                                                           # the tag, listed for review
+    pk_cols = q(f"SELECT string_agg(a.attname, ',' ORDER BY a.attnum) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY(i.indkey) "
+                f"WHERE i.indisprimary AND c.relname = '{_agile_table()}' AND c.relnamespace = 'bcs'::regnamespace")
+    assert set(pk_cols.split(",")) == set(entry["auto_pk_cols"])                                                                                # source of truth: Step 03 -> Step 04 -> database
+    r = step(d, env, "vsam_04_generate_ddl", check=False)                                                                                       # default mode (cpy) differs from the recorded infer
+    assert r.returncode == 1 and "differs from the mode Step 03 recorded" in r.stdout + r.stderr
+    step(d, env, "vsam_06_load_data")
+    assert sum(int(q(f'SELECT count(*) FROM "{sch}".{_agile_table()}')) for sch in q(f"SELECT table_schema FROM information_schema.tables WHERE table_name = '{_agile_table()}'").split("\n")) == 4
+
+
+def test_a_korg_overrides_row_wins_over_the_discovered_key_and_init_manifests_drafts_upsert(repo, tmp_path):
+    d, data, env = _agile_repo(repo, tmp_path)
+    env = dict(env, VSAM_MASTER_OVERRIDES=str(_overrides_workbook(tmp_path, korg=[["FDICSWP_AGILETIC_ACHFILE_FLAT_20240101.csv", "account_number"]])))
+    for name in STEPS[:4]:
+        step(d, env, name, *(("--agile-mode", "infer") if name in ("vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl") else ()))
+    prof = json.loads((d / "track_vsam" / "outputs" / "vsam_03_type_gate.json").read_text())
+    entry = next(v for k, v in prof.items() if "|" in k and " | " not in k and "AGILETIC" in k)
+    assert entry["pk_source"] == "KORG_OVERRIDE" and entry["pk_cols"] == ["account_number"] and not entry.get("auto_pk_cols")            # the override wins
+    pk_sql = "\n".join(p.read_text() for p in (d / "track_vsam" / "outputs" / "gen_ddl").rglob("*_pk.sql"))
+    assert 'PRIMARY KEY ("account_number")' in pk_sql and "AUTO_DISCOVERED" not in pk_sql
+    # init-manifests reads the key from the load matrix; when the load matrix has none it reads the Step 03 profile: an applied key drafts `upsert`, not `replace`
+    lm = d / "track_vsam" / "outputs" / "vsam_02_load_matrix.csv"
+    frame = pd.read_csv(lm, dtype=str).fillna("")
+    frame["key_columns"] = ""
+    frame.to_csv(lm, index=False)
+    code = "from engine.pipeline.sweep_layer_cmds import vsam_tables; print([k for _, t, k in vsam_tables() if 'achfile' in t])"
+    r = subprocess.run([sys.executable, "-c", code], cwd=d, env=env, capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.strip() == "[True]", r.stdout + r.stderr
