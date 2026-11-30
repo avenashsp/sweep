@@ -65,7 +65,7 @@ from engine.pipeline.sweep_delta import ensure_delta_table
 from engine.evolution.sweep_fwd_rules import resolve_columns, rules_for
 from engine.core.sweep_merge import current_run_id
 from engine.evolution.sweep_migrate import require_migrated
-from engine.pipeline.sweep_loadpipe import (REJECT_TABLE, ensure_reject_table, load_table_meta, parse_output, probe_trigger_mode,
+from engine.pipeline.sweep_loadpipe import (REJECT_TABLE, add_staging_args, choose_staging, require_stage_schema, staging_settings, ensure_reject_table, load_table_meta, parse_output, probe_trigger_mode,
                             record_history_failure, tables_with_rows)
 from engine.core.sweep_platform import atomic_write_json
 from engine.pipeline.sweep_s3meta import classify_loaded, head_many, make_meta, meta_from_row
@@ -476,6 +476,16 @@ def persist_failed_rejects(specs, table, rows):
                  f"VALUES {values};")
 
 
+def unit_staging(specs, run):
+    """(StageNames, reason) of one load group: the SUM of the compressed sizes of its files against --staging-min-mb (flag > env > default).
+    Cluster staging needs the sweep_stage schema (RuntimeError with the fix when it is missing)."""
+    smode, smin = staging_settings(run.get("staging"), run.get("staging_min_mb"))
+    stage, why = choose_staging(sum(float(s["size_mb"] or 0) for s in specs), smode, smin)
+    if stage.cluster:
+        require_stage_schema()
+    return stage, why
+
+
 def run_unit(table, specs, worker_id, run, tg_prof):
     """Loads one unit in ONE transaction. Returns one result dict per file."""
     t0 = time.time()
@@ -517,10 +527,13 @@ def run_unit(table, specs, worker_id, run, tg_prof):
         unit = {"table": table, "files": specs, "dests": info["dests"], "cols": info["cols"], "arbiter": info["arbiter"],
                 "route": route, "max_rejects": run["max_rejects"], "replica": run["replica"], "encoding": PG_ENCODING,
                 "capture": run.get("capture"), "layer": LAYER or "bronze", "run_id": current_run_id()}
+        # big staging tables: UNLOGGED in sweep_stage (cluster volume) or TEMP (local disk); the SUM of the compressed sizes of this group's files decides
+        stage, stage_why = unit_staging(specs, run)
+        unit["stage"] = stage
         if run.get("capture") and info["arbiter"] and len(specs) == 1:      # applied rows are captured for `promote`
             for d in info["dests"]:
                 ensure_delta_table(d, table)
-        logger.info(f"[Worker {worker_id}] Started: {names} -> {table} ({'upsert on ' + ', '.join(info['arbiter']) if info['arbiter'] else 'snapshot replace, no key'})")
+        logger.info(f"[Worker {worker_id}] Started: {names} -> {table} ({'upsert on ' + ', '.join(info['arbiter']) if info['arbiter'] else 'snapshot replace, no key'}; {stage_why})")
         res = run_psql_script(build_unit_script(unit), options=PSQL_LOAD_OPTIONS)
         sec = round(time.time() - t0, 2)
         counts_raw, summary, rows = parse_output(res.stdout)
@@ -540,6 +553,8 @@ def run_unit(table, specs, worker_id, run, tg_prof):
         except RuntimeError as e:
             logger.warning(f"Could not record load seconds: {e}")
         results = [_file_result(s, "SUCCESS", round(sec / len(specs), 2), "", info, counts, summary, rows, worker_id, _mapped_set(s)) for s in specs]
+        for r in results:
+            r["staging"] = stage.label()
         for r in results:
             if r["rows_rejected"]:
                 logger.warning(f"[Worker {worker_id}] {r['filename']}: {r['rows_rejected']} row(s) rejected [{r['reject_reasons']}] "
@@ -734,6 +749,7 @@ def main():
                         help="Do not capture the applied delta of this load: the promote hop copies the whole table instead")
     parser.add_argument("--max-rejects", type=int, default=DEFAULT_MAX_REJECTS,
                         help=f"Fail (and roll back) a file when this many rows are rejected (default {DEFAULT_MAX_REJECTS} = never; only technical errors fail a file)")
+    add_staging_args(parser)
     parser.add_argument("--bg", action="store_true", help="Run in background daemon mode")
     args = parser.parse_args()
     sel = selector_or_exit(args, logger)
@@ -863,6 +879,7 @@ def main():
     # HEAD right before loading: the load_log rows store exactly what was loaded
     heads = head_many([t["full_path"] for t in tasks])
     run = {"fwd_rules": [], "fe": None, "max_rejects": args.max_rejects, "heads": heads, "replica": probe_trigger_mode() == "replica",
+           "staging": args.staging, "staging_min_mb": args.staging_min_mb,
            "capture": {"run_id": current_run_id(), "layer": "bronze", "full": args.full}}
 
     results = [{"s3_filename": t.get("s3_filename"), "filename": t.get("s3_filename"), "table": t["target_table"], "uri": t["full_path"],
@@ -971,6 +988,7 @@ def main():
         ("executed this run", len(results) - skipped_stale),
         ("  - loaded", success_count),
         ("  - failed", failed_count),
+        ("  - staged in sweep_stage (cluster volume)", sum(1 for r in results if r.get("staging") == "cluster")),
         "Rows",
         ("loaded (inserted + updated + unchanged)", total_loaded_rows),
         ("  - inserted", total_inserted),

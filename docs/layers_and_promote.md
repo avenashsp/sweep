@@ -1,4 +1,4 @@
-# Medallion layers, promote and migrate (v7.0.0)
+# Medallion layers, promote and migrate (v7.1.0)
 
 SWEEP now fills **four PostgreSQL databases in ONE Aurora cluster**, one per layer, in a fixed chain:
 
@@ -17,6 +17,24 @@ A **full copy** (the baseline: first promote into a fresh database, `promote --f
 * **empty target:** `INSERT INTO <target> (<cols>) SELECT <cols> FROM _stg` - no `ON CONFLICT`, no `_existing` anti-join, no `IS DISTINCT FROM`, and the per-key duplicate / alternate-key pass is skipped. Counts: inserted = rows, updated = 0, unchanged = 0. Partitioned parents work (the insert routes the rows). A duplicate key is **not hidden**: the INSERT fails, the transaction rolls back, the table stays untouched and the error is reported through the normal FAILED path.
 * **non-empty target:** the unchanged keyed upsert.
 Both transports (`program` and `stream`) run the block (it follows the data in the stream transport). Deltas, `replace` / `insert_only` / `keep_target`, keyless tables, the delta capture rule for full copies, `sequence_sql`, the registry and the ledger are unchanged, and the Oracle / VSAM loaders get exactly the script they always had (`plain_if_empty` defaults to false). `--dry-run` reports all rows as inserted for an empty target.
+
+## Staging of big files and big promotes (7.1.0)
+
+**Why the local disk filled up.** A staged load or promote apply is ONE transaction that stages the rows in `CREATE TEMP TABLE ... ON COMMIT DROP` tables. A temp table lives on the DB **instance's small local disk** (on Aurora, `FreeLocalStorage`), and PostgreSQL deletes the file of a dropped or truncated table only at **COMMIT**. So `DROP TABLE _stg` / `TRUNCATE _raw` between chunks frees nothing until the file's transaction ends: the staging of **all** chunks is on disk at once. The error is `could not extend file "base/<db>/t36_<n>" with FileFallocate(): No space left on device` (a `t<backend>_<n>` file is a temp table); the S3 "Connection reset by peer" printed before it is a consequence (psql aborted, the pipe closed). Chunking (`--chunk-rows`) bounds memory and sort work, not this disk use. `promote` has the same problem for a big full copy or a big delta.
+
+**What 7.1.0 does.** The BIG staging tables - raw rows (`_raw`), typed rows (`_stg`), the existing-keys table (`_existing`), promote's `_novel` table; VSAM `_raw<i>`, `_s<i>`, `_ex<i>` - can be **UNLOGGED tables in schema `sweep_stage`** of the layer's own database: Aurora keeps them on the auto-growing **cluster volume** and they write no WAL. Names are unique per apply (`"sweep_stage"."_raw_<token>"`), created inside the transaction (a failed file or a killed connection rolls them back) and dropped explicitly before the COMMIT. The small bookkeeping tables (`_c`, `_rej`, `_route`, ...) stay TEMP. Nothing else changes: one transaction per file, counters, rejects, the row-count check, ledger / history rows, delta capture, registry.
+
+| | |
+|---|---|
+| `--staging auto\|cluster\|temp` (env `SWEEP_STAGING`, default `auto`) | `temp` = today's behaviour (the rollback path), `cluster` = always, `auto` = by size |
+| `--staging-min-mb N` (env `SWEEP_STAGING_MIN_MB`, default 256) | the `auto` threshold |
+| flag > env > default | on `oracle load-data`, `vsam load-data`, `promote` and `chain` (`chain` passes them to the bronze loads and every promote hop) |
+
+`auto` for a **load**: the compressed S3 size of the file (VSAM: the **sum** of the files of that load group) >= the threshold -> cluster. `auto` for a **promote** apply: the estimated staged volume = `pg_relation_size` of the **source** delta table (a delta) or of the **source** table (a full copy, a model output compare; a partitioned table counts its partitions), read in the source layer's database - an **uncompressed** size, so the same number is a lower bar than for a compressed S3 file. The log line of every load and apply names the choice (`staging: cluster because 4,600 MB >= 256 MB` / `staging: temp`); the end-of-step summaries count the files / applies staged on the cluster volume. `promote_log` and `load_history` do not change. Cost note: cluster storage is slower than a local temp file and billed per I/O on standard Aurora, so only big work uses it. `--fast-bulk` has no staging and is untouched.
+
+**The schema** `sweep_stage` is created by **migration 5** (`python3 sweep.py migrate --layer X`; also in `sweep_meta.sql` for a fresh install). Cluster staging in a database without it stops with `run python3 sweep.py migrate --layer X or use --staging temp`; the schema is never created silently. Every catalog scan (validators, reconcile, `layers check`, sync-manifests, apply-objects, the audit-column scan, Step 07 / 08) ignores it, and the DDL event functions (`fn_capture_ddl`, `fn_record_ddl_history`, `fn_record_ddl_drop_history`) skip it, so thousands of create / drop events never fill the immutable `sweep_ctl.ddl_history` or a model's DDL capture.
+
+**Leftovers.** A process killed during a load can leave a committed staging table only if the connection survived the commit - normally nothing is left. `python3 sweep.py layers cleanup-stage --layer X [--all-layers] [--dry-run] [--lock-timeout 2s]` lists every table in `sweep_stage` with its size and drops it (a table that cannot be locked in time is reported as LOCKED and skipped; exit 1); a table another session can SEE was committed, so it is a leftover (a running load's tables live in its open transaction and are not visible). `layers check` has an item **staging leftovers** (WARN with the count).
 
 ## Audit columns and model DDL replay (6.3.0)
 
@@ -113,6 +131,8 @@ python3 sweep.py migrate [--layer X | --all-layers] [--dry-run]
 ```
 
 Applies versioned, idempotent, transactional migrations and records them in `sweep_ctl.schema_version` (version, name, applied_at, applied_by); `--all-layers` runs in chain order. **Migration 1** creates `oracle_load_log` (PK `uri`) and `vsam_load_log` (PK `uri, target_schema` - the real URI, no more `<uri>#<schema>`), copies the rows of the old `sweep_ctl.load_log` (`uri LIKE '%#%'` = VSAM, split at the last `#`; others = Oracle) and renames the old table to `load_log_legacy` (never dropped), adds the `s3_*` columns, adds `track` to `load_rejects` and `load_audit`, and creates `delta_registry`, `promote_log`, `schema_version` and the `sweep_delta` schema. Step 06 and `promote` refuse to run on a database that is not migrated. **Migration 2** (6.0.0) adds `fwd_ddl_log` / `fwd_ddl_changes` / `fwd_ddl_rules`, `load_history` and `model_run_log`. **Migration 3** (6.3.0) adds `sweep_ctl.fn_audit_cols()` (the audit trigger function), `sweep_ctl.model_ddl_history`, the DDL capture event trigger `sweep_capture_ddl` and `model_run_log.ddl_capture`; creating the event trigger needs `rds_superuser` on Aurora (without it the migration continues with a notice and `models run` refuses to start). The `sweep_meta.sql` files create the same objects for a fresh install.
+
+**Migration 5 (7.1.0)** creates the schema `sweep_stage` (the UNLOGGED staging tables of big loads and promotes, see "Staging of big files and big promotes") and redefines the DDL event functions so that they skip it.
 
 ## 7. Baseline and checks (Day-1 was loaded into each database separately)
 

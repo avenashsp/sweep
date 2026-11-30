@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.1.0] - 2026-11-30
+
+Big staging tables on the cluster volume instead of the instance's local disk.
+
+### Added
+- **Cluster staging (`--staging auto|cluster|temp`, `--staging-min-mb N`; env `SWEEP_STAGING`, `SWEEP_STAGING_MIN_MB`).** A Day-2 load of two 4.6 GB part files failed with `could not extend file "base/<db>/t36_<n>" with FileFallocate(): No space left on device`: the staged load / promote creates `_raw`, `_stg`, `_existing` (VSAM `_raw<i>`, `_s<i>`, `_ex<i>`; promote's `_novel`) as TEMP tables, which live on the instance's small local disk, and PostgreSQL deletes the file of a dropped or truncated temp table only at COMMIT - so the staging of ALL chunks is on disk at once (chunking bounds memory and sort work, not disk; the `--chunk-rows` help and the docs said otherwise and are corrected). The big staging tables can now be UNLOGGED tables in schema `sweep_stage` of the layer's database (Aurora: the auto-growing cluster volume, no WAL), unique per apply, created inside the transaction and dropped before the COMMIT. `auto` (default) = cluster from 256 MB (load: compressed size of the file, VSAM: sum of the group's files; promote: uncompressed size of the source delta / table), `temp` = the old behaviour, `cluster` = always; flag > env > default on `oracle load-data`, `vsam load-data`, `promote`, `chain`. The log line of each load / apply names the choice; the end-of-step summaries count the cluster-staged files / applies. `--fast-bulk` is untouched.
+- **Migration 5** creates `sweep_stage` (also in both `sweep_meta.sql`); cluster staging in a database without it stops with `run python3 sweep.py migrate --layer X or use --staging temp`. Every catalog scan ignores `sweep_stage` (validators, reconcile, `layers check`, sync-manifests, apply-objects, the audit-column scan, Step 02 / 05 / 07 / 08) and the DDL event functions (`fn_capture_ddl`, `fn_record_ddl_history`, `fn_record_ddl_drop_history`) skip it, so staging never fills `ddl_history` or a model's DDL capture.
+- **`layers cleanup-stage --layer X [--all-layers] [--dry-run] [--lock-timeout 2s]`** lists and drops leftover staging tables (a table that cannot be locked is reported and skipped; exit 1); `layers check` has a WARN item **staging leftovers**.
+
+### Changed
+- Version 7.1.0; the changelog file is `CHANGELOG_v7.1.0.md`.
+- The tests no longer read the FE files of the repository's own `fwd_ddl/` folder (an autouse fixture points `FWD_DIR` at an empty folder; a test that needs FE files sets its own), so the Database team's files cannot break them.
+
+### Tests
+- New `tests/test_staging.py` (StageNames temp = today's SQL, cluster = UNLOGGED / schema-qualified / unique / dropped, the switch, the Oracle chunked and single-pass scripts, promote's dry-run SQL and plain-if-empty, the VSAM script, fast bulk unchanged) and cluster-staging integration tests for loads (chunked and not, day 2, failing file, missing schema, auto by size, DDL history), promote (chain, plain insert, `_novel`, auto by source size, missing schema, options of `chain`) and `layers cleanup-stage`.
+
+---
+
 ## [7.0.0] - 2026-11-29
 
 Promote into an empty target, audit-name clashes, partition / object manifests, validators that count them, and the new repository layout.

@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 
 import engine.core.sweep_audit as sweep_audit
 import engine.core.sweep_common as c
+from engine.pipeline.sweep_loadpipe import choose_staging, require_stage_schema, staging_settings
 from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, psql_base_args, psql_env, q, query_db_dicts, run_psql, run_psql_script
 from engine.pipeline.sweep_delta import REGISTRY, ensure_delta_table
 from engine.pipeline.sweep_layers import (DATA_KINDS, KINDS, LayerError, chain, get_layer, layer_conn, manifest_rows, read_manifest, same_credentials, use_layer, validate_manifest_rows)
@@ -84,7 +85,7 @@ def program_literal(argv):
     return shlex.join(argv).replace("'", "''")
 
 
-def dry_run_counts_sql(tgt, header_cols, cols, plan, keep_target, replace):
+def dry_run_counts_sql(tgt, header_cols, cols, plan, keep_target, replace, stg="_stg"):
     """Read-only counts for `promote --dry-run`: how many staged rows would be inserted, updated and left alone."""
     if plan["arbiter"] and not replace:
         a = plan["arbiter"]["cols"]
@@ -100,8 +101,8 @@ def dry_run_counts_sql(tgt, header_cols, cols, plan, keep_target, replace):
         return (f"SELECT '@@DRY@@' || json_build_object('inserted', count(*) FILTER (WHERE t.{first} IS NULL), "
                 f"'updated', count(*) FILTER (WHERE t.{first} IS NOT NULL AND {changed}), "
                 f"'unchanged', count(*) FILTER (WHERE t.{first} IS NOT NULL AND NOT ({changed})), "
-                f"'rejected', (SELECT n FROM _c WHERE k = 'rejected')) FROM _stg s LEFT JOIN {tgt} t ON {join};\n")
-    return ("SELECT '@@DRY@@' || json_build_object('inserted', (SELECT count(*) FROM _stg), 'updated', 0, 'unchanged', 0, "
+                f"'rejected', (SELECT n FROM _c WHERE k = 'rejected')) FROM {stg} s LEFT JOIN {tgt} t ON {join};\n")
+    return (f"SELECT '@@DRY@@' || json_build_object('inserted', (SELECT count(*) FROM {stg}), 'updated', 0, 'unchanged', 0, "
             "'rejected', (SELECT n FROM _c WHERE k = 'rejected'));\n")
 
 
@@ -323,6 +324,35 @@ def has_rows(schema, table, dbname):
 
 
 # -----------------------------------------------------------------------------
+# staging of the apply: TEMP tables (local disk) or UNLOGGED tables in sweep_stage (cluster volume), decided by size
+# -----------------------------------------------------------------------------
+def staged_volume_mb(src, schema, table, delta):
+    """Estimated volume one apply stages, in MB (UNCOMPRESSED): the SOURCE delta table, or the SOURCE table of a full copy (a partitioned
+    table counts its partitions). Read in the source layer database."""
+    rel = delta.get("delta_table") if (not delta["full"] and delta.get("delta_table")) else f"{q(schema)}.{q(table)}"
+    rows = query_db_dicts(
+        f"SELECT (pg_relation_size(to_regclass({lit(rel)})) + COALESCE((SELECT sum(pg_relation_size(relid)) FROM "
+        f"pg_partition_tree(to_regclass({lit(rel)})) WHERE relid <> to_regclass({lit(rel)})), 0))::bigint AS b", dbname=src.database)
+    try:
+        return int(rows[0]["b"] or 0) / (1024 * 1024)
+    except (IndexError, KeyError, ValueError, TypeError):
+        return 0.0
+
+
+def pick_staging(src, schema, table, delta, opts):
+    """(StageNames, reason) of one apply: --staging / SWEEP_STAGING and --staging-min-mb / SWEEP_STAGING_MIN_MB (flag > env > default)."""
+    mode, min_mb = staging_settings(opts.get("staging"), opts.get("staging_min_mb"))
+    size = staged_volume_mb(src, schema, table, delta) if mode == "auto" else 0.0
+    stage, why = choose_staging(size, mode, min_mb)
+    if stage.cluster:
+        try:
+            require_stage_schema()
+        except RuntimeError as e:
+            raise PromoteError(str(e))
+    return stage, why
+
+
+# -----------------------------------------------------------------------------
 # one delta of one table
 # -----------------------------------------------------------------------------
 def apply_one(src, tgt, mrow, delta, opts, meta_cache):
@@ -369,6 +399,7 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     if problem:
         raise PromoteError(f"schema drift: {problem}" if "NOT NULL" in problem else problem)
 
+    stage, stage_why = pick_staging(src, schema, table, delta, opts)
     keyed = plan["arbiter"] is not None
     if mode == "upsert" and not keyed:
         if track == "model_output":
@@ -387,8 +418,8 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
         apply_pre = f"TRUNCATE TABLE {tgt_sql};\n"
     elif mode == "insert_only" and not keyed and delta["full"]:      # keyless: only rows the target does not have yet
         cl = ", ".join(q(x) for x in header_cols)
-        apply_pre = (f"CREATE TEMP TABLE _novel ON COMMIT DROP AS SELECT {cl} FROM _stg EXCEPT ALL SELECT {cl} FROM {tgt_sql};\n"
-                     f"DELETE FROM _stg;\nINSERT INTO _stg (_row_no, {cl}) SELECT row_number() OVER (), {cl} FROM _novel;\n")
+        apply_pre = (f"{stage.create_as(stage.novel)} SELECT {cl} FROM {stage.stg} EXCEPT ALL SELECT {cl} FROM {tgt_sql};\n"
+                     f"DELETE FROM {stage.stg};\nINSERT INTO {stage.stg} (_row_no, {cl}) SELECT row_number() OVER (), {cl} FROM {stage.novel};\n")
 
     seq = delta["seq"]
     uri = f"promote://{src.name}/{schema}.{table}#{seq if seq is not None else 'full'}"
@@ -410,7 +441,7 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     transport = opts["transport"]
     if transport == "stream":
         col_list = ", ".join(q(x) for x in raw_cols)
-        copy_from, stream_cmd = f"\\copy _raw ({col_list}) FROM STDIN WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');\n{STREAM_MARK}\n", ""
+        copy_from, stream_cmd = f"\\copy {stage.raw} ({col_list}) FROM STDIN WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');\n{STREAM_MARK}\n", ""
     else:
         copy_from, stream_cmd = None, program_literal(argv)
     trig = probe_trigger_mode() if tgt.trigger_mode == "auto" else tgt.trigger_mode
@@ -424,8 +455,8 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
                                                                             delta.get("origin_layer") or src.name, seq, delta["covers"])
                                                        if capture and len(delta.get("covers") or ()) > 1 else ""),
         raw_cols=raw_cols, col_map=resolution.col_map, defaults=resolution.defaults, audit="copy",
-        plain_if_empty=bool(delta["full"]) and keyed and not replace,
-        dry_run_sql=dry_run_counts_sql(tgt_sql, header_cols, tmeta["columns"], plan, keep_target, replace) if dry else None)
+        plain_if_empty=bool(delta["full"]) and keyed and not replace, stage=stage,
+        dry_run_sql=dry_run_counts_sql(tgt_sql, header_cols, tmeta["columns"], plan, keep_target, replace, stage.stg) if dry else None)
     tag_opt = sweep_audit.session_options(sweep_audit.TAG_MODEL if track == "model_output" else sweep_audit.TAG_LOADER)      # session tag by track
     res = run_apply_script(script, transport, argv, ("-c synchronous_commit=off" if not dry else "-c statement_timeout=0") + " " + tag_opt)
     if os.environ.get("SWEEP_PROMOTE_DEBUG_DIR"):          # keeps the generated script and its output for troubleshooting
@@ -443,7 +474,9 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
         raise PromoteError(clip_error(res.stderr or res.stdout or "psql failed"))
     if dry:
         counts = _parse_dry(res.stdout)
-    return {k: int(counts.get(k, 0)) for k in ("inserted", "updated", "unchanged", "rejected")}
+    out = {k: int(counts.get(k, 0)) for k in ("inserted", "updated", "unchanged", "rejected")}
+    out["staging"], out["staging_why"] = stage.label(), stage_why
+    return out
 
 
 # -----------------------------------------------------------------------------
@@ -592,9 +625,10 @@ def promote_table(src, tgt, mrow, opts, meta_cache):
         for k in ("inserted", "updated", "unchanged", "rejected"):
             res[k] += r[k]
         res["deltas"] += 1
+        res["cluster_staged"] = res.get("cluster_staged", 0) + (1 if r.get("staging") == "cluster" else 0)
         res["status"] = "DRY_RUN" if opts["dry_run"] else "SUCCESS"
         logger.info(f"{name}: delta {d['seq'] if d['seq'] is not None else 'full'} -> {tgt.name}: inserted {r['inserted']}, updated {r['updated']}, "
-                    f"unchanged {r['unchanged']}, rejected {r['rejected']} ({time.time() - t0:.1f}s)")
+                    f"unchanged {r['unchanged']}, rejected {r['rejected']} ({time.time() - t0:.1f}s; {r.get('staging_why', 'staging: temp')})")
     return res
 
 
@@ -658,7 +692,7 @@ def fwd_pending_between(src, tgt):
 
 
 def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, workers=4, transport=None, force_full_without_delta=False,
-            ignore_pending_fwd=False, ignore_model_status=False, allow_ddl=False):
+            ignore_pending_fwd=False, ignore_model_status=False, allow_ddl=False, staging=None, staging_min_mb=None):
     """
     Moves data one hop. Returns (results, exit_code). Tables are processed parent-first, level by level (all tables of a level
     finish before the next level starts, workers in parallel inside a level); every table is its own transaction.
@@ -690,7 +724,7 @@ def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, worker
     for r in manifest_rows(tgt, kinds=("partition",)):
         pc.setdefault(r["parent"], []).append((r["schema"], r["table"]))
     opts = {"partition_children": pc, "run_id": current_run_id(), "full": full, "dry_run": dry_run, "transport": None, "force_full_without_delta": force_full_without_delta,
-            "allow_ddl": allow_ddl}
+            "allow_ddl": allow_ddl, "staging": staging, "staging_min_mb": staging_min_mb}
     with use_layer(tgt):
         from engine.pipeline.sweep_layers import verify_database
         verify_database(tgt)
@@ -726,6 +760,9 @@ def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, worker
     ok = sum(1 for r in results if r["status"] in ("SUCCESS", "DRY_RUN"))
     logger.info(f"promote {src.name} -> {tgt.name} finished: {ok} table(s) applied, {sum(1 for r in results if r['status'] == 'UP_TO_DATE')} up to date, "
                 f"{sum(1 for r in results if r['status'] == 'SKIPPED')} skipped, {len(failed)} failed")
+    n_cluster = sum(r.get("cluster_staged", 0) for r in results)
+    if n_cluster:
+        logger.info(f"promote {src.name} -> {tgt.name}: {n_cluster} apply(ies) staged in sweep_stage on the cluster volume (the others in temp tables)")
     for r in failed:
         logger.error(f"  FAILED {r['table']}: {r['message']}")
     code = EXIT_FAILED if failed else 0
@@ -891,7 +928,7 @@ def _objects_stage(layer, dry_run):
 
 
 def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None, dry_run=False, skip_models=False, allow_ddl=False,
-              models_args=None, skip_objects=False):
+              models_args=None, skip_objects=False, staging=None, staging_min_mb=None):
     """
     The order of a Day-2 run (schema first, then data, per layer):
       load bronze from S3 (raw, no FE files ever) -> data promote bronze -> silver -> fwd-ddl apply (silver) -> RUN THE DATA MODELS in silver ->
@@ -960,7 +997,8 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
                 logger.error(f"  {pr}")
             return EXIT_FAILED
         results, code = promote(src.name, tgt.name, tables=tables, dry_run=dry_run, workers=workers, transport=transport,
-                                ignore_pending_fwd=dry_run, ignore_model_status=skip_models or dry_run, allow_ddl=allow_ddl)
+                                ignore_pending_fwd=dry_run, ignore_model_status=skip_models or dry_run, allow_ddl=allow_ddl,
+                                staging=staging, staging_min_mb=staging_min_mb)
         if code != 0:
             logger.error(f"chain stopped at {tgt.name}: {src.name} -> {tgt.name} had failures (later layers are not touched)")
             return code

@@ -59,7 +59,7 @@ from track_oracle.oracle_06_pipeline import (
     load_table_meta, parse_output, persist_failed_file_rejects, plan_load, probe_trigger_mode, staged_chunk, staged_epilogue,
     staged_prologue,
 )
-from engine.pipeline.sweep_loadpipe import chunked_script
+from engine.pipeline.sweep_loadpipe import add_staging_args, choose_staging, chunked_script, require_stage_schema, staging_settings
 from engine.pipeline.sweep_s3meta import classify_loaded, head_many, head_object, make_meta, meta_from_row
 from track_oracle.oracle_06_order import plan_levels
 from engine.core.sweep_streaming import read_stream_head, stream_argv, stream_program_literal
@@ -229,6 +229,7 @@ class LoadOutcome(NamedTuple):
     reject_rows: tuple = ()
     trigger_mode: str = ""
     path: str = ""            # how the file was loaded: fast bulk / staged / staged, chunked
+    staging: str = ""         # where the big staging tables lived: temp / cluster ("" = fast bulk, no staging)
 
 
 META_CACHE = {}
@@ -284,7 +285,8 @@ def plan_file(job, region):
 
 
 def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejects=DEFAULT_MAX_REJECTS,
-                     fast_bulk=False, trigger_mode="replica", chunk_rows=DEFAULT_CHUNK_ROWS, chunk_min_mb=DEFAULT_CHUNK_MIN_MB):
+                     fast_bulk=False, trigger_mode="replica", chunk_rows=DEFAULT_CHUNK_ROWS, chunk_min_mb=DEFAULT_CHUNK_MIN_MB,
+                     staging=None, staging_min_mb=None):
     """
     Loads one S3 file in ONE database transaction (see oracle_06_pipeline for the steps).
     Bad rows are rejected and reported; the file fails (and rolls back completely) only when the number of
@@ -353,8 +355,15 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         else:
             how = f"upsert on {', '.join(plan['arbiter']['cols'])}" if plan["arbiter"] else "append - no key"
             path = "staged, chunked" if chunked else "staged"
+            try:        # big staging tables: UNLOGGED in sweep_stage (cluster volume) or TEMP (local disk) - by the compressed size of the file
+                smode, smin = staging_settings(staging, staging_min_mb)
+                stage, stage_why = choose_staging(size_mb_val, smode, smin)
+                if stage.cluster:
+                    require_stage_schema()
+            except (RuntimeError, ValueError) as e:
+                return _failed(str(e))
             logger.info(f"[Worker {worker_id}] Started stream: {name} ({format_size_actual(size_mb_val)}) -> {schema}.{table} "
-                        f"({path} load, {how}; triggers off via {trigger_mode}{f'; chunks of {chunk_rows:,} rows' if chunked else ''})")
+                        f"({path} load, {how}; triggers off via {trigger_mode}{f'; chunks of {chunk_rows:,} rows' if chunked else ''}; {stage_why})")
             for skipped in plan["skipped_checks"]:
                 logger.warning(f"[Worker {worker_id}] CHECK {skipped} references columns that are not in the file; the table still enforces it")
             ensure_delta_table(schema, table)        # applied rows are captured for `promote` (unless the table is empty / --full)
@@ -364,20 +373,21 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
             if not chunked:
                 script = build_staged_script(schema, table, header_cols, stream_cmd, meta, plan, trigger_mode, max_rejects, uri, log_sql,
                                              capture=capture, raw_cols=file_cols, col_map=resolution.col_map, defaults=resolution.defaults,
-                                             post_sql=sequence_sql(schema, table, meta))
+                                             post_sql=sequence_sql(schema, table, meta), stage=stage)
 
         # High-performance bulk load options. psql runs in its own process group, with a hard
         # timeout (SWEEP_LOAD_TIMEOUT) that also kills the S3/gzip pipeline it spawned.
         load_options = "-c synchronous_commit=off -c statement_timeout=0 -c lock_timeout=0"
         if chunked:
-            # still ONE transaction: the rows are staged chunk by chunk so the temp tables never hold the whole file; the delta is
+            # still ONE transaction: the rows are staged chunk by chunk (bounds memory and sort work; a TEMP table's FILE is deleted only at COMMIT,
+            # so for DISK space use cluster staging); the delta is
             # captured under one sequence number and registered once; the counters of all chunks are summed
             res = run_psql_script_stream(
-                chunked_script(staged_prologue(schema, table, file_cols, meta, trigger_mode), copy_from_stdin(file_cols),
+                chunked_script(staged_prologue(schema, table, file_cols, meta, trigger_mode, stage=stage), copy_from_stdin(file_cols, stage),
                                lambda ci: staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci, capture=capture,
-                                                       col_map=resolution.col_map, defaults=resolution.defaults),
+                                                       col_map=resolution.col_map, defaults=resolution.defaults, stage=stage),
                                staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, capture=capture,
-                                               post_sql=sequence_sql(schema, table, meta)),
+                                               post_sql=sequence_sql(schema, table, meta), stage=stage),
                                stream_argv(uri, region), chunk_rows,
                                on_chunk=lambda ci, n: logger.info(f"[Worker {worker_id}] {name}: chunk {ci} applied ({n:,} rows)")),
                 options=load_options)
@@ -386,7 +396,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         sec = round(time.time() - t0, 2)
         counts, summary, reject_rows = parse_output(res.stdout)
         extra = dict(rejected=counts.get("rejected", 0), duplicates=counts.get("dup", 0), read=counts.get("raw", 0),
-                     reject_summary=tuple(summary), reject_rows=tuple(reject_rows), trigger_mode=trigger_mode, path=path)
+                     reject_summary=tuple(summary), reject_rows=tuple(reject_rows), trigger_mode=trigger_mode, path=path, staging=stage.label() if path != "fast bulk" else "")
 
         if res.returncode != 0:
             err = clip_error(res.stderr or res.stdout or "psql failed")
@@ -435,7 +445,7 @@ def _legacy_selector(tables_filter, exclude_tables, file_uri, filename, dry_run)
 
 def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=None, file_uri=None, filename=None, limit_files=None, max_size_mb=None, min_size_mb=None, dry_run=False, gate_pass=False, reload=False,
                     max_rejects=DEFAULT_MAX_REJECTS, fast_bulk=False, trigger_mode="auto", selector=None, layer=None,
-                    chunk_rows=DEFAULT_CHUNK_ROWS, chunk_min_mb=DEFAULT_CHUNK_MIN_MB):
+                    chunk_rows=DEFAULT_CHUNK_ROWS, chunk_min_mb=DEFAULT_CHUNK_MIN_MB, staging=None, staging_min_mb=None):
     ts = get_timestamp()
     sel = selector or _legacy_selector(tables_filter, exclude_tables, file_uri, filename, dry_run)
     dry_run = dry_run or sel.dry_run
@@ -637,7 +647,7 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
                 worker_id = (idx % workers) + 1
                 f = executor.submit(load_single_file, job, worker_id, dry_run=dry_run, max_rejects=max_rejects,
                                     fast_bulk=fast_bulk, trigger_mode=trigger_mode,
-                                    chunk_rows=chunk_rows, chunk_min_mb=chunk_min_mb)
+                                    chunk_rows=chunk_rows, chunk_min_mb=chunk_min_mb, staging=staging, staging_min_mb=staging_min_mb)
                 futures[f] = job
 
             for future in as_completed(futures):
@@ -664,6 +674,7 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
                 results.append({
                     "load_level": job.get("load_level", ""),
                     "load_path": out.path,
+                    "staging": out.staging,
                 "load_order_rank": job.get("load_order_rank", ""),
                     "target_schema": job["target_schema"],
                     "target_table": job["target_table"],
@@ -698,6 +709,9 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
 
     logger.info("=" * 70)
     logger.info(f"Ingestion finished in {total_time}s. Loaded: {success_count}, Failed: {failed_count}, Rows: {total_loaded_rows:,}")
+    n_cluster = sum(1 for r in results if r.get("staging") == "cluster")
+    if n_cluster:
+        logger.info(f"{n_cluster} file(s) were staged in sweep_stage on the cluster volume (the others in temp tables)")
     logger.info("=" * 70)
 
     # Generate Excel Report
@@ -781,10 +795,11 @@ if __name__ == "__main__":
                              "table); NOT NULL and identity columns are fine. Registered as a full copy. One bad row fails the file. Otherwise the staged "
                              "load is used and the log names the object that forced it")
     parser.add_argument("--chunk-rows", type=int, default=DEFAULT_CHUNK_ROWS,
-                        help=f"Staged loads of big files run in chunks of this many records inside the one transaction, so temp storage holds one "
-                             f"chunk instead of the whole file (default {DEFAULT_CHUNK_ROWS:,}; 0 = never chunk)")
+                        help=f"Staged loads of big files run in chunks of this many records inside the one transaction (bounds memory and sort work; "
+                             f"it does NOT bound the DISK of TEMP staging tables, see --staging). Default {DEFAULT_CHUNK_ROWS:,}; 0 = never chunk")
     parser.add_argument("--chunk-min-mb", type=float, default=DEFAULT_CHUNK_MIN_MB,
                         help=f"Only files at least this big (compressed size, MB) are loaded in chunks (default {DEFAULT_CHUNK_MIN_MB})")
+    add_staging_args(parser)
     parser.add_argument("--trigger-mode", choices=["auto", "replica", "disable"], default="auto",
                         help="How triggers are switched off during a load: session_replication_role=replica (no table lock), "
                              "or ALTER TABLE DISABLE TRIGGER (needs table ownership, locks the table). auto = replica if allowed")
@@ -807,6 +822,7 @@ if __name__ == "__main__":
         trigger_mode=args.trigger_mode,
         chunk_rows=args.chunk_rows,
         chunk_min_mb=args.chunk_min_mb,
+        staging=args.staging, staging_min_mb=args.staging_min_mb,
         selector=selector_or_exit(args, logger),
         layer=layer,
     )

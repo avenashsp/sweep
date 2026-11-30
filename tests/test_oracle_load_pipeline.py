@@ -448,7 +448,7 @@ def test_the_single_pass_script_keeps_unsuffixed_counters_and_promotes_signature
     import inspect
     params = list(inspect.signature(pl.build_staged_script).parameters)
     assert params == ["schema", "table", "header_cols", "stream_cmd", "meta", "plan", "trigger_mode", "max_rejects", "uri", "log_sql", "track",
-                      "copy_from", "keep_target", "capture", "pre_sql", "apply_pre_sql", "post_sql", "dry_run_sql", "raw_cols", "col_map", "defaults", "audit", "plain_if_empty"]
+                      "copy_from", "keep_target", "capture", "pre_sql", "apply_pre_sql", "post_sql", "dry_run_sql", "raw_cols", "col_map", "defaults", "audit", "plain_if_empty", "stage"]
     meta = {"columns": {"id": {"type": "integer", "notnull": False, "hasdef": False, "identity": "", "generated": ""}}, "keys": [], "checks": [],
             "fks": [], "triggers": []}
     plan = {"present": {"id"}, "arbiter": None, "alt_keys": [], "not_null": [], "checks": [], "skipped_checks": [], "fks": [], "identity": False}
@@ -516,3 +516,68 @@ def test_the_vsam_script_and_the_fast_script_carry_the_sequence_statement():
             "dests": ["bcs"], "cols": cols, "arbiter": ["id"], "route": [("104", "bss01104")], "max_rejects": 0, "replica": False, "encoding": "UTF8"}
     sql = build_unit_script(unit)
     assert "setval" in sql and sql.index("setval") < sql.rindex("COMMIT;")
+
+
+# ================================================================ 7.1.0: cluster staging (UNLOGGED tables in sweep_stage) gives the same result as TEMP staging
+def _stage_left():
+    return _q("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'sweep_stage' AND c.relkind IN ('r', 'p')")
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_a_cluster_staged_load_gives_the_same_result_as_a_temp_staged_load_and_leaves_nothing(gz_file, grab, chunked):
+    msgs = grab(o6.logger)
+    body = "id,v\n1,a\n2,b\n3,c\n4,d\n5,e\n"
+    _t("st", "tmp", "id int primary key, v text")
+    _t("st", "clu", "id int primary key, v text")
+    load = _chunked if chunked else _load
+    kw = {"rows": 2} if chunked else {}
+    a = load(gz_file, "a.csv.gz", body, "st", "tmp", staging="temp", **kw)
+    b = load(gz_file, "b.csv.gz", body, "st", "clu", staging="cluster", **kw)
+    assert (a.status, a.inserted, a.read, a.staging) == ("SUCCESS", 5, 5, "temp"), a.error
+    assert (b.status, b.inserted, b.read, b.staging) == ("SUCCESS", 5, 5, "cluster"), b.error
+    assert _q("SELECT string_agg(id || v, ',' ORDER BY id) FROM st.clu") == _q("SELECT string_agg(id || v, ',' ORDER BY id) FROM st.tmp") == "1a,2b,3c,4d,5e"
+    assert _stage_left() == "0"                                                         # dropped at the end of the transaction
+    assert any("staging: cluster (forced)" in m for m in msgs) and any("staging: temp (forced)" in m for m in msgs)
+    again = load(gz_file, "c.csv.gz", "id,v\n1,a\n2,B\n9,z\n", "st", "clu", staging="cluster", **kw)          # day 2: the existing-keys table is staged too
+    assert (again.status, again.inserted, again.updated, again.unchanged) == ("SUCCESS", 1, 1, 1), again.error
+    assert _stage_left() == "0"
+
+
+def test_a_failing_cluster_staged_file_leaves_nothing_behind(gz_file):
+    _t("st", "bad", "id int primary key, v text")
+    o = _load(gz_file, "a.csv.gz", "id,v\n1,a\n2,b\n", "st", "bad", staging="cluster", max_rejects=0)
+    assert o.status == "SUCCESS"
+    _t("st", "bad2", "id int primary key, v text")
+    o = _load(gz_file, "b.csv.gz", "id,v\nx,a\ny,b\n", "st", "bad2", staging="cluster", max_rejects=1)       # both rows are rejected: the file fails and rolls back
+    assert o.status == "FAILED" and _stage_left() == "0" and _q("SELECT count(*) FROM st.bad2") == "0"
+
+
+def test_cluster_staging_without_the_schema_stops_with_the_fix(gz_file):
+    _t("st", "ns", "id int primary key, v text")
+    c.run_psql("DROP SCHEMA sweep_stage CASCADE")
+    o = _load(gz_file, "a.csv.gz", "id,v\n1,a\n", "st", "ns", staging="cluster")
+    assert o.status == "FAILED" and "sweep.py migrate" in o.error and "--staging temp" in o.error
+    assert _load(gz_file, "b.csv.gz", "id,v\n1,a\n", "st", "ns", staging="temp").status == "SUCCESS"            # temp staging needs no schema
+    c.run_psql("CREATE SCHEMA IF NOT EXISTS sweep_stage")
+
+
+def test_auto_staging_picks_the_cluster_for_a_big_file_and_temp_for_a_small_one(gz_file, grab):
+    msgs = grab(o6.logger)
+    _t("st", "au", "id int primary key, v text")
+    big = _job(gz_file("big.csv.gz", "id,v\n1,a\n"), "st", "au")
+    big["size_mb"] = 4600
+    o6.META_CACHE.clear()
+    assert o6.load_single_file(big, worker_id=1, staging="auto", staging_min_mb=256).staging == "cluster"
+    assert any("staging: cluster because 4,600 MB >= 256 MB" in m for m in msgs)
+    assert _load(gz_file, "s.csv.gz", "id,v\n2,b\n", "st", "au", staging="auto", staging_min_mb=256).staging == "temp"
+
+
+def test_the_ddl_capture_and_ddl_history_record_nothing_for_sweep_stage(gz_file):
+    _t("st", "ev", "id int primary key, v text")
+    before = _q("SELECT count(*) FROM sweep_ctl.ddl_history")
+    c.run_psql("SET sweep.capture = 'x:y'; CREATE UNLOGGED TABLE sweep_stage._probe (a int); DROP TABLE sweep_stage._probe;")
+    assert _q("SELECT count(*) FROM sweep_ctl.ddl_history WHERE object_identity LIKE 'sweep_stage.%'") == "0"
+    assert _q("SELECT count(*) FROM sweep_ctl.model_ddl_history WHERE schema_name = 'sweep_stage'") == "0"
+    assert _load(gz_file, "a.csv.gz", "id,v\n1,a\n", "st", "ev", staging="cluster").status == "SUCCESS"
+    assert _q("SELECT count(*) FROM sweep_ctl.ddl_history WHERE object_identity LIKE 'sweep_stage.%'") == "0"
+    assert int(before) >= 0

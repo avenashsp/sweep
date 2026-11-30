@@ -195,7 +195,7 @@ def ensure_for_query_sql(query, normalize=False):
     return (f"DO $audit$ DECLARE r record; a record; n_bad bigint; has_trg boolean; BEGIN\n"
             f"  FOR r IN SELECT DISTINCT x.s, x.t FROM ({query}) x\n"
             f"    JOIN pg_class c ON c.oid = to_regclass(format('%I.%I', x.s, x.t))\n"
-            f"   WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND x.s NOT IN ('sweep_ctl', 'sweep_delta', 'sweep_meta', 'pg_catalog', 'information_schema')\n"
+            f"   WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND x.s NOT IN ('sweep_ctl', 'sweep_delta', 'sweep_stage', 'sweep_meta', 'pg_catalog', 'information_schema')\n"
             f"  LOOP\n"
             f"{norm}"
             f"    EXECUTE format($q${alters}$q$, {args_alter});\n"

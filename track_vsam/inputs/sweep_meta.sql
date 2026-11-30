@@ -8,6 +8,7 @@
 -- -----------------------------------------------------------------------------
 CREATE SCHEMA IF NOT EXISTS sweep_ctl;
 CREATE SCHEMA IF NOT EXISTS sweep_delta;
+CREATE SCHEMA IF NOT EXISTS sweep_stage;      -- UNLOGGED staging tables of big loads / promotes (cluster volume, not the local disk)
 
 CREATE TABLE IF NOT EXISTS sweep_ctl.oracle_load_log (
     uri             text PRIMARY KEY,
@@ -263,6 +264,7 @@ BEGIN
     FOR r IN SELECT * FROM pg_event_trigger_ddl_commands()
     LOOP
         found_cmd := true;
+        CONTINUE WHEN r.schema_name = 'sweep_stage';      -- staging tables are never recorded
         INSERT INTO sweep_ctl.ddl_history (
             username,
             sessionuser,
@@ -319,6 +321,7 @@ DECLARE
 BEGIN
     FOR r IN SELECT * FROM pg_event_trigger_dropped_objects()
     LOOP
+        CONTINUE WHEN r.schema_name = 'sweep_stage';      -- staging tables are never recorded
         IF r.original THEN
             INSERT INTO sweep_ctl.ddl_history (
                 username,
@@ -495,7 +498,7 @@ DECLARE r record; tag text := nullif(current_setting('sweep.capture', true), '')
 BEGIN
     IF tag IS NULL THEN RETURN; END IF;
     FOR r IN SELECT * FROM pg_event_trigger_ddl_commands() LOOP
-        CONTINUE WHEN r.schema_name IN ('sweep_ctl', 'sweep_delta', 'pg_temp') OR r.in_extension;
+        CONTINUE WHEN r.schema_name IN ('sweep_ctl', 'sweep_delta', 'sweep_stage', 'pg_temp') OR r.in_extension;
         INSERT INTO sweep_ctl.model_ddl_history (capture_tag, command_tag, object_type, schema_name, object_identity)
         VALUES (tag, r.command_tag, r.object_type, r.schema_name, r.object_identity);
     END LOOP;

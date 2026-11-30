@@ -176,3 +176,32 @@ def test_vsam_clash_columns_keep_data_null_gets_default_overlong_and_bad_dates_r
     assert res[0]["status"] == "SUCCESS", res[0]["error"]
     assert q("SELECT createdby || createddate::text || createddate_m::text || createdby_m FROM bcs.kk WHERE a = 1") == before
     assert q("SELECT b || '|' || (modifiedby = SESSION_USER)::text FROM bcs.kk WHERE a = 1") == "CHANGED|true"
+
+
+# ================================================================ 7.1.0: cluster staging of a VSAM load group
+@pytest.mark.integration
+def test_the_vsam_staging_threshold_uses_the_sum_of_the_files_of_the_group(pg_db):
+    specs = [{"size_mb": 150.0}, {"size_mb": 150.0}]
+    assert v6.unit_staging(specs, {"staging": "auto", "staging_min_mb": 256})[0].cluster                 # 300 MB >= 256 MB although each file is smaller
+    assert not v6.unit_staging([{"size_mb": 150.0}], {"staging": "auto", "staging_min_mb": 256})[0].cluster
+    st, why = v6.unit_staging(specs, {"staging": "auto", "staging_min_mb": 256})
+    assert why == "staging: cluster because 300 MB >= 256 MB"
+    assert not v6.unit_staging(specs, {"staging": "temp"})[0].cluster and v6.unit_staging([{"size_mb": 1}], {"staging": "cluster"})[0].cluster
+
+
+@pytest.mark.integration
+def test_the_vsam_cluster_script_runs_and_leaves_nothing_in_sweep_stage(pg_db, tmp_path):
+    import engine.pipeline.sweep_loadpipe as lp
+    c.run_psql("CREATE SCHEMA bcs; CREATE TABLE bcs.t (id int PRIMARY KEY, v text);")
+    unit = _unit(["id"])
+    unit["stage"] = lp.StageNames("cluster", "vsam0001")
+    (tmp_path / "f.csv").write_text("id,v\n1,a\n2,b\n")
+    unit["files"][0]["stream_cmd"] = f"cat {tmp_path / 'f.csv'}"
+    unit["cols"] = {"id": {"type": "integer", "notnull": True, "hasdef": False, "identity": "", "generated": ""},
+                    "v": {"type": "text", "notnull": False, "hasdef": False, "identity": "", "generated": ""}}
+    unit["layer"], unit["run_id"] = "bronze", "t1"
+    res = c.run_psql_script(build_unit_script(unit))
+    assert res.returncode == 0, res.stderr
+    assert c.run_psql("SELECT count(*) FROM bcs.t", tuples_only=True) == "2"
+    assert c.run_psql("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'sweep_stage' AND c.relkind IN ('r', 'p')",
+                      tuples_only=True) == "0"

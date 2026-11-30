@@ -1,4 +1,4 @@
-# SWEEP: Unified Data Migration Framework (v7.0.0)
+# SWEEP: Unified Data Migration Framework (v7.1.0)
 
 SWEEP migrates large financial datasets into **AWS RDS Aurora PostgreSQL** from two sources:
 
@@ -83,6 +83,10 @@ python3 sweep.py promote --status                              # delta x layer s
 `--layer {bronze,silver,gold_backup,gold}` is **required** on every step that touches a database; a step refuses to run when the connected
 database is not the one configured for the layer in `sweep_layers.json`. gold and gold_backup refuse DDL steps (04, 05, 07) without `--allow-ddl`.
 
+### Staging of big files and big promotes
+
+A staged load or promote stages its rows in ONE transaction. TEMP tables live on the DB instance's small **local disk** and are deleted only at COMMIT (chunking does not free them), so a big file can fail with `No space left on device`. Since 7.1.0 the big staging tables can be UNLOGGED tables in schema `sweep_stage` on the auto-growing **cluster volume**: `--staging auto|cluster|temp` (default `auto`: cluster from `--staging-min-mb 256`; env `SWEEP_STAGING`, `SWEEP_STAGING_MIN_MB`) on `oracle load-data`, `vsam load-data`, `promote` and `chain`. It needs `python3 sweep.py migrate` (migration 5); leftovers: `python3 sweep.py layers cleanup-stage --layer X`. Details: [layers and promote](docs/layers_and_promote.md).
+
 ### Targeted runs
 
 Every step takes the same selectors - `--tables`, `--schemas`, `--exclude-tables`, `--file` / `--filename`, `--company`, `--dry-run` - which are
@@ -155,4 +159,4 @@ python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ 
 - [Targeted runs, merge-safe outputs, log tables](docs/targeting_and_outputs.md)
 - [Flag and environment reference](docs/flag_arguments.md)
 - [Sample outputs](docs/sweep_outputs.md)
-- [Changelog](CHANGELOG_v7.0.0.md)
+- [Changelog](CHANGELOG_v7.1.0.md)

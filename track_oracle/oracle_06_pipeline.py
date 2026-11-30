@@ -23,7 +23,10 @@ rows can break the same rules everywhere):
 
 Rejected rows never fail the file unless their number reaches `max_rejects` (default 0 = never).
 `fast_bulk` is a direct COPY for an empty table without keys / CHECK / foreign keys (no bad-row isolation; NOT NULL and identity columns are fine).
-Big files are staged in CHUNKS inside the same transaction (staged_prologue, staged_chunk per chunk, staged_epilogue).
+Big files are staged in CHUNKS inside the same transaction (staged_prologue, staged_chunk per chunk, staged_epilogue). Chunking bounds memory and
+sort work, NOT the disk use of TEMP staging tables: PostgreSQL deletes the file of a dropped / truncated temp table only at COMMIT, so the staging of
+all chunks is on the instance's local disk at once. The big staging tables (_raw, _stg, _existing) therefore can be UNLOGGED tables in sweep_stage on
+the cluster volume (StageNames in sweep_loadpipe; --staging auto|cluster|temp). The default (temp) script is byte-identical to the old one.
 """
 import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_common import ORACLE_LOAD_LOG_TABLE, lit, q
@@ -31,6 +34,7 @@ from engine.pipeline.sweep_loadpipe import (  # re-exported: the Oracle loader a
     MAX_DUP_ROWS_PRINTED, MAX_REJECT_ROWS_PRINTED, REJECT_TABLE, REJECT_TABLE_DDL, TEXT_TYPES, _cmp,
     ensure_reject_table, load_table_meta, parse_output, persist_failed_file_rejects, probe_trigger_mode, upsert_statements,
 )
+from engine.pipeline.sweep_loadpipe import StageNames
 from engine.pipeline.sweep_delta import capture_setup_sql, capture_spec, registry_sql
 from engine.pipeline.sweep_s3meta import meta_sql_values
 
@@ -137,29 +141,30 @@ def csum(kind):
     return f"(SELECT COALESCE(sum(n), 0) FROM _c WHERE split_part(k, '|', 1) = '{kind}')"
 
 
-def staged_prologue(schema, table, raw_cols, meta, trigger_mode, pre_sql=""):
-    """BEGIN, lock / statement timeouts, triggers off, the temp tables (raw rows, counters, rejects)."""
+def staged_prologue(schema, table, raw_cols, meta, trigger_mode, pre_sql="", stage=None):
+    """BEGIN, lock / statement timeouts, triggers off, the staging tables (raw rows: TEMP or UNLOGGED in sweep_stage, see StageNames) and the TEMP counters / rejects."""
+    S = stage or StageNames()
     off, _ = _trigger_off_on(schema, table, meta, trigger_mode)
     raw_defs = ", ".join(f"{q(c)} text" for c in raw_cols)
     return ("\\set ON_ERROR_STOP on\n\\pset tuples_only on\n\\pset format unaligned\nBEGIN;\n" + pre_sql + off +
-            f"CREATE TEMP TABLE _raw (_row_no bigint GENERATED ALWAYS AS IDENTITY, {raw_defs}) ON COMMIT DROP;\n"
+            S.create_table(S.raw, f"_row_no bigint GENERATED ALWAYS AS IDENTITY, {raw_defs}") +
             "CREATE TEMP TABLE _c (k text PRIMARY KEY, n bigint NOT NULL DEFAULT 0) ON COMMIT DROP;\n"
             "CREATE TEMP TABLE _rej (row_no bigint, reason text, detail text, row_data jsonb) ON COMMIT DROP;\n")
 
 
-def copy_from_program(raw_cols, stream_cmd):
+def copy_from_program(raw_cols, stream_cmd, stage=None):
     col_list = ", ".join(q(c) for c in raw_cols)
-    return f"\\copy _raw ({col_list}) FROM PROGRAM '{stream_cmd}' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');\n"
+    return f"\\copy {(stage or StageNames()).raw} ({col_list}) FROM PROGRAM '{stream_cmd}' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');\n"
 
 
-def copy_from_stdin(raw_cols):
+def copy_from_stdin(raw_cols, stage=None):
     """Chunked loads feed the rows through the script itself (the feeder drops the header record)."""
     col_list = ", ".join(q(c) for c in raw_cols)
-    return f"\\copy _raw ({col_list}) FROM STDIN WITH (FORMAT csv, HEADER false, ENCODING 'UTF8');\n"
+    return f"\\copy {(stage or StageNames()).raw} ({col_list}) FROM STDIN WITH (FORMAT csv, HEADER false, ENCODING 'UTF8');\n"
 
 
 def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *, keep_target=False, capture=None, apply_pre_sql="",
-                 dry_run_sql=None, col_map=None, defaults=None, audit=sweep_audit.TAG_LOADER, plain_if_empty=False):
+                 dry_run_sql=None, col_map=None, defaults=None, audit=sweep_audit.TAG_LOADER, plain_if_empty=False, stage=None):
     """
     Everything that happens to the rows currently in _raw (the whole file, or one chunk of it): validation, typed staging, key / FK /
     alternate-key handling, the upsert and - for the first chunk - the delta capture set-up. `ci` is the chunk number: counters get
@@ -174,6 +179,8 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     chosen by psql (an if / else meta-command pair on the tgt_empty variable), like fast bulk does with was_empty. Every other caller keeps the script it always had.
     """
     col_map, defaults = col_map or {}, defaults or {}
+    S = stage or StageNames()
+    RAW, STG = S.raw, S.stg
     plain = bool(plain_if_empty and not ci and plan["arbiter"] and dry_run_sql is None)
     rawname = lambda c: col_map.get(c, c)
     tgt = f"{q(schema)}.{q(table)}"
@@ -181,9 +188,9 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     sfx = f"|{ci}" if ci else ""
     s = []
     add = s.append
-    add(f"INSERT INTO _c SELECT 'raw{sfx}', count(*) FROM _raw;\n")
+    add(f"INSERT INTO _c SELECT 'raw{sfx}', count(*) FROM {RAW};\n")
     if ci:
-        add(f"INSERT INTO _c SELECT 'lo{sfx}', coalesce(min(_row_no), 0) FROM _raw;\n")
+        add(f"INSERT INTO _c SELECT 'lo{sfx}', coalesce(min(_row_no), 0) FROM {RAW};\n")
 
     # 1. malformed values (type / length) - one pass over the raw rows
     typed = [c for c in header_cols if not _is_text(cols[c]["type"]) and c not in defaults
@@ -192,7 +199,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
         tests = ", ".join(
             f"CASE WHEN NOT pg_input_is_valid(NULLIF({q(rawname(c))}, ''), {lit(cols[c]['type'])}) THEN {lit(c)} END" for c in typed)
         add("INSERT INTO _rej SELECT _row_no, 'BAD_VALUE', array_to_string(bad, ', '), to_jsonb(x) - '_row_no' - 'bad' "
-            f"FROM (SELECT r.*, array_remove(ARRAY[{tests}], NULL) AS bad FROM _raw r) x WHERE cardinality(bad) > 0;\n")
+            f"FROM (SELECT r.*, array_remove(ARRAY[{tests}], NULL) AS bad FROM {RAW} r) x WHERE cardinality(bad) > 0;\n")
 
     # 1b. a createdby / modifiedby value from the source longer than the canonical varchar(40) is REJECTED (never truncated)
     if audit and audit != "copy":
@@ -201,7 +208,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
             tests = ", ".join(f"CASE WHEN char_length({q(rawname(c))}) > {sweep_audit.MAX_LENGTH[c]} THEN {lit(c + ' has ')} || char_length({q(rawname(c))}) || "
                               f"{lit(' characters, the limit is ' + str(sweep_audit.MAX_LENGTH[c]) + ' (never truncated)')} END" for c in longs)
             add(f"INSERT INTO _rej SELECT _row_no, {lit(sweep_audit.REJECT_TOO_LONG)}, array_to_string(bad, '; '), to_jsonb(x) - '_row_no' - 'bad' "
-                f"FROM (SELECT r.*, array_remove(ARRAY[{tests}], NULL) AS bad FROM _raw r) x WHERE cardinality(bad) > 0;\n")
+                f"FROM (SELECT r.*, array_remove(ARRAY[{tests}], NULL) AS bad FROM {RAW} r) x WHERE cardinality(bad) > 0;\n")
 
     # 2. typed staging table: no NOT NULL, no CHECK, no defaults
     sel = []
@@ -214,8 +221,8 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
             sel.append(f"{r}::text AS {q(c)}" if _is_text(t) and t == "text"
                        else f"{r}::{t} AS {q(c)}" if _is_text(t)
                        else f"NULLIF({r}, '')::{t} AS {q(c)}")
-    add(f"CREATE TEMP TABLE _stg ON COMMIT DROP AS SELECT _row_no, {', '.join(sel)} FROM _raw r "
-        "WHERE NOT EXISTS (SELECT 1 FROM _rej b WHERE b.row_no = r._row_no);\nTRUNCATE _raw;\n")
+    add(f"{S.create_as(STG)} SELECT _row_no, {', '.join(sel)} FROM {RAW} r "
+        f"WHERE NOT EXISTS (SELECT 1 FROM _rej b WHERE b.row_no = r._row_no);\nTRUNCATE {RAW};\n")
 
     # 3. NOT NULL + CHECK in one pass
     tests = [f"CASE WHEN {q(c)} IS NULL THEN {lit('NOT_NULL:' + c)} END" for c in plan["not_null"]
@@ -224,7 +231,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     if tests:
         add("INSERT INTO _rej SELECT x._row_no, split_part(r, ':', 1), substr(r, strpos(r, ':') + 1), x.js FROM "
             f"(SELECT s._row_no, to_jsonb(s) - '_row_no' AS js, array_remove(ARRAY[{', '.join(tests)}], NULL) AS reasons "
-            "FROM _stg s) x CROSS JOIN LATERAL unnest(x.reasons) AS r;\n")
+            f"FROM {STG} s) x CROSS JOIN LATERAL unnest(x.reasons) AS r;\n")
 
     # 4. foreign keys
     for fk in plan["fks"]:
@@ -232,14 +239,14 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
         match = " AND ".join(f"p.{q(pc)} = s.{q(c)}" for c, pc in zip(fk["cols"], fk["parent_cols"]))
         extra = ""
         if fk["self_ref"]:
-            extra = (" AND NOT EXISTS (SELECT 1 FROM _stg p WHERE "
+            extra = (f" AND NOT EXISTS (SELECT 1 FROM {STG} p WHERE "
                      + " AND ".join(f"p.{q(pc)} = s.{q(c)}" for c, pc in zip(fk["cols"], fk["parent_cols"])) + ")")
         add("INSERT INTO _rej SELECT s._row_no, 'FK_MISSING', "
             f"{lit(fk['name'] + ' -> ' + fk['parent'] + '(' + ','.join(fk['parent_cols']) + ')')}, to_jsonb(s) - '_row_no' "
-            f"FROM _stg s WHERE {child} AND NOT EXISTS (SELECT 1 FROM {fk['parent']} p WHERE {match}){extra};\n")
+            f"FROM {STG} s WHERE {child} AND NOT EXISTS (SELECT 1 FROM {fk['parent']} p WHERE {match}){extra};\n")
 
     # drop everything rejected so far from the staging table
-    add("DELETE FROM _stg s WHERE EXISTS (SELECT 1 FROM _rej r WHERE r.row_no = s._row_no);\n")
+    add(f"DELETE FROM {STG} s WHERE EXISTS (SELECT 1 FROM _rej r WHERE r.row_no = s._row_no);\n")
 
     if plain:                                          # decided inside the transaction: lock, probe (never count(*)), \gset
         add(f"LOCK TABLE {tgt} IN SHARE ROW EXCLUSIVE MODE;\n"
@@ -249,8 +256,8 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     for key in ([plan["arbiter"]] if plan["arbiter"] else []) + plan["alt_keys"]:
         kc = ", ".join(q(c) for c in key["cols"])
         notnull = " AND ".join(f"{q(c)} IS NOT NULL" for c in key["cols"])
-        add("WITH d AS (DELETE FROM _stg s USING (SELECT _row_no FROM (SELECT _row_no, row_number() OVER "
-            f"(PARTITION BY {kc} ORDER BY _row_no DESC) AS rn FROM _stg WHERE {notnull}) w WHERE rn > 1) l "
+        add(f"WITH d AS (DELETE FROM {STG} s USING (SELECT _row_no FROM (SELECT _row_no, row_number() OVER "
+            f"(PARTITION BY {kc} ORDER BY _row_no DESC) AS rn FROM {STG} WHERE {notnull}) w WHERE rn > 1) l "
             "WHERE s._row_no = l._row_no RETURNING s._row_no, to_jsonb(s) - '_row_no' AS js) "
             f"INSERT INTO _rej SELECT _row_no, 'DUP_IN_FILE', {lit('key ' + key['name'] + ' (' + ','.join(key['cols']) + ')')}, js FROM d;\n")
 
@@ -263,8 +270,8 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
                     f"({', '.join('s.' + q(c) for c in a_cols)})")
             add("INSERT INTO _rej SELECT s._row_no, 'ALT_KEY_CONFLICT', "
                 f"{lit('key ' + key['name'] + ' (' + ','.join(key['cols']) + ') is used by another row')}, to_jsonb(s) - '_row_no' "
-                f"FROM _stg s JOIN {tgt} t ON {join} WHERE {diff};\n")
-        add("DELETE FROM _stg s WHERE EXISTS (SELECT 1 FROM _rej r WHERE r.row_no = s._row_no);\n")
+                f"FROM {STG} s JOIN {tgt} t ON {join} WHERE {diff};\n")
+        add(f"DELETE FROM {STG} s WHERE EXISTS (SELECT 1 FROM _rej r WHERE r.row_no = s._row_no);\n")
 
     if plain:
         add("\\endif\n")
@@ -273,7 +280,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     mine = f" AND row_no >= (SELECT n FROM _c WHERE k = 'lo{sfx}')" if ci else ""
     add(f"INSERT INTO _c SELECT 'rejected{sfx}', count(DISTINCT row_no) FROM _rej WHERE reason <> 'DUP_IN_FILE'{mine};\n"
         f"INSERT INTO _c SELECT 'dup{sfx}', count(DISTINCT row_no) FROM _rej WHERE reason = 'DUP_IN_FILE'{mine};\n"
-        f"INSERT INTO _c SELECT 'staged{sfx}', count(*) FROM _stg;\n")
+        f"INSERT INTO _c SELECT 'staged{sfx}', count(*) FROM {STG};\n")
     add(COUNTS_ECHO +
         "SELECT '@@REJ_BEGIN@@';\n"
         "SELECT '@@REJ_SUMMARY@@' || json_build_object('reason', reason, 'detail', detail, 'n', n) "
@@ -304,21 +311,24 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     add(apply_pre_sql)
     if plain:                                          # empty target: the plain insert; else the keyed upsert (same capture, same counters)
         add("\\if :tgt_empty\n")
-        for stmt in upsert_statements(tgt, header_cols, cols, None, plan["present"], plan["identity"], capture=cap_spec, sfx=sfx, audit=audit):
+        for stmt in upsert_statements(tgt, header_cols, cols, None, plan["present"], plan["identity"], capture=cap_spec, sfx=sfx, audit=audit, stg=STG,
+                                  existing=S.existing, existing_head=S.create_as(S.existing)):
             add(stmt)
         add("\\else\n")
     for stmt in upsert_statements(tgt, header_cols, cols, plan["arbiter"], plan["present"], plan["identity"],
-                                  keep_target=keep_target, capture=cap_spec, no_update=set(defaults), sfx=sfx, audit=audit):
+                                  keep_target=keep_target, capture=cap_spec, no_update=set(defaults), sfx=sfx, audit=audit, stg=STG,
+                                  existing=S.existing, existing_head=S.create_as(S.existing)):
         add(stmt)
     if plain:
         add("\\endif\n")
     if ci:
-        add("DROP TABLE _stg;\n")
+        add(f"DROP TABLE {STG};\n")
     return "".join(s)
 
 
-def staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, *, track="oracle", capture=None, post_sql=""):
-    """Row-count check over ALL chunks, the rejects, the one registry entry, sequences, triggers back on, log rows, COMMIT."""
+def staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, *, track="oracle", capture=None, post_sql="", stage=None):
+    """Row-count check over ALL chunks, the rejects, the one registry entry, sequences, triggers back on, log rows, COMMIT (cluster staging tables dropped first)."""
+    S = stage or StageNames()
     _, on = _trigger_off_on(schema, table, meta, trigger_mode)
     s = []
     add = s.append
@@ -341,13 +351,14 @@ def staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql
                          keep_delta=capture.get("downstream", True), message=capture.get("message")))
     add(post_sql)
     add(on)
+    add(S.drop_sql())
     add(log_sql + "\nCOMMIT;\n")
     return "".join(s)
 
 
 def build_staged_script(schema, table, header_cols, stream_cmd, meta, plan, trigger_mode, max_rejects, uri, log_sql, *,
                         track="oracle", copy_from=None, keep_target=False, capture=None, pre_sql="", apply_pre_sql="", post_sql="",
-                        dry_run_sql=None, raw_cols=None, col_map=None, defaults=None, audit=sweep_audit.TAG_LOADER, plain_if_empty=False):
+                        dry_run_sql=None, raw_cols=None, col_map=None, defaults=None, audit=sweep_audit.TAG_LOADER, plain_if_empty=False, stage=None):
     """
     The staged one-transaction script for a whole file in ONE pass (prologue + one chunk + epilogue; see the module docstring).
     Besides Step 06 it is the apply script of `sweep.py promote` (which never chunks):
@@ -358,20 +369,22 @@ def build_staged_script(schema, table, header_cols, stream_cmd, meta, plan, trig
       post_sql       after the apply (sequences) ; dry_run_sql: report counts and ROLLBACK instead of applying
       plain_if_empty promote of a FULL copy into a keyed table: a plain INSERT when the target is empty (see staged_chunk)
       audit          sweep_audit tag of a loader ('dcc_migration') or 'copy' (promote: the six audit columns travel as data)
+      stage          StageNames: TEMP staging tables (default, byte-identical to before) or UNLOGGED tables in sweep_stage (cluster volume)
       raw_cols       the columns of the FILE in file order (raw staging); col_map {table column: file column} and defaults
                      {table column: SQL expression} come from the FE loader rules (sweep_fwd_rules): header_cols are TABLE columns
     A chunked Step 06 load assembles the same pieces (staged_prologue / staged_chunk per chunk / staged_epilogue) in oracle_06_load_data.
     """
     col_map, defaults = col_map or {}, defaults or {}
     raw_cols = raw_cols or [col_map.get(c, c) for c in header_cols if c not in defaults]
-    head = (staged_prologue(schema, table, raw_cols, meta, trigger_mode, pre_sql)
-            + (copy_from or copy_from_program(raw_cols, stream_cmd))
+    S = stage or StageNames()
+    head = (staged_prologue(schema, table, raw_cols, meta, trigger_mode, pre_sql, stage=S)
+            + (copy_from or copy_from_program(raw_cols, stream_cmd, S))
             + staged_chunk(schema, table, header_cols, meta, plan, max_rejects, None, keep_target=keep_target, capture=capture,
                            apply_pre_sql=apply_pre_sql, dry_run_sql=dry_run_sql, col_map=col_map, defaults=defaults, audit=audit,
-                           plain_if_empty=plain_if_empty))
+                           plain_if_empty=plain_if_empty, stage=S))
     if dry_run_sql is not None:
         return head
-    return head + staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, track=track, capture=capture, post_sql=post_sql)
+    return head + staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, track=track, capture=capture, post_sql=post_sql, stage=S)
 
 
 def fast_bulk_blockers(meta, header_cols, has_rules=False):

@@ -516,3 +516,122 @@ def test_upsert_into_a_keyless_table_that_already_has_rows_still_fails_and_write
     results, code = env.promote("bronze", "silver", full=True, force_full_without_delta=True)
     assert code != 0 and results[0]["status"] == "FAILED" and "has no key in silver" in results[0]["message"] and "already has rows" in results[0]["message"]
     assert psql(env.dbs["silver"], "SELECT string_agg(id::text, ',' ORDER BY id) FROM app.kl") == "9"
+
+
+# ================================================================ 7.1.0: cluster staging (UNLOGGED tables in sweep_stage) for big promotes
+def _left(env, layer):
+    return psql(env.dbs[layer], "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'sweep_stage' AND c.relkind IN ('r', 'p')")
+
+
+def test_a_cluster_staged_promote_chain_gives_the_same_rows_and_leaves_nothing_in_sweep_stage(chain_env):
+    env = chain_env
+    day1(env)
+    env.bronze_load(DELTA1)
+    for a, b in zip(LAYERS, LAYERS[1:]):
+        results, code = env.promote(a, b, staging="cluster")
+        assert code == 0 and [(r["status"], r["inserted"], r["updated"]) for r in results] == [("SUCCESS", 1, 1)] and results[0]["cluster_staged"] == 1
+        assert rows(env, b) == "1:a:10,2:b2:20,3:c:30,4:d:40"
+        assert _left(env, b) == "0"
+    results, code = env.promote("bronze", "silver", staging="cluster")
+    assert code == 0 and [r["status"] for r in results] == ["UP_TO_DATE"]
+
+
+def test_a_cluster_staged_full_copy_into_an_empty_target_is_a_plain_insert_and_a_dry_run_counts(chain_env):
+    env = chain_env
+    for l in LAYERS:
+        psql(env.dbs[l], "CREATE SCHEMA app; CREATE TABLE app.t (id int PRIMARY KEY, v text);")
+        env.manifest(l, [{"schema": "app", "table": "t"}])
+    env.bronze_load("id,v\n1,a\n2,b\n3,c\n", table="t")
+    results, code = env.promote("bronze", "silver", dry_run=True, staging="cluster")
+    assert code == 0 and (results[0]["inserted"], results[0]["updated"]) == (3, 0) and _left(env, "silver") == "0"
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM app.t") == "0"
+    results, code = env.promote("bronze", "silver", staging="cluster")
+    assert code == 0 and results[0]["inserted"] == 3 and _left(env, "silver") == "0"
+
+
+def test_a_cluster_staged_keyless_insert_only_full_copy_uses_the_novel_table_and_leaves_nothing(chain_env):
+    env = chain_env
+    for l in LAYERS:
+        psql(env.dbs[l], "CREATE SCHEMA app; CREATE TABLE app.kl (a int, b text);")
+        env.manifest(l, [{"schema": "app", "table": "kl", "promote_mode": "insert_only"}])
+    env.bronze_load("a,b\n1,x\n1,x\n2,y\n", table="kl")
+    results, code = env.promote("bronze", "silver", staging="cluster")
+    assert code == 0 and results[0]["inserted"] == 3 and psql(env.dbs["silver"], "SELECT count(*) FROM app.kl") == "3" and _left(env, "silver") == "0"
+
+
+def test_the_auto_decision_uses_the_size_of_the_source_delta_or_table(chain_env):
+    env = chain_env
+    day1(env)
+    env.bronze_load(DELTA1)
+    src = sl.get_layer("bronze")
+    full = sp.staged_volume_mb(src, "app", "customer", {"full": True, "delta_table": None})
+    assert full > 0
+    reg = psql(env.dbs["bronze"], "SELECT delta_table FROM sweep_ctl.delta_registry LIMIT 1")
+    assert sp.staged_volume_mb(src, "app", "customer", {"full": False, "delta_table": reg}) >= 0
+    mb = full / 2
+    with sl.use_layer("silver"):
+        assert sp.pick_staging(src, "app", "customer", {"full": True, "delta_table": None}, {"staging": "auto", "staging_min_mb": mb})[0].cluster
+        assert not sp.pick_staging(src, "app", "customer", {"full": True, "delta_table": None}, {"staging": "auto", "staging_min_mb": full * 10})[0].cluster
+        assert not sp.pick_staging(src, "app", "customer", {"full": True, "delta_table": None}, {"staging": "temp", "staging_min_mb": 0})[0].cluster
+    results, code = env.promote("bronze", "silver", staging="auto", staging_min_mb=full / 2)
+    assert code == 0 and results[0]["cluster_staged"] == 1
+    results, code = env.promote("silver", "gold_backup", staging="auto", staging_min_mb=100000)
+    assert code == 0 and results[0]["cluster_staged"] == 0
+
+
+def test_cluster_staging_in_a_database_without_sweep_stage_fails_the_table_with_the_fix(chain_env):
+    env = chain_env
+    day1(env)
+    env.bronze_load(DELTA1)
+    psql(env.dbs["silver"], "DROP SCHEMA sweep_stage CASCADE")
+    results, code = env.promote("bronze", "silver", staging="cluster")
+    assert code != 0 and results[0]["status"] == "FAILED" and "sweep.py migrate" in results[0]["message"] and "--staging temp" in results[0]["message"]
+    psql(env.dbs["silver"], "CREATE SCHEMA sweep_stage")
+    results, code = env.promote("bronze", "silver", staging="temp")
+    assert code == 0 and results[0]["status"] == "SUCCESS"
+
+
+def test_chain_hands_the_staging_options_to_every_promote_hop(chain_env, monkeypatch):
+    env = chain_env
+    day1(env)
+    seen = []
+    real = sp.promote
+    monkeypatch.setattr(sp, "promote", lambda *a, **kw: (seen.append((a[:2], kw.get("staging"), kw.get("staging_min_mb"))), real(*a, **kw))[1])
+    code = sp.run_chain(until="gold_backup", load_cmds=[], transport="program", staging="cluster", staging_min_mb=7, skip_models=True, skip_objects=True)
+    assert code == 0 and seen and all(s[1] == "cluster" and s[2] == 7 for s in seen) and seen[0][0] == ("bronze", "silver"), seen
+
+
+def test_layers_cleanup_stage_drops_leftovers_reports_and_layers_check_warns(chain_env, capsys):
+    import engine.pipeline.sweep_layer_cmds as lc
+    import engine.checks.sweep_reconcile as rc
+    env = chain_env
+    psql(env.dbs["silver"], "CREATE UNLOGGED TABLE sweep_stage._raw_dead0001 AS SELECT generate_series(1, 20000) AS a; CREATE UNLOGGED TABLE sweep_stage._stg_dead0001 (a int);")
+    checks = {n: (st, d) for n, st, d in rc._check_layer(sl.get_layer("silver"))}
+    assert checks["staging leftovers"][0] == "WARN" and "2 table(s)" in checks["staging leftovers"][1] and "cleanup-stage --layer silver" in checks["staging leftovers"][1]
+    assert lc.cleanup_stage_cmd("silver", dry_run=True) == 0 and _left(env, "silver") == "2"
+    assert "would free" in capsys.readouterr().out
+    assert lc.cleanup_stage_cmd("silver") == 0 and _left(env, "silver") == "0"
+    out = capsys.readouterr().out
+    assert "DROPPED" in out and "_raw_dead0001" in out and "freed" in out
+    assert {n: st for n, st, _ in rc._check_layer(sl.get_layer("silver"))}["staging leftovers"] == "OK"
+    assert lc.cleanup_stage_cmd(all_layers=True) == 0 and "nothing in sweep_stage" in capsys.readouterr().out
+
+
+def test_cleanup_stage_reports_a_table_it_cannot_lock_and_exits_nonzero(chain_env):
+    import engine.pipeline.sweep_layer_cmds as lc
+    env = chain_env
+    psql(env.dbs["silver"], "CREATE UNLOGGED TABLE sweep_stage._raw_busy0001 (a int);")
+    holder = subprocess.Popen([c.PSQL_BIN, "-X", "-w", "-h", c.PGHOST, "-p", str(c.PGPORT), "-U", c.PGUSER, "-d", env.dbs["silver"], "-c",
+                               "BEGIN; LOCK TABLE sweep_stage._raw_busy0001 IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(8);"],
+                              env=c.psql_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            if psql(env.dbs["silver"], "SELECT count(*) FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND relation = 'sweep_stage._raw_busy0001'::regclass") == "1":
+                break
+            time.sleep(0.1)
+        rows_ = lc.cleanup_stage(sl.get_layer("silver"), lock_timeout="200ms")
+        assert [r["status"] for r in rows_] == ["LOCKED"]
+        assert lc.cleanup_stage_cmd("silver", lock_timeout="200ms") == 1
+    finally:
+        holder.kill()
+        holder.wait()

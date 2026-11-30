@@ -1,4 +1,4 @@
-# SWEEP Migration Framework - Complete CLI Flags Reference (v7.0.0)
+# SWEEP Migration Framework - Complete CLI Flags Reference (v7.1.0)
 
 Complete flags reference for all CLI commands and python scripts in the **SWEEP Unified Data Migration Framework** across both **Oracle** and **VSAM** tracks.
 
@@ -146,8 +146,10 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | `--reload` | flag | false | Load files again even when their S3 LastModified / ETag / size are unchanged since the last load (upsert on the key, append when there is none) | `--reload` |
 | `--max-rejects` | int | 0 | Oracle Step 06: fail and roll back a file when this many rows are rejected (NOT NULL / CHECK / bad value / FK / alternate-key conflict). `0` (default) = rejected rows never fail a file | `--max-rejects 50` |
 | `--fast-bulk` | flag | false | Oracle Step 06: direct COPY (no temp staging, no bad-row isolation: one bad row fails the file) into a BARE table - no key, foreign key, CHECK, index or user trigger, no FE column rules - empty or not (part files of one table); NOT NULL, identity BY DEFAULT and serial defaults are allowed. Registered as a full copy, the rows of the file come from the COPY itself (the target is never counted). Otherwise the staged path is used and the log names the object that forced it. Also loads smallest to largest instead of parent tables first | `--fast-bulk` |
-| `--chunk-rows` | int | 2000000 | Oracle Step 06: records per chunk when a big file is staged (one transaction, temp tables emptied after each chunk, one delta sequence per file); `0` = never chunk | `--chunk-rows 1000000` |
+| `--chunk-rows` | int | 2000000 | Oracle Step 06: records per chunk when a big file is staged (one transaction, staging tables emptied after each chunk, one delta sequence per file; bounds memory and sort work, NOT the disk use of TEMP staging - see `--staging`); `0` = never chunk | `--chunk-rows 1000000` |
 | `--chunk-min-mb` | float | 256 | Oracle Step 06: only files at least this big (compressed size) are loaded in chunks | `--chunk-min-mb 100` |
+| `--staging` | choice | auto | Oracle / VSAM Step 06, `promote`, `chain`: where the big staging tables live: `temp` (TEMP tables, the instance's local disk), `cluster` (UNLOGGED tables in `sweep_stage`, the cluster volume) or `auto` (cluster for big work). Flag > env `SWEEP_STAGING` > default | `--staging cluster` |
+| `--staging-min-mb` | float | 256 | The `auto` threshold: compressed MB of an S3 file (load; VSAM: sum of the group's files) or uncompressed MB of the source delta / table (promote). Env `SWEEP_STAGING_MIN_MB` | `--staging-min-mb 100` |
 | `--trigger-mode` | choice | auto | Oracle Step 06: how triggers are switched off while loading: `replica` (session_replication_role, no lock), `disable` (ALTER TABLE DISABLE TRIGGER), `auto` | `--trigger-mode disable` |
 | `--bg` | flag | false | Run as detached background daemon *(CLI only)* | `python3 sweep.py oracle load-data --bg` |
 
@@ -386,6 +388,7 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 | `layers scan-models` | `--models-dir PATH` (default `data_models/`) |
 | `layers reconcile` | `--from L`, `--to L` (required), `--tables`, `--exact` |
 | `layers check` | `--layer L` (default: all layers) |
+| `layers cleanup-stage` | `--layer L` or `--all-layers` (required), `--dry-run`, `--lock-timeout 2s` |
 
 Details: [layers_and_promote.md](layers_and_promote.md).
 
@@ -396,6 +399,8 @@ Details: [layers_and_promote.md](layers_and_promote.md).
 | `SWEEP_LAYER` | Layer for steps without `--layer` (never selects `gold`) | unset |
 | `SWEEP_LAYERS_FILE` | Alternative layer profile file | `sweep_layers.json` |
 | `SWEEP_DELTA_RETENTION_DAYS` | Days a delta table is kept after every layer applied it (`promote --purge`) | `14` |
+| `SWEEP_STAGING` | `auto`, `cluster` or `temp`: where big staging tables live (see `--staging`) | `auto` |
+| `SWEEP_STAGING_MIN_MB` | The `auto` staging threshold in MB | `256` |
 | `SWEEP_PROMOTE_TRANSPORT` | `program`, `stream` or `auto` | `auto` |
 | `SWEEP_PROMOTE_DEBUG_DIR` | Keep the generated apply script and its output of every promote step in this folder | unset |
 | `SWEEP_MERGE_LOCK_TIMEOUT` | Seconds a merge waits for the lock of an output file | `60` |

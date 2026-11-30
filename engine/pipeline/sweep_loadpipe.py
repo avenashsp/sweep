@@ -7,14 +7,138 @@ report bad rows in sweep_ctl.load_rejects and reconcile the row counts. This mod
 identical: the reject table, trigger handling probe, output markers, and the "update only rows that differ" upsert.
 """
 import json
+import os
 import subprocess
 import tempfile
+import uuid
 
 import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_common import CTL_SCHEMA, lit, q, query_db_dicts, run_psql
 from engine.core.sweep_platform import group_popen_kwargs, kill_process_group
 
 REJECT_TABLE = f"{CTL_SCHEMA}.load_rejects"
+
+# -----------------------------------------------------------------------------
+# staging of big files: TEMP tables (the instance's small LOCAL disk) or UNLOGGED tables in sweep_stage (the auto-growing cluster volume)
+# -----------------------------------------------------------------------------
+STAGE_SCHEMA = "sweep_stage"
+STAGING_MODES = ("auto", "cluster", "temp")
+DEFAULT_STAGING_MIN_MB = 256.0
+
+
+class StageNames:
+    """
+    The names (and the CREATE / DROP statements) of the BIG staging tables of ONE staged load or promote apply: raw rows, typed rows, the
+    existing-keys table, promote's _novel table (VSAM: one raw / typed / existing table per file). The small bookkeeping tables (_c, _rej,
+    _route, ...) always stay TEMP.
+      mode "temp"    the names are `_raw`, `_stg`, ... and the SQL is exactly what it always was (CREATE TEMP TABLE ... ON COMMIT DROP)
+      mode "cluster" `"sweep_stage"."_raw_<token>"`, ... created UNLOGGED inside the transaction (a failure or a killed connection rolls them
+                     back); ON COMMIT is not allowed for them, so the script drops them explicitly before the final COMMIT (drop_sql)
+    The token is unique per apply, so parallel workers never meet. Why: a TEMP table's file is deleted only at COMMIT, so the staging of every
+    chunk of a file piles up on the instance's local disk; an unlogged table lives on the cluster volume and writes no WAL.
+    """
+    FIXED = ("_raw", "_stg", "_existing", "_novel")
+
+    def __init__(self, mode="temp", token=None):
+        if mode not in ("temp", "cluster"):
+            raise ValueError(f"staging mode must be temp or cluster, not {mode!r}")
+        self.mode = mode
+        self.token = (token or uuid.uuid4().hex)[:8]
+        self._extra = []
+
+    @property
+    def cluster(self):
+        return self.mode == "cluster"
+
+    def _n(self, base):
+        return base if not self.cluster else f"{q(STAGE_SCHEMA)}.{q(base + '_' + self.token)}"
+
+    raw = property(lambda self: self._n("_raw"))
+    stg = property(lambda self: self._n("_stg"))
+    existing = property(lambda self: self._n("_existing"))
+    novel = property(lambda self: self._n("_novel"))
+
+    def _tracked(self, base):
+        name = self._n(base)
+        if self.cluster and name not in self._extra:
+            self._extra.append(name)
+        return name
+
+    def raw_i(self, i):
+        return self._tracked(f"_raw{i}")
+
+    def s_i(self, i):
+        return self._tracked(f"_s{i}")
+
+    def ex_i(self, i):
+        return self._tracked(f"_ex{i}")
+
+    def create_table(self, name, defs):
+        """CREATE statement of a staging table with explicit columns."""
+        if self.cluster:
+            return f"CREATE UNLOGGED TABLE {name} ({defs});\n"
+        return f"CREATE TEMP TABLE {name} ({defs}) ON COMMIT DROP;\n"
+
+    def create_as(self, name):
+        """The head of a CREATE TABLE ... AS SELECT statement of a staging table (the caller appends the SELECT)."""
+        return f"CREATE UNLOGGED TABLE {name} AS" if self.cluster else f"CREATE TEMP TABLE {name} ON COMMIT DROP AS"
+
+    def drop_sql(self):
+        """Explicit drop of every cluster staging table of this apply, right before the final COMMIT ('' in temp mode: ON COMMIT DROP does it)."""
+        if not self.cluster:
+            return ""
+        names = [self._n(b) for b in self.FIXED] + self._extra
+        return "DROP TABLE IF EXISTS " + ", ".join(names) + ";\n"
+
+    def label(self):
+        return "cluster" if self.cluster else "temp"
+
+
+def staging_settings(flag_mode=None, flag_min_mb=None):
+    """(mode, min_mb) of the staging switch: flag > env (SWEEP_STAGING / SWEEP_STAGING_MIN_MB) > default (auto, 256 MB)."""
+    mode = (flag_mode or os.environ.get("SWEEP_STAGING") or "auto").strip().lower()
+    if mode not in STAGING_MODES:
+        raise ValueError(f"staging must be one of {', '.join(STAGING_MODES)}, not {mode!r}")
+    raw = flag_min_mb if flag_min_mb is not None else os.environ.get("SWEEP_STAGING_MIN_MB")
+    try:
+        min_mb = float(raw) if raw not in (None, "") else DEFAULT_STAGING_MIN_MB
+    except ValueError:
+        raise ValueError(f"staging min MB must be a number, not {raw!r}")
+    return mode, min_mb
+
+
+def choose_staging(size_mb, mode="auto", min_mb=DEFAULT_STAGING_MIN_MB, token=None):
+    """
+    (StageNames, reason) for one load / promote apply. auto: cluster when `size_mb` >= `min_mb`, else temp; cluster / temp force it.
+    `reason` is the text of the log line, e.g. 'staging: cluster because 4,600 MB >= 256 MB'.
+    """
+    size_mb = float(size_mb or 0)
+    if mode == "cluster":
+        return StageNames("cluster", token), "staging: cluster (forced)"
+    if mode == "temp":
+        return StageNames("temp", token), "staging: temp (forced)"
+    if size_mb >= min_mb:
+        return StageNames("cluster", token), f"staging: cluster because {size_mb:,.0f} MB >= {min_mb:g} MB"
+    return StageNames("temp", token), "staging: temp"
+
+
+def add_staging_args(parser):
+    """--staging / --staging-min-mb of the commands that stage big work (load-data, promote, chain); flag > env > default."""
+    parser.add_argument("--staging", choices=list(STAGING_MODES), default=None,
+                        help="Where big staging tables live: temp (TEMP tables on the instance's LOCAL disk), cluster (UNLOGGED tables in schema sweep_stage "
+                             "on the cluster volume) or auto = cluster for big work, temp for small (default; env SWEEP_STAGING)")
+    parser.add_argument("--staging-min-mb", type=float, default=None,
+                        help=f"auto staging uses the cluster volume from this size on: compressed MB of an S3 file (load) / uncompressed MB of the source "
+                             f"delta or table (promote). Default {DEFAULT_STAGING_MIN_MB:g}; env SWEEP_STAGING_MIN_MB")
+
+
+def require_stage_schema(dbname=None):
+    """Cluster staging needs the schema made by migration 5; it is never created silently. Raises RuntimeError with the fix."""
+    rows = query_db_dicts(f"SELECT to_regnamespace({lit(STAGE_SCHEMA)}) IS NOT NULL AS ok", dbname) if dbname else \
+        query_db_dicts(f"SELECT to_regnamespace({lit(STAGE_SCHEMA)}) IS NOT NULL AS ok")
+    if not rows or str(rows[0]["ok"]).lower() not in ("t", "true"):
+        raise RuntimeError(f"schema {STAGE_SCHEMA} does not exist in this database: run `python3 sweep.py migrate --layer <layer>` "
+                           f"or use --staging temp")
 MAX_REJECT_ROWS_PRINTED = 1000       # rejected rows echoed back per file (and stored when the file fails)
 MAX_DUP_ROWS_PRINTED = 200
 TEXT_TYPES = ("text", "character varying")                  # unbounded text needs no validation / cast
@@ -137,7 +261,7 @@ def _cmp(expr, type_name):
 
 
 def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_stg", where="", sfx="", existing="_existing",
-                      keep_target=False, capture=None, no_update=(), audit=None):
+                      keep_target=False, capture=None, no_update=(), audit=None, existing_head=None):
     """
     SQL statements that apply the staged rows `stg` to `tgt`:
       INSERT ... ON CONFLICT (key) DO UPDATE ... WHERE (target columns) IS DISTINCT FROM (file columns)
@@ -149,6 +273,7 @@ def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_
 
     keep_target=True (conflict policy keep_target): rows whose key already exists are left alone (ON CONFLICT DO NOTHING).
     no_update: columns that are inserted but never overwritten on a conflict (FE default-column values).
+    existing_head: the head of the CREATE statement of the existing-keys table (StageNames.create_as); default = a TEMP table.
     audit: the six canonical audit columns (sweep_audit). A loader passes its tag ('dcc_migration'): an INSERT lists the six
     explicitly (createdby / modifiedby SESSION_USER, createddate / modifieddate / createddate_m = now(), createdby_m = the tag; a value
     the file carries wins unless it is NULL) and an UPDATE sets only modifiedby / modifieddate - created* and the _m columns of an
@@ -204,7 +329,7 @@ def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_
             on_conflict = (f" ON CONFLICT ({arb_list}) DO UPDATE SET {', '.join(sets)} "
                            f"WHERE ({old}) IS DISTINCT FROM ({new})")
         key_join = " AND ".join(f"t.{q(c)} = s.{q(c)}" for c in arbiter["cols"])
-        out.append(f"CREATE TEMP TABLE {existing} ON COMMIT DROP AS SELECT {', '.join('s.' + q(c) for c in arbiter['cols'])} "
+        out.append(f"{existing_head or f'CREATE TEMP TABLE {existing} ON COMMIT DROP AS'} SELECT {', '.join('s.' + q(c) for c in arbiter['cols'])} "
                    f"FROM {stg} s {where} {'AND' if where else 'WHERE'} EXISTS (SELECT 1 FROM {tgt} t WHERE {key_join});\n")
         ret = cap_cols if capture else ", ".join(q(c) for c in arbiter["cols"])
         e_join = " AND ".join(f"i.{q(c)} = e.{q(c)}" for c in arbiter["cols"])

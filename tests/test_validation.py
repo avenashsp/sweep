@@ -191,3 +191,13 @@ def test_step_08_fails_when_the_parent_holds_more_than_its_children_and_is_quiet
     assert disc and disc[0]["Discrepancy_Type"] == "ROWCOUNT_MISMATCH"
     off = compare_partitions(False, [], meta, cat)
     assert [r["status"] for r in off] == ["DB_UNREACHABLE"]
+
+
+def test_the_validators_and_catalog_lists_ignore_sweep_stage(load):
+    import engine.checks.sweep_validate as sv
+    import engine.pipeline.sweep_objects as so
+    import engine.evolution.sweep_fwd_ddl as fd
+    c.run_psql("CREATE UNLOGGED TABLE sweep_stage._stg_val0001 (a int); CREATE VIEW sweep_stage.v_val0001 AS SELECT 1 AS x;")
+    assert "sweep_stage" in sv._NOT_USER_SCHEMAS and "sweep_stage" in so.SYSTEM_SCHEMAS and "sweep_stage" in fd.SYSTEM_SCHEMAS
+    assert not any(o[1] == "sweep_stage" for o in so.db_objects())
+    c.run_psql("DROP VIEW sweep_stage.v_val0001; DROP TABLE sweep_stage._stg_val0001")

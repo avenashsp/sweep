@@ -23,7 +23,7 @@ together, so they share one transaction and one connection):
 import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_common import VSAM_LOAD_LOG_TABLE, lit, q
 from engine.pipeline.sweep_delta import capture_setup_sql, capture_spec, registry_sql
-from engine.pipeline.sweep_loadpipe import (MAX_DUP_ROWS_PRINTED, MAX_REJECT_ROWS_PRINTED, REJECT_TABLE, TEXT_TYPES, history_insert_sql,
+from engine.pipeline.sweep_loadpipe import (MAX_DUP_ROWS_PRINTED, StageNames, MAX_REJECT_ROWS_PRINTED, REJECT_TABLE, TEXT_TYPES, history_insert_sql,
                             sequence_sql, upsert_statements)
 from engine.pipeline.sweep_s3meta import meta_sql_values
 
@@ -52,10 +52,11 @@ def dest_expr(route_col, alias="r"):
     return (f"COALESCE((SELECT m.schema FROM _route m WHERE m.last3 = pg_temp.sw_last3({alias}.{q(route_col)})), 'bcs')")
 
 
-def _reject_inserts(i, f, meta_cols, arbiter, keyed):
+def _reject_inserts(i, f, meta_cols, arbiter, keyed, S=None):
     """Statements that reject rows of file i: PK rules (keyed), BAD_VALUE, NOT_NULL. Returns (sql list, typed stage sql)."""
     out = []
-    raw = f"_raw{i}"
+    S = S or StageNames()
+    raw = S.raw_i(i)
     dest = dest_expr(f["route_col"])
     if keyed:
         all_cols = [c for c in f["raw_cols"] if not c.startswith("_skip")]
@@ -102,7 +103,7 @@ def _reject_inserts(i, f, meta_cols, arbiter, keyed):
 
     sel = ", ".join((f"({defaults[c]})::{meta_cols[c]['type']} AS {q(c)}" if c in defaults else
                      f"NULLIF(btrim(r.{q(c)}, {WS}), '')::{meta_cols[c]['type']} AS {q(c)}") for c in f["present"])
-    stage = (f"CREATE TEMP TABLE _s{i} ON COMMIT DROP AS SELECT r._row_no, {dest} AS _dest, {sel} FROM {raw} r "
+    stage = (f"{S.create_as(S.s_i(i))} SELECT r._row_no, {dest} AS _dest, {sel} FROM {raw} r "
              f"WHERE NOT EXISTS (SELECT 1 FROM _rej b WHERE b.f = {i} AND b.row_no = r._row_no);\nDROP TABLE {raw};\n")
     return out, stage
 
@@ -115,6 +116,7 @@ def build_unit_script(unit):
            s3_meta, snapshot_msg, worker_id}
     """
     table, files, dests, cols = unit["table"], unit["files"], unit["dests"], unit["cols"]
+    S = unit.get("stage") or StageNames()            # TEMP staging tables (default) or UNLOGGED tables in sweep_stage (cluster volume)
     arbiter = unit["arbiter"]
     keyed = bool(arbiter)
     s = []
@@ -134,11 +136,11 @@ def build_unit_script(unit):
         i = f["i"]
         raw_defs = ", ".join(f"{q(c)} text" for c in f["raw_cols"])
         col_list = ", ".join(q(c) for c in f["raw_cols"])
-        add(f"CREATE TEMP TABLE _raw{i} (_row_no bigint GENERATED ALWAYS AS IDENTITY, {raw_defs}) ON COMMIT DROP;\n")
-        add(f"\\copy _raw{i} ({col_list}) FROM PROGRAM '{f['stream_cmd']}' WITH (FORMAT csv, HEADER {'true' if f['header'] else 'false'}, "
+        add(S.create_table(S.raw_i(i), f"_row_no bigint GENERATED ALWAYS AS IDENTITY, {raw_defs}"))
+        add(f"\\copy {S.raw_i(i)} ({col_list}) FROM PROGRAM '{f['stream_cmd']}' WITH (FORMAT csv, HEADER {'true' if f['header'] else 'false'}, "
             f"DELIMITER {f['delim_sql']}{f['quote_sql']}, ENCODING '{unit['encoding']}');\n")
-        add(f"INSERT INTO _c SELECT 'raw|{i}', count(*) FROM _raw{i};\n")
-        stmts, stage = _reject_inserts(i, f, cols, arbiter, keyed)
+        add(f"INSERT INTO _c SELECT 'raw|{i}', count(*) FROM {S.raw_i(i)};\n")
+        stmts, stage = _reject_inserts(i, f, cols, arbiter, keyed, S)
         for st in stmts:
             add(st)
         add(stage)
@@ -146,18 +148,18 @@ def build_unit_script(unit):
         if nn:
             tests = ", ".join(f"CASE WHEN s.{q(c)} IS NULL THEN {lit(c)} END" for c in nn)
             add(f"INSERT INTO _rej SELECT {i}, s._dest, s._row_no, 'NOT_NULL', col, to_jsonb(s) - '_row_no' - '_dest' "
-                f"FROM _s{i} s CROSS JOIN LATERAL unnest(array_remove(ARRAY[{tests}], NULL)) AS col;\n"
-                f"DELETE FROM _s{i} s WHERE EXISTS (SELECT 1 FROM _rej r WHERE r.f = {i} AND r.row_no = s._row_no);\n")
+                f"FROM {S.s_i(i)} s CROSS JOIN LATERAL unnest(array_remove(ARRAY[{tests}], NULL)) AS col;\n"
+                f"DELETE FROM {S.s_i(i)} s WHERE EXISTS (SELECT 1 FROM _rej r WHERE r.f = {i} AND r.row_no = s._row_no);\n")
         if keyed:
             kc = ", ".join(q(c) for c in arbiter)
-            add(f"WITH d AS (DELETE FROM _s{i} s USING (SELECT _row_no FROM (SELECT _row_no, row_number() OVER "
-                f"(PARTITION BY _dest, {kc} ORDER BY _row_no DESC) AS rn FROM _s{i}) w WHERE rn > 1) l "
+            add(f"WITH d AS (DELETE FROM {S.s_i(i)} s USING (SELECT _row_no FROM (SELECT _row_no, row_number() OVER "
+                f"(PARTITION BY _dest, {kc} ORDER BY _row_no DESC) AS rn FROM {S.s_i(i)}) w WHERE rn > 1) l "
                 f"WHERE s._row_no = l._row_no RETURNING s._row_no, s._dest, to_jsonb(s) - '_row_no' - '_dest' AS js) "
                 f"INSERT INTO _rej SELECT {i}, _dest, _row_no, 'DUP_IN_FILE', {lit('key (' + ','.join(arbiter) + ')')}, js FROM d;\n")
         add(f"INSERT INTO _c SELECT 'rejected|{i}', count(DISTINCT row_no) FROM _rej WHERE f = {i} AND reason <> 'DUP_IN_FILE';\n"
             f"INSERT INTO _c SELECT 'dup|{i}', count(DISTINCT row_no) FROM _rej WHERE f = {i} AND reason = 'DUP_IN_FILE';\n")
         for d in dests:
-            add(f"INSERT INTO _c SELECT 'staged|{i}|{d}', count(*) FROM _s{i} WHERE _dest = {lit(d)};\n")
+            add(f"INSERT INTO _c SELECT 'staged|{i}|{d}', count(*) FROM {S.s_i(i)} WHERE _dest = {lit(d)};\n")
 
     # report what was found (echoed even when the unit then fails), then the reject limit
     add("SELECT '@@COUNTS@@' || json_object_agg(k, n) FROM _c;\n"
@@ -194,8 +196,8 @@ def build_unit_script(unit):
             for di, d in enumerate(dests):
                 spec = capture_spec(d, table, name=f"_cap{di}") if delta_ok else None
                 for stmt in upsert_statements(f"{q(d)}.{q(table)}", f["present"], cols, a, set(f["present"]), False,
-                                              stg=f"_s{f['i']}", where=f"WHERE s._dest = {lit(d)}",
-                                              sfx=f"|{f['i']}|{d}", existing=f"_ex{f['i']}", capture=spec,
+                                              stg=S.s_i(f["i"]), where=f"WHERE s._dest = {lit(d)}",
+                                              sfx=f"|{f['i']}|{d}", existing=S.ex_i(f["i"]), existing_head=S.create_as(S.ex_i(f["i"])), capture=spec,
                                               no_update=set(f.get("defaults") or ()), audit=sweep_audit.TAG_LOADER):
                     add(stmt)
     else:
@@ -205,7 +207,7 @@ def build_unit_script(unit):
         for f in files:
             for d in dests:
                 for stmt in upsert_statements(f"{q(d)}.{q(table)}", f["present"], cols, None, set(f["present"]), False,
-                                              stg=f"_s{f['i']}", where=f"WHERE s._dest = {lit(d)}", sfx=f"|{f['i']}|{d}", audit=sweep_audit.TAG_LOADER):
+                                              stg=S.s_i(f["i"]), where=f"WHERE s._dest = {lit(d)}", sfx=f"|{f['i']}|{d}", audit=sweep_audit.TAG_LOADER):
                     add(stmt)
 
     if cap:
@@ -260,6 +262,7 @@ def build_unit_script(unit):
                 where=f"{tot(d)} > 0 OR ({none_at_all} AND {k} = 0)"))
     for d in dests:                          # explicit ids in the file: the identity / serial sequences follow max(column), in the same transaction
         add(sequence_sql(d, table, {"columns": unit["cols"]}))
+    add(S.drop_sql())                        # cluster staging tables go before the commit (TEMP ones drop themselves)
     add("COMMIT;\n")
     return "".join(s)
 

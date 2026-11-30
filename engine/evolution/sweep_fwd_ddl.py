@@ -37,7 +37,7 @@ FILE_RE = re.compile(r"^FE(\d+)_(.+)\.sql$")      # FE<number>_<description>.sql
 PRAGMA_RE = re.compile(r"^\s*--\s*sweep:([\w-]+)\s*(.*?)\s*$")
 DATA_WORDS = {"INSERT", "UPDATE", "DELETE", "COPY", "TRUNCATE", "MERGE"}
 TX_WORDS = {"BEGIN", "COMMIT", "ROLLBACK", "END", "START", "SAVEPOINT", "RELEASE", "ABORT"}
-SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "sweep_ctl", "sweep_delta", "sweep_meta")
+SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "sweep_ctl", "sweep_delta", "sweep_stage", "sweep_meta")
 RULE_KINDS = ("ignore-column", "rename-column", "default-column", "skip-table")
 LOCK_RETRIES = 5
 

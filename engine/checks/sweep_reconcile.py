@@ -374,6 +374,11 @@ def _check_layer(lay):
                         behind.append(f"{r['schema']}.{r['table']}.{row['c']}")
             add("sequences", "OK" if not behind else "WARN",
                 "all sequences are at or beyond max(column)" if not behind else f"{len(behind)} behind max(column): {', '.join(behind[:3])}")
+            left = query_db_dicts("SELECT count(*) AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                                  "WHERE n.nspname = 'sweep_stage' AND c.relkind IN ('r', 'p')")
+            n_left = int(left[0]["n"]) if left else 0
+            add("staging leftovers", "OK" if not n_left else "WARN",
+                "sweep_stage is empty" if not n_left else f"{n_left} table(s) in sweep_stage (a failed or killed load): `python3 sweep.py layers cleanup-stage --layer {lay.name}`")
     except (RuntimeError, LayerError) as e:
         add("database reachable", "FAIL", clip_error(e))
     return res

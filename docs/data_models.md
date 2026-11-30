@@ -1,4 +1,4 @@
-# Data models (v7.0.0) - `data_models/` and `sweep.py models`
+# Data models (v7.1.0) - `data_models/` and `sweep.py models`
 
 The data models are **Python scripts in this repository** (`data_models/<NN>_<name>.py` or `data_models/DM<nn>_<name>.py`). They run in **silver**, after the bronze -> silver promote and **before** the promote to gold_backup. The runner starts each script in
 its own subprocess and gives it only the silver credentials.
@@ -14,7 +14,7 @@ python3 sweep.py chain [--until bronze|silver|models|gold_backup|gold] [--skip-m
 
 ```
 data_models/DM03_bank.py                the script (committed); numbered `NN_name.py` or `DMnn_name.py`, ordered by the number
-data_models/DM03_bank.analysis.md       the analysis note (rule R8)
+data_models/analysis/DM03_bank.analysis.md   the analysis note (rule R8)
 data_models/_dm_support.py              shared helpers of DM01-DM06 (a file starting with `_` is never a model)
 data_models/models.json                optional per-model overrides (see 3)
 data_models/config/<model>/            files people edit (committed), SWEEP_MODEL_CONFIG
@@ -94,7 +94,7 @@ The runner verifies every output table: it exists and has a **primary key** or i
 5. **R5** Generated files go to `SWEEP_MODEL_WORKDIR`; files people edit go to `SWEEP_MODEL_CONFIG`.
 6. **R6** Delta mode reads the delta tables of `SWEEP_INPUT_DELTAS`.
 7. **R7** Print the `SWEEP_MODEL_RESULT` line and exit non-zero on error.
-8. **R8** Write an analysis note (`data_models/<script>.analysis.md`) before changing a script.
+8. **R8** Write an analysis note (`data_models/analysis/<script>.analysis.md`) before changing a script.
 9. **R9 (source schema)** The source schema is always `bss00098`. Never `bss00099`.
 10. **R10 (testing tables)** A table name ending in `_backup` is a testing table: the real name drops the suffix (the target of DM02 is `bcs.brokerglpair`). An **input** name ending in `_backup` is not changed but reported.
 11. **R11 (outputs)** An output table never has the name of a loaded table (the runner guard of section 6).
@@ -122,7 +122,7 @@ source with its target and writes only the difference). The connection comes fro
 Discovery accepts the prefix `DM(\d+)[_-]name` next to the old `NN_name`; models are ordered by the number, and the name in `model_run_log` is the
 lower-cased stem **with** the DM number (`dm03_bank`). A model whose output is also an Oracle table (`bcs.bank`) must be listed in the **silver
 manifest with track `model_output`** (the output-name guard of section 6 then lets it write that table; the Oracle row stays in the bronze manifest).
-Each script has a sibling `DMnn_<name>.analysis.md`. The adaptations of the originals: no `_bkp3` / `_backup` suffix on any table, `bss00098`,
+Each script has an analysis note `data_models/analysis/DMnn_<name>.analysis.md`. The adaptations of the originals: no `_bkp3` / `_backup` suffix on any table, `bss00098`,
 libpq environment, the `SWEEP_MODEL` header, `--mode`, `SWEEP_MODEL_WORKDIR` for generated files, the `SWEEP_MODEL_RESULT` line, and the audit handling below.
 
 ### Audit columns in the models

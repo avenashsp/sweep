@@ -135,3 +135,11 @@ def loader_session():
 def _objects_ddl_dir(tmp_path, monkeypatch):
     """The per-object DDL files of `layers init-manifests` / `apply-objects` go to a temp folder, never into the repository's outputs."""
     monkeypatch.setenv("SWEEP_OBJECTS_DDL_DIR", str(tmp_path / "objects_ddl"))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_fe_files(tmp_path, monkeypatch):
+    """The tests never read the FE files of the repository's own fwd_ddl/ folder (it holds the Database team's real files); a test that
+    exercises FE files points `sweep_fwd_ddl.FWD_DIR` at its own folder."""
+    import engine.evolution.sweep_fwd_ddl as fd
+    monkeypatch.setattr(fd, "FWD_DIR", tmp_path / "no_fe_files")

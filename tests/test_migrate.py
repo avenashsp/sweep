@@ -31,23 +31,23 @@ def _cols(table):
 
 def test_migration_copies_legacy_rows_and_renames(pg_db):
     c.run_psql(LEGACY_DDL)
-    assert m.migrate_current_database() == [1, 2, 3, 4]
+    assert m.migrate_current_database() == [1, 2, 3, 4, 5]
     assert c.run_psql("SELECT uri || '|' || loaded_rows FROM sweep_ctl.oracle_load_log", tuples_only=True) == "s3://b/oracle/a.csv.gz|10"
     vs = c.query_db_rows("SELECT uri || '|' || target_schema || '|' || loaded_rows FROM sweep_ctl.vsam_load_log ORDER BY 1")
     assert vs == ["s3://b/vsam/x#y.csv|bcs|3", "s3://b/vsam/x#y.csv|bss01104|4"]      # split at the LAST '#'
     assert c.run_psql("SELECT count(*) FROM sweep_ctl.load_log_legacy", tuples_only=True) == "3"   # kept, not dropped
     assert c.run_psql("SELECT to_regclass('sweep_ctl.load_log') IS NULL", tuples_only=True) == "t"
-    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "4"
+    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "5"
     for t in ("load_rejects", "load_audit"):
         assert any(x.startswith("track:") for x in _cols(t))
 
 
 def test_migration_is_idempotent(pg_db):
     c.run_psql(LEGACY_DDL)
-    assert m.migrate_current_database() == [1, 2, 3, 4]
+    assert m.migrate_current_database() == [1, 2, 3, 4, 5]
     assert m.migrate_current_database() == []
     assert c.run_psql("SELECT count(*) FROM sweep_ctl.oracle_load_log", tuples_only=True) == "1"
-    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "4"
+    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "5"
 
 
 def test_dry_run_changes_nothing(pg_db):
@@ -89,9 +89,9 @@ def test_migration_2_adds_the_fe_and_history_tables_to_a_version_1_database(pg_d
     finally:
         m.MIGRATIONS[:] = monkey_all
     c.run_psql("DROP TABLE IF EXISTS sweep_ctl.fwd_ddl_log, sweep_ctl.fwd_ddl_changes, sweep_ctl.fwd_ddl_rules, sweep_ctl.load_history, sweep_ctl.model_run_log")
-    assert m.migrate_current_database() == [2, 3, 4]                 # only the new migrations run
+    assert m.migrate_current_database() == [2, 3, 4, 5]                 # only the new migrations run
     assert m.migrate_current_database() == []
-    assert c.run_psql("SELECT string_agg(version::text, ',' ORDER BY version) FROM sweep_ctl.schema_version", tuples_only=True) == "1,2,3,4"
+    assert c.run_psql("SELECT string_agg(version::text, ',' ORDER BY version) FROM sweep_ctl.schema_version", tuples_only=True) == "1,2,3,4,5"
     assert c.run_psql("SELECT count(*) FROM sweep_ctl.oracle_load_log", tuples_only=True) == "1"     # data of migration 1 untouched
 
 
@@ -104,3 +104,24 @@ def test_migration_4_creates_the_object_log_and_is_idempotent(pg_db):
     cols = c.run_psql("SELECT string_agg(column_name, ',' ORDER BY ordinal_position) FROM information_schema.columns "
                       "WHERE table_schema = 'sweep_ctl' AND table_name = 'object_log'", tuples_only=True)
     assert cols == "id,layer,object_type,schema_name,name,status,message,ddl_sha,applied_at"
+
+
+def test_migration_5_creates_sweep_stage_redefines_the_event_functions_and_is_idempotent(pg_db):
+    assert m.LATEST_VERSION == 5
+    assert c.run_psql("SELECT to_regnamespace('sweep_stage') IS NOT NULL", tuples_only=True) == "t"
+    c.run_psql("DROP SCHEMA sweep_stage CASCADE; DELETE FROM sweep_ctl.schema_version WHERE version = 5")
+    assert m.migrate_current_database() == [5]
+    assert m.migrate_current_database() == []
+    c.run_psql(m.CTL_OBJECTS_V5_SQL)                                      # the SQL itself can be run again
+    assert c.run_psql("SELECT to_regnamespace('sweep_stage') IS NOT NULL", tuples_only=True) == "t"
+    for fn in ("fn_capture_ddl", "fn_record_ddl_history", "fn_record_ddl_drop_history"):
+        assert "sweep_stage" in c.run_psql(f"SELECT pg_get_functiondef('sweep_ctl.{fn}'::regproc)", tuples_only=True), fn
+
+
+def test_migration_5_replaces_an_old_ddl_history_function_and_the_meta_files_skip_sweep_stage(pg_db):
+    old = (c.ORACLE_INPUTS_DIR / "sweep_meta.sql").read_text()
+    assert old.count("'sweep_stage'") >= 3 and "CREATE SCHEMA IF NOT EXISTS sweep_stage" in old
+    c.run_psql("CREATE OR REPLACE FUNCTION sweep_ctl.fn_record_ddl_history() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN NULL; END $$; "
+               "DELETE FROM sweep_ctl.schema_version WHERE version = 5")
+    assert m.migrate_current_database() == [5]
+    assert "sweep_stage" in c.run_psql("SELECT pg_get_functiondef('sweep_ctl.fn_record_ddl_history'::regproc)", tuples_only=True)

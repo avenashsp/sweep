@@ -281,3 +281,11 @@ def test_without_normalize_an_existing_audit_named_column_is_left_alone(pg_db):
     c.run_psql("CREATE SCHEMA na; CREATE TABLE na.t (id int, createdby varchar(100))")
     c.run_psql(au.ensure_for_query_sql("SELECT 'na' AS s, 't' AS t"))                                       # gold backup / gold: the old skip-existing behaviour
     assert _q("SELECT character_maximum_length FROM information_schema.columns WHERE table_schema = 'na' AND table_name = 't' AND column_name = 'createdby'") == "100"
+
+
+def test_the_audit_column_scan_ignores_sweep_stage(pg_db):
+    c.run_psql("CREATE UNLOGGED TABLE sweep_stage._raw_scan0001 (a int)")
+    c.run_psql(au.ensure_for_query_sql("SELECT 'sweep_stage' AS s, '_raw_scan0001' AS t", normalize=True))
+    assert c.run_psql("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'sweep_stage' AND table_name = '_raw_scan0001'", tuples_only=True) == "1"
+    assert c.run_psql("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'sweep_stage._raw_scan0001'::regclass AND NOT tgisinternal", tuples_only=True) == "0"
+    c.run_psql("DROP TABLE sweep_stage._raw_scan0001")

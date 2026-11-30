@@ -40,6 +40,7 @@ from engine.core.sweep_common import (
 import engine.monitor.sweep_bg as sweep_bg
 from engine.core.sweep_targeting import add_targeting_args
 from engine.pipeline.sweep_layers import LayerError, add_layer_arg, ensure_layer, get_layer
+from engine.pipeline.sweep_loadpipe import add_staging_args
 
 logger = get_logger("sweep_cli", to_file=False)
 
@@ -443,6 +444,8 @@ def handle_oracle(args):
         if getattr(args, "fast_bulk", False): c.append("--fast-bulk")
         if getattr(args, "chunk_rows", None) is not None: c.extend(["--chunk-rows", str(args.chunk_rows)])
         if getattr(args, "chunk_min_mb", None) is not None: c.extend(["--chunk-min-mb", str(args.chunk_min_mb)])
+        if getattr(args, "staging", None): c.extend(["--staging", args.staging])
+        if getattr(args, "staging_min_mb", None) is not None: c.extend(["--staging-min-mb", str(args.staging_min_mb)])
         if getattr(args, "trigger_mode", None): c.extend(["--trigger-mode", args.trigger_mode])
         run_or_bg("oracle_06_load_data", c, getattr(args, "bg", False))
 
@@ -526,6 +529,8 @@ def handle_vsam(args):
         if getattr(args, "force_truncate", False): c.append("--force-truncate")
         if getattr(args, "reload", False): c.append("--reload")
         if getattr(args, "max_rejects", None) is not None: c.extend(["--max-rejects", str(args.max_rejects)])
+        if getattr(args, "staging", None): c.extend(["--staging", args.staging])
+        if getattr(args, "staging_min_mb", None) is not None: c.extend(["--staging-min-mb", str(args.staging_min_mb)])
         run_or_bg("vsam_06_load_data", c, getattr(args, "bg", False))
 
     # Step 07: Validate
@@ -571,7 +576,8 @@ def cmd_promote(args):
         results, code = sp.promote(args.from_layer, args.to_layer, tables=tables or None, full=args.full, dry_run=args.dry_run,
                                    workers=args.workers, transport=args.transport, ignore_pending_fwd=getattr(args, "ignore_pending_fwd", False),
                                    ignore_model_status=getattr(args, "ignore_model_status", False),
-                                   allow_ddl=getattr(args, "allow_ddl", False))
+                                   allow_ddl=getattr(args, "allow_ddl", False),
+                                   staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None))
         for r in results:
             print(f"{r['status']:<10} {r['table']:<50} inserted {r['inserted']:>9} updated {r['updated']:>9} unchanged {r['unchanged']:>9}"
                   + (f"  {r['message']}" if r["message"] else ""))
@@ -608,11 +614,14 @@ def cmd_chain(args):
         for track in [t.strip() for t in args.tracks.split(",") if t.strip()]:
             if track not in ("oracle", "vsam"):
                 return _layer_error(LayerError(f"unknown track {track!r}: oracle, vsam"))
-            load.append([sys.executable, str(BASE_DIR / "sweep.py"), track, "load-data", "--layer", "bronze", "--workers", str(args.workers)])
+            load.append([sys.executable, str(BASE_DIR / "sweep.py"), track, "load-data", "--layer", "bronze", "--workers", str(args.workers)]
+                        + (["--staging", args.staging] if getattr(args, "staging", None) else [])
+                        + (["--staging-min-mb", str(args.staging_min_mb)] if getattr(args, "staging_min_mb", None) is not None else []))
     try:
         return sp.run_chain(until=args.until, load_cmds=load, workers=args.workers, transport=args.transport,
                             tables=[t for t in (args.tables or "").split(",") if t.strip()] or None, dry_run=args.dry_run,
                             skip_models=args.skip_models, allow_ddl=args.allow_ddl, skip_objects=getattr(args, "skip_objects", False),
+                            staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None),
                             models_args={"models": [m for m in (args.models or "").split(",") if m.strip()] or None, "force": args.force_models,
                                          "workers": 1})
     except LayerError as e:
@@ -685,7 +694,11 @@ def cmd_layers(args):
         if args.layers_cmd == "apply-objects":
             import engine.pipeline.sweep_objects as so
             return so.apply_objects_cmd(ensure_layer(args, None, db=False).name, args.objects, args.dry_run)
-        print("Usage: python3 sweep.py layers {init-manifests,scan-models,sync-manifests,apply-objects,reconcile,check} ...")
+        if args.layers_cmd == "cleanup-stage":
+            if not args.all_layers:
+                ensure_layer(args, None, db=False)           # --layer (or SWEEP_LAYER) is required, like every command that touches a database
+            return lc.cleanup_stage_cmd(None if args.all_layers else ensure_layer(args, None, db=False).name, args.all_layers, args.dry_run, args.lock_timeout)
+        print("Usage: python3 sweep.py layers {init-manifests,scan-models,sync-manifests,apply-objects,cleanup-stage,reconcile,check} ...")
         return 0
     except LayerError as e:
         return _layer_error(e)
@@ -775,6 +788,7 @@ def main():
     p_prom.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel tables inside one dependency level")
     p_prom.add_argument("--transport", choices=["auto", "program", "stream"], default=None,
                         help="Cross-database transport: psql copy FROM PROGRAM (program), a pipe made by Python (stream), or auto (default)")
+    add_staging_args(p_prom)
     p_prom.add_argument("--status", action="store_true", help="Print the delta x layer status matrix and exit")
     p_prom.add_argument("--purge", action="store_true", help="Remove delta tables every layer applied (plus SWEEP_DELTA_RETENTION_DAYS) and exit")
     p_prom.add_argument("--ignore-pending-fwd", action="store_true", help="Promote data even when the target layer has pending FE (fwd-ddl) files")
@@ -792,6 +806,7 @@ def main():
     p_chain.add_argument("--skip-load", action="store_true", help="Do not load bronze (promote what bronze already holds)")
     p_chain.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel workers")
     p_chain.add_argument("--transport", choices=["auto", "program", "stream"], default=None)
+    add_staging_args(p_chain)
     p_chain.add_argument("--tables", help="Comma-separated tables to promote")
     p_chain.add_argument("--models", help="Comma-separated data models to run in the models stage (default all)")
     p_chain.add_argument("--force-models", action="store_true", help="Run the selected models even when their inputs did not change")
@@ -853,6 +868,11 @@ def main():
     add_layer_arg(l_obj)
     l_obj.add_argument("--objects", help="Comma-separated schema.name list (default: all)")
     l_obj.add_argument("--dry-run", action="store_true", help="Eligibility analysis + a trial creation in a transaction that is rolled back")
+    l_cs = l_sub.add_parser("cleanup-stage", help="Drop the leftover staging tables in schema sweep_stage (a failed or killed load / promote) and report the freed space")
+    add_layer_arg(l_cs)
+    l_cs.add_argument("--all-layers", action="store_true", help="Every layer")
+    l_cs.add_argument("--dry-run", action="store_true", help="List the tables and their sizes; drop nothing")
+    l_cs.add_argument("--lock-timeout", default="2s", help="Per table: give up on a table that cannot be locked in this time (reported, skipped). Default 2s")
     l_rec = l_sub.add_parser("reconcile", help="Row counts + key hash of the tables of two layers (Excel report, exit code)")
     l_rec.add_argument("--from", dest="from_layer", required=True)
     l_rec.add_argument("--to", dest="to_layer", required=True)
@@ -917,6 +937,7 @@ def main():
     o_load.add_argument("--fast-bulk", action="store_true", help="Direct COPY (no temp staging) into BARE tables (no key, FK, CHECK, index or trigger), empty or not - part files of one table; registered as full copies (no bad-row isolation)")
     o_load.add_argument("--chunk-rows", type=int, default=None, help="Records per chunk for staged loads of big files (default 2,000,000; 0 = never chunk)")
     o_load.add_argument("--chunk-min-mb", type=float, default=None, help="Only files at least this big (compressed MB) are chunked (default 256)")
+    add_staging_args(o_load)
     o_load.add_argument("--full", action="store_true", help="Do not capture the applied delta: the promote hop copies the whole table")
     o_load.add_argument("--trigger-mode", choices=["auto", "replica", "disable"], default=None, help="How triggers are switched off while loading")
     add_targeting_args(o_load, schemas="--owners", file=True)
@@ -994,6 +1015,7 @@ def main():
     v_load.add_argument("--reload", action="store_true", help="Load files again even when their S3 LastModified/ETag/size are unchanged")
     v_load.add_argument("--full", action="store_true", help="Do not capture the applied delta: the promote hop copies the whole table")
     v_load.add_argument("--max-rejects", type=int, default=None, help="Fail a file when this many rows are rejected (default 0 = never fail; N = fail the file at N rejects)")
+    add_staging_args(v_load)
     v_load.add_argument("--bg", action="store_true", help="Run in background daemon")
 
     v_lobj = v_sub.add_parser("load-obj", aliases=["load-objects", "post-load"], help="Legacy alias: Merged into Step 06 (load-data)")

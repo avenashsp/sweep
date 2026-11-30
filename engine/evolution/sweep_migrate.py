@@ -292,6 +292,78 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.object_log (
 CREATE INDEX IF NOT EXISTS idx_sweep_object_log_object ON sweep_ctl.object_log (layer, schema_name, name, id);
 """
 
+
+# Migration 5 (v7.1.0): the schema of the big staging tables (UNLOGGED, on the cluster volume - see sweep_loadpipe.StageNames) and the DDL event
+# functions that must never record the create / drop of a staging table (thousands of events would fill the immutable ddl_history).
+# The ddl_history functions exist only where sweep_meta.sql was installed: they are replaced only there.
+_FN_RECORD_DDL_HISTORY = """CREATE OR REPLACE FUNCTION sweep_ctl.fn_record_ddl_history()
+RETURNS event_trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    r RECORD;
+    found_cmd BOOLEAN := false;
+BEGIN
+    FOR r IN SELECT * FROM pg_event_trigger_ddl_commands()
+    LOOP
+        found_cmd := true;
+        CONTINUE WHEN r.schema_name = 'sweep_stage';
+        INSERT INTO sweep_ctl.ddl_history (username, sessionuser, client_ip, action_time, command_tag, object_type, object_identity, query_text)
+        VALUES (CURRENT_USER, SESSION_USER, inet_client_addr(), clock_timestamp(), r.command_tag, r.object_type, r.object_identity, current_query());
+    END LOOP;
+
+    IF NOT found_cmd THEN
+        INSERT INTO sweep_ctl.ddl_history (username, sessionuser, client_ip, action_time, command_tag, object_type, object_identity, query_text)
+        VALUES (CURRENT_USER, SESSION_USER, inet_client_addr(), clock_timestamp(), TG_TAG, 'UNKNOWN', NULL, current_query());
+    END IF;
+END;
+$$;"""
+_FN_RECORD_DDL_DROP_HISTORY = """CREATE OR REPLACE FUNCTION sweep_ctl.fn_record_ddl_drop_history()
+RETURNS event_trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN SELECT * FROM pg_event_trigger_dropped_objects()
+    LOOP
+        CONTINUE WHEN r.schema_name = 'sweep_stage';
+        IF r.original THEN
+            INSERT INTO sweep_ctl.ddl_history (username, sessionuser, client_ip, action_time, command_tag, object_type, object_identity, query_text)
+            VALUES (CURRENT_USER, SESSION_USER, inet_client_addr(), clock_timestamp(), TG_TAG, r.object_type, r.object_identity, current_query());
+        END IF;
+    END LOOP;
+END;
+$$;"""
+CTL_OBJECTS_V5_SQL = """
+CREATE SCHEMA IF NOT EXISTS sweep_stage;
+CREATE OR REPLACE FUNCTION sweep_ctl.fn_capture_ddl() RETURNS event_trigger AS $fn$
+DECLARE r record; tag text := nullif(current_setting('sweep.capture', true), '');
+BEGIN
+    IF tag IS NULL THEN RETURN; END IF;
+    FOR r IN SELECT * FROM pg_event_trigger_ddl_commands() LOOP
+        CONTINUE WHEN r.schema_name IN ('sweep_ctl', 'sweep_delta', 'sweep_stage', 'pg_temp') OR r.in_extension;
+        INSERT INTO sweep_ctl.model_ddl_history (capture_tag, command_tag, object_type, schema_name, object_identity)
+        VALUES (tag, r.command_tag, r.object_type, r.schema_name, r.object_identity);
+    END LOOP;
+END
+$fn$ LANGUAGE plpgsql;
+DO $m5$
+BEGIN
+    IF to_regprocedure('sweep_ctl.fn_record_ddl_history()') IS NOT NULL THEN
+        BEGIN
+            EXECUTE $f1$""" + _FN_RECORD_DDL_HISTORY + """$f1$;
+            EXECUTE $f2$""" + _FN_RECORD_DDL_DROP_HISTORY + """$f2$;
+        EXCEPTION WHEN insufficient_privilege THEN
+            RAISE NOTICE 'sweep: the ddl_history event functions are not owned by this role and still record sweep_stage';
+        END;
+    END IF;
+END
+$m5$;
+"""
+
 # Copies the rows of the old single load_log into the two new tables and renames it. Runs only while the old table
 # exists and has not been renamed yet, so a second run (or a fresh install) does nothing.
 LEGACY_COPY_SQL = """
@@ -330,8 +402,9 @@ MIGRATIONS = [
     (2, "fwd_ddl_load_history_model_runs", CTL_OBJECTS_V2_SQL),
     (3, "audit_trigger_function_ddl_capture", CTL_OBJECTS_V3_SQL),
     (4, "object_log", CTL_OBJECTS_V4_SQL),
+    (5, "sweep_stage_schema", CTL_OBJECTS_V5_SQL),
 ]
-CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL      # the state a fresh install (sweep_meta.sql) creates
+CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL      # the state a fresh install (sweep_meta.sql) creates
 LATEST_VERSION = MIGRATIONS[-1][0]
 
 _VERSION_TABLE_SQL = """

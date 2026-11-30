@@ -13,7 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from engine.core.sweep_common import META_CONSTRAINTS_CSV, META_PARTITIONS_CSV, META_TABLES_CSV, VSAM_OUTPUTS_DIR, get_logger, norm_col, partition_child_names
-from engine.pipeline.sweep_layers import LayerError, MANIFEST_FIELDS, _root, chain, load_layers, manifest_rows, write_manifest
+from engine.pipeline.sweep_layers import LayerError, MANIFEST_FIELDS, _root, chain, get_layer, load_layers, manifest_rows, write_manifest
 from engine.core.sweep_merge import atomic_write_csv, atomic_write_text
 
 logger = get_logger("sweep_layers_cmds", to_file=False)
@@ -296,3 +296,57 @@ def scan_models(models_dir=None, write=True):
         for item in unparsed + [{"script": "-", "problem": a} for a in ambiguous]:
             logger.warning(f"{item['script']}: {item['problem']}")
     return report, vsam_rows, out_rows
+
+
+# -----------------------------------------------------------------------------
+# cleanup-stage
+# -----------------------------------------------------------------------------
+def cleanup_stage(lay, dry_run=False, lock_timeout="2s"):
+    """
+    Drops the leftovers in schema sweep_stage of one layer's database. A staging table VISIBLE to another session was committed, so it is a leftover
+    (a running load's tables are created in its open transaction and are not visible yet): every table found is dropped (lock timeout: one that
+    cannot be locked is reported and skipped). Returns [{"table", "bytes", "status"}] with status FOUND / DROPPED / LOCKED.
+    """
+    from engine.core.sweep_common import lit, q, query_db_dicts, run_psql
+    from engine.pipeline.sweep_layers import use_layer, verify_database
+    out = []
+    with use_layer(lay):
+        verify_database(lay)
+        if not query_db_dicts("SELECT 1 AS x FROM pg_namespace WHERE nspname = 'sweep_stage'"):
+            return out
+        for r in query_db_dicts("SELECT c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                                "WHERE n.nspname = 'sweep_stage' AND c.relkind IN ('r', 'p') ORDER BY c.relname"):
+            try:             # the size needs a lock too: a table another session holds is listed with an unknown size (0), never blocks the command
+                size = run_psql(f"SET lock_timeout = {lit(lock_timeout)}; SELECT pg_total_relation_size({lit(q('sweep_stage') + '.' + q(r['t']))}::regclass);",
+                                tuples_only=True, unaligned=True).strip().splitlines()[-1]
+                size = int(size)
+            except (RuntimeError, ValueError, IndexError):
+                size = 0
+            row = {"table": r["t"], "bytes": size, "status": "FOUND"}
+            if not dry_run:
+                try:
+                    run_psql(f"SET lock_timeout = {lit(lock_timeout)}; DROP TABLE IF EXISTS {q('sweep_stage')}.{q(r['t'])};")
+                    row["status"] = "DROPPED"
+                except RuntimeError as e:
+                    row["status"] = "LOCKED"
+                    row["error"] = str(e)[:200]
+            out.append(row)
+    return out
+
+
+def cleanup_stage_cmd(layer=None, all_layers=False, dry_run=False, lock_timeout="2s"):
+    """CLI of `layers cleanup-stage`: lists, drops, prints the freed space; 0 when nothing is left behind (a dry run always 0)."""
+    layers = chain() if all_layers else [get_layer(layer)]
+    left = 0
+    for lay in layers:
+        rows = cleanup_stage(lay, dry_run, lock_timeout)
+        print(f"== {lay.name} ({lay.database}): sweep_stage ==")
+        if not rows:
+            print("   nothing in sweep_stage")
+            continue
+        for r in rows:
+            print(f"   {r['status']:<8} {r['table']:<44} {r['bytes'] / (1024 * 1024):>10,.1f} MB" + (f"  {r['error']}" if r.get("error") else ""))
+        freed = sum(r["bytes"] for r in rows if r["status"] == "DROPPED")
+        print(f"   {'would free' if dry_run else 'freed'} {(sum(r['bytes'] for r in rows) if dry_run else freed) / (1024 * 1024):,.1f} MB in {len(rows)} table(s)")
+        left += sum(1 for r in rows if r["status"] == "LOCKED")
+    return 1 if left else 0

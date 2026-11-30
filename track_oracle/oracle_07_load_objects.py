@@ -148,7 +148,7 @@ def get_existing_catalog_objects():
             "FROM pg_constraint c "
             "JOIN pg_namespace n ON n.oid = c.connamespace "
             "JOIN pg_class cl ON cl.oid = c.conrelid "
-            "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_meta')"
+            "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')"
         )
         for r in query_db_dicts(sql_cons):
             s = r["s"].lower()
@@ -167,7 +167,7 @@ def get_existing_catalog_objects():
             "JOIN pg_class i ON i.oid = x.indexrelid "
             "JOIN pg_class cl ON cl.oid = x.indrelid "
             "JOIN pg_namespace n ON n.oid = cl.relnamespace "
-            "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_meta')"
+            "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')"
         )
         for r in query_db_dicts(sql_idx):
             s = r["s"].lower()
@@ -185,7 +185,7 @@ def get_existing_catalog_objects():
         sql_views = (
             "SELECT LOWER(table_schema) AS s, LOWER(table_name) AS v "
             "FROM information_schema.views "
-            "WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_meta')"
+            "WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')"
         )
         for r in query_db_dicts(sql_views):
             s = r["s"].lower()
@@ -196,7 +196,7 @@ def get_existing_catalog_objects():
         sql_trg = (
             "SELECT LOWER(trigger_schema) AS s, LOWER(event_object_table) AS t, LOWER(trigger_name) AS trg "
             "FROM information_schema.triggers "
-            "WHERE trigger_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_meta')"
+            "WHERE trigger_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')"
         )
         for r in query_db_dicts(sql_trg):
             s = r["s"].lower()
@@ -229,7 +229,7 @@ def sync_identity_sequences():
             SELECT table_schema, table_name, column_name
             FROM information_schema.columns
             WHERE is_identity = 'YES'
-              AND table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_meta')
+              AND table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')
         ) LOOP
             v_seq := pg_get_serial_sequence(quote_ident(r.table_schema) || '.' || quote_ident(r.table_name), r.column_name);
             IF v_seq IS NOT NULL THEN
@@ -264,7 +264,7 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
     if sel.table_selectors:
         try:
             cat = query_db_dicts("SELECT table_schema AS s, table_name AS t FROM information_schema.tables "
-                                 "WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_meta', 'sweep_delta')")
+                                 "WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta', 'sweep_delta')")
         except RuntimeError as e:
             logger.error(f"Cannot validate the selectors: {e}")
             return False
@@ -654,7 +654,7 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
             "LEFT JOIN pg_constraint c ON c.conrelid = cl.oid "
             "LEFT JOIN pg_index x ON x.indrelid = cl.oid "
             "LEFT JOIN pg_class i ON i.oid = x.indexrelid "
-            "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_meta') "
+            "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta') "
             "GROUP BY n.nspname ORDER BY 1"
         )
         catalog_summary = query_db_dicts(sql_counts)

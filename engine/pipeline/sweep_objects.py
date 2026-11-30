@@ -26,7 +26,7 @@ from engine.core.sweep_merge import atomic_write_csv
 logger = get_logger("sweep_objects", to_file=False)
 
 CREATE_ORDER = ("type", "sequence", "function", "procedure", "view", "materialized_view", "trigger")
-SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "sweep_ctl", "sweep_delta", "sweep_meta")
+SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "sweep_ctl", "sweep_delta", "sweep_stage", "sweep_meta")
 ORACLE_TO_TYPE = {"FUNCTION": "function", "PROCEDURE": "procedure", "TYPE": "type", "MATERIALIZED VIEW": "materialized_view"}
 
 

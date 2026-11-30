@@ -85,3 +85,53 @@ def test_layers_subcommands_sync_manifests_and_apply_objects_parse_and_chain_has
     out = subprocess.run([sys.executable, str(sweep.BASE_DIR / "sweep.py"), "chain", "--help"], capture_output=True, text=True)
     assert "--skip-objects" in out.stdout
     assert pytest is not None
+
+
+def test_staging_flags_are_on_load_data_promote_and_chain_and_layers_cleanup_stage_parses():
+    for argv in (["oracle", "load-data"], ["vsam", "load-data"], ["promote"], ["chain"]):
+        out = subprocess.run([sys.executable, "sweep.py", *argv, "--help"], cwd=sweep.BASE_DIR, capture_output=True, text=True)
+        assert out.returncode == 0 and "--staging {auto,cluster,temp}" in out.stdout and "--staging-min-mb" in out.stdout, argv
+    out = subprocess.run([sys.executable, "sweep.py", "layers", "cleanup-stage", "--help"], cwd=sweep.BASE_DIR, capture_output=True, text=True)
+    assert out.returncode == 0 and "--all-layers" in out.stdout and "--dry-run" in out.stdout and "--lock-timeout" in out.stdout and "--layer" in out.stdout
+
+
+def test_the_staging_flags_are_forwarded_to_the_load_steps_flag_beats_env_beats_default(monkeypatch):
+    import engine.pipeline.sweep_loadpipe as lp
+    seen = []
+    monkeypatch.setattr(sweep, "run_or_bg", lambda name, cmd, bg=False: seen.append((name, cmd)))
+    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "sweep_layers.json"))
+    for track, name in (("oracle", "oracle_06_load_data"), ("vsam", "vsam_06_load_data")):
+        monkeypatch.setattr(sys, "argv", ["sweep.py", track, "load-data", "--layer", "bronze", "--staging", "cluster", "--staging-min-mb", "12.5"])
+        try:
+            sweep.main()
+        except SystemExit:
+            pass
+        n, cmd = seen[-1]
+        assert n == name and cmd[cmd.index("--staging") + 1] == "cluster" and cmd[cmd.index("--staging-min-mb") + 1] == "12.5"
+    monkeypatch.setattr(sys, "argv", ["sweep.py", "oracle", "load-data", "--layer", "bronze"])
+    try:
+        sweep.main()
+    except SystemExit:
+        pass
+    assert "--staging" not in seen[-1][1] and "--staging-min-mb" not in seen[-1][1]              # nothing given: env / default are applied inside the step
+    monkeypatch.setenv("SWEEP_STAGING", "temp")
+    assert lp.staging_settings(None, None)[0] == "temp" and lp.staging_settings("cluster", None)[0] == "cluster"
+
+
+def test_promote_and_chain_pass_the_staging_options_on(monkeypatch):
+    import engine.pipeline.sweep_promote as sp
+    got = {}
+    monkeypatch.setattr(sp, "promote", lambda *a, **kw: (got.__setitem__("promote", kw), ([], 0))[1])
+    monkeypatch.setattr(sp, "run_chain", lambda **kw: got.__setitem__("chain", kw) or 0)
+    monkeypatch.setattr(sys, "argv", ["sweep.py", "promote", "--from", "bronze", "--to", "silver", "--staging", "temp", "--staging-min-mb", "3"])
+    try:
+        sweep.main()
+    except SystemExit:
+        pass
+    assert got["promote"]["staging"] == "temp" and got["promote"]["staging_min_mb"] == 3
+    monkeypatch.setattr(sys, "argv", ["sweep.py", "chain", "--skip-load", "--staging", "cluster", "--staging-min-mb", "9"])
+    try:
+        sweep.main()
+    except SystemExit:
+        pass
+    assert got["chain"]["staging"] == "cluster" and got["chain"]["staging_min_mb"] == 9

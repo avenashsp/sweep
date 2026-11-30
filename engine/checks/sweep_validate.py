@@ -204,7 +204,7 @@ PART_OK, PART_ROWCOUNT, PART_MISSING = "OK", "ROWCOUNT_MISMATCH", "MISSING_IN_TA
 PART_EXTRA, PART_INDEX, PART_DEFAULT_ROWS = "EXTRA_IN_TARGET", "INDEX_MISMATCH", "DEFAULT_PARTITION_ROWS"
 PART_FAILURES = (PART_ROWCOUNT, PART_MISSING, PART_EXTRA, PART_INDEX)       # DEFAULT_PARTITION_ROWS is a warning, OK is OK
 PARTITION_COLUMNS = ["parent", "partition", "rows_source", "rows_target", "indexes_source", "indexes_target", "status", "note"]
-_NOT_USER_SCHEMAS = "('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_delta', 'sweep_meta')"
+_NOT_USER_SCHEMAS = "('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_delta', 'sweep_stage', 'sweep_meta')"
 
 
 def partition_children(dbname=None):

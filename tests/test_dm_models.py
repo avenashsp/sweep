@@ -21,7 +21,7 @@ SIX = au.AUDIT_NAMES
 # =============================================================== static: header, discovery, cleanups
 @pytest.mark.parametrize("name", NAMES)
 def test_every_model_has_a_script_a_note_and_a_runner_header(name):
-    assert (MODELS / f"{name}.py").is_file() and (MODELS / f"{name}.analysis.md").is_file()
+    assert (MODELS / f"{name}.py").is_file() and (MODELS / "analysis" / f"{name}.analysis.md").is_file()
     h = sm.parse_header(MODELS / f"{name}.py")
     assert h["name"] == name.lower() and h["outputs"] and h["delta_strategy"] in sm.STRATEGIES
     assert set(h) <= set(sm.HEADER_KEYS)

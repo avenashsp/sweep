@@ -1,4 +1,4 @@
-# SWEEP CLI Command Reference - VSAM Migration Track (v7.0.0)
+# SWEEP CLI Command Reference - VSAM Migration Track (v7.1.0)
 
 > **6.0.0:** Steps 05-07 need `--layer` (Step 06 only `--layer bronze`); VSAM 04 / 05 refuse gold / gold_backup without `--allow-ddl`; VSAM 01 has `--copybook`, VSAM 04 / 05 accept `--tables` / `--schemas`, VSAM 06 accepts `--file` / `--filename` / `--exclude-tables`; every step accepts `--dry-run`; targeted runs merge their outputs. Step 06 writes `sweep_ctl.vsam_load_log` (PK `uri, target_schema`, real URI), registers a delta per destination schema (a keyless snapshot replace is registered as a full copy) and loads again when a table it loaded into is empty. Step 04 never applies a key taken from the Step 03 profile. See [layers_and_promote.md](layers_and_promote.md) and [targeting_and_outputs.md](targeting_and_outputs.md).
 >
@@ -260,6 +260,8 @@ python3 -m track_vsam.vsam_05_apply_ddl
 
 ### Step 06: Schema-Segregated Streaming Ingestion & Dynamic Upsert (`load-data` / `load`)
 Since 5.4.0 the VSAM loader works exactly like the Oracle loader: temp staging tables, bulk `\copy`, set-based validation in SQL and **one transaction per file** (`track_vsam/vsam_06_pipeline.py`; shared helpers in `engine/pipeline/sweep_loadpipe.py`). A failed file leaves no partial data.
+
+**Staging (7.1.0):** the big staging tables (`_raw<i>`, `_s<i>`, `_ex<i>`) are TEMP tables on the instance's local disk (`--staging temp`) or UNLOGGED tables in `sweep_stage` on the cluster volume (`--staging cluster`); `--staging auto` (default) uses the cluster volume when the **sum of the compressed sizes of the files of the load group** is at least `--staging-min-mb` (default 256). See [Staging of big files](layers_and_promote.md).
 
 Per file, inside one `BEGIN ... COMMIT`:
 1. `\copy` the file into an all-text temp table (columns named after the table columns, using the Step 02 column map);
