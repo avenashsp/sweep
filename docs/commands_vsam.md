@@ -233,8 +233,14 @@ python3 -m track_vsam.vsam_04_generate_ddl --execute
 
 ---
 
-### Step 05: Apply Table DDL (`apply-ddl`)
-Deploys `sweep_meta.sql` (`sweep_ctl` and `sweep_meta` control schemas) and provisions all target schemas and bare tables in PostgreSQL from `track_vsam/outputs/gen_ddl/all_tables.sql`.
+### Step 05: Apply Table DDL and Primary Keys (`apply-ddl`)
+Deploys `sweep_meta.sql` (`sweep_ctl` and `sweep_meta` control schemas), provisions all target schemas and tables in PostgreSQL from `track_vsam/outputs/gen_ddl/all_tables.sql` and then **applies the copybook primary keys** (the Step 04 key fragments, `pk_<table>`). Since 7.1.0 this is the only place where VSAM tables are created and keyed: Step 06 only loads data.
+
+Two modes:
+* **default** - a key is applied only when Step 03 found that the data can carry it. A source whose key failed the profile (`pk_error`: duplicate keys, key column not in the file) gets **no key** (`PK_SKIPPED`, with the Step 03 message in the log and the `PrimaryKeys` sheet of the report) and Step 06 refuses that source, as before.
+* **`--force-pk`** - **every** copybook key is applied, whatever Step 03 found. The tables are empty, so the key goes on; a key the database refuses is reported `FAILED` (the step exits 1) and the table stays without a key. Pair it with `load-data --force-pk` (see Step 06).
+
+Idempotent: a table that already has a primary key is left as it is (`EXISTS`). `--tables`, `--schemas`, `--dry-run` and `--layer` work as for every step; gold and gold_backup refuse the step without `--allow-ddl`.
 
 ```bash
 # Apply table DDL across all schemas
@@ -245,6 +251,9 @@ python3 sweep.py vsam apply-ddl --bg
 
 # Skip re-deploying sweep_meta.sql control schema
 python3 sweep.py vsam apply-ddl --skip-meta
+
+# Apply EVERY copybook primary key, whatever the data looks like (pair with load-data --force-pk)
+python3 sweep.py vsam apply-ddl --force-pk
 
 # Standalone module equivalent (run from the repository root):
 python3 -m track_vsam.vsam_05_apply_ddl
@@ -271,7 +280,9 @@ Per file, inside one `BEGIN ... COMMIT`:
 5. row-count check `read = inserted + updated + unchanged + rejected + duplicates`, otherwise the file rolls back;
 6. rejected rows go to `sweep_ctl.load_rejects`, the `sweep_ctl.vsam_load_log` rows (with the S3 metadata) are written and the applied delta is registered, `COMMIT`.
 
-**Keys.** Only a primary key from the copybook KEY group (every key column an ACCEPTED match) or from `korg_overrides` is applied - never a guessed one. The key is applied to the destination tables before the load; if it cannot be applied (for example duplicates in the data, or key columns missing from the file) that is an **error**: the source is not loaded (Step 03 reports `PK_ERROR`, Step 06 fails the file). A file without a copybook is loaded **without** a key.
+**Keys.** Only a primary key from the copybook KEY group (every key column an ACCEPTED match) or from `korg_overrides` is applied - never a guessed one. The key is applied to the destination tables by **Step 05** (Step 06 never creates a table and never adds a key: a table that does not exist, or whose copybook key is not applied, fails with "run Step 05 first" - it is never silently loaded as a keyless snapshot); if it cannot be applied (for example duplicates in the data, or key columns missing from the file) that is an **error**: the source is not loaded (Step 03 reports `PK_ERROR`, Step 06 fails the file). A file without a copybook is loaded **without** a key.
+
+**`--force-pk` (Step 05 + Step 06).** The default refuses a source whose key the data cannot carry. With `apply-ddl --force-pk` every copybook key is applied first, and `load-data --force-pk` then loads each file through the normal keyed path: the **eligible records are loaded** and the key violations are **rejected to `sweep_ctl.load_rejects`** with the reason (a blank / NULL / placeholder key column: `PK_BLANK` / `PK_SENTINEL`; an empty record: `ALL_NULL`; a duplicate key inside the file: the **last** record wins and the earlier ones are `DUP_IN_FILE`). A file that does not have the key column at all is **skipped** (every record would violate the key). A **table without a primary key is not loaded at all** (no truncate, no snapshot replace): its files are reported `SKIPPED`. `--force-pk` is also accepted by `run-all`.
 
 **Keyed tables** are upserted: `INSERT ... ON CONFLICT (key) DO UPDATE ... WHERE (table columns) IS DISTINCT FROM (file columns)`, so only rows that actually differ are updated (`inserted`, `updated`, `unchanged` are counted separately). Rows missing from a newer snapshot are **never deleted**.
 
@@ -312,7 +323,7 @@ PostgreSQL **16 or later** is required (`pg_input_is_valid`); the loader stops w
 - **With copybook and korg column**: Segregates records and inserts them into mapped schemas based on korg values. Unmapped/inactive schemas are routed to `bcs`.
 
 ```bash
-# Apply PKs to fresh tables, validate records, dynamic upsert (4 workers, background)
+# Validate records and dynamic upsert into the tables and keys made by Step 05 (4 workers, background)
 python3 sweep.py vsam load-data --workers 4 --bg
 
 # Smoke test: Ingest only the first 2 files
@@ -400,9 +411,9 @@ python3 sweep.py vsam load-data --workers 4 --bg
 ```
 
 ### Recipe 2: Initial Load followed by Delta Loads
-Primary keys are applied before the first load, so later snapshots upsert:
+Primary keys are applied by Step 05 before the first load, so later snapshots upsert:
 ```bash
-# Step 1: initial load (PKs applied to fresh tables)
+# Step 1: initial load (into the tables and keys made by Step 05)
 python3 sweep.py vsam load-data --workers 4 --bg
 
 # Step 2: validate ingested row counts

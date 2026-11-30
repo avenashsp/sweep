@@ -107,6 +107,8 @@ metadata, per-table DDL fragments) and leaves every other entry untouched; a run
 | 7 | `load-obj` (PK, indexes, FK, views, triggers) | `validate` |
 | 8 | `validate` | n/a |
 
+VSAM (7.1.0): Step 05 `apply-ddl` creates the tables **and applies the copybook primary keys**; Step 06 `load-data` only loads data (it never creates a table or a key). Default: a key is not applied when Step 03 found that the data cannot carry it (Step 06 then refuses that source). `--force-pk` (Step 05, Step 06, `run-all`): every copybook key is applied, the eligible records are loaded and the key violations are rejected to `sweep_ctl.load_rejects`; a table without a primary key is not loaded. Each VSAM step ends its log with a summary of the real counts (docs/commands_vsam.md).
+
 ## Layout
 
 ```

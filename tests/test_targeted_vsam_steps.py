@@ -296,3 +296,129 @@ def test_vsam_bronze_loader_has_no_fe_rules_unknown_column_fails_and_dry_run_say
     _rule("ignore-column", "effective_date")                                                                 # a rules row in bronze is never applied
     assert run(d, env, "vsam_06_load_data", "--dry-run", check=False).returncode != 0
     assert run(d, env, "vsam_06_load_data", check=False).returncode != 0
+
+
+# ================================================================ 7.1.0: Step 05 applies the keys, Step 06 only loads, --force-pk, the end-of-log summaries
+import re  # noqa: E402
+
+import engine.core.sweep_common as sc  # noqa: E402
+
+
+def _db(env, sql):
+    return sc.run_psql(sql, dbname=env["PGDATABASE"], tuples_only=True, unaligned=True)
+
+
+def _pks(env, table):
+    return int(_db(env, f"SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid WHERE i.indisprimary AND c.relname = '{table}'"))
+
+
+def _count(env, table):
+    schemas = [s for s in _db(env, f"SELECT table_schema FROM information_schema.tables WHERE table_name = '{table}'").split()]
+    return sum(int(_db(env, f'SELECT count(*) FROM "{s}"."{table}"')) for s in schemas)
+
+
+def summary_of(stdout, step):
+    """{label: value} of the 'SUMMARY - VSAM step N' block of a step's output."""
+    block = stdout.split(f"SUMMARY - VSAM step {step}")[-1]
+    out = {}
+    for line in block.splitlines()[2:]:
+        m = re.match(r"^\s+(.+?) \.{2,} (.+)$", line)
+        if m:
+            out[m.group(1).strip()] = m.group(2).strip()
+        elif line.strip().startswith("=") and out:
+            break
+    return out
+
+
+def _ach_with_duplicates(data):
+    hdr = ["status_code", "b_korg", "amount", "account_number", "effective_date"]
+    rows_ = [["A", "104" if i % 2 else "112", i * 1.5, 1000 + i, "2024-01-01"] for i in range(1, 9)]
+    rows_ += [["A", "104", 99.5, 1001, "2024-01-01"], ["A", "112", 98.5, 1002, "2024-01-01"]]          # the keys of row 1 and row 2 again
+    _write_csv(data / "FDICSWP_FDIC_ACHFILE_FLAT_20240101.csv", hdr, rows_)
+
+
+def _steps_to(d, env, last, **extra):
+    outs = {}
+    for n, step in enumerate(STEPS[:last], 1):
+        r = run(d, env, step, *extra.get(step, ()))
+        outs[n] = r.stdout
+    return outs
+
+
+def test_step_05_applies_the_copybook_key_and_step_06_only_loads(repo):
+    d, data, env = repo
+    outs = _steps_to(d, env, 5)
+    assert _pks(env, "stg_achfile_v") >= 1 and _pks(env, "stg_bcsxref_rec_v") == 0           # the copybook key is applied by Step 05; a keyless source has none
+    s5 = summary_of(outs[5], 5)
+    assert int(s5["PKs applied"]) >= 1 and int(s5["tables applied"]) >= 2 and int(s5["schemas applied"]) >= 1
+    r = run(d, env, "vsam_06_load_data")
+    assert _count(env, "stg_achfile_v") == 10 and _count(env, "stg_bcsxref_rec_v") == 5
+    s6 = summary_of(r.stdout, 6)
+    assert int(s6["total s3 files"]) == int(s6["loaded"]) + int(s6["failed"]) + int(s6["skipped"]) and s6["loaded"] == "2" and s6["failed"] == "0"
+    assert int(s6["total rows"]) == int(s6["inserted"]) + int(s6["updated"]) + int(s6["skipped (unchanged)"]) + int(s6["rejected"]) == 15
+    assert s6["inserted"] == "15" and s6["rejected"] == "0"                                  # the summary equals what is in the tables
+
+
+def test_step_06_never_creates_a_table_or_a_key(repo):
+    d, data, env = repo
+    _steps_to(d, env, 4)
+    r = run(d, env, "vsam_06_load_data", check=False)
+    out = r.stdout + r.stderr
+    assert r.returncode != 0 and "run Step 05" in out and _db(env, "SELECT count(*) FROM information_schema.tables WHERE table_name = 'stg_achfile_v'") == "0"
+    run(d, env, "vsam_05_apply_ddl")
+    for s in _db(env, "SELECT table_schema FROM information_schema.tables WHERE table_name = 'stg_achfile_v'").split():
+        _db(env, f'ALTER TABLE "{s}".stg_achfile_v DROP CONSTRAINT IF EXISTS pk_stg_achfile_v')
+    r = run(d, env, "vsam_06_load_data", check=False)
+    assert "is not applied: run Step 05" in r.stdout + r.stderr and _pks(env, "stg_achfile_v") == 0 and _count(env, "stg_achfile_v") == 0       # NOT loaded as a snapshot
+    assert _count(env, "stg_bcsxref_rec_v") == 5                                                 # the keyless table is still loaded (default: snapshot replace)
+
+
+def test_default_mode_applies_no_key_when_the_data_cannot_carry_it_and_step_06_refuses_the_source(repo):
+    d, data, env = repo
+    _ach_with_duplicates(data)
+    outs = _steps_to(d, env, 5)
+    assert _pks(env, "stg_achfile_v") == 0 and "PK_SKIPPED" in outs[5]
+    s5 = summary_of(outs[5], 5)
+    assert any(k.startswith("PKs not applied") for k in s5)
+    r = run(d, env, "vsam_06_load_data", check=False)
+    assert _count(env, "stg_achfile_v") == 0 and "cannot be applied" in r.stdout + r.stderr
+    assert _count(env, "stg_bcsxref_rec_v") == 5
+
+
+def test_force_pk_applies_every_key_and_loads_the_eligible_records_rejecting_the_violations(repo):
+    d, data, env = repo
+    _ach_with_duplicates(data)
+    _steps_to(d, env, 4)
+    r5 = run(d, env, "vsam_05_apply_ddl", "--force-pk")
+    assert _pks(env, "stg_achfile_v") >= 1 and "PK_SKIPPED" not in r5.stdout
+    r = run(d, env, "vsam_06_load_data", "--force-pk")
+    assert _count(env, "stg_achfile_v") == 8                                                    # the eligible records (last record of a duplicated key wins)
+    assert _db(env, "SELECT count(*) FROM sweep_ctl.load_rejects WHERE reason = 'DUP_IN_FILE' AND target_table = 'stg_achfile_v'") == "2"
+    s6 = summary_of(r.stdout, 6)
+    assert s6["inserted"] == "8" and s6["rejected"] == "2"                                       # rejected = every record that went to load_rejects
+    assert int(s6["total rows"]) == int(s6["inserted"]) + int(s6["updated"]) + int(s6["skipped (unchanged)"]) + int(s6["rejected"])
+    assert _count(env, "stg_bcsxref_rec_v") == 0                                        # --force-pk: a table without a primary key is NOT loaded (no snapshot replace)
+    assert s6["skipped"] == "1" and "no primary key" in r.stdout
+
+
+
+def test_the_summaries_of_steps_1_to_4_report_the_real_numbers(repo):
+    d, data, env = repo
+    outs = _steps_to(d, env, 4)
+    cbdir = d / "track_vsam" / "inputs" / "copybooks"
+    s1 = summary_of(outs[1], 1)
+    assert int(s1["copybooks in inputs"]) == len(list(cbdir.glob("*.txt"))) + len(list(cbdir.glob("*.cbl"))) + len(list(cbdir.glob("*.cob")))
+    assert int(s1["copybooks with keys"]) == int(s1["single"]) + int(s1["composite"]) >= 1                                           # the ACH copybook has a key
+    assert int(s1["copybooks in inputs"]) == int(s1["copybooks with keys"]) + int(s1["copybooks without keys"]) + int(s1.get("copybooks that failed to parse", 0))
+    assert int(s1["fields extracted"]) >= 1
+    s2 = summary_of(outs[2], 2)
+    assert s2["files in S3"] == "2" and int(s2["files mapped"]) + int(s2["files not mapped"]) == 2 and s2["total file size"].endswith(" MB")
+    assert s2["tables to be loaded with data"] == "2"
+    assert sum(int(v) for k, v in s2.items() if k not in ("files in S3", "total file size", "files mapped", "files not mapped", "tables to be loaded with data")) == 2
+    s3 = summary_of(outs[3], 3)
+    assert s3["files profiled"] == "2" and int(s3["files with PK"]) == int(s3["candidate"]) + int(s3["copybook"])
+    assert int(s3["PK passed files"]) + int(s3["PK failed files"]) == int(s3["copybook"]) and int(s3["copybook"]) >= 1            # a file with no key is neither passed nor failed
+    s4 = summary_of(outs[4], 4)
+    assert int(s4["tables generated"]) >= 2 and int(s4["schemas generated"]) >= 1 and 1 <= int(s4["PKs generated"]) <= int(s4["tables generated"])
+    for n in (1, 2, 3, 4):
+        assert outs[n].rstrip().splitlines()[-1].lstrip().startswith("=")                                                    # the summary is the last thing of the log

@@ -357,13 +357,14 @@ def main():
     else:
         logger.info("Dry run complete. Use --execute or 'sweep.py vsam apply-ddl' to provision tables.")
 
-    log_summary(logger, Path(__file__).name, [
-        ('schemas generated', len(per_schema_pre)),
-        ('tables generated', sum(len(v) for v in per_schema_pre.values())),
-        ('tables with PK constraint', sum(len(v) for v in per_schema_post.values())),
-        ('tables skipped', sum(1 for r in report if r['status'] != 'DDL_OK')),
-        ('execution mode', 'LIVE EXECUTE' if args.execute else 'DRY RUN'),
-    ])
+    # distinct (schema, table) pairs of THIS run: a table that several sources feed is one table, and its key is one key
+    items = [("schemas generated", len({sc for sc, _ in frag_pre})),
+             ("tables generated", len(frag_pre)),
+             ("PKs generated", len(frag_post))]
+    n_skipped = sum(1 for r in report if r["status"] not in ("DDL_OK", "DDL_OK (NO_PK)"))
+    if n_skipped:
+        items.append(("sources skipped (no columns)", n_skipped))
+    log_summary(logger, f"VSAM step 4 ({Path(__file__).name})", items)
 
 
 if __name__ == "__main__":

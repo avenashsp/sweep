@@ -907,6 +907,7 @@ def main():
                 "pk_type": result["pk_type"],
                 "pk_cols": ", ".join(result["pk_cols"]),
                 "pk_valid": "YES" if result["pk_valid"] else "NO",
+                "pk_origin": "COPYBOOK" if result.get("extracted_pk_cols") else ("CANDIDATE" if result.get("candidate_pk_cols") else "NONE"),
                 "copybook": copybook_display,
                 "schema_col": schema_col_name,
                 "schema_col_is_pk": result.get("schema_col_is_pk", "NO_SCHEMA_COL"),
@@ -974,25 +975,24 @@ def main():
         "TypeIssues": type_issue_rows if type_issue_rows else [{"info": "No type issues found"}]
     })
 
-    passed = sum(1 for r in gate_rows if r["pk_valid"] == "YES")
-    failed = sum(1 for r in gate_rows if r["pk_valid"] == "NO")
-    with_schema_col = sum(1 for r in gate_rows if r["schema_col"] and r["schema_col"] != "NONE")
-    schema_col_pk = sum(1 for r in gate_rows if "PK" in r.get("schema_col_is_pk", "") and "NOT" not in r.get("schema_col_is_pk", ""))
-
     logger.info(f"Type Gate Complete: {len(gate_rows)} total file version(s) evaluated across {total} source table(s).")
     logger.info(f"Output CSV   : {OUT / 'vsam_03_type_gate_status.csv'}")
     logger.info(f"Excel Report : {report_file}")
 
-    log_summary(logger, Path(__file__).name, [
-        ('source tables profiled', total),
-        ('total S3 files analyzed', len(gate_rows)),
-        ('PK verified (unique) files', passed),
-        ('PK failed files', failed),
-        ('schema col detected files', with_schema_col),
-        ('schema col in PK files', schema_col_pk),
-        ('type issue columns', len(type_issue_rows)),
+    # PK passed / failed count only the files that HAVE a copybook key (a file with no key, or only a data-discovered candidate that is never applied, is neither)
+    copybook_files = [r for r in gate_rows if r.get("pk_origin") == "COPYBOOK"]
+    candidate_files = [r for r in gate_rows if r.get("pk_origin") == "CANDIDATE"]
+    with_korg = sum(1 for r in gate_rows if r["schema_col"] and r["schema_col"] not in ("NONE", "NO_KORG"))
+    log_summary(logger, f"VSAM step 3 ({Path(__file__).name})", [
+        ("files profiled", len(gate_rows)),
+        ("files with PK", len(copybook_files) + len(candidate_files)),
+        ("  candidate", len(candidate_files)),
+        ("  copybook", len(copybook_files)),
+        ("PK passed files", sum(1 for r in copybook_files if r["pk_valid"] == "YES")),
+        ("PK failed files", sum(1 for r in copybook_files if r["pk_valid"] != "YES")),
+        ("files with korg col", with_korg),
+        ("columns with type issues", len(type_issue_rows)),
     ])
-
 
 if __name__ == "__main__":
     sys.exit(0 if main() is not False else 1)

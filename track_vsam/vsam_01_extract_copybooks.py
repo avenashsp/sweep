@@ -112,6 +112,7 @@ def main():
     cb_files = sorted(copybook_dir.glob("*.txt")) + sorted(copybook_dir.glob("*.cbl")) + sorted(copybook_dir.glob("*.cob"))
     logger.info(f"Found {len(cb_files)} copybook files in {copybook_dir}")
     validate_or_exit(sel.validate_copybooks, [c.name for c in cb_files], logger=logger)
+    n_in_inputs = len(cb_files)
     cb_files = [c for c in cb_files if sel.matches_copybook(c.name)]
     if sel.dry_run:
         for cb in cb_files:
@@ -187,17 +188,23 @@ def main():
     })
     logger.info(f"Excel Report: {report_file}")
 
-    log_summary(logger, Path(__file__).name, [
-        ('copybooks processed', len(summary_rows)),
-        ('total fields extracted', len(all_rows)),
-        ('copybooks with keys', sum(1 for r in summary_rows if r['key_type'] not in ('NONE','ERROR'))),
-        ('composite keys', sum(1 for r in summary_rows if 'COMPOSITE' in r['key_type'])),
-    ])
-
     # Any copybook that failed to parse leaves downstream DDL/type mapping incomplete.
     failed = [r["copybook_file"] for r in summary_rows if r["key_type"] == "ERROR"]
     if failed:
         logger.error(f"{len(failed)} copybook(s) failed to parse: {', '.join(failed[:10])}")
+
+    n_single = sum(1 for r in summary_rows if r["key_type"] == "SINGLE")
+    n_composite = sum(1 for r in summary_rows if r["key_type"].startswith("COMPOSITE"))
+    n_error = sum(1 for r in summary_rows if r["key_type"] == "ERROR")
+    items = [("copybooks in inputs", n_in_inputs),
+             ("fields extracted", sum(1 for r in all_rows if r["is_filler"] == "NO")),
+             ("copybooks with keys", n_single + n_composite),
+             ("  single", n_single),
+             ("  composite", n_composite),
+             ("copybooks without keys", sum(1 for r in summary_rows if r["key_type"] == "NONE"))]
+    if n_error:
+        items.append(("copybooks that failed to parse", n_error))
+    log_summary(logger, f"VSAM step 1 ({Path(__file__).name})", items)
     return not failed
 
 

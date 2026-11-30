@@ -135,3 +135,25 @@ def test_promote_and_chain_pass_the_staging_options_on(monkeypatch):
     except SystemExit:
         pass
     assert got["chain"]["staging"] == "cluster" and got["chain"]["staging_min_mb"] == 9
+
+
+def test_force_pk_is_accepted_by_vsam_apply_ddl_load_data_and_both_run_all_commands_and_forwarded(monkeypatch):
+    for argv in (["vsam", "apply-ddl"], ["vsam", "load-data"], ["vsam", "run-all"], ["run-all"]):
+        out = subprocess.run([sys.executable, "sweep.py", *argv, "--help"], cwd=sweep.BASE_DIR, capture_output=True, text=True)
+        assert out.returncode == 0 and "--force-pk" in out.stdout, argv
+    seen = []
+    monkeypatch.setattr(sweep, "run_or_bg", lambda name, cmd, bg=False: seen.append((name, cmd)))
+    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "sweep_layers.json"))
+    for argv, name in ((["vsam", "apply-ddl", "--layer", "bronze", "--force-pk"], "vsam_05_apply_ddl"), (["vsam", "load-data", "--layer", "bronze", "--force-pk"], "vsam_06_load_data")):
+        monkeypatch.setattr(sys, "argv", ["sweep.py", *argv])
+        try:
+            sweep.main()
+        except SystemExit:
+            pass
+        assert seen[-1][0] == name and "--force-pk" in seen[-1][1]
+    monkeypatch.setattr(sys, "argv", ["sweep.py", "vsam", "apply-ddl", "--layer", "bronze"])
+    try:
+        sweep.main()
+    except SystemExit:
+        pass
+    assert "--force-pk" not in seen[-1][1]                                                        # default: today's rule

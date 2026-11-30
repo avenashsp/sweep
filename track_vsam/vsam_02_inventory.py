@@ -419,11 +419,13 @@ def main():
         logger.info(f"Targeted run ({sel.describe()}): {len(selected_units)} logical source(s)")
 
     # 2. Iterate across discovered folders
+    seen_files = []          # every candidate file found (all versions), for the end-of-step summary
     for folder in folders:
         fp = BASE / folder if folder else BASE
         local_files = [x for x in fp.iterdir() if x.is_file() and x.name.lower().endswith((".csv", ".csv.gz"))] if fp.exists() and fp.is_dir() else []
         folder_s3_files = s3_by_folder.get(folder, [])
         all_files = sorted(local_files + folder_s3_files, key=lambda x: x.name)
+        seen_files.extend(all_files)
 
         if not all_files:
             continue
@@ -906,13 +908,30 @@ def main():
     logger.info(f"Output CSVs : {OUT / 'vsam_02_inventory.csv'}, {OUT / 'vsam_02_load_matrix.csv'}, {OUT / 'vsam_02_latest_file_headers.csv'}")
     logger.info(f"Excel Report: {report_file}")
 
-    log_summary(logger, Path(__file__).name, [
-        ('files discovered', len(df)),
-        ('ready to load', sum(1 for r in inv if r['mapping_status'] == 'READY')),
-        ('review / unmapped', sum(1 for r in inv if r['mapping_status'] != 'READY')),
-        ('target table loads planned', len(lm)),
-        ('total volume (MB)', round(df['file_size_mb'].sum(), 2) if not df.empty and 'file_size_mb' in df.columns else 0),
-    ])
+    # a file is mapped when its source (company token + source file) is READY in the inventory (older versions follow their source)
+    ready_sources = {((r.get("company_token") or "").upper(), (r.get("source_filename") or "").upper())
+                     for r in inv if r.get("mapping_status") == "READY" and r.get("source_filename")}
+    n_mapped = 0
+    for f in seen_files:
+        parsed_f = parse_filename(f.name)
+        if parsed_f and (parsed_f[0].upper(), parsed_f[1].upper()) in ready_sources:
+            n_mapped += 1
+    total_bytes = sum(int(f.stat().st_size) for f in seen_files)
+    # tables that get data, grouped by the exact set of destination schemas they load into (bss00098 -> 098, bss01104 + bss01112 -> 104,112)
+    label = lambda sch: sch[-3:] if re.fullmatch(r"bss\d+", sch.lower()) else sch
+    by_group = defaultdict(set)
+    dests_of = defaultdict(set)
+    for l in (lm.to_dict("records") if not lm.empty else []):
+        dests_of[l["target_table"]].add(str(l["target_schema"]).lower())
+    for tbl, dests in dests_of.items():
+        by_group[",".join(sorted(label(d) for d in dests))].add(tbl)
+    summary = [("files in S3", len(seen_files)),
+               ("total file size", f"{total_bytes / (1024 ** 3):,.2f} GB" if total_bytes >= 1024 ** 3 else f"{total_bytes / (1024 ** 2):,.1f} MB"),
+               ("files mapped", n_mapped),
+               ("files not mapped", len(seen_files) - n_mapped),
+               ("tables to be loaded with data", len(dests_of))]
+    summary += [(f"  {g}", len(tbls)) for g, tbls in sorted(by_group.items(), key=lambda kv: (kv[0] != "bcs", kv[0]))]
+    log_summary(logger, f"VSAM step 2 ({Path(__file__).name})", summary)
 
 
 if __name__ == "__main__":
