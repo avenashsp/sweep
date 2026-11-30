@@ -116,7 +116,8 @@ def get_vsam_folders(s3_uri=None):
         except AWS_ERRORS as exc:
             logger.warning(f"S3 folder discovery failed for {s3_uri}: {exc}")
 
-    if not folders and BASE.exists():
+    # the local directories are a fallback for a run WITHOUT an S3 path only; with an S3 path and no sub-prefixes the files sit directly under it
+    if not folders and not (s3_uri and s3_uri.startswith("s3://")) and BASE.exists():
         folders = [d.name for d in BASE.iterdir() if d.is_dir() and not d.name.startswith((".", "__")) and d.name not in ("logs", "outputs", "reports", "inputs")]
 
     return folders if folders else [""]

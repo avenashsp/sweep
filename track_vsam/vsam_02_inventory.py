@@ -83,7 +83,8 @@ def discover_s3_files(s3_uri, folders):
         paginator = s3.get_paginator("list_objects_v2")
         logger.info(f"Listing S3 objects from bucket '{bucket_name}' prefix '{prefix}' (region: {AWS_REGION})...")
         for fld in folders:
-            fld_prefix = f"{prefix.rstrip('/')}/{fld}/".lstrip("/")
+            fld_prefix = "/".join(x for x in (prefix.strip("/"), (fld or "").strip("/")) if x)
+            fld_prefix = fld_prefix + "/" if fld_prefix else ""            # the folder "" is the prefix itself (files directly under it)
             for page in paginator.paginate(Bucket=bucket_name, Prefix=fld_prefix):
                 for obj in page.get("Contents", []):
                     key = obj["Key"]
@@ -534,7 +535,7 @@ def main():
                     "folder": folder, "s3_filename": p.name, "full_path": str(p),
                     "company_token": "", "source_company": "", "source_filename": "",
                     "version_date": "", "postgres_table": "", "key_columns": "",
-                    "target_schemas": "", "broker_name": "",
+                    "schema_name": "", "broker_name": "",
                     "has_header": "NO", "copybook_map": "NO_COPYBOOK", "korg_map": "NO_KORG",
                     "copybook_status": "NO", "table_name": "", "file_size_mb": 0,
                     "mapping_status": "REVIEW", "issues": "UNPARSEABLE_FILENAME"
@@ -786,6 +787,13 @@ def main():
         "target_schema", "broker", "target_table", "key_columns", "size_mb", "copybook_file", "copybook_map", "korg_map",
         "s3_last_modified", "s3_etag", "s3_size"
     ]
+
+    if not any(r.get("issues") != "UNPARSEABLE_FILENAME" for r in inv):          # nothing to inventory: say so, and write nothing
+        where = args.s3 or "the local folders"
+        logger.error(f"No VSAM CSV files found under {where} (folders searched: {', '.join(repr(f or '.') for f in folders)}"
+                     f"{'; ' + str(len(inv)) + ' file(s) with an unparseable name were ignored' if inv else ''}). "
+                     f"Check VSAM_S3_BUCKET / --s3 and the prefix; the files must be named <company>_<source>_<date>.csv[.gz].")
+        return False
 
     df = pd.DataFrame(inv) if inv else pd.DataFrame(columns=inv_cols)
     lm = pd.DataFrame(loads) if loads else pd.DataFrame(columns=lm_cols)
