@@ -20,6 +20,8 @@ Example: `view,bss01001,v_active,bss01001.customer;bss01001.v_base,oracle_dump,t
 packages and synonyms are listed in `layers/objects_untranslated.draft.csv`. The optional key `"objects": "apply" | "report"` of a layer in
 `sweep_layers.json` decides whether `apply-objects` creates (default) or only reports (default of the LAST layer, gold).
 
+The bronze manifest lists every VSAM **(active schema x table) pair** (all tables of the load matrix in every active schema + `bcs`), because Step 06 routes rows by `korg` to any active schema and Step 05 only provisions what the manifest lists.
+
 A layer only ever touches the tables of its own manifest. Create drafts with `python3 sweep.py layers init-manifests`
 (tables, partition children and objects) and `python3 sweep.py layers scan-models` (reads the `data_models/` headers), **review them**, and commit the
 reviewed manifests here (they contain no secrets). `python3 sweep.py layers sync-manifests --layer X` reads the layer's database and writes what exists

@@ -839,10 +839,22 @@ def main():
                 if tr.skip:
                     logger.warning(f"[DRY-RUN] SKIPPED {label}: table was dropped by an FE file (skip-table rule)")
                     continue
-                meta = load_table_meta(dests[0], t["target_table"])
-                if not meta["columns"]:
-                    logger.info(f"[DRY-RUN] {label}: table {dests[0]}.{t['target_table']} does not exist yet (run Step 05 first: Step 06 only loads data)")
+                # EVERY destination schema is checked, with the two checks resolve_table() makes in the real load (the table exists, the copybook key is applied)
+                expected = spec.get("expected_key") or []
+                bad = []
+                for d in dests:
+                    if not check_table_exists(d, t["target_table"]):
+                        bad.append(f"table {d}.{t['target_table']} does not exist: run Step 05 (python3 sweep.py vsam apply-ddl --layer <layer>) first; "
+                                   f"Step 06 only loads data")
+                    elif expected and not live_pk(d, t["target_table"]):
+                        bad.append(f"the primary key ({', '.join(expected)}) of {d}.{t['target_table']} is not applied: run Step 05 "
+                                   f"(python3 sweep.py vsam apply-ddl --layer <layer>) first; Step 06 only loads data")
+                if bad:
+                    problems += len(bad)
+                    for msg in bad:
+                        logger.error(f"[DRY-RUN] PROBLEM {label}: {msg}")
                     continue
+                meta = load_table_meta(dests[0], t["target_table"])
                 apply_fwd_rules(spec, meta["columns"], tr)
                 required = [n_ for n_, c_ in meta["columns"].items() if c_["notnull"] and not c_["hasdef"] and not c_["identity"]
                             and not c_["generated"] and n_ not in spec["present"]]

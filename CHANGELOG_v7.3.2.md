@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.3.2] - 2026-12-01
+
+### Fixed - VSAM Step 05 provisions every destination table; the Step 06 dry run reports the problem
+- `layers init-manifests`: the bronze manifest lists every VSAM **(active schema x table)** pair (the load-matrix tables in every active schema + `bcs`, from `get_all_active_schemas()`, the list Step 04 uses), so Step 05 provisions all of them (sample data: 150 Oracle + 140 VSAM rows). Silver / gold_backup / gold drafts are unchanged.
+- Step 06 `--dry-run` checks EVERY destination schema of each file (table exists, copybook key applied), logs one error per missing `schema.table` with the fix (run Step 05), counts them and exits non-zero. A dry run with 0 problems guarantees `resolve_table()` will not raise. `resolve_table()` stays strict.
+
+---
+
 ## [7.3.1] - 2026-12-01
 
 ### Changed - env files live in `env/`

@@ -76,6 +76,20 @@ def vsam_tables():
     return [(s, t, k) for (s, t), k in sorted(out.items())]
 
 
+def vsam_destination_tables():
+    """
+    [(schema, table, keyed)] of every table Step 04 generates, Step 05 provisions and Step 06 requires: every VSAM table of the load matrix in EVERY active
+    schema of the schema_mapping sheet + bcs (rows are routed by korg to any active schema, so each of them needs the table). The schema list is the SAME
+    function Step 04 uses (get_all_active_schemas); the keyed flag is the one of the table's load-matrix rows (upsert / replace as before).
+    """
+    from track_vsam.common_mapping import get_all_active_schemas
+    keyed = {}
+    for _s, t, k in vsam_tables():
+        keyed[t] = keyed.get(t, False) or k
+    schemas = [str(x).strip().lower() for x in get_all_active_schemas() if str(x).strip()]
+    return [(sc, t, keyed[t]) for sc in sorted(dict.fromkeys(schemas)) for t in sorted(keyed)]
+
+
 def oracle_partitions():
     """{(schema, table): [child names]} of every partitioned Oracle table, the names from the ONE naming function Step 04 uses (partition_child_names:
     one child per metadata row + the DEFAULT partition of a RANGE table without MAXVALUE)."""
@@ -98,7 +112,7 @@ def _row(track, schema, table, keyed, enabled=True, kind="table", parent=""):
 
 
 def draft_manifests():
-    """{layer: [rows]} per the layout: bronze = all Oracle + all VSAM; silver = all Oracle (VSAM / outputs come from review);
+    """{layer: [rows]} per the layout: bronze = all Oracle + every VSAM (active schema x table) pair; silver = all Oracle (VSAM / outputs come from review);
     gold_backup and gold = all Oracle (model outputs come from review)."""
     parts = oracle_partitions()
     ora = []
@@ -108,7 +122,7 @@ def draft_manifests():
             ora += [_row("oracle", s, child, k, kind="partition", parent=f"{s}.{t}") for child in parts[(s, t)]]
         else:
             ora.append(_row("oracle", s, t, k))
-    vsm = [_row("vsam", s, t, k) for s, t, k in vsam_tables()]
+    vsm = [_row("vsam", s, t, k) for s, t, k in vsam_destination_tables()]        # bronze: every (active schema x table) pair, as Step 04 generates it
     layers = [l.name for l in load_layers()]
     drafts = {}
     for name in layers:

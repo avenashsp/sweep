@@ -144,7 +144,8 @@ def test_dry_run_writes_nothing_in_every_step(repo):
     after = {str(p): p.read_bytes() for p in out.rglob("*") if p.is_file() and p.suffix in (".csv", ".json", ".sql")}
     assert before == after
     run(d, env, "vsam_05_apply_ddl", "--dry-run")
-    run(d, env, "vsam_06_load_data", "--dry-run")
+    r6 = run(d, env, "vsam_06_load_data", "--dry-run", check=False)           # Step 05 was only previewed: the tables do not exist -> problems, non-zero (7.3.2)
+    assert r6.returncode != 0 and "does not exist: run Step 05" in r6.stdout and "problem(s)" in r6.stdout
     run(d, env, "vsam_07_validate", "--dry-run")
     assert c.run_psql("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'bcs'", tuples_only=True, unaligned=True) == "0"
 
@@ -422,3 +423,16 @@ def test_the_summaries_of_steps_1_to_4_report_the_real_numbers(repo):
     assert int(s4["tables generated"]) >= 2 and int(s4["schemas generated"]) >= 1 and 1 <= int(s4["PKs generated"]) <= int(s4["tables generated"])
     for n in (1, 2, 3, 4):
         assert outs[n].rstrip().splitlines()[-1].lstrip().startswith("=")                                                    # the summary is the last thing of the log
+
+
+def test_vsam_dry_run_names_every_missing_destination_table_and_exits_non_zero(repo):
+    d, data, env = repo
+    _ENV[str(d)] = env
+    for step in STEPS[:6]:
+        run(d, env, step)
+    ok = run(d, env, "vsam_06_load_data", "--dry-run", check=False)
+    assert ok.returncode == 0 and " 0 problem(s)" in ok.stdout                                                # every destination table exists
+    _q("DROP TABLE bss01104.stg_achfile_v")                                                                   # ONE schema loses the table
+    bad = run(d, env, "vsam_06_load_data", "--dry-run", check=False)
+    assert bad.returncode != 0 and "PROBLEM" in bad.stdout and "stg_achfile_v does not exist" in bad.stdout and "run Step 05" in bad.stdout
+    assert " 0 problem(s)" not in bad.stdout

@@ -1,4 +1,4 @@
-# SWEEP CLI Command Reference - VSAM Migration Track (v7.3.1)
+# SWEEP CLI Command Reference - VSAM Migration Track (v7.3.2)
 
 > **7.2.0:** the VSAM **datatype standard** (copybook -> PostgreSQL types, data-driven `char(n)` / `date` / `timestamp` / `bigint` decisions, sentinel dates loaded as NULL, `POSSIBLE_BYTEA` review), the **`type_overrides` sheet** wired in (sheet > data > copybook) and **`--agile-mode cpy|infer`** for the AGILETIC source company - see [Datatype standard](#datatype-standard-copybook---postgresql-720) and [`--agile-mode`](#--agile-mode-cpyinfer-agiletic-source-company-720).
 
@@ -385,6 +385,8 @@ python3 sweep.py vsam load-data --dry-run
 python3 sweep.py vsam load-data --reload
 python3 sweep.py vsam load-data --max-rejects 25
 ```
+
+**Dry run (7.3.2).** `--dry-run` checks EVERY destination schema of every file (all active schemas + `bcs` for a korg-routed file) with the same two checks the real load makes: the table exists and the copybook key is applied where the file has one. A missing table or an unapplied key is a **problem**: logged at error level as `[DRY-RUN] PROBLEM ... table <schema>.<table> does not exist: run Step 05 ...` (one line per missing `schema.table`), counted in the final line `N file(s) checked, M problem(s)`, and the dry run exits non-zero. A dry run with 0 problems guarantees that the real load will not stop at "table does not exist". The bronze manifest drafted by `layers init-manifests` lists every (active schema x table) pair, so Step 05 provisions all of them (e.g. 140 tables, 130 keys on the sample data).
 
 PostgreSQL **16 or later** is required (`pg_input_is_valid`); the loader stops with a clear message otherwise.
 

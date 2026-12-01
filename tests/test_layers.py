@@ -137,11 +137,14 @@ def test_init_manifests_drafts_the_layer_layout(layers_file, tmp_path, monkeypat
     monkeypatch.setattr(lc, "META_TABLES_CSV", meta / "tables.csv")
     monkeypatch.setattr(lc, "META_CONSTRAINTS_CSV", meta / "cons.csv")
     monkeypatch.setattr(lc, "VSAM_OUTPUTS_DIR", out)
+    import track_vsam.common_mapping as cm
+    monkeypatch.setattr(cm, "get_all_active_schemas", lambda: ["bss01104", "bss00098", "bcs"])     # the list Step 04 provisions
     drafts = lc.init_manifests()
     assert set(drafts) == {"bronze", "silver", "gold_backup", "gold"}
     bronze = {(r["track"], r["schema"], r["table"]): r["promote_mode"] for r in sl.read_manifest("bronze")}
     assert bronze == {("oracle", "bss01001", "customer"): "upsert", ("oracle", "bss01001", "log"): "insert_only",
-                      ("vsam", "bss01104", "stg_ach_v"): "upsert", ("vsam", "bcs", "stg_xref_v"): "replace"}
+                      **{("vsam", sc, "stg_ach_v"): "upsert" for sc in ("bss01104", "bss00098", "bcs")},          # EVERY (active schema x table) pair
+                      **{("vsam", sc, "stg_xref_v"): "replace" for sc in ("bss01104", "bss00098", "bcs")}}
     for layer in ("silver", "gold_backup", "gold"):                                        # VSAM only in bronze until reviewed
         assert {r["track"] for r in sl.read_manifest(layer)} == {"oracle"}
     again = lc.init_manifests()                                                            # reviewed manifests are never overwritten

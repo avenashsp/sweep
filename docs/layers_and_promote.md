@@ -1,4 +1,4 @@
-# Medallion layers, promote and migrate (v7.3.1)
+# Medallion layers, promote and migrate (v7.3.2)
 
 SWEEP now fills **four PostgreSQL databases in ONE Aurora cluster**, one per layer, in a fixed chain:
 
@@ -59,7 +59,7 @@ A layer only ever touches the tables of **its own manifest** - tables the applic
 
 | Command | What it does |
 |---|---|
-| `python3 sweep.py layers init-manifests [--force]` | Drafts the manifests from the inventory: bronze = all Oracle + all VSAM, silver / gold_backup / gold = all Oracle. Existing (reviewed) manifests are kept unless `--force` (a `.bak` is kept). Keyed tables get `upsert`, keyless Oracle tables `insert_only`, keyless VSAM tables `replace`. A VSAM table counts as keyed when the Step 02 load matrix has a key for it **or** (when it has none) the Step 03 profile found a valid key - including the `AUTO_DISCOVERED` key of `--agile-mode infer` that Step 04 applies (7.2.0), which therefore drafts `upsert`, not `replace`. |
+| `python3 sweep.py layers init-manifests [--force]` | Drafts the manifests from the inventory: bronze = all Oracle + **every VSAM (active schema x table) pair** (the tables of the load matrix in every active schema of the `schema_mapping` sheet + `bcs`: the SAME list Step 04 generates and Step 06 requires, because rows are routed by `korg` to any active schema; e.g. 150 Oracle + 14 tables x 10 schemas = 140 VSAM rows), silver / gold_backup / gold = all Oracle. Existing (reviewed) manifests are kept unless `--force` (a `.bak` is kept). Keyed tables get `upsert`, keyless Oracle tables `insert_only`, keyless VSAM tables `replace`. A VSAM table counts as keyed when the Step 02 load matrix has a key for it **or** (when it has none) the Step 03 profile found a valid key - including the `AUTO_DISCOVERED` key of `--agile-mode infer` that Step 04 applies (7.2.0), which therefore drafts `upsert`, not `replace`. |
 | `python3 sweep.py layers scan-models [--models-dir <path>]` | Reads the data models of `data_models/` (default) - the `SWEEP_MODEL` header of each script is the truth, only a script without a header falls back to scanning the SQL inside its strings - and **drafts** `layers/silver_vsam_tables.draft.csv` (VSAM tables the models read) and `layers/model_output_tables.draft.csv` (tables they write), plus `layers/models_scan.json`. Drafts have `enabled=false`; **nothing is applied automatically** - a person reviews them and copies the rows they accept into the manifests. The scripts are only read, never run. `layers init-manifests` also writes these drafts from the headers, and `models_scan.json` lists outputs that collide with a loaded table (a model output must have its own name). See [data_models.md](data_models.md). |
 
 ### Partition children and objects (7.0.0)
