@@ -6,7 +6,7 @@ import engine.core.sweep_common as c
 
 
 def test_version_is_6_0_0():
-    assert c.__version__ == "7.3.0"
+    assert c.__version__ == "7.3.1"
 
 
 @pytest.mark.parametrize("line,expected", [
@@ -138,3 +138,13 @@ def test_user_facing_text_says_python3_not_python():
             if re.search(r"""["'`][^"'`]*\bpython (sweep|sweep_bg|-m|oracle|vsam)\b""", line):
                 bad.append(f"{f.name}:{n}: {line.strip()}")
     assert not bad, "\n".join(bad)
+
+
+def test_env_files_are_looked_up_in_env_first_then_the_project_root(tmp_path):
+    import engine.core.sweep_common as sc
+    (tmp_path / "env").mkdir()
+    assert sc.resolve_env_file("sweep.silver.env", tmp_path) == tmp_path / "env" / "sweep.silver.env"        # none exists: where to create it
+    (tmp_path / "sweep.silver.env").write_text("x")
+    assert sc.resolve_env_file("sweep.silver.env", tmp_path) == tmp_path / "sweep.silver.env"                # an older set-up in the root keeps working
+    (tmp_path / "env" / "sweep.silver.env").write_text("y")
+    assert sc.resolve_env_file("sweep.silver.env", tmp_path) == tmp_path / "env" / "sweep.silver.env"        # env/ wins

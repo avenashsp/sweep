@@ -1,4 +1,4 @@
-# SWEEP: Unified Data Migration Framework (v7.3.0)
+# SWEEP: Unified Data Migration Framework (v7.3.1)
 
 SWEEP migrates large financial datasets into **AWS RDS Aurora PostgreSQL** from two sources:
 
@@ -20,14 +20,14 @@ Since 6.0.0 the target is a **medallion chain of four databases in one Aurora cl
 
 ```bash
 pip install -r requirements.txt   # or: pip install -e .   (adds the `sweep` command)
-cp sweep.env.sample sweep.env     # single database: edit PGHOST, PGPASSWORD, S3 buckets, workers
+cp env/sweep.env.sample env/sweep.env     # single database: edit PGHOST, PGPASSWORD, S3 buckets, workers
 # layered setup: one git-ignored env file per layer (commit only the *.sample files)
 for l in bronze silver gold_backup gold; do cp sweep.$l.env.sample sweep.$l.env; done   # then edit each
 python3 sweep.py check            # pre-flight: deps, DB, AWS, S3, input files (exit 1 if unusable)
 ```
 
-`sweep.env` and `sweep.<layer>.env` hold credentials and are git-ignored. Never commit them. Variables already exported in your shell
-override `sweep.env`. Instead of `PGPASSWORD` you can use `~/.pgpass`, `PGSERVICE`, or `SWEEP_ALLOW_NO_PASSWORD=1`.
+`env/sweep.env` and `env/sweep.<layer>.env` (the `env/` folder at the project root; 7.3.1) hold credentials and are git-ignored; only the `*.sample` files are in git. The loader looks in `env/` first and then in the project root, so older set-ups keep working. Never commit them. Variables already exported in your shell
+override `env/sweep.env`. Instead of `PGPASSWORD` you can use `~/.pgpass`, `PGSERVICE`, or `SWEEP_ALLOW_NO_PASSWORD=1`.
 
 ## Usage
 
@@ -163,4 +163,4 @@ python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ 
 - [Targeted runs, merge-safe outputs, log tables](docs/targeting_and_outputs.md)
 - [Flag and environment reference](docs/flag_arguments.md)
 - [Sample outputs](docs/sweep_outputs.md)
-- [Changelog](CHANGELOG_v7.3.0.md)
+- [Changelog](CHANGELOG_v7.3.1.md)

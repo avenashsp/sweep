@@ -85,25 +85,25 @@ def cmd_check(args):
     if PGHOST and PGPORT:
         print(fmt_line("Host & Port", f"SUCCESS ({PGHOST}:{PGPORT})"))
     else:
-        print(fmt_line("Host & Port", "MISSING (PGHOST or PGPORT not set in sweep.env)"))
+        print(fmt_line("Host & Port", "MISSING (PGHOST or PGPORT not set in env/sweep.env)"))
 
     # Username
     if PGUSER:
         print(fmt_line("Username", f"SUCCESS ({PGUSER})"))
     else:
-        print(fmt_line("Username", "MISSING (PGUSER not set in sweep.env)"))
+        print(fmt_line("Username", "MISSING (PGUSER not set in env/sweep.env)"))
 
     # Target Database
     ssl_mode = os.getenv("PGSSLMODE", "prefer")
     if PGDATABASE:
         print(fmt_line("Target Database", f"SUCCESS ({PGDATABASE}) (SSL: {ssl_mode})"))
     else:
-        print(fmt_line("Target Database", "MISSING (PGDATABASE not set in sweep.env)"))
+        print(fmt_line("Target Database", "MISSING (PGDATABASE not set in env/sweep.env)"))
 
     # Connection Test
     check_ok = bool(psql_path)
     if not has_db_auth():
-        print(fmt_line("Connection", "FAILED (no credentials: set PGPASSWORD in sweep.env, or use ~/.pgpass / PGSERVICE)"))
+        print(fmt_line("Connection", "FAILED (no credentials: set PGPASSWORD in env/sweep.env, or use ~/.pgpass / PGSERVICE)"))
         check_ok = False
     else:
         try:
@@ -129,7 +129,7 @@ def cmd_check(args):
     elif oracle_b:
         print(fmt_line("Oracle S3 Bucket", f"WARNING (Invalid URI: {oracle_b})"))
     else:
-        print(fmt_line("Oracle S3 Bucket", "NOT CONFIGURED (ORACLE_S3_BUCKET not set in sweep.env)"))
+        print(fmt_line("Oracle S3 Bucket", "NOT CONFIGURED (ORACLE_S3_BUCKET not set in env/sweep.env)"))
 
     vsam_b = getattr(args, "s3", None) or VSAM_S3_BUCKET
     if vsam_b and vsam_b.startswith("s3://"):
@@ -137,7 +137,7 @@ def cmd_check(args):
     elif vsam_b:
         print(fmt_line("VSAM S3 Bucket", f"WARNING (Invalid URI: {vsam_b})"))
     else:
-        print(fmt_line("VSAM S3 Bucket", "NOT CONFIGURED (VSAM_S3_BUCKET not set in sweep.env)"))
+        print(fmt_line("VSAM S3 Bucket", "NOT CONFIGURED (VSAM_S3_BUCKET not set in env/sweep.env)"))
 
     # Test bucket for Boto3 / AWS CLI
     test_bucket = vsam_b if (vsam_b and vsam_b.startswith("s3://")) else (oracle_b if (oracle_b and oracle_b.startswith("s3://")) else None)

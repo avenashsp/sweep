@@ -1,4 +1,4 @@
-# Data models (v7.3.0) - `data_models/` and `sweep.py models`
+# Data models (v7.3.1) - `data_models/` and `sweep.py models`
 
 The data models are **Python scripts in this repository** (`data_models/<NN>_<name>.py` or `data_models/DM<nn>_<name>.py`). They run in **silver**, after the bronze -> silver promote and **before** the promote to gold_backup. The runner starts each script in
 its own subprocess and gives it only the silver credentials.
@@ -28,7 +28,7 @@ Every model runs as `python3 data_models/<file> [--execute] [--mode full|delta]`
 
 | Environment variable | Content |
 |---|---|
-| `PGHOST` `PGPORT` `PGUSER` `PGPASSWORD` `PGDATABASE` | libpq connection to the **silver** database (credentials from `sweep.silver.env` ONLY - every other `PG*` / `SWEEP_*` variable of the parent is dropped) |
+| `PGHOST` `PGPORT` `PGUSER` `PGPASSWORD` `PGDATABASE` | libpq connection to the **silver** database (credentials from `env/sweep.silver.env` ONLY - every other `PG*` / `SWEEP_*` variable of the parent is dropped) |
 | `PGOPTIONS` | `-c sweep.loader=fe_migration -c sweep.capture=<run_id>:<model>`: the session is a model session (`createdby_m` = `fe_migration`) and its DDL is captured (6.3.0) |
 | `SWEEP_LAYER` | `silver` |
 | `SWEEP_RUN_ID` | the run id (also written to `model_run_log` and the `load_history` rows) |

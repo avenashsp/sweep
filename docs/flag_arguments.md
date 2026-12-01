@@ -1,4 +1,4 @@
-# SWEEP Migration Framework - Complete CLI Flags Reference (v7.3.0)
+# SWEEP Migration Framework - Complete CLI Flags Reference (v7.3.1)
 
 Complete flags reference for all CLI commands and python scripts in the **SWEEP Unified Data Migration Framework** across both **Oracle** and **VSAM** tracks.
 
@@ -414,15 +414,15 @@ Details: [layers_and_promote.md](layers_and_promote.md).
 | `SWEEP_LOADER_TAG` | Set by the loaders (`dcc_migration`) for their worker processes: every psql session then runs with `-c sweep.loader=<tag>` (audit columns, see [audit_columns.md](audit_columns.md)); not meant to be set by hand | unset |
 | `SWEEP_MODELS_DIR` | Folder of the data models (`config/`, `work/`, `logs/` live below it) | `data_models/` |
 | `SWEEP_MODEL_TIMEOUT` | Seconds a data model may run (a header `timeout` wins); the process group is killed on expiry | `21600` |
-| `SWEEP_MODEL_PGUSER` / `SWEEP_MODEL_PGPASSWORD` | Optional account of the silver database used by the models instead of the layer's (set in `sweep.silver.env`) | unset |
+| `SWEEP_MODEL_PGUSER` / `SWEEP_MODEL_PGPASSWORD` | Optional account of the silver database used by the models instead of the layer's (set in `env/sweep.silver.env`) | unset |
 
 ---
 
-## 5. Environment Variables (`sweep.env`)
+## 5. Environment Variables (`env/sweep.env`)
 
-All parameters can be pre-configured via `sweep.env` located in the root repository folder (copy `sweep.env.sample`).
-**Variables already exported in your shell win over `sweep.env`**, so `VAR=value python3 sweep.py ...` always works.
-`sweep.env` is git-ignored; never commit it.
+All parameters can be pre-configured via `env/sweep.env` in the `env/` folder at the project root (copy `env/sweep.env.sample`; since 7.3.1; a `sweep.env` in the project root is still read when `env/` has none).
+**Variables already exported in your shell win over `env/sweep.env`**, so `VAR=value python3 sweep.py ...` always works.
+`env/sweep.env` is git-ignored; never commit it.
 
 | Variable | Description | Example / Default |
 | :--- | :--- | :--- |
@@ -452,4 +452,4 @@ All parameters can be pre-configured via `sweep.env` located in the root reposit
 | `PSQL` | `psql` executable to use | `psql` |
 | `NO_COLOR` | Disable ANSI colours in the dashboard | unset |
 
-> `sweep.env.sample` also lists `VSAM_CHUNK_ROWS` and `VSAM_ENABLE_FINTEC`; the current code does not read them, so they have no effect.
+> `env/sweep.env.sample` also lists `VSAM_CHUNK_ROWS` and `VSAM_ENABLE_FINTEC`; the current code does not read them, so they have no effect.

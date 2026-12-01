@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.3.1] - 2026-12-01
+
+### Changed - env files live in `env/`
+- The env templates moved to the `env/` folder at the project root (`env/sweep.env.sample`, `env/sweep.<layer>.env.sample`); the real files go there too (`env/sweep.env`, `env/sweep.<layer>.env`) and stay git-ignored (`.gitignore`: `env/*`, except `env/*.sample`).
+- Lookup order: `env/<file>` first, then the project root, so existing set-ups with the files in the root keep working (`engine/core/sweep_common.py::env_candidates / resolve_env_file`; the layer `env_path` resolves the same way). The package contains the samples only.
+- Error messages say `env/sweep.env`; version 7.3.1.
+
+---
+
 ## [7.3.0] - 2026-12-01
 
 ### Changed - VSAM dates: everything is `timestamp without time zone`

@@ -21,7 +21,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "7.3.0"
+__version__ = "7.3.1"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -162,6 +162,19 @@ for d in ALL_DIRS:
 
 # Environment-file names probed (in order) under BASE_DIR. The first one found wins.
 ENV_FILE_NAMES = ("sweep.env", "sweep.env.txt", "sweep_env.sh", "qa.env", ".env")
+ENV_DIR_NAME = "env"          # 7.3.1: the env files live in <project>/env/; the project root is still searched afterwards (older set-ups keep working)
+
+
+def env_candidates(name, base=None):
+    """[<base>/env/<name>, <base>/<name>]: where an env file is looked for, in order (the first existing one wins)."""
+    base = Path(base) if base else BASE_DIR
+    return [base / ENV_DIR_NAME / name, base / name]
+
+
+def resolve_env_file(name, base=None):
+    """The existing env file called `name` (env/ first, then the root); when none exists, the path in env/ (where it should be created)."""
+    cands = env_candidates(name, base)
+    return next((c for c in cands if c.exists()), cands[0])
 
 
 def parse_env_line(line):
@@ -185,12 +198,12 @@ def parse_env_line(line):
 
 def load_env_file(filepath=None):
     """
-    Loads KEY=VALUE pairs from sweep.env (or sweep_env.sh, qa.env, .env) into os.environ.
+    Loads KEY=VALUE pairs from env/sweep.env (or sweep_env.sh, qa.env, .env; env/ first, then the project root) into os.environ.
     Variables ALREADY present in the real process environment win over the file, so an operator
     can always override a setting with `export VAR=...` or `VAR=... python3 sweep.py ...`.
     """
-    layer_env = [BASE_DIR / f"sweep.{LAYER}.env"] if LAYER else []     # sweep.<layer>.env wins when a layer is selected
-    paths_to_check = [filepath] + layer_env + [BASE_DIR / n for n in ENV_FILE_NAMES]
+    layer_env = env_candidates(f"sweep.{LAYER}.env") if LAYER else []   # sweep.<layer>.env wins when a layer is selected (env/ first, then the root)
+    paths_to_check = [filepath] + layer_env + [c for n in ENV_FILE_NAMES for c in env_candidates(n)]
     for p in paths_to_check:
         if p and Path(p).exists():
             with open(p, "r", encoding="utf-8") as f:
@@ -221,7 +234,7 @@ load_env_file()
 
 
 def get_db_name():
-    """Returns the database name (lowercased) configured in sweep.env or environment."""
+    """Returns the database name (lowercased) configured in env/sweep.env or environment."""
     db = os.getenv("PGDATABASE") or PGDATABASE or "sweep"
     return db.strip().lower()
 
@@ -241,7 +254,7 @@ def has_db_auth():
 
 
 AUTH_HELP = (
-    "No database credentials found. Set PGPASSWORD in sweep.env (export PGPASSWORD=...), "
+    "No database credentials found. Set PGPASSWORD in env/sweep.env (export PGPASSWORD=...), "
     "or provide ~/.pgpass / PGPASSFILE / PGSERVICE, or set SWEEP_ALLOW_NO_PASSWORD=1 for trust auth."
 )
 

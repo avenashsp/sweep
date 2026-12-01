@@ -72,7 +72,12 @@ class Layer:
     @property
     def env_path(self):
         p = Path(self.env_file or f"sweep.{self.name}.env")
-        return p if p.is_absolute() else _root() / p
+        if p.is_absolute():
+            return p
+        if p.parent != Path("."):                        # an explicit sub-path (env/x.env) is kept as given
+            return _root() / p
+        from engine.core.sweep_common import resolve_env_file
+        return resolve_env_file(p.name, _root())         # 7.3.1: env/<file> first, then the root
 
 
 def _root():

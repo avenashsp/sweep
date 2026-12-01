@@ -1,4 +1,4 @@
-# Medallion layers, promote and migrate (v7.3.0)
+# Medallion layers, promote and migrate (v7.3.1)
 
 SWEEP now fills **four PostgreSQL databases in ONE Aurora cluster**, one per layer, in a fixed chain:
 
@@ -44,7 +44,7 @@ Promote copies the six canonical audit columns **as data** (a row keeps its `cre
 
 `sweep_layers.json` (no secrets) lists the layers in chain order with `name`, `database`, `env_file`, `upstream`, `manifest`, `allow_ddl`, `trigger_mode`, `lock_timeout`, `statement_timeout`, `conflict_policy`.
 
-* **Environment files:** `sweep.<layer>.env` (`sweep.bronze.env`, `sweep.silver.env`, `sweep.gold_backup.env`, `sweep.gold.env`), same cluster host. They are git-ignored; commit only the `*.sample` files. `promote` copies between databases with the credentials of the target layer, so host, port, user and password must be the same in all four files (or use `~/.pgpass`).
+* **Environment files:** `env/sweep.<layer>.env` (`env/sweep.bronze.env`, `sweep.silver.env`, `sweep.gold_backup.env`, `env/sweep.gold.env`; the project root is still searched when a file is not in `env/`), same cluster host. They are git-ignored; commit only the `*.sample` files. `promote` copies between databases with the credentials of the target layer, so host, port, user and password must be the same in all four files (or use `~/.pgpass`).
 * **`--layer {bronze,silver,gold_backup,gold}` is REQUIRED** on every step that touches a database (Oracle 05-08, VSAM 05-07, VSAM 04 with `--execute`, `run-all`). `SWEEP_LAYER` may supply it - except for `gold`, which must always be named explicitly with `--layer gold`. Steps 01-03 (metadata only) are layer independent; Step 04 takes `--layer` only to name its output folder.
 * **Database guard:** a step refuses to run (exit code 3) when `current_database()` is not the database configured for its layer. A bronze command can never touch gold by accident.
 * **Per-layer outputs:** generated DDL goes to `outputs/.../<layer>/` (`pre_load/<layer>`, `post_load/<layer>`, `gen_ddl/<layer>`, `ddl_fragments/<layer>`); reports carry the database name.
