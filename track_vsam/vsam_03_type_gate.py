@@ -49,8 +49,8 @@ from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, va
 from track_vsam.common_colmap import effective_columns_meta
 from track_vsam.common_copybook import _expand_pic, usage_kind
 from track_vsam.common_mapping import resolve_type_overrides
-from track_vsam.common_types import (add_agile_arg, char_length_decision, detect_date_type, is_agiletic as is_agiletic_company, pg_date_valid, possible_bytea,
-                                     resolve_agile_mode)
+from track_vsam.common_types import (DATE_TYPE, add_agile_arg, char_length_decision, date_name_match, detect_date_type, formats_for_column,
+                                     is_agiletic as is_agiletic_company, pg_date_valid, possible_bytea, resolve_agile_mode)
 from track_vsam.vsam_common import (
     _opener,
     check_schema_col_is_pk,
@@ -69,7 +69,7 @@ from track_vsam.vsam_common import (
 
 logger = get_logger("vsam_03_type_gate", "vsam_03_type_gate")
 
-MAX_ROWS = int(os.getenv("VSAM_ANALYZE_MAX_ROWS", "0")) or None     # rows read per file; None = all (--rows overrides)
+MAX_ROWS = None      # rows read per file: ALL by default (7.3.0); `--rows N` reads only the first N (the env variable VSAM_ANALYZE_MAX_ROWS is no longer used)
 
 
 def parse_rows(value):
@@ -363,15 +363,16 @@ def profile_types(df, columns_meta):
     (no column name is ever looked at):
       a) PIC X(n) / A(n): char(n) when EVERY non-empty value has length exactly n BEFORE trimming, else varchar(n); a longer value widens to varchar(max + 4)
       b) PIC X(n) holding hex (every non-empty value exactly 2n hex digits, at least one with A-F): only the REVIEW flag POSSIBLE_BYTEA, never applied
-      c) date / timestamp: >= 80% of the non-sentinel values are calendar-valid dates (year 1900-2200) in ONE format (YYYYMMDD, YYYY-MM-DD, YYYY_MM_DD,
-         MM/DD/YYYY; YYYYMMDDHHMMSS, YYYY-MM-DD HH:MM:SS[.ffffff], YYYY-MM-DDTHH:MM:SS); compact digit formats only for columns whose copybook picture
-         can hold a date (9(8), X(8), X(10) / 9(14), X(14), X(19), X(26)), so an 8-digit amount stays numeric(8,0)
+      c) dates -> `timestamp` (no `date` type, 7.3.0): >= 80% of the non-sentinel values are calendar-valid dates (year 1900-2200) in ONE format. A column
+         whose NAME has the word DATE or DT is tested with every format (CYYMMDD, YYYYDDD, YYYYMMDD, YYMMDD, YYYY_MM_DD, YYYY-MM-DD, YYYY/MM/DD, MM/DD/YYYY and
+         the timestamp formats); other columns only with the compact formats (a picture that can hold a date: 9(8), X(8), X(10) / 9(14), X(14), X(19), X(26),
+         so an 8-digit amount stays numeric(8,0)) and the separated ones. A name-matched column that does not qualify keeps its standard type (review flag)
       d) a binary integer field (COMP, 5-9 digits) becomes bigint when an observed value is greater than 2147483647
       e) sentinel dates (00000000, 99999999, 0000-00-00, 9999-99-99, ...) are legal values loaded as NULL; they are counted per date column
     The six audit columns keep their canonical types. Returns {"overrides": {col: type}, "reasons": {col: text}, "review": [{col, flag, detail}],
-    "sentinels": {col: n}, "decided": {col, ...}} ("decided" = the columns the data retyped to date / timestamp / bigint).
+    "sentinels": {col: n}, "formats": {col: format name}, "decided": {col, ...}} ("decided" = the columns the data retyped to timestamp / bigint).
     """
-    out = {"overrides": {}, "reasons": {}, "review": [], "sentinels": {}, "decided": set()}
+    out = {"overrides": {}, "reasons": {}, "review": [], "sentinels": {}, "decided": set(), "formats": {}}
     if df is None or df.empty or not columns_meta:
         return out
     for c in columns_meta:
@@ -388,17 +389,34 @@ def profile_types(df, columns_meta):
         pic, usage = c.get("pic") or "", c.get("usage") or ""
         cand = _date_candidate(pic)
 
-        # c) + e) dates / timestamps (a cheap shape test first: most columns are not dates)
-        loose = non_empty.str.fullmatch(r"[0-9][0-9\-_/: T.]{7,25}")
-        if loose.mean() >= 0.5:
-            dt = detect_date_type(non_empty, allow_digits_only=cand is not None)
+        # c) + e) dates -> TIMESTAMP (there is no `date` type). A column whose NAME has the word DATE or DT (AUDIT_DT, ACCT_DATE_OPEN, TRANS_DATE) is tested
+        #    with every format (CYYMMDD, YYYYDDD, YYYYMMDD, YYMMDD, YYYY_MM_DD, YYYY-MM-DD, YYYY/MM/DD, MM/DD/YYYY, timestamps); a column whose copybook picture
+        #    can hold a date with the compact and separated formats; any other column with the separated formats. >= 80% of the non-sentinel values must be
+        #    calendar-valid in ONE format. A name-matched column that does not qualify keeps the standard copybook type (and is listed for review).
+        by_name = date_name_match(name) or date_name_match(df_col)
+        formats = formats_for_column(name if by_name else None, cand)
+        loose = non_empty.str.fullmatch(r"[0-9][0-9\-_/: T.]{5,25}")
+        dt = None
+        if loose.mean() >= 0.5 or by_name:
+            dt = detect_date_type(non_empty, formats=formats)
             if dt["type"]:
-                out["overrides"][name] = dt["type"]
+                out["overrides"][name] = DATE_TYPE
                 out["decided"].add(name)
                 out["sentinels"][name] = dt["sentinels"]
-                out["reasons"][name] = (f"{dt['type'].upper()}: {dt['valid']:,} of {dt['non_sentinel']:,} non-sentinel values are valid {dt['format']} "
+                out["formats"][name] = dt["format"]
+                out["reasons"][name] = (f"TIMESTAMP{' (by name)' if by_name else ''}: {dt['valid']:,} of {dt['non_sentinel']:,} non-sentinel values are valid {dt['format']} "
                                         f"({dt['share']:.0%}); {dt['sentinels']:,} sentinel value(s) load as NULL")
                 continue
+        if by_name:
+            if dt and dt["ambiguous"]:
+                why = f"the values fit more than one format ({', '.join(dt['ambiguous'])}); add a type_overrides row to choose the type"
+            elif dt and dt["shares"]:
+                best = max(dt["shares"], key=lambda k: dt["shares"][k])
+                why = f"only {dt['shares'][best]:.0%} of the non-sentinel values are valid {best} (< 80%)"
+            else:
+                why = "no value is a valid date in a supported format"
+            out["review"].append({"col_name": name, "flag": "DATE_NAME_NOT_PARSED",
+                                  "detail": f"the name says date, but {why}: the column keeps its standard copybook type ({orig})"})
 
         # a) / b) alphanumeric pictures
         alpha_pic = bool(re.fullmatch(r"[XA]+", _expand_pic(pic))) if pic else orig.startswith("varchar(")
@@ -429,7 +447,7 @@ def detect_type_overrides(df, columns_meta):
     return profile_types(df, columns_meta)["overrides"]
 
 
-def validate_types(df, columns_meta, type_overrides=None):
+def validate_types(df, columns_meta, type_overrides=None, date_formats=None):
     """
     Check actual data against expected SQL types, using type_overrides if present. Understands the standard types: smallint / integer / bigint ranges,
     numeric, real / double precision, char(n) / varchar(n) (length after trimming trailing spaces), date / timestamp (digit strings, underscores,
@@ -469,9 +487,9 @@ def validate_types(df, columns_meta, type_overrides=None):
                 r_ = raw[raw.str.strip() != ""].str.rstrip()
                 bad_mask = r_.str.len() > int(vlen.group(1))
                 s = r_
-        elif t in ("date", "timestamp") or t.startswith("timestamp"):
-            kind = "timestamp" if t.startswith("timestamp") else "date"
-            ok = {v: pg_date_valid(v, kind) for v in s.unique()}
+        elif t == "date" or t.startswith("timestamp"):
+            fmt = (date_formats or {}).get(name)            # the format Step 03 chose for the column (strict); none = any generic format
+            ok = {v: pg_date_valid(v, "timestamp", fmt) for v in s.unique()}
             bad_mask = ~s.map(ok)
         elif t == "bytea":
             bad_mask = ~s.str.fullmatch(r"(0[xX])?([0-9A-Fa-f]{2})*")
@@ -576,6 +594,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
         inferred_cols = infer_columns_from_df(df)
         result["columns"] = inferred_cols
         result["type_overrides"] = {c["col_name"]: c["sql_type"] for c in inferred_cols}
+        result["date_formats"] = {c["col_name"]: c["date_format"] for c in inferred_cols if c.get("date_format")}
         result["issues"].append(f"AGILETIC_INFERRED_COLUMNS:{len(inferred_cols)}_columns")
         logger.info(f"  [AGILETIC-INFER] Inferred {len(inferred_cols)} columns from the file headers and data for {source_key} (copybook ignored)")
         sheet = resolve_type_overrides(co, src, first_fn, [c["col_name"] for c in inferred_cols])
@@ -701,6 +720,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
             result["type_reasons"] = po["reasons"]
             result["type_review"] = po["review"]
             result["date_sentinels"] = po["sentinels"]
+            result["date_formats"] = po["formats"]
             if type_overrides:
                 retyped_desc = [f"{c}->{t}" for c, t in type_overrides.items()]
                 result["issues"].append(f"DYNAMIC_TYPES:{len(type_overrides)}_columns({', '.join(retyped_desc[:5])})")
@@ -715,7 +735,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                 result["issues"].append(f"OVERRIDE_APPLIED:{len(sheet)}_columns({', '.join(f'{c}->{t}' for c, t in list(sheet.items())[:5])})")
                 logger.info(f"  [OVERRIDE_APPLIED] {source_key}: {len(sheet)} type(s) fixed by the type_overrides sheet ({', '.join(f'{c}->{t}' for c, t in sheet.items())})")
 
-            type_issues = validate_types(df, columns_meta, type_overrides)
+            type_issues = validate_types(df, columns_meta, type_overrides, po["formats"])
             result["type_issues"].extend(type_issues)
             if type_issues:
                 result["issues"].append(f"TYPE_MISMATCHES:{len(type_issues)}_columns")
@@ -743,6 +763,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
             inferred_cols = infer_columns_from_df(df)
             result["columns"] = inferred_cols
             result["type_overrides"] = {c["col_name"]: c["sql_type"] for c in inferred_cols}
+            result["date_formats"] = {c["col_name"]: c["date_format"] for c in inferred_cols if c.get("date_format")}
             result["issues"].append(f"HEADER_INFERRED_COLUMNS:{len(inferred_cols)}_columns")
             logger.info(f"  [MISSING-COPYBOOK] Inferred {len(inferred_cols)} columns from file headers for {source_key}")
 
@@ -829,8 +850,8 @@ def main():
     parser = argparse.ArgumentParser(description="Step 03: Type Gate, PK verification and schema column detection.")
     parser.add_argument("--workers", type=int, default=int(os.getenv("VSAM_WORKERS", str(min(4, os.cpu_count() or 1)))))
     parser.add_argument("--rows", default=None, metavar="N|all",
-                        help="Rows to read per file: a number, or 'all'. Default: VSAM_ANALYZE_MAX_ROWS (all rows when unset or 0). "
-                             "Only the first N rows are checked, so a key that is unique there may still have duplicates later.")
+                        help="Rows to read per file: a number, or 'all'. Default: ALL rows. With a number only the first N rows are checked, so a key "
+                             "that is unique there may still have duplicates later and the date / type decisions are made on that sample.")
     parser.add_argument("--bg", action="store_true", help="Run in background")
     add_agile_arg(parser)
     add_targeting_args(parser, company=True, file=True)
@@ -849,8 +870,10 @@ def main():
             logger.error(f"Invalid selection: {e}")
             sys.exit(2)
     logger.info(f"AGILETIC mode: {agile_mode} ({'copybook columns, keys and types, like every other company' if agile_mode == 'cpy' else 'copybook ignored: columns, types and key come from the file'})")
+    if os.getenv("VSAM_ANALYZE_MAX_ROWS"):
+        logger.warning("VSAM_ANALYZE_MAX_ROWS is no longer used: Step 03 reads ALL rows by default; use --rows N to read fewer")
     logger.info(f"Rows read per file: {MAX_ROWS if MAX_ROWS else 'all'}"
-                + (" (sampled: PK uniqueness is only checked within these rows)" if MAX_ROWS else ""))
+                + (" (sampled: PK uniqueness, types and dates are only checked within these rows)" if MAX_ROWS else ""))
 
     logger.info("=" * 75)
     logger.info("SWEEP VSAM MIGRATION - STEP 03: TYPE GATE & PK VERIFICATION")

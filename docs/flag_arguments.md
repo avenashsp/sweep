@@ -1,4 +1,4 @@
-# SWEEP Migration Framework - Complete CLI Flags Reference (v7.2.0)
+# SWEEP Migration Framework - Complete CLI Flags Reference (v7.3.0)
 
 Complete flags reference for all CLI commands and python scripts in the **SWEEP Unified Data Migration Framework** across both **Oracle** and **VSAM** tracks.
 
@@ -222,7 +222,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | :--- | :--- | :--- | :--- | :--- |
 | `-h, --help` | flag | - | Show help message and exit | `python3 sweep.py vsam type-gate -h` |
 | `--workers WORKERS`| integer | `4` | Parallel profiling worker threads | `--workers 8` |
-| `--rows N\|all` | integer or `all` | `VSAM_ANALYZE_MAX_ROWS`, else all | Rows read per file. `all` checks every row even when the env variable is set. Only the first N rows are checked, so a key unique there may still have later duplicates | `--rows 1000` |
+| `--rows N\|all` | integer or `all` | all rows | Rows read per file (default: ALL rows; the old env variable `VSAM_ANALYZE_MAX_ROWS` is no longer used). Only the first N rows are checked, so a key unique there may still have later duplicates | `--rows 1000` |
 | `--company COMPANY`| string | all companies | Comma-separated company tokens to filter | `--company FDIC` |
 | `--agile-mode MODE` | choice: `cpy`, `infer` | `cpy` (or `SWEEP_AGILE_MODE`) | AGILETIC source company only: `cpy` = like every other company, `infer` = copybook ignored, columns / types / key from the file. Same mode in Steps 02-04 | `--agile-mode infer` |
 | `--bg` | flag | false | Run in background daemon *(CLI only)* | `python3 sweep.py vsam type-gate --bg` |
@@ -449,7 +449,6 @@ All parameters can be pre-configured via `sweep.env` located in the root reposit
 | `VSAM_BASE` | Local directory scanned for VSAM files when not using S3 | repository root |
 | `VSAM_COPYBOOK_DIR` | Directory holding the COBOL copybooks | `track_vsam/inputs/copybooks` |
 | `VSAM_MASTER_MAPPING` / `VSAM_MASTER_OVERRIDES` | Paths of the mapping / override workbooks | `track_vsam/inputs/vsam_master_mapping.xlsx` / `vsam_master_overrides.xlsx` |
-| `VSAM_ANALYZE_MAX_ROWS` | Cap on rows read per file by the VSAM type gate (`0` = all); `--rows N\|all` overrides it. `sweep.env.sample` sets `1000` | `0` |
 | `PSQL` | `psql` executable to use | `psql` |
 | `NO_COLOR` | Disable ANSI colours in the dashboard | unset |
 

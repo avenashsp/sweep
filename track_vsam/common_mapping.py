@@ -442,5 +442,8 @@ def resolve_type_overrides(source_company, source_filename, s3_filename, table_c
         elif known is not None and r["column"] not in known:
             log.warning(f"{where} ignored: the table has no column '{r['column']}'")
         else:
+            if dt == "date":                       # 7.3.0: there is no date type, every date is a timestamp without time zone
+                log.warning(f"{where}: 'date' is loaded as 'timestamp' (no date type since 7.3.0)")
+                dt = "timestamp"
             out[r["column"]] = dt
     return out

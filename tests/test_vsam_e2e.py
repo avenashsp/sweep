@@ -89,7 +89,7 @@ def test_headers_map_to_copybook_types_and_snapshots_replace_keyless_tables(repo
              "WHERE table_schema = 'bss01104' AND table_name = 'stg_achfile_v' AND column_name NOT IN "
              "('createddate','createdby','modifieddate','modifiedby','createddate_m','createdby_m')")
     assert cols == ("status_code:character,b_korg:numeric,amount:numeric,account_number:numeric,"
-                    "effective_date:date,extra_note:text")                  # header names; the 7.2.0 standard: X(1) all one char -> char(1), zoned 9(n) -> numeric, X(10) dates -> date
+                    "effective_date:timestamp without time zone,extra_note:text")                  # header names; the 7.2.0 standard: X(1) all one char -> char(1), zoned 9(n) -> numeric, X(10) dates -> timestamp (7.3.0: no date type)
     assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "20"
     import openpyxl
     report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
@@ -205,7 +205,7 @@ def test_bad_rows_are_rejected_valid_rows_load_and_9999_dates_are_kept(repo):
     ])
     run_steps(repo_dir, env, STEPS[1:6])
     assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "1"
-    assert q("SELECT effective_date::text FROM bss01112.stg_achfile_v WHERE account_number = 1002") == "9999-12-31"
+    assert q("SELECT effective_date::text FROM bss01112.stg_achfile_v WHERE account_number = 1002") == "9999-12-31 00:00:00"
     reasons = q("SELECT string_agg(reason || '=' || n, ',' ORDER BY reason) FROM (SELECT reason, count(*) n FROM sweep_ctl.load_rejects "
                 "WHERE target_table = 'stg_achfile_v' GROUP BY reason) x")
     assert reasons == "ALL_NULL=1,BAD_VALUE=1,PK_BLANK=1,PK_SENTINEL=1"
@@ -374,7 +374,7 @@ def test_the_standard_types_are_decided_by_the_copybook_and_the_data_and_the_loa
     t = column_types(tbl)
     assert t["typ_id"] == "numeric(4,0)"                      # zoned 9(4): ALWAYS numeric (the copybook type)
     assert t["typ_code"] == "char(2)"                          # PIC X(2), every value exactly 2 characters: char(n)
-    assert t["typ_eff"] == "date"                              # PIC 9(8), calendar-valid YYYYMMDD at >= 80% of the non-sentinel values
+    assert t["typ_eff"] == "timestamp without time zone"                              # PIC 9(8), calendar-valid YYYYMMDD at >= 80% of the non-sentinel values
     assert t["typ_amt"] == "numeric(8,0)"                      # an 8-digit amount that is not a date stays numeric
     assert t["typ_big"] == "bigint"                            # COMP of 5-9 digits holds 3000000000 (> 2147483647)
     assert t["typ_hex"] == "varchar(8)"                        # hex text is wider than X(2): widened, and only REVIEWED as POSSIBLE_BYTEA - never bytea
@@ -423,7 +423,7 @@ def test_agile_mode_infer_ignores_the_copybook_infers_types_and_applies_the_disc
     lm_rows = pd.read_csv(d / "track_vsam" / "outputs" / "vsam_02_load_matrix.csv", dtype=str).fillna("")
     assert set(lm_rows.loc[lm_rows["source_company"].str.upper() == "AGILETIC", "copybook_map"]) == {"NO_COPYBOOK"}                              # Step 02: the copybook is skipped
     t = column_types(_agile_table())
-    assert t["account_number"] == "integer" and t["status_code"] == "varchar(10)" and t["effective_date"] == "date" and t["amount"] == "numeric"          # inferred from the data
+    assert t["account_number"] == "integer" and t["status_code"] == "varchar(10)" and t["effective_date"] == "timestamp without time zone" and t["amount"] == "numeric"          # inferred from the data
     prof = json.loads((d / "track_vsam" / "outputs" / "vsam_03_type_gate.json").read_text())
     entry = next(v for k, v in prof.items() if "|" in k and " | " not in k and "AGILETIC" in k)
     assert entry["agile_mode"] == "infer" and entry["pk_source"] == "AUTO_DISCOVERED" and entry["auto_pk_cols"] and entry["pk_valid"]

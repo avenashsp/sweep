@@ -79,7 +79,7 @@ DELIM = os.getenv("VSAM_DELIM", "auto")
 PG_ENCODING = os.getenv("VSAM_ENCODING", "UTF8")
 
 
-MAX_ROWS = int(os.getenv("VSAM_ANALYZE_MAX_ROWS", "0")) or None
+MAX_ROWS = None      # rows read per file by the type gate: ALL by default (7.3.0); `--rows N` reads fewer. VSAM_ANALYZE_MAX_ROWS is no longer used
 
 
 COMMON_SCHEMA_CASE = os.getenv("VSAM_COMMON_SCHEMA_CASE", "lower")

@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.3.0] - 2026-12-01
+
+### Changed - VSAM dates: everything is `timestamp without time zone`
+- **No `date` type anywhere**: every VSAM date column is `timestamp without time zone` (a date is loaded at `00:00:00`). A `date` row in the `type_overrides` sheet is accepted with a warning and loaded as `timestamp`.
+- **Name rule (whole words only)**: a column whose name contains the word `DATE` or `DT` between underscores / at the start or end (`AUDIT_DT`, `ACCT_DATE_OPEN`, `TRANS_DATE`, `DT_OPEN`) is a date candidate. `UPDATE_FLAG`, `VALIDATE_IND`, `ACCT_DTL` are not.
+- **Formats** for those columns: `CYYMMDD` (C=0 -> 19YY, C=1 -> 20YY), `YYYYDDD` (Julian), `YYYYMMDD`, `YYMMDD` (00-49 -> 20YY, 50-99 -> 19YY), `YYYY_MM_DD`, `YYYY-MM-DD`, `MM/DD/YYYY`, `YYYY/MM/DD`. Other columns are tested only with the separated formats (and the copybook-picture candidates, as before).
+- **80% rule**: >= 80% of the non-sentinel, non-empty values must be calendar-valid in ONE format; the column becomes `timestamp`, the format is stored in the Step 03 profile (`date_formats`) and Step 06 parses the column with exactly that format (any other shape is rejected per row as `BAD_VALUE`). Below 80%, ambiguous (two formats reach 80%) or no valid format: the column keeps its standard copybook conversion and the Step 03 report lists it with the review flag `DATE_NAME_NOT_PARSED`.
+- **Sentinels** (`0`, `000000`, `0000000`, `999999`, `00000000`, `99999999`, `0000-00-00`, `9999-99-99`, `0000_00_00`, `9999_99_99`, with or without a time part) load as `NULL`.
+- Step 06 never lets PostgreSQL guess: a 7-digit value in a non-Julian column is `BAD_VALUE`, not an implicit `YYYYDDD`.
+- **Step 03 reads ALL rows by default** (`--rows N` reads fewer). The env variable `VSAM_ANALYZE_MAX_ROWS` is no longer used (a warning is logged if it is set) and was removed from the `sweep*.env.sample` files.
+- Version 7.3.0. Tests: strict per-format conversion (`tests/test_vsam_pipeline.py`), type expectations (`tests/test_vsam_e2e.py`), `--rows` default (`tests/test_targeted_vsam_steps.py`).
+
+---
+
 ## [7.2.0] - 2026-11-30
 
 The VSAM datatype standard, the `type_overrides` sheet, and `--agile-mode`.

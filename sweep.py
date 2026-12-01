@@ -1001,7 +1001,7 @@ def main():
     v_gate.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel workers")
     v_gate.add_argument("--company", help="Comma-separated company tokens to filter")
     add_targeting_args(v_gate, company=True, file=True)
-    v_gate.add_argument("--rows", metavar="N|all", help="Rows to read per file: a number or 'all' (default: VSAM_ANALYZE_MAX_ROWS, else all)")
+    v_gate.add_argument("--rows", metavar="N|all", help="Rows to read per file: a number or 'all' (default: ALL rows; use a number to read fewer)")
     add_agile_arg(v_gate)
     v_gate.add_argument("--bg", action="store_true", help="Run in background")
 

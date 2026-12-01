@@ -211,9 +211,9 @@ def test_the_vsam_cluster_script_runs_and_leaves_nothing_in_sweep_stage(pg_db, t
 from track_vsam.vsam_06_pipeline import date_norm_sql, value_exprs  # noqa: E402
 
 
-def _convert(pg_type, values):
+def _convert(pg_type, values, fmt=None):
     """[(value, 'BAD' | cast text | 'NULL')] of the Step 06 expressions run by PostgreSQL."""
-    valid, cast = value_exprs("v", pg_type)
+    valid, cast = value_exprs("v", pg_type, fmt=fmt)
     rows = ",".join("(NULL)" if v is None else "(" + c.lit(v) + ")" for v in values)
     sql = ("SELECT string_agg(coalesce(v, '~NULL~') || '=>' || CASE WHEN " + (f"({valid}) IS FALSE" if valid else "false") + " THEN 'BAD' ELSE coalesce((" + cast
            + ")::text, 'NULL') END, '|' ORDER BY ord) FROM (SELECT row_number() OVER () AS ord, v FROM (VALUES " + rows + ") t(v)) x")
@@ -223,9 +223,9 @@ def _convert(pg_type, values):
 
 @pytest.mark.integration
 def test_every_date_format_is_parsed_explicitly_sentinels_are_null_and_an_invalid_date_is_bad(pg_db):
-    got = dict(_convert("date", ["20240315", "2024-03-15", "2024_03_15", "03/15/2024", "00000000", "99999999", "0000-00-00", "9999-99-99", "0000_00_00", "9999_99_99",
+    got = dict(_convert("timestamp without time zone", ["20240315", "2024-03-15", "2024_03_15", "03/15/2024", "00000000", "99999999", "0000-00-00", "9999-99-99", "0000_00_00", "9999_99_99",
                                  "9999-99-99 99:99:99", "20241345", "abc", "20230229", "20240229", "  20240315  ", ""]))
-    assert [got[k] for k in ("20240315", "2024-03-15", "2024_03_15", "03/15/2024", "20240229", "  20240315  ")] == ["2024-03-15"] * 4 + ["2024-02-29", "2024-03-15"]
+    assert [got[k] for k in ("20240315", "2024-03-15", "2024_03_15", "03/15/2024", "20240229", "  20240315  ")] == ["2024-03-15 00:00:00"] * 4 + ["2024-02-29 00:00:00", "2024-03-15 00:00:00"]
     assert all(got[k] == "NULL" for k in ("00000000", "99999999", "0000-00-00", "9999-99-99", "0000_00_00", "9999_99_99", "9999-99-99 99:99:99", ""))
     assert got["20241345"] == "BAD" and got["abc"] == "BAD" and got["20230229"] == "BAD"
 
@@ -259,7 +259,7 @@ def test_the_audit_columns_keep_the_plain_rules_and_unbounded_text_is_not_valida
     assert "pg_input_is_valid(NULLIF(btrim(" in valid and "CASE WHEN" not in valid and cast.startswith("NULLIF(btrim(")      # no date normalisation for the six audit names
     assert value_exprs('r."t"', "text")[0] is None and value_exprs('r."t"', "character varying")[0] is None                 # the text shortcut: unbounded only
     assert value_exprs('r."t"', "character varying(10)")[0] and value_exprs('r."t"', "character(10)")[0]                      # bounded ones are validated (length)
-    assert "9{8}" in date_norm_sql("v") and "\\d{8}" in date_norm_sql("v") and "\\d{14}" not in date_norm_sql("v") and "\\d{14}" in date_norm_sql("v", timestamp=True)
+    assert "0{1,14}|9{1,14}" in date_norm_sql("v") and "\\d{8}" in date_norm_sql("v") and "\\d{14}" in date_norm_sql("v")
 
 
 @pytest.mark.integration
@@ -284,3 +284,19 @@ def test_a_typed_file_loads_through_the_unit_script_with_bad_values_rejected_per
         "1:AB:ann:2024-03-15:2024-03-15 12:30:45:12:\\x0a1b 2:CD:bob:N:N:7:N"
     rej = c.run_psql("SELECT string_agg(row_no || ':' || reason || ':' || detail, ' | ' ORDER BY row_no) FROM sweep_ctl.load_rejects WHERE target_table = 'typed'", tuples_only=True)
     assert "3:BAD_VALUE:born = '20241345'" in rej and "4:BAD_VALUE:amt = '40000'" in rej
+
+
+@pytest.mark.integration
+def test_7_3_0_each_column_format_is_parsed_strictly_sentinels_null_other_shapes_bad(pg_db):
+    ts = "timestamp without time zone"
+    cy = dict(_convert(ts, ["1240315", "0990101", "1230230", "2240315", "0000000", "9999999", "20240315"], fmt="CYYMMDD"))
+    assert cy["1240315"] == "2024-03-15 00:00:00" and cy["0990101"] == "1999-01-01 00:00:00"          # C=1 -> 20YY, C=0 -> 19YY
+    assert cy["1230230"] == "BAD" and cy["2240315"] == "BAD" and cy["20240315"] == "BAD" and cy["0000000"] == "NULL" and cy["9999999"] == "NULL"
+    jl = dict(_convert(ts, ["2024060", "2024366", "2023366", "2024000", "2024367", "0000000", "2024-03-15"], fmt="YYYYDDD"))
+    assert jl["2024060"] == "2024-02-29 00:00:00" and jl["2024366"] == "2024-12-31 00:00:00" and jl["0000000"] == "NULL"
+    assert jl["2023366"] == "BAD" and jl["2024000"] == "BAD" and jl["2024367"] == "BAD" and jl["2024-03-15"] == "BAD"      # a 7-digit value is never passed through as-is
+    yy = dict(_convert(ts, ["991231", "240229", "000000", "999999", "230229"], fmt="YYMMDD"))
+    assert yy["991231"] == "1999-12-31 00:00:00" and yy["240229"] == "2024-02-29 00:00:00" and yy["000000"] == "NULL" and yy["999999"] == "NULL" and yy["230229"] == "BAD"
+    assert dict(_convert(ts, ["2024/03/15", "2024-03-15"], fmt="YYYY/MM/DD")) == {"2024/03/15": "2024-03-15 00:00:00", "2024-03-15": "BAD"}
+    assert dict(_convert(ts, ["20240315", "2024031"], fmt="YYYYMMDD")) == {"20240315": "2024-03-15 00:00:00", "2024031": "BAD"}
+    assert dict(_convert(ts, ["1234567"]))["1234567"] == "BAD"                                          # no format known: all-digit values that are no date are bad

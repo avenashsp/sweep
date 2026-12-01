@@ -8,7 +8,7 @@ import pandas as pd
 from engine.core.sweep_common import norm_col
 from track_vsam.common_cobol import read_copybook_tree
 from track_vsam.common_config import FN
-from track_vsam.common_types import detect_date_type
+from track_vsam.common_types import date_name_match, detect_date_type, formats_for_column
 
 
 def norm_usage(u):
@@ -69,13 +69,17 @@ def infer_columns_from_df(df: pd.DataFrame) -> list:
         col_series = val.iloc[:, 0] if isinstance(val, pd.DataFrame) else val
         s_clean = col_series.dropna().astype(str).str.strip()
         s_non_empty = s_clean[s_clean != ""]
-        # dates / timestamps: >= 80% of the non-sentinel values are calendar-valid dates in ONE separated format (YYYY-MM-DD, YYYY_MM_DD, MM/DD/YYYY,
-        # YYYY-MM-DD HH:MM:SS, YYYY-MM-DDTHH:MM:SS); sentinel dates (0000-00-00, 9999-99-99, ...) are legal values that Step 06 loads as NULL
-        date_decision = detect_date_type(s_non_empty, allow_digits_only=False) if len(s_non_empty) else {"type": None}
+        # dates -> `timestamp` (there is no date type): >= 80% of the non-sentinel values are calendar-valid dates in ONE format. A column whose NAME has the word
+        # DATE or DT (AUDIT_DT, TRANS_DATE) may use every format (CYYMMDD, YYYYDDD, YYMMDD, ... too), any other column only the separated ones; sentinel dates
+        # (0, 000000, 999999, 0000-00-00, ...) are legal values that Step 06 loads as NULL
+        date_decision = detect_date_type(s_non_empty, formats=formats_for_column(c_norm if date_name_match(c_norm) or date_name_match(col_name) else None)) \
+            if len(s_non_empty) else {"type": None}
+        date_format = None
         if s_non_empty.empty:
             sql_type = "text"
         elif date_decision["type"]:
             sql_type = date_decision["type"]
+            date_format = date_decision["format"]
         elif (s_non_empty.str.fullmatch(r"^-?\d+$").sum() / len(s_non_empty)) == 1.0:
             max_len = int(s_non_empty.str.len().max())
             sql_type = "integer" if max_len <= 9 else "bigint"
@@ -88,7 +92,8 @@ def infer_columns_from_df(df: pd.DataFrame) -> list:
         inferred_cols.append({
             "col_name": c_norm,
             "sql_type": sql_type,
-            "is_filler": "NO"
+            "is_filler": "NO",
+            "date_format": date_format,
         })
     return inferred_cols
 

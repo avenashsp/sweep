@@ -1,4 +1,4 @@
-# SWEEP CLI Command Reference - VSAM Migration Track (v7.2.0)
+# SWEEP CLI Command Reference - VSAM Migration Track (v7.3.0)
 
 > **7.2.0:** the VSAM **datatype standard** (copybook -> PostgreSQL types, data-driven `char(n)` / `date` / `timestamp` / `bigint` decisions, sentinel dates loaded as NULL, `POSSIBLE_BYTEA` review), the **`type_overrides` sheet** wired in (sheet > data > copybook) and **`--agile-mode cpy|infer`** for the AGILETIC source company - see [Datatype standard](#datatype-standard-copybook---postgresql-720) and [`--agile-mode`](#--agile-mode-cpyinfer-agiletic-source-company-720).
 
@@ -118,6 +118,10 @@ python3 -m track_vsam.vsam_01_extract_copybooks
 
 ---
 
+### Dates are timestamps (7.3.0)
+
+There is **no `date` datatype**: every date column is `timestamp without time zone`. Step 03 looks for dates by **column name** (the whole word `DATE` or `DT`: `AUDIT_DT`, `ACCT_DATE_OPEN`, `TRANS_DATE`; not `UPDATE_FLAG`, `VALIDATE_IND`, `ACCT_DTL`) and tries these formats: `CYYMMDD` (C=0 -> 19YY, C=1 -> 20YY), `YYYYDDD` (Julian), `YYYYMMDD`, `YYMMDD` (00-49 -> 20YY, 50-99 -> 19YY), `YYYY_MM_DD`, `YYYY-MM-DD`, `MM/DD/YYYY`, `YYYY/MM/DD`. **>= 80%** of the non-sentinel values must be valid in ONE format: the column becomes `timestamp` (00:00:00), the format is saved in `vsam_03_type_gate.json` (`date_formats`) and Step 06 rejects the other rows as `BAD_VALUE`. Below 80%, ambiguous or another / invalid format: the column keeps the standard copybook conversion and is listed for review (`DATE_NAME_NOT_PARSED`). Sentinels (`000000`, `999999`, `0000000`, `00000000`, `0000-00-00`, ...) load as `NULL`. **Step 03 reads ALL rows by default**; `--rows N` reads fewer (`VSAM_ANALYZE_MAX_ROWS` is no longer used).
+
 ### Datatype standard (copybook -> PostgreSQL, 7.2.0)
 The type of a column **always comes from the matched copybook field** (Step 01 `sql_type`); the data decides only where listed below, and a person (the `type_overrides` sheet) decides last. `p` and `s` count **digits only** (the sign `S` and the `V` are not digits).
 
@@ -146,7 +150,7 @@ The type of a column **always comes from the matched copybook field** (Step 01 `
 | :--- | :--- |
 | `varchar(n)` | trailing spaces removed (the standard says trim); an empty value is `NULL` |
 | `char(n)` | the value as it is (plain cast); an all-blank value is `NULL` |
-| `date` / `timestamp` | sentinels -> `NULL`; `YYYYMMDD` / `YYYYMMDDHHMMSS`, underscores and `MM/DD/YYYY` parsed explicitly (never implicit casts); an invalid date -> `BAD_VALUE` |
+| `timestamp` (there is no `date` type) | sentinels -> `NULL`; the column's own format from the Step 03 profile (`CYYMMDD`, `YYYYDDD`, `YYYYMMDD`, `YYMMDD`, `YYYY_MM_DD`, `YYYY-MM-DD`, `MM/DD/YYYY`, `YYYY/MM/DD`, ...) parsed explicitly, time `00:00:00`; any other shape or an invalid date -> `BAD_VALUE` |
 | `bytea` | the hex digits (with or without `0x`) decoded with `decode(..., 'hex')` - a plain cast would be wrong |
 | `smallint` / `integer` / `bigint` / `numeric` / `real` | plain cast of the trimmed value |
 

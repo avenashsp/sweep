@@ -255,7 +255,7 @@ def test_precedence_sheet_over_data_over_copybook(tmp_path, monkeypatch):
     rows = [{"full_path": str(f), "s3_filename": f.name}]
     _workbook(tmp_path, monkeypatch, [])
     r = tg.profile_source("FDICSWP|ACHFILE", rows, [], ["bcs"], meta)
-    assert r["type_overrides"] == {"eff": "date", "code": "char(2)", "note": "char(1)"}                      # the DATA decided; the 8-digit amount stays numeric(8,0)
+    assert r["type_overrides"] == {"eff": "timestamp", "code": "char(2)", "note": "char(1)"}                      # the DATA decided; the 8-digit amount stays numeric(8,0)
     assert "amt" not in r["type_overrides"] and r["date_sentinels"] == {"eff": 1} and r["override_applied"] == {}
     # the sheet wins over the data decision (eff -> varchar(8)) and over the copybook (amt -> numeric(10,2)); a bad row is ignored
     _workbook(tmp_path, monkeypatch, [["FDICSWP", "ACHFILE", "eff", "varchar(8)"], ["FDICSWP", "ACHFILE", "amt", "numeric(10,2)"], ["FDICSWP", "ACHFILE", "code", "money"]])
@@ -278,7 +278,7 @@ def test_data_driven_decisions_char_varchar_dates_bigint_bytea_review():
     o = r["overrides"]
     assert o["code"] == "char(2)" and "name" not in o                                 # every non-empty value exactly n (raw): char(n); a trimmed / shorter one: varchar(n)
     assert o["long"] == "varchar(14)"                                                  # a longer value widens to varchar(max + 4)
-    assert o["d8"] == "date" and r["sentinels"]["d8"] == 1 and o["ts"] == "timestamp" and o["us"] == "date" and o["slash"] != "date"           # 02/30/2024 is not a date: 2 of 3 = 67% < 80%
+    assert o["d8"] == "timestamp" and r["sentinels"]["d8"] == 1 and o["ts"] == "timestamp" and o["us"] == "timestamp" and o["slash"] != "timestamp"           # 02/30/2024 is not a date: 2 of 3 = 67% < 80%
     assert "amt" not in o                                                              # an 8-digit amount that is not a date stays numeric(8,0)
     assert o["bin"] == "bigint" and o["iso"] == "timestamp"
     assert "notdate" not in o                                                          # 1 invalid + 1 valid of 2 non-sentinel = 50%

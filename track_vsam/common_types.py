@@ -4,36 +4,88 @@ and bytea decisions, and the datatype whitelist of the `type_overrides` sheet. T
 (track_vsam/vsam_06_pipeline.py); the two must agree, so the formats and sentinels live here and are mirrored there.
 
 The type of a column always comes from the matched copybook field (common_copybook.sql_type); the DATA decides only where listed:
-  char(n) / varchar(n), date / timestamp, bigint promotion, and the POSSIBLE_BYTEA review flag (never applied automatically).
+  char(n) / varchar(n), timestamp, bigint promotion, and the POSSIBLE_BYTEA review flag (never applied automatically).
+7.3.0: there is no `date` type: every date column is `timestamp` without time zone. A column whose NAME has the word DATE or DT (AUDIT_DT, TRANS_DATE)
+is parsed with the formats CYYMMDD, YYYYDDD, YYYYMMDD, YYMMDD, YYYY_MM_DD, YYYY-MM-DD (and YYYY/MM/DD, MM/DD/YYYY, the timestamp formats).
 """
 import re
 
 YEAR_MIN, YEAR_MAX = 1900, 2200          # a value is a date only when its year lies in this range
 DATE_THRESHOLD = 0.8                     # share of non-sentinel, non-empty values that must be calendar-valid dates in ONE format
+YY_PIVOT = 50                            # YYMMDD: 00-49 -> 2000-2049, 50-99 -> 1950-1999 (CYYMMDD: C=0 -> 19YY, C=1 -> 20YY)
 
-# (name, regex, group order) - "ymd" / "mdy"; timestamps have the time groups after the date groups
-_DATE_FORMATS = [
-    ("YYYYMMDD", re.compile(r"(\d{4})(\d{2})(\d{2})"), "ymd"),
-    ("YYYY-MM-DD", re.compile(r"(\d{4})-(\d{2})-(\d{2})"), "ymd"),
-    ("YYYY_MM_DD", re.compile(r"(\d{4})_(\d{2})_(\d{2})"), "ymd"),
-    ("MM/DD/YYYY", re.compile(r"(\d{2})/(\d{2})/(\d{4})"), "mdy"),
-]
-_TS_FORMATS = [
-    ("YYYYMMDDHHMMSS", re.compile(r"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})"), "ymd"),
-    ("YYYY-MM-DD HH:MM:SS", re.compile(r"(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?"), "ymd"),
-    ("YYYY-MM-DDTHH:MM:SS", re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?"), "ymd"),
-]
-# formats with a separator: the only ones a column that is NOT a date candidate by its copybook picture may match
-SEPARATED = {"YYYY-MM-DD", "YYYY_MM_DD", "MM/DD/YYYY", "YYYY-MM-DD HH:MM:SS", "YYYY-MM-DDTHH:MM:SS"}
+# There is NO `date` type in VSAM tables (7.3.0): every date column is `timestamp` (without time zone).
+DATE_TYPE = "timestamp"
 
-# sentinel dates: all-0 or all-9 date shapes (also with a time part); legal values, loaded as NULL
+
+def _ymd(g):
+    return int(g[0]), int(g[1]), int(g[2]), 0, 0, 0
+
+
+def _mdy(g):
+    return int(g[2]), int(g[0]), int(g[1]), 0, 0, 0
+
+
+def _ymd_hms(g):
+    return int(g[0]), int(g[1]), int(g[2]), int(g[3]), int(g[4]), int(g[5])
+
+
+def _cyymmdd(g):                          # C = 0 -> 19YY, C = 1 -> 20YY (any other century digit is not a date)
+    c = int(g[0])
+    return (1900 + 100 * c + int(g[1]), int(g[2]), int(g[3]), 0, 0, 0) if c in (0, 1) else None
+
+
+def _yyyyddd(g):                          # Julian: year + day of the year (1-365, 366 in a leap year)
+    from datetime import date, timedelta
+    y, ddd = int(g[0]), int(g[1])
+    if not (1 <= y <= 9999) or not (1 <= ddd <= (366 if (y % 4 == 0 and y % 100 != 0) or y % 400 == 0 else 365)):
+        return None
+    d = date(y, 1, 1) + timedelta(days=ddd - 1)
+    return d.year, d.month, d.day, 0, 0, 0
+
+
+def _yymmdd(g):
+    yy = int(g[0])
+    return (2000 if yy < YY_PIVOT else 1900) + yy, int(g[1]), int(g[2]), 0, 0, 0
+
+
+# (name, regex, parser -> (y, m, d, hh, mi, ss) | None); the order is the order values are tried in
+FORMATS = [
+    ("YYYYMMDD", re.compile(r"(\d{4})(\d{2})(\d{2})"), _ymd),
+    ("YYYY-MM-DD", re.compile(r"(\d{4})-(\d{2})-(\d{2})"), _ymd),
+    ("YYYY_MM_DD", re.compile(r"(\d{4})_(\d{2})_(\d{2})"), _ymd),
+    ("YYYY/MM/DD", re.compile(r"(\d{4})/(\d{2})/(\d{2})"), _ymd),
+    ("MM/DD/YYYY", re.compile(r"(\d{2})/(\d{2})/(\d{4})"), _mdy),
+    ("YYYYMMDDHHMMSS", re.compile(r"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})"), _ymd_hms),
+    ("YYYY-MM-DD HH:MM:SS", re.compile(r"(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?"), _ymd_hms),
+    ("YYYY-MM-DDTHH:MM:SS", re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?"), _ymd_hms),
+    ("CYYMMDD", re.compile(r"(\d)(\d{2})(\d{2})(\d{2})"), _cyymmdd),
+    ("YYYYDDD", re.compile(r"(\d{4})(\d{3})"), _yyyyddd),
+    ("YYMMDD", re.compile(r"(\d{2})(\d{2})(\d{2})"), _yymmdd),
+]
+_BY_NAME = {n: (rx, fn) for n, rx, fn in FORMATS}
+# 6- and 7-digit formats are only tried for a column whose NAME says it is a date (they are ambiguous with amounts and codes)
+NAME_ONLY = {"CYYMMDD", "YYYYDDD", "YYMMDD"}
+COMPACT = {"YYYYMMDD", "YYYYMMDDHHMMSS"}                 # digits only: a column must be a date by its name or by its copybook picture
+SEPARATED = {n for n, _, _ in FORMATS} - NAME_ONLY - COMPACT
+ALL_FORMATS = {n for n, _, _ in FORMATS}
+TIMESTAMP_SHAPED = {"YYYYMMDDHHMMSS", "YYYY-MM-DD HH:MM:SS", "YYYY-MM-DDTHH:MM:SS"}
+
+# sentinel dates: all-0 or all-9 values of any length up to a timestamp (0, 000000, 999999, 0000000, 9999999, 00000000, 99999999, 00000000000000, ...) and the
+# separated shapes, also with a time part; they are legal values, loaded as NULL
 SENTINEL_RE = re.compile(
-    r"^(?:(?:0{8}|9{8}|0{14}|9{14})"
-    r"|(?:0{4}[-_]0{2}[-_]0{2}|9{4}[-_]9{2}[-_]9{2}|0{2}/0{2}/0{4}|9{2}/9{2}/9{4})(?:[ T](?:0{2}:0{2}:0{2}|9{2}:9{2}:9{2})(?:\.0+|\.9+)?)?)$")
+    r"^(?:(?:0{1,14}|9{1,14})"
+    r"|(?:0{4}[-_/]0{2}[-_/]0{2}|9{4}[-_/]9{2}[-_/]9{2}|0{2}/0{2}/0{4}|9{2}/9{2}/9{4})(?:[ T](?:0{2}:0{2}:0{2}|9{2}:9{2}:9{2})(?:\.0+|\.9+)?)?)$")
 
 
 def is_sentinel_date(value):
     return bool(SENTINEL_RE.match(str(value).strip()))
+
+
+def date_name_match(name):
+    """True when the column NAME contains one of the exact words DATE or DT (word boundaries: AUDIT_DT, ACCT_DATE_OPEN, TRANS_DATE, DT_OPEN, DATE_CLOSED;
+    not UPDATE_FLAG, VALIDATE_IND or ACCT_DTL)."""
+    return bool(re.search(r"(?:^|_)(?:date|dt)(?:_|$)", re.sub(r"[^a-z0-9]+", "_", str(name or "").strip().lower())))
 
 
 def _calendar_ok(y, m, d, hh=0, mi=0, ss=0):
@@ -43,79 +95,108 @@ def _calendar_ok(y, m, d, hh=0, mi=0, ss=0):
     return 0 <= hh <= 23 and 0 <= mi <= 59 and 0 <= ss <= 59
 
 
-def match_format(value, formats=None):
-    """Name of the (date | timestamp) format `value` matches AND is calendar-valid in (year 1900-2200), else None. Sentinels are not dates."""
+def all_matches(value, formats=None):
+    """The names of EVERY allowed format `value` fits and is calendar-valid in (year 1900-2200). Sentinels are not dates. (A 7-digit value can fit
+    CYYMMDD and YYYYDDD.)"""
     v = str(value).strip()
-    for name, rx, order in (_DATE_FORMATS + _TS_FORMATS):
+    out = []
+    for name, rx, fn in FORMATS:
         if formats is not None and name not in formats:
             continue
         m = rx.fullmatch(v)
         if not m:
             continue
-        g = [int(x) for x in m.groups()[:6] if x is not None and not x.startswith(".")]
-        y, mo, d = (g[0], g[1], g[2]) if order == "ymd" else (g[2], g[0], g[1])
-        if _calendar_ok(y, mo, d, *(g[3:6] if len(g) >= 6 else (0, 0, 0))):
-            return name
-    return None
+        parts = fn(m.groups())
+        if parts and _calendar_ok(*parts):
+            out.append(name)
+    return out
+
+
+def match_format(value, formats=None):
+    """Name of the first allowed format `value` matches AND is calendar-valid in, else None."""
+    found = all_matches(value, formats)
+    return found[0] if found else None
 
 
 def format_kind(name):
-    return "timestamp" if name in {f[0] for f in _TS_FORMATS} else "date"
+    """There is no `date` type in VSAM tables: every date / timestamp format loads into `timestamp` (without time zone)."""
+    return DATE_TYPE
 
 
-def detect_date_type(values, allow_digits_only=True, threshold=DATE_THRESHOLD):
+def formats_for_column(name=None, pic_candidate=None):
+    """The formats a column may be tested against: a column whose NAME has the word DATE / DT may use every format (the 6- and 7-digit ones too); a column
+    whose copybook PICTURE can hold a date (9(8), X(8), X(10), 9(14), X(14), X(19), X(26)) the compact and separated ones; any other column the separated ones."""
+    if date_name_match(name):
+        return set(ALL_FORMATS)
+    if pic_candidate:
+        return set(SEPARATED) | set(COMPACT)
+    return set(SEPARATED)
+
+
+def detect_date_type(values, formats=None, threshold=DATE_THRESHOLD, allow_digits_only=None):
     """
     values: the non-empty stripped values of a column (a list or a pandas Series; each DISTINCT value is validated once, weighted by its count).
-    Returns {"type": "date" | "timestamp" | None, "format", "share", "valid", "non_sentinel", "sentinels"}. A column becomes date / timestamp when
-    >= `threshold` of its NON-SENTINEL values are calendar-valid dates in ONE format.
-    allow_digits_only=False (a column that is not a date candidate by its picture): the compact YYYYMMDD / YYYYMMDDHHMMSS formats are ignored,
-    so an 8-digit amount is never taken for a date.
+    Returns {"type": "timestamp" | None, "format", "share", "valid", "non_sentinel", "sentinels", "ambiguous": [formats], "shares": {format: share}}.
+    A column becomes a timestamp when >= `threshold` (80%) of its NON-SENTINEL values are calendar-valid dates in ONE format. When two formats both reach
+    the threshold (a 7-digit column that is valid as CYYMMDD and as YYYYDDD) the column is AMBIGUOUS: no format is chosen (`ambiguous` lists them).
+    `formats` limits the formats tried (see formats_for_column); the old flag allow_digits_only=False means "separated formats only".
     """
     from collections import Counter
+    if formats is None:
+        formats = set(ALL_FORMATS) if allow_digits_only is None else (set(SEPARATED) | set(COMPACT) if allow_digits_only else set(SEPARATED))
     vc = values.value_counts().to_dict() if hasattr(values, "value_counts") else dict(Counter(values))
     sentinels = sum(n for v, n in vc.items() if is_sentinel_date(v))
     rest = {v: n for v, n in vc.items() if not is_sentinel_date(v)}
     total = sum(rest.values())
-    out = {"type": None, "format": None, "share": 0.0, "valid": 0, "non_sentinel": total, "sentinels": sentinels}
+    out = {"type": None, "format": None, "share": 0.0, "valid": 0, "non_sentinel": total, "sentinels": sentinels, "ambiguous": [], "shares": {}}
     if not total:
         return out
     counts = {}
     for v, n in rest.items():
-        f = match_format(v, None if allow_digits_only else SEPARATED)
-        if f:
+        for f in all_matches(v, formats):
             counts[f] = counts.get(f, 0) + n
+    out["shares"] = {f: c / total for f, c in counts.items()}
     if counts:
         best = max(counts, key=lambda k: counts[k])
         out.update(format=best, valid=counts[best], share=counts[best] / total)
-        if out["share"] >= threshold:
-            out["type"] = format_kind(best)
+        reach = [f for f, c in counts.items() if c / total >= threshold]
+        if len(reach) > 1:
+            out.update(format=None, valid=0, share=0.0, ambiguous=sorted(reach))
+        elif out["share"] >= threshold:
+            out["type"] = DATE_TYPE
+        else:
+            out["format"] = None if out["share"] < threshold else best
     return out
 
 
-def date_iso(value, kind="date"):
-    """The ISO text PostgreSQL gets for a date / timestamp value (None for a sentinel, "" when it is not a date at all) - mirrors Step 06's SQL."""
+def date_iso(value, kind="timestamp", fmt=None):
+    """The ISO text PostgreSQL gets for a date value (None for a sentinel or an empty value; the value itself when it is not a date): the format `fmt`
+    when given (strict), otherwise the first generic format that fits - mirrors Step 06's SQL."""
     v = str(value).strip()
     if not v or is_sentinel_date(v):
         return None
-    for name, rx, order in (_DATE_FORMATS + _TS_FORMATS):
-        m = rx.fullmatch(v)
-        if m:
-            g = m.groups()
-            if order == "mdy":
-                d = f"{g[2]}-{g[0]}-{g[1]}"
-            else:
-                d = f"{g[0]}-{g[1]}-{g[2]}"
-            if name in {f[0] for f in _TS_FORMATS}:
-                t = f"{g[3]}:{g[4]}:{g[5]}" + (g[6] if len(g) > 6 and g[6] else "")
-                return f"{d} {t}" if kind == "timestamp" else d
-            return d
-    return v
+    names = [fmt] if fmt else [n for n, _, _ in FORMATS if n not in NAME_ONLY]
+    for name in names:
+        rx, fn = _BY_NAME.get(name, (None, None))
+        m = rx.fullmatch(v) if rx else None
+        if not m:
+            continue
+        parts = fn(m.groups())
+        if not parts:
+            return v if fmt is None else "~invalid~" + v
+        y, mo, d, hh, mi, ss = parts
+        iso = f"{y:04d}-{mo:02d}-{d:02d}"
+        if name in TIMESTAMP_SHAPED:
+            frac = re.search(r"\.\d{1,6}$", v)
+            return f"{iso} {hh:02d}:{mi:02d}:{ss:02d}" + (frac.group(0) if frac else "")
+        return iso
+    return v if fmt is None else "~invalid~" + v
 
 
-def pg_date_valid(value, kind="date"):
-    """Would PostgreSQL accept `value` as a date / timestamp after the Step 06 normalisation (sentinels and empties load as NULL)?"""
+def pg_date_valid(value, kind="timestamp", fmt=None):
+    """Would PostgreSQL accept `value` after the Step 06 normalisation (sentinels and empties load as NULL)? With `fmt` only that format counts."""
     import calendar
-    iso = date_iso(value, kind)
+    iso = date_iso(value, kind, fmt)
     if iso is None:
         return True
     m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?)?", iso)

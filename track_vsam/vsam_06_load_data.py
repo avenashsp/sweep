@@ -292,6 +292,7 @@ def prepare_file(task, tg_prof, cb_meta, index, worker_id, snapshot_msg=""):
     return {
         "i": index, "uri": full_path, "name": filename, "table": task["target_table"], "task": task,
         "source_key": source_key, "co": co, "src": src, "tg": tg, "cb_display": cb_display,
+        "date_formats": tg.get("date_formats") or {},
         "columns_meta": columns_meta, "stream_cmd": None, "raw_cols": raw_cols, "header": has_header,
         "route_col": route_name if (route_name and route_name in raw_cols) else None,
         "sc_display": route_name if has_schema_col else "NO_KORG",
