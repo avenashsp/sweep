@@ -581,3 +581,17 @@ def test_the_ddl_capture_and_ddl_history_record_nothing_for_sweep_stage(gz_file)
     assert _load(gz_file, "a.csv.gz", "id,v\n1,a\n", "st", "ev", staging="cluster").status == "SUCCESS"
     assert _q("SELECT count(*) FROM sweep_ctl.ddl_history WHERE object_identity LIKE 'sweep_stage.%'") == "0"
     assert int(before) >= 0
+
+
+def test_alternate_key_conflict_on_a_partitioned_target_uses_the_index_path_and_still_rejects(gz_file):
+    """7.3.3: the ALT_KEY_CONFLICT check runs with hash / merge joins off (index probe per staged row); the result must not change."""
+    _q("CREATE SCHEMA IF NOT EXISTS pp")
+    _q("CREATE TABLE pp.t (id int, d date NOT NULL, u text NOT NULL, v text, PRIMARY KEY (id, d), UNIQUE (u, d)) PARTITION BY RANGE (d)")
+    _q("CREATE TABLE pp.t_a PARTITION OF pp.t FOR VALUES FROM ('2024-01-01') TO ('2024-02-01')")
+    _q("CREATE TABLE pp.t_b PARTITION OF pp.t FOR VALUES FROM ('2024-02-01') TO ('2024-03-01')")
+    first = _chunked(gz_file, "a.csv.gz", "id,d,u,v\n1,2024-01-05,x,a\n2,2024-02-05,y,b\n", "pp", "t", rows=1)
+    assert first.status == "SUCCESS", first.error
+    o = _chunked(gz_file, "b.csv.gz", "id,d,u,v\n3,2024-01-05,x,c\n4,2024-02-05,z,d\n5,2024-02-05,y,e\n", "pp", "t", rows=2)
+    assert (o.status, o.inserted, o.rejected, o.read) == ("SUCCESS", 1, 2, 3), o.error
+    assert _q(f"SELECT string_agg(row_no || ':' || reason, ',' ORDER BY row_no) FROM {pl.REJECT_TABLE}") == "1:ALT_KEY_CONFLICT,3:ALT_KEY_CONFLICT"
+    assert _q("SELECT string_agg(id::text, ',' ORDER BY id) FROM pp.t") == "1,2,4"

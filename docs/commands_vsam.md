@@ -1,4 +1,4 @@
-# SWEEP CLI Command Reference - VSAM Migration Track (v7.3.2)
+# SWEEP CLI Command Reference - VSAM Migration Track (v7.3.3)
 
 > **7.2.0:** the VSAM **datatype standard** (copybook -> PostgreSQL types, data-driven `char(n)` / `date` / `timestamp` / `bigint` decisions, sentinel dates loaded as NULL, `POSSIBLE_BYTEA` review), the **`type_overrides` sheet** wired in (sheet > data > copybook) and **`--agile-mode cpy|infer`** for the AGILETIC source company - see [Datatype standard](#datatype-standard-copybook---postgresql-720) and [`--agile-mode`](#--agile-mode-cpyinfer-agiletic-source-company-720).
 

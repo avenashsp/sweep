@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.3.3] - 2026-12-02
+
+### Fixed - Oracle load: the alternate-key check no longer fills the instance's local disk
+- Found on a 5.5-billion-row partitioned target (`bss01001.brokeraccountdetail`, 759 partitions): the `ALT_KEY_CONFLICT` join of a staged chunk against the target was planned as a hash join that read the WHOLE table, and its batches filled Aurora's local `pgsql_tmp` (`FreeLocalStorage` fell for ~23 minutes, then "No space left on device").
+- Now, for that one statement: `ANALYZE` of the staged chunk, `enable_hashjoin` / `enable_mergejoin` off (`SET LOCAL`, restored right after), so the unique-key INDEX of the target is probed once per staged row (partitioned targets are pruned to the matching partition at run time: 1,000 rows took 1.6 s on the real table, no temp files), and a cap on temporary files while it runs (`SWEEP_ALT_KEY_TEMP_LIMIT_GB`, default 100, 0 = none; silently skipped when the account may not change it - then set `temp_file_limit` in the parameter group).
+- Applies to every table that has an alternate unique key (large or small); tables without one never run the statement.
+- **Default `--chunk-rows` is now 1,000,000** (was 2,000,000).
+- Test: alternate-key conflicts on a partitioned target (`tests/test_oracle_load_pipeline.py`).
+
+---
+
 ## [7.3.2] - 2026-12-01
 
 ### Fixed - VSAM Step 05 provisions every destination table; the Step 06 dry run reports the problem

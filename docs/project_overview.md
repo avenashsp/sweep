@@ -1,4 +1,4 @@
-# SWEEP Unified Data Migration Framework (v7.3.2)
+# SWEEP Unified Data Migration Framework (v7.3.3)
 
 > **7.2.0 - the VSAM datatype standard, the `type_overrides` sheet and `--agile-mode cpy|infer`.** 7.1.0 - staging of big files and big promotes in UNLOGGED cluster-volume tables (`--staging`, `sweep_stage`, `layers cleanup-stage`). 7.0.0 - repository layout (engine/, track_oracle/, track_vsam/), partition and object manifests, validators that count them, plain-INSERT promote, FE file names and audit columns.** FE SQL files are named `FE<number>_<description>.sql`; every table carries the six canonical audit columns (`docs/audit_columns.md`); the real data models DM01-DM06 run in silver and their DDL is replayed to gold backup / gold (`docs/data_models.md`).
 >
@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary
 
-**SWEEP** (v7.3.2) is an enterprise-grade, high-throughput unified database migration framework built to migrate multi-terabyte financial datasets from both **Oracle SQL DDL dumps** and **VSAM flat files (COBOL copybooks)** into **AWS RDS Aurora PostgreSQL** with per-file transactional atomicity on the Oracle track, loud failures instead of silent data loss, and high ingestion velocity.
+**SWEEP** (v7.3.3) is an enterprise-grade, high-throughput unified database migration framework built to migrate multi-terabyte financial datasets from both **Oracle SQL DDL dumps** and **VSAM flat files (COBOL copybooks)** into **AWS RDS Aurora PostgreSQL** with per-file transactional atomicity on the Oracle track, loud failures instead of silent data loss, and high ingestion velocity.
 
 Unlike traditional migration tools that stage gigabytes or terabytes of CSV data onto local bastion disks or perform slow row-by-row ORM inserts, SWEEP uses a **zero-disk streaming pipeline** that pulls compressed data directly from Amazon S3, uncompresses it in memory via Unix pipes, and streams it into PostgreSQL with the CSV `\copy` protocol (Oracle track; the VSAM track routes rows by schema and sends them as batched `INSERT`s - see "Reliability & Safety Guarantees").
 
@@ -82,12 +82,12 @@ VSAM files always have a header row, but its names and column order differ from 
 - **A file is "already loaded" only while its S3 `LastModified`, `ETag` and size still equal the values stored in its log row** (`s3_last_modified`, `s3_etag`, `s3_size`) **and its target table is not empty**. A re-delivered file with the same name and path is loaded again; `--reload` forces a reload.
 - **Oracle load order:** parent tables first, level by level, from the foreign keys extracted in Step 01 (plus live FKs); `--fast-bulk` loads smallest to largest instead. Triggers are switched off for the load.
 - **NOT NULL (6.2.2):** Step 01 writes a `NOT_NULL` constraint row for every NOT NULL column (inline or `MODIFY`), Step 04 turns them into `SET NOT NULL` (applied after the load by Step 07), Step 08 compares Postgres with the combined nullability and treats CHECK constraints that are `NOT VALID` by policy as informational.
-- **Oracle big files:** big files are staged in chunks (default 2,000,000 records, files of 256 MB+) inside the one transaction (bounds memory and sort work; a TEMP table's file is deleted only at COMMIT, so for **disk** space the big staging tables go to UNLOGGED tables in `sweep_stage` on the cluster volume: `--staging auto|cluster|temp`, 7.1.0) (one delta sequence and one ledger total per file); `--fast-bulk` loads BARE tables (no key / FK / CHECK / index / trigger), empty or not - the part files of one table - directly with no staging at all (NOT NULL and identity columns are fine); each file is registered as a full copy and `promote` copies several of them once. A row that breaks several rules is counted once as rejected.
+- **Oracle big files:** big files are staged in chunks (default 1,000,000 records, files of 256 MB+) inside the one transaction (bounds memory and sort work; a TEMP table's file is deleted only at COMMIT, so for **disk** space the big staging tables go to UNLOGGED tables in `sweep_stage` on the cluster volume: `--staging auto|cluster|temp`, 7.1.0) (one delta sequence and one ledger total per file); `--fast-bulk` loads BARE tables (no key / FK / CHECK / index / trigger), empty or not - the part files of one table - directly with no staging at all (NOT NULL and identity columns are fine); each file is registered as a full copy and `promote` copies several of them once. A row that breaks several rules is counted once as rejected.
 - **VSAM:** a `vsam_load_log` row per destination schema (PK `uri, target_schema`, the real URI) is written inside the file's transaction. Tables without a key are replaced by the newest snapshot: all files of the table load in a single transaction, or the table keeps its old data. Rows missing from a newer snapshot of a keyed table are never deleted.
 - PostgreSQL **16 or later** is required (`pg_input_is_valid`); the loaders and `sweep.py check` verify it.
 - The primary key of `sweep_ctl.oracle_load_log` is `uri` (`vsam_load_log`: `uri, target_schema`); see `docs/sweep_outputs.md` for the full column list.
 
-### 7. Reliability & Safety Guarantees (v7.3.2)
+### 7. Reliability & Safety Guarantees (v7.3.3)
 - **Exit codes:** every step exits non-zero when it cannot do its job (missing inputs, failed loads, failed DDL, failed validation), so `run-all` and CI stop at the first failing step.
 - **No shell injection:** S3 keys and file names are never interpolated into shell command lines. Python callers use argument lists; the one `\copy ... FROM PROGRAM '...'` command string is built with `shlex.quote`. Keys containing spaces, quotes, `;` or `$()` load correctly.
 - **Stream errors are visible:** S3 / gzip failures surface as errors (not as "empty file"); header and sample peeks check the pipeline's exit status and stderr.
@@ -210,7 +210,7 @@ sweep/
 │   ├── fwd_ddl.md               # FE SQL files: fwd-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM06, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v7.3.2.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v7.3.3.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

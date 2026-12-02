@@ -28,6 +28,8 @@ sort work, NOT the disk use of TEMP staging tables: PostgreSQL deletes the file 
 all chunks is on the instance's local disk at once. The big staging tables (_raw, _stg, _existing) therefore can be UNLOGGED tables in sweep_stage on
 the cluster volume (StageNames in sweep_loadpipe; --staging auto|cluster|temp). The default (temp) script is byte-identical to the old one.
 """
+import os
+
 import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_common import ORACLE_LOAD_LOG_TABLE, lit, q
 from engine.pipeline.sweep_loadpipe import (  # re-exported: the Oracle loader and its tests import these from here
@@ -58,6 +60,16 @@ def has_constraints(meta):
 # -----------------------------------------------------------------------------
 def _is_text(type_name):
     return type_name in TEXT_TYPES
+
+
+ALT_KEY_TEMP_LIMIT_GB = int(os.getenv("SWEEP_ALT_KEY_TEMP_LIMIT_GB", "100") or 0)    # temp-file cap (GB) while the alternate-key check runs; 0 = no cap
+
+
+def _temp_limit_sql(gb):
+    """SQL that sets (gb > 0) or removes (gb = 0) the temp_file_limit of the transaction. Changing it needs a privilege some accounts lack on a managed
+    service: the failure is swallowed (set the limit in the parameter group instead), it never fails the load."""
+    val = f"'{int(gb) * 1024 * 1024}'" if gb > 0 else "'-1'"
+    return ("DO $$ BEGIN PERFORM set_config('temp_file_limit', " + val + ", true); EXCEPTION WHEN OTHERS THEN NULL; END $$;\n")
 
 
 def _trigger_off_on(schema, table, meta, mode):
@@ -264,6 +276,12 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     # 6. alternate keys already used by a DIFFERENT row of the table
     if plan["alt_keys"] and plan["arbiter"]:
         a_cols = plan["arbiter"]["cols"]
+        # 7.3.3: the check must probe the alternate-key INDEX of the target once per staged row. Left to itself the planner hashes the staged chunk and
+        # reads the WHOLE target (billions of rows on a big partitioned table), and the batches of that hash join fill the instance's local disk
+        # (pgsql_tmp). So: statistics on the chunk, no hash / merge join for this one statement (the unique key of the constraint is an index; on a
+        # partitioned target PostgreSQL prunes to the matching partition at run time), and a cap on temporary files so a bad plan fails fast.
+        add(f"ANALYZE {STG};\n"
+            "SET LOCAL enable_hashjoin = off;\nSET LOCAL enable_mergejoin = off;\n" + _temp_limit_sql(ALT_KEY_TEMP_LIMIT_GB))
         for key in plan["alt_keys"]:
             join = " AND ".join(f"t.{q(c)} = s.{q(c)}" for c in key["cols"])
             diff = (f"({', '.join('t.' + q(c) for c in a_cols)}) IS DISTINCT FROM "
@@ -271,6 +289,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
             add("INSERT INTO _rej SELECT s._row_no, 'ALT_KEY_CONFLICT', "
                 f"{lit('key ' + key['name'] + ' (' + ','.join(key['cols']) + ') is used by another row')}, to_jsonb(s) - '_row_no' "
                 f"FROM {STG} s JOIN {tgt} t ON {join} WHERE {diff};\n")
+        add("SET LOCAL enable_hashjoin TO DEFAULT;\nSET LOCAL enable_mergejoin TO DEFAULT;\n" + _temp_limit_sql(0))
         add(f"DELETE FROM {STG} s WHERE EXISTS (SELECT 1 FROM _rej r WHERE r.row_no = s._row_no);\n")
 
     if plain:

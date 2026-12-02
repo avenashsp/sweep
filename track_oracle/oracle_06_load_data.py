@@ -73,7 +73,7 @@ from engine.evolution.sweep_migrate import require_migrated
 from engine.core.sweep_merge import current_run_id
 logger = get_logger("oracle_06_load_data", "oracle_06_load_data")
 LOCK = threading.Lock()
-DEFAULT_CHUNK_ROWS = 2_000_000    # a staged load of a big file runs in chunks of this many records (0 = never chunk)
+DEFAULT_CHUNK_ROWS = 1_000_000    # a staged load of a big file runs in chunks of this many records (0 = never chunk)
 DEFAULT_CHUNK_MIN_MB = 256         # files at least this big (compressed size) are loaded in chunks
 MAX_REJECT_ROWS_IN_REPORT = 10000   # rows shown in the Rejected_Rows sheet; all are in sweep_ctl.load_rejects
 FULL_LOAD = False              # --full: promote copies the whole table instead of a captured delta
