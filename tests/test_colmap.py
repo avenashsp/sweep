@@ -250,42 +250,39 @@ def _meta(name, pic, sql, usage=""):
 
 
 def test_precedence_sheet_over_data_over_copybook(tmp_path, monkeypatch):
-    f = _source_file(tmp_path, ["eff", "code", "amt", "note"], [["20240101", "AB", "12345678", "x"], ["20240215", "CD", "87654321", "y"], ["99999999", "EF", "11223344", "z"]])
-    meta = [_meta("eff", "9(8)", "numeric(8,0)"), _meta("code", "X(2)", "varchar(2)"), _meta("amt", "9(8)", "numeric(8,0)"), _meta("note", "X(1)", "varchar(1)")]
+    f = _source_file(tmp_path, ["eff", "code", "amt", "note"], [["20240101", "AB", "12345678", "x"], ["20240215", "CD", "87654321", "y"], ["99999999", "EFGHI", "11223344", "z"]])
+    meta = [_meta("eff", "9(8)", "varchar(8)"), _meta("code", "X(2)", "varchar(2)"), _meta("amt", "9(8)", "numeric(8,0)"), _meta("note", "X(1)", "varchar(1)")]
     rows = [{"full_path": str(f), "s3_filename": f.name}]
     _workbook(tmp_path, monkeypatch, [])
     r = tg.profile_source("FDICSWP|ACHFILE", rows, [], ["bcs"], meta)
-    assert r["type_overrides"] == {"eff": "timestamp", "code": "char(2)", "note": "char(1)"}                      # the DATA decided; the 8-digit amount stays numeric(8,0)
-    assert "amt" not in r["type_overrides"] and r["date_sentinels"] == {"eff": 1} and r["override_applied"] == {}
-    # the sheet wins over the data decision (eff -> varchar(8)) and over the copybook (amt -> numeric(10,2)); a bad row is ignored
-    _workbook(tmp_path, monkeypatch, [["FDICSWP", "ACHFILE", "eff", "varchar(8)"], ["FDICSWP", "ACHFILE", "amt", "numeric(10,2)"], ["FDICSWP", "ACHFILE", "code", "money"]])
+    assert r["type_overrides"] == {"code": "varchar(7)"}                      # the DATA widened code (longest value 5 + 2); dates are never detected (7.4.0)
+    assert "date_sentinels" not in r and "date_formats" not in r and r["override_applied"] == {}
+    # the sheet wins over the data decision (code -> varchar(9)) and over the copybook (amt -> numeric(10,2)); a bad row is ignored
+    _workbook(tmp_path, monkeypatch, [["FDICSWP", "ACHFILE", "code", "varchar(9)"], ["FDICSWP", "ACHFILE", "amt", "numeric(10,2)"], ["FDICSWP", "ACHFILE", "note", "money"]])
     r = tg.profile_source("FDICSWP|ACHFILE", rows, [], ["bcs"], meta)
-    assert r["type_overrides"]["eff"] == "varchar(8)" and r["type_overrides"]["amt"] == "numeric(10,2)" and r["type_overrides"]["code"] == "char(2)"
-    assert r["override_applied"] == {"eff": "varchar(8)", "amt": "numeric(10,2)"} and any(i.startswith("OVERRIDE_APPLIED:2_columns") for i in r["issues"])
+    assert r["type_overrides"]["code"] == "varchar(9)" and r["type_overrides"]["amt"] == "numeric(10,2)" and "note" not in r["type_overrides"]
+    assert r["override_applied"] == {"code": "varchar(9)", "amt": "numeric(10,2)"} and any(i.startswith("OVERRIDE_APPLIED:2_columns") for i in r["issues"])
 
 
-def test_data_driven_decisions_char_varchar_dates_bigint_bytea_review():
-    df = pd.DataFrame({"code": ["AB", "CD", "EF"], "name": ["Al", "Bo ", ""], "long": ["abcdefghij", "x", "y"], "hexv": ["0A1B", "FFFF", "1234"], "d8": ["20240101", "20240215", "99999999"],
-                       "amt": ["12345678", "87654321", "11223344"], "ts": ["20240101123000", "20240102000000", "0" * 14], "bin": ["3000000000", "5", "7"], "us": ["2024_01_01", "2024_02_02", "9999_99_99"],
-                       "slash": ["01/31/2024", "12/01/2023", "02/30/2024"], "iso": ["2024-01-01 10:00:00", "2024-01-02 11:00:00", "2024-01-03 12:00:00.5"], "notdate": ["20241399", "20240101", "99999999"],
-                       "hex4": ["0A1B", "FFFF", "ABCD"]})
+def test_data_driven_decisions_widen_varchar_bigint_bytea_review_no_dates():
+    df = pd.DataFrame({"code": ["AB", "CD", "EF"], "name": ["Al", "Bo ", ""], "long": ["abcdefghij", "x", "y"], "hexv": ["0A1B", "FFFF", "1234"],
+                       "pin": ["00123", "00456", "1234567"], "d8": ["20240101", "20240215", "99999999"], "bin": ["3000000000", "5", "7"],
+                       "hex4": ["0A1B", "FFFF", "ABCD"], "pad": ["ab   ", "c", ""]})
     meta = [_meta("code", "X(2)", "varchar(2)"), _meta("name", "X(5)", "varchar(5)"), _meta("long", "X(5)", "varchar(5)"), _meta("hexv", "X(2)", "varchar(2)"),
-            _meta("d8", "9(8)", "numeric(8,0)"), _meta("amt", "9(8)", "numeric(8,0)"), _meta("ts", "9(14)", "numeric(14,0)"), _meta("bin", "9(9)", "integer", "COMP"),
-            _meta("us", "X(10)", "varchar(10)"), _meta("slash", "X(10)", "varchar(10)"), _meta("iso", "X(26)", "varchar(26)"), _meta("notdate", "9(8)", "numeric(8,0)"),
-            _meta("hex4", "X(2)", "varchar(2)"), _meta("createddate", "9(8)", "numeric(8,0)")]
+            _meta("pin", "9(5)", "varchar(5)"), _meta("d8", "9(8)", "varchar(8)"), _meta("bin", "9(9)", "integer", "COMP"), _meta("hex4", "X(2)", "varchar(2)"),
+            _meta("pad", "X(3)", "varchar(3)"), _meta("createddate", "9(8)", "numeric(8,0)")]
     df["createddate"] = ["20240101", "20240102", "20240103"]
     r = tg.profile_types(df, meta)
     o = r["overrides"]
-    assert o["code"] == "char(2)" and "name" not in o                                 # every non-empty value exactly n (raw): char(n); a trimmed / shorter one: varchar(n)
-    assert o["long"] == "varchar(14)"                                                  # a longer value widens to varchar(max + 4)
-    assert o["d8"] == "timestamp" and r["sentinels"]["d8"] == 1 and o["ts"] == "timestamp" and o["us"] == "timestamp" and o["slash"] != "timestamp"           # 02/30/2024 is not a date: 2 of 3 = 67% < 80%
-    assert "amt" not in o                                                              # an 8-digit amount that is not a date stays numeric(8,0)
-    assert o["bin"] == "bigint" and o["iso"] == "timestamp"
-    assert "notdate" not in o                                                          # 1 invalid + 1 valid of 2 non-sentinel = 50%
+    assert "code" not in o and "name" not in o and "pad" not in o                      # always varchar(n) (never char(n)); trailing spaces do not count
+    assert o["long"] == "varchar(12)"                                                  # a longer value widens to varchar(longest + 2)
+    assert o["pin"] == "varchar(9)"                                                    # PIC 9(n) is text too: 1234567 (7) + 2
+    assert "d8" not in o and "sentinels" not in r and "formats" not in r               # date-like values are NOT detected: the column stays varchar(8)
+    assert o["bin"] == "bigint"
     assert "createddate" not in o                                                      # the six audit columns keep their canonical type
-    assert {(x["col_name"], x["flag"]) for x in r["review"]} == {("hexv", "POSSIBLE_BYTEA"), ("hex4", "POSSIBLE_BYTEA")} and "hex4" not in o or o.get("hex4") != "bytea"
+    assert {(x["col_name"], x["flag"]) for x in r["review"]} == {("hexv", "POSSIBLE_BYTEA"), ("hex4", "POSSIBLE_BYTEA")}
     assert all(v != "bytea" for v in o.values())                                       # POSSIBLE_BYTEA is a REVIEW flag, never applied automatically
-    assert tg.validate_types(df, meta, o) == [] or all(i["col_name"] in ("slash", "notdate") for i in tg.validate_types(df, meta, o))
+    assert tg.validate_types(df, meta, o) == []
 
 
 def test_validate_types_understands_the_standard_types():
@@ -294,7 +291,7 @@ def test_validate_types_understands_the_standard_types():
     meta = [_meta("s", "", "smallint"), _meta("i", "", "integer"), _meta("b", "", "bigint"), _meta("d", "", "date"), _meta("t", "", "timestamp"), _meta("n", "", "numeric(5,2)"),
             _meta("c", "", "char(3)"), _meta("y", "", "bytea")]
     bad = {x["col_name"]: x["bad_count"] for x in tg.validate_types(df, meta)}
-    assert bad == {"s": 1, "i": 1, "d": 1, "t": 1, "n": 1, "c": 1, "y": 1}
+    assert bad == {"s": 1, "i": 1, "n": 1, "c": 1, "y": 1}                  # date / timestamp columns are not checked (7.4.0)
 
 
 def test_agile_mode_flag_env_default_and_only_agiletic_companies(monkeypatch):

@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.4.0] - 2026-12-02
+
+### Changed - VSAM bronze is RAW: all date / timestamp logic removed
+- **Removed** (introduced in 7.2.0 / 7.3.0): the date / timestamp detection of Step 03 (name rule DATE / DT, the formats, the 80% rule, ambiguity, the `DATE_NAME_NOT_PARSED` flag, sentinel counts, `date_formats` / `date_sentinels` in the profile), the strict per-format timestamp conversion and sentinel-to-NULL of Step 06 (`ts_norm_sql`), the data-driven `char(n)` decision, and the date handling of the AGILETIC `infer` mode. Dates are loaded as the text the file holds; conversions are done in silver by the data models.
+- **Types** (follow the standard table): `PIC X(n)` / `A(n)` and plain `PIC 9(n)` / `S9(n)` DISPLAY without a decimal part -> `varchar(n)` (leading zeros kept; before this release they were `numeric(n,0)`); zoned `9(p)V9(s)` and packed `COMP-3` -> `numeric(p+s, s)`; binary `COMP` -> `smallint` / `integer` / `bigint`; `COMP-1` / `COMP-2` -> `real` / `double precision`.
+- **Widening:** a `varchar(n)` whose data has a longer value (trailing spaces ignored) becomes `varchar(longest + 2)` (was `max + 4`), for `PIC X(n)` and `PIC 9(n)` alike. A later snapshot with longer values is rejected as `BAD_VALUE` (length) until Step 03 is re-run and the table widened.
+- `--agile-mode infer`: every inferred column is raw `varchar(longest + 2)` (`text` when empty or very long).
+- **Upgrade:** existing bronze VSAM tables keep their old types (Step 05 never alters columns): drop and re-create them (Step 04 + 05) and reload. Primary keys that were numeric are now text keys.
+- Tests: the date tests were removed; `tests/test_colmap.py`, `tests/test_copybook_parser.py`, `tests/test_vsam_pipeline.py` and the VSAM end-to-end tests follow the new rules.
+
+---
+
 ## [7.3.3] - 2026-12-02
 
 ### Fixed - Oracle load: the alternate-key check no longer fills the instance's local disk

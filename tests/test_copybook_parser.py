@@ -23,7 +23,7 @@ def test_fixed_format_with_sequence_numbers_and_change_tags():
     assert [x["col_name"] for x in f if x["is_key"]] == ["mxsopto_agile_bank", "mxsopto_broker_account"]
     assert f[-1]["is_filler"] and not f[-1]["is_key"]
     types = {x["field_name"]: x["sql_type"] for x in f}
-    assert types["MXSOPTO-AGILE-BANK"] == "numeric(4,0)" and types["MXSOPTO-BROKER-ACCOUNT"] == "varchar(12)"      # zoned DISPLAY 9(n): ALWAYS numeric (7.2.0 standard)
+    assert types["MXSOPTO-AGILE-BANK"] == "varchar(4)" and types["MXSOPTO-BROKER-ACCOUNT"] == "varchar(12)"      # plain DISPLAY 9(n): varchar(n), leading zeros kept (7.4.0)
 
 
 def test_pseudo_text_names_comp3_and_digit_leading_fields():
@@ -85,7 +85,7 @@ def test_unwrap_pseudo_text():
     assert unwrap_pseudo_text(":NEXT-MODEL:-KEY") == "NEXT-MODEL-KEY"
 
 
-# ================================================================ 7.2.0: the STANDARD copybook -> PostgreSQL types
+# ================================================================ 7.4.0: the STANDARD copybook -> PostgreSQL types
 from track_vsam.common_copybook import field_lengths, pic_digits, sql_type, usage_kind  # noqa: E402
 
 
@@ -95,9 +95,9 @@ from track_vsam.common_copybook import field_lengths, pic_digits, sql_type, usag
     # packed COMP-3: ALWAYS numeric(p+s, s), also when s = 0 (and with COMPUTATIONAL-3 / PACKED-DECIMAL)
     ("S9(7)V99", "COMP-3", "numeric(9,2)"), ("9(5)", "COMP-3", "numeric(5,0)"), ("S9(5)", "COMPUTATIONAL-3", "numeric(5,0)"),
     ("9(3)V9(4)", "PACKED-DECIMAL", "numeric(7,4)"), ("S9(18)", "COMP-3", "numeric(18,0)"),
-    # zoned DISPLAY: ALWAYS numeric
-    ("9(8)", None, "numeric(8,0)"), ("S9(9)", "DISPLAY", "numeric(9,0)"), ("S9(9)V99", None, "numeric(11,2)"), ("9(18)", None, "numeric(18,0)"),
-    ("9", None, "numeric(1,0)"),
+    # zoned DISPLAY: plain digits (no decimal part) are varchar(n) (7.4.0); with a decimal part numeric(p+s, s)
+    ("9(8)", None, "varchar(8)"), ("S9(9)", "DISPLAY", "varchar(9)"), ("S9(9)V99", None, "numeric(11,2)"), ("9(18)", None, "varchar(18)"),
+    ("9", None, "varchar(1)"), ("9(3)V9(2)", None, "numeric(5,2)"),
     # binary COMP / COMP-4 / COMP-5 / BINARY without V: 1-4 smallint, 5-9 integer, 10-18 bigint, >18 numeric(p,0)
     ("9(4)", "COMP", "smallint"), ("S9(1)", "COMP-4", "smallint"), ("9(5)", "COMP", "integer"), ("S9(9)", "COMP-5", "integer"),
     ("9(10)", "BINARY", "bigint"), ("S9(18)", "COMPUTATIONAL", "bigint"), ("9(19)", "COMP", "numeric(19,0)"), ("9(31)", "COMP-5", "numeric(31,0)"),

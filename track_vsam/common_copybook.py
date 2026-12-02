@@ -8,7 +8,7 @@ import pandas as pd
 from engine.core.sweep_common import norm_col
 from track_vsam.common_cobol import read_copybook_tree
 from track_vsam.common_config import FN
-from track_vsam.common_types import date_name_match, detect_date_type, formats_for_column
+from track_vsam.common_types import HEADROOM
 
 
 def norm_usage(u):
@@ -69,31 +69,18 @@ def infer_columns_from_df(df: pd.DataFrame) -> list:
         col_series = val.iloc[:, 0] if isinstance(val, pd.DataFrame) else val
         s_clean = col_series.dropna().astype(str).str.strip()
         s_non_empty = s_clean[s_clean != ""]
-        # dates -> `timestamp` (there is no date type): >= 80% of the non-sentinel values are calendar-valid dates in ONE format. A column whose NAME has the word
-        # DATE or DT (AUDIT_DT, TRANS_DATE) may use every format (CYYMMDD, YYYYDDD, YYMMDD, ... too), any other column only the separated ones; sentinel dates
-        # (0, 000000, 999999, 0000-00-00, ...) are legal values that Step 06 loads as NULL
-        date_decision = detect_date_type(s_non_empty, formats=formats_for_column(c_norm if date_name_match(c_norm) or date_name_match(col_name) else None)) \
-            if len(s_non_empty) else {"type": None}
-        date_format = None
+        # 7.4.0 raw bronze: every inferred column is text - varchar(longest value + 2), text when the column is empty or longer than 255; no number or date
+        # is ever converted here (leading zeros are kept; conversions are done in silver)
         if s_non_empty.empty:
             sql_type = "text"
-        elif date_decision["type"]:
-            sql_type = date_decision["type"]
-            date_format = date_decision["format"]
-        elif (s_non_empty.str.fullmatch(r"^-?\d+$").sum() / len(s_non_empty)) == 1.0:
-            max_len = int(s_non_empty.str.len().max())
-            sql_type = "integer" if max_len <= 9 else "bigint"
-        elif (s_non_empty.str.fullmatch(r"^-?\d+(\.\d+)?$").sum() / len(s_non_empty)) >= 0.9:
-            sql_type = "numeric"
         else:
-            max_len = int(s_non_empty.str.len().max())
-            sql_type = f"varchar({max(max_len + 4, 10)})" if max_len <= 255 else "text"
+            max_len = int(s_clean.str.len().max())
+            sql_type = f"varchar({max_len + HEADROOM})" if max_len + HEADROOM <= 255 else "text"
 
         inferred_cols.append({
             "col_name": c_norm,
             "sql_type": sql_type,
             "is_filler": "NO",
-            "date_format": date_format,
         })
     return inferred_cols
 
@@ -131,12 +118,15 @@ def pic_digits(pic):
 
 def sql_type(pic, usage):
     """
-    The STANDARD copybook -> PostgreSQL type (7.2.0):
-      PIC X(n) / A(n)                              varchar(n)   (the data may turn it into char(n), see Step 03)
-      packed COMP-3 and zoned DISPLAY 9(p)V9(s)    numeric(p+s, s)  ALWAYS numeric, also when s = 0; never real / float
+    The STANDARD copybook -> PostgreSQL type (7.4.0, raw bronze):
+      PIC X(n) / A(n)                              varchar(n)
+      PIC 9(n) / S9(n) DISPLAY without a decimal   varchar(n)   plain digits are kept as text: leading zeros are never lost
+      packed COMP-3                                numeric(p+s, s)  also when s = 0; never real / float
+      zoned DISPLAY 9(p)V9(s) with a decimal part  numeric(p+s, s)
       binary COMP / COMP-4 / COMP-5 / BINARY       1-4 digits smallint | 5-9 integer | 10-18 bigint | >18 numeric(p,0); with V numeric(p+s, s)
       COMP-1 real, COMP-2 double precision
       anything else (edited pictures, unknown)     text
+    The data may only WIDEN a varchar(n) (Step 03: longest value + 2).
     """
     kind = usage_kind(usage)
     if kind == "comp1":
@@ -149,6 +139,8 @@ def sql_type(pic, usage):
         tot = p + s
         if kind == "binary" and s == 0:
             return "smallint" if tot <= 4 else "integer" if tot <= 9 else "bigint" if tot <= 18 else f"numeric({tot},0)"
+        if kind == "zoned" and s == 0:
+            return f"varchar({tot})"
         return f"numeric({tot},{s})"
     x = _expand_pic(pic)
     if x and set(x) <= set("XA9") and ("X" in x or "A" in x):

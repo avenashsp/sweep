@@ -1,4 +1,4 @@
-# Medallion layers, promote and migrate (v7.3.3)
+# Medallion layers, promote and migrate (v7.4.0)
 
 SWEEP now fills **four PostgreSQL databases in ONE Aurora cluster**, one per layer, in a fixed chain:
 

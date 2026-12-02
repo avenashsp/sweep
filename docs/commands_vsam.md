@@ -1,6 +1,6 @@
-# SWEEP CLI Command Reference - VSAM Migration Track (v7.3.3)
+# SWEEP CLI Command Reference - VSAM Migration Track (v7.4.0)
 
-> **7.2.0:** the VSAM **datatype standard** (copybook -> PostgreSQL types, data-driven `char(n)` / `date` / `timestamp` / `bigint` decisions, sentinel dates loaded as NULL, `POSSIBLE_BYTEA` review), the **`type_overrides` sheet** wired in (sheet > data > copybook) and **`--agile-mode cpy|infer`** for the AGILETIC source company - see [Datatype standard](#datatype-standard-copybook---postgresql-720) and [`--agile-mode`](#--agile-mode-cpyinfer-agiletic-source-company-720).
+> **7.4.0 (raw bronze):** no date / timestamp handling any more, plain `PIC 9(n)` is `varchar(n)` (leading zeros kept), a `varchar` is widened to the longest value + 2 - see the [datatype standard](#datatype-standard-copybook---postgresql-740---raw-bronze). **7.2.0:** the VSAM **datatype standard** (copybook -> PostgreSQL types, `bigint` decision, `POSSIBLE_BYTEA` review), the **`type_overrides` sheet** wired in (sheet > data > copybook) and **`--agile-mode cpy|infer`** for the AGILETIC source company - see [Datatype standard](#datatype-standard-copybook---postgresql-740---raw-bronze) and [`--agile-mode`](#--agile-mode-cpyinfer-agiletic-source-company-720).
 
 > **6.0.0:** Steps 05-07 need `--layer` (Step 06 only `--layer bronze`); VSAM 04 / 05 refuse gold / gold_backup without `--allow-ddl`; VSAM 01 has `--copybook`, VSAM 04 / 05 accept `--tables` / `--schemas`, VSAM 06 accepts `--file` / `--filename` / `--exclude-tables`; every step accepts `--dry-run`; targeted runs merge their outputs. Step 06 writes `sweep_ctl.vsam_load_log` (PK `uri, target_schema`, real URI), registers a delta per destination schema (a keyless snapshot replace is registered as a full copy) and loads again when a table it loaded into is empty. Step 04 never applies a key taken from the Step 03 profile. See [layers_and_promote.md](layers_and_promote.md) and [targeting_and_outputs.md](targeting_and_outputs.md).
 >
@@ -118,43 +118,37 @@ python3 -m track_vsam.vsam_01_extract_copybooks
 
 ---
 
-### Dates are timestamps (7.3.0)
-
-There is **no `date` datatype**: every date column is `timestamp without time zone`. Step 03 looks for dates by **column name** (the whole word `DATE` or `DT`: `AUDIT_DT`, `ACCT_DATE_OPEN`, `TRANS_DATE`; not `UPDATE_FLAG`, `VALIDATE_IND`, `ACCT_DTL`) and tries these formats: `CYYMMDD` (C=0 -> 19YY, C=1 -> 20YY), `YYYYDDD` (Julian), `YYYYMMDD`, `YYMMDD` (00-49 -> 20YY, 50-99 -> 19YY), `YYYY_MM_DD`, `YYYY-MM-DD`, `MM/DD/YYYY`, `YYYY/MM/DD`. **>= 80%** of the non-sentinel values must be valid in ONE format: the column becomes `timestamp` (00:00:00), the format is saved in `vsam_03_type_gate.json` (`date_formats`) and Step 06 rejects the other rows as `BAD_VALUE`. Below 80%, ambiguous or another / invalid format: the column keeps the standard copybook conversion and is listed for review (`DATE_NAME_NOT_PARSED`). Sentinels (`000000`, `999999`, `0000000`, `00000000`, `0000-00-00`, ...) load as `NULL`. **Step 03 reads ALL rows by default**; `--rows N` reads fewer (`VSAM_ANALYZE_MAX_ROWS` is no longer used).
-
-### Datatype standard (copybook -> PostgreSQL, 7.2.0)
-The type of a column **always comes from the matched copybook field** (Step 01 `sql_type`); the data decides only where listed below, and a person (the `type_overrides` sheet) decides last. `p` and `s` count **digits only** (the sign `S` and the `V` are not digits).
+### Datatype standard (copybook -> PostgreSQL, 7.4.0 - RAW bronze)
+Bronze holds the data **as the file has it**. The type of a column **always comes from the matched copybook field** (Step 01 `sql_type`); the data may only widen a `varchar` (or promote a big `COMP` field to `bigint`), and a person (the `type_overrides` sheet) decides last. **There is no date / timestamp detection or conversion**: a date is loaded as the text the file holds; conversions (timestamps, numbers) are done later, in silver, by the data models. `p` and `s` count **digits only** (the sign `S` and the `V` are not digits).
 
 | Copybook field | PostgreSQL type |
 | :--- | :--- |
-| `PIC X(n)`, `A(n)` | `varchar(n)` (the data may turn it into `char(n)` or widen it, see below) |
-| packed `COMP-3`, `S9(p)V9(s)` / `9(p)V9(s)` | `numeric(p+s, s)` - **always numeric**, also when `s = 0` (`numeric(p,0)`); never `real` / float |
-| zoned `DISPLAY` `9(p)V9(s)` / `S9(p)V9(s)` | `numeric(p+s, s)` - **always numeric**, also when `s = 0` |
+| `PIC X(n)`, `A(n)` | `varchar(n)` (trailing spaces are trimmed on load; the data may widen it, see below) |
+| plain `PIC 9(n)` / `S9(n)` `DISPLAY` (no `V`) | `varchar(n)` - **leading zeros are kept** (`0012345` stays `0012345`) |
+| zoned `DISPLAY` `9(p)V9(s)` / `S9(p)V9(s)` (with a decimal part) | `numeric(p+s, s)` |
+| packed `COMP-3` | `numeric(p+s, s)` - also when `s = 0` (`numeric(p,0)`); never `real` / float |
 | binary `COMP` / `COMP-4` / `COMP-5` / `BINARY`, no `V` | 1-4 digits `smallint`, 5-9 digits `integer`, 10-18 digits `bigint`, more than 18 `numeric(p,0)` |
 | binary with `V` (implied decimals) | `numeric(p+s, s)` |
 | `COMP-1` / `COMP-2` | `real` / `double precision` |
 | anything else (edited pictures `Z` / `$` / comma / point, unknown) | `text` |
 
-> **Leading zeros.** A `DISPLAY 9(n)` code column (for example an account number) becomes `numeric(n,0)` and **loses its leading zeros**. Pin it to `varchar(n)` with a `type_overrides` row (see below).
-
-**Data-driven decisions (Step 03 profiles the file; Step 04 applies them through the Step 03 output `type_overrides`; no column name is ever looked at).** Listed in the `TypeDecisions` sheet of the Step 03 report with the reason:
-1. **`char(n)` or `varchar(n)`** for `PIC X(n)` / `A(n)`: `char(n)` when **every** non-empty value has length exactly `n` **before any trimming** (the raw values are read), otherwise `varchar(n)`; a value longer than `n` widens the column to `varchar(max_len + 4)`.
+**Data-driven decisions (Step 03 reads ALL rows by default, `--rows N` fewer; Step 04 applies them through the Step 03 output `type_overrides`; no column name is ever looked at).** Listed in the `TypeDecisions` sheet of the Step 03 report with the reason:
+1. **Widening:** when a value is longer than `n` (trailing spaces ignored), the `varchar(n)` column becomes `varchar(longest value + 2)` - for `PIC X(n)` and for plain `PIC 9(n)` alike (a `PIC 9(7)` field holding `2003_01_13` becomes `varchar(12)`). Never `char(n)`: everything stays `varchar`.
 2. **`POSSIBLE_BYTEA` (review only, never applied automatically):** every non-empty value of a `PIC X(n)` column is exactly `2n` hex digits and at least one contains a letter A-F. The flag is in the report (`TypeReview` sheet, the profile `issues`); `bytea` is applied only through the `type_overrides` sheet.
-3. **Dates and timestamps:** candidates are columns whose copybook picture is `9(8)`, `X(8)`, `X(10)` (date) or `9(14)`, `X(14)`, `X(19)`, `X(26)` (timestamp), plus any other column that matches a date format that has separators. Formats: `YYYYMMDD`, `YYYY-MM-DD`, `YYYY_MM_DD`, `MM/DD/YYYY`; timestamps `YYYYMMDDHHMMSS`, `YYYY-MM-DD HH:MM:SS[.ffffff]`, `YYYY-MM-DDTHH:MM:SS`. A column becomes `date` / `timestamp` when **>= 80% of its non-sentinel, non-empty values are calendar-valid dates (year 1900-2200) in ONE of these formats**. An 8-digit **amount** that is not a date stays `numeric(8,0)`. `YYYY_MM_DD` no longer stays `varchar(10)`: it becomes `date`. A column the **data** retyped to a date is not forced back to `text` when a few values are invalid: those rows are rejected as `BAD_VALUE`.
-4. **`bigint` promotion:** a `COMP` field of 5-9 digits becomes `bigint` when an observed value is greater than 2147483647 (an unsigned `9(9)`).
-5. **Sentinel dates** (`00000000`, `99999999`, `0000-00-00`, `9999-99-99`, `0000_00_00`, `9999_99_99`, `00000000000000`, `99999999999999` and the same shapes with a time part) are **legal values**: validated before the cast and **loaded as `NULL`** (date / timestamp columns are nullable). The Step 03 report lists, per date column, how many sentinels there are.
+3. **`bigint` promotion:** a `COMP` field of 5-9 digits becomes `bigint` when an observed value is greater than 2147483647 (an unsigned `9(9)`).
 
 **Step 06 conversion of the file columns** (the typed staging validates with `pg_input_is_valid` and casts; a bad value is rejected per row as `BAD_VALUE`):
 
 | Table column type | Conversion |
 | :--- | :--- |
-| `varchar(n)` | trailing spaces removed (the standard says trim); an empty value is `NULL` |
-| `char(n)` | the value as it is (plain cast); an all-blank value is `NULL` |
-| `timestamp` (there is no `date` type) | sentinels -> `NULL`; the column's own format from the Step 03 profile (`CYYMMDD`, `YYYYDDD`, `YYYYMMDD`, `YYMMDD`, `YYYY_MM_DD`, `YYYY-MM-DD`, `MM/DD/YYYY`, `YYYY/MM/DD`, ...) parsed explicitly, time `00:00:00`; any other shape or an invalid date -> `BAD_VALUE` |
+| `varchar(n)` | trailing spaces removed; an empty value is `NULL`; leading zeros and leading spaces are kept; longer than `n` -> `BAD_VALUE` (a later snapshot with longer values needs Step 03 to be re-run and the table widened) |
 | `bytea` | the hex digits (with or without `0x`) decoded with `decode(..., 'hex')` - a plain cast would be wrong |
 | `smallint` / `integer` / `bigint` / `numeric` / `real` | plain cast of the trimmed value |
+| `timestamp` / `date` (only an audit column or a `type_overrides` row) | plain cast of the trimmed value (no format parsing, no sentinels) |
 
-The six audit columns (`createdby`, `modifiedby`, ...) and their rules are not touched by the type rules. Bounded `character varying(n)` / `character(n)` columns are validated (their length); only unbounded `text` / `character varying` skip the validation.
+The six audit columns (`createdby`, `modifiedby`, ...) and their rules are not touched by the type rules. Bounded `character varying(n)` columns are validated (their length); only unbounded `text` / `character varying` skip the validation.
+
+> **Existing bronze tables keep their old types** (Step 05 never alters a column). After upgrading to 7.4.0 drop and re-create the VSAM bronze tables (Step 04 + Step 05) and reload.
 
 **The `type_overrides` sheet** (`track_vsam/inputs/vsam_master_overrides.xlsx`, sheet `type_overrides`, columns `sourcecompany`, `filename`, `column`, `datatype`) fixes the type of one column. **Precedence: sheet (a person decided) > Step 03 data-driven decision > standard copybook mapping.** It is applied in Step 04 (the DDL), used by Step 03 (`validate_types`, reported as `OVERRIDE_APPLIED`, `OverridesApplied` sheet) and by Step 07 (which compares against the *effective* type). A row matches like `korg_overrides` (company + source filename, or the S3 filename, case-insensitive); `column` is the **table** column (header or copybook name, per `--tbl-col`). `datatype` must be one of `varchar` / `char` / `text` / `smallint` / `integer` / `bigint` / `numeric` / `real` / `double precision` / `date` / `timestamp` / `bytea` / `boolean` with an optional `(n[,m])`; an invalid row, or a column the table does not have, is **ignored with a WARNING that names the row** - never silently. Sample rows:
 
@@ -171,7 +165,7 @@ Only source companies matching `AGILETIC` are affected; every other company is u
 | Mode | Columns | Types | Key |
 | :--- | :--- | :--- | :--- |
 | **`cpy`** (default) | from the copybook, exactly like every other company; a file with no copybook follows the normal "no copybook" path (headers become columns, types inferred from the data by Step 03) | the standard (above) | copybook KEY group, then `korg_overrides` |
-| **`infer`** | the file headers (the copybook is ignored, also when one exists; Step 02 skips the copybook mapping like `no_copybook_entries`) | inferred from the data (`infer_columns_from_df`: dates / timestamps in separated formats with sentinel handling, integers, numeric, varchar), then the `type_overrides` sheet | a `korg_overrides` row (it wins), otherwise the unique column combination found in the data (positional search over the first 8 columns, over all rows read; with `--rows N` it is marked as a **SAMPLE** result). It is **applied** by Step 04 (tag `AUTO_DISCOVERED(n)`) and listed prominently by Step 03 (`AutoDiscoveredKeys` sheet, WARNING in the log) so a person can review it **before Step 04** and override it with a `korg_overrides` row. If nothing is unique the table is created without a key |
+| **`infer`** | the file headers (the copybook is ignored, also when one exists; Step 02 skips the copybook mapping like `no_copybook_entries`) | inferred from the data (`infer_columns_from_df`, 7.4.0: every column is raw `varchar(longest value + 2)`, `text` when empty or very long), then the `type_overrides` sheet | a `korg_overrides` row (it wins), otherwise the unique column combination found in the data (positional search over the first 8 columns, over all rows read; with `--rows N` it is marked as a **SAMPLE** result). It is **applied** by Step 04 (tag `AUTO_DISCOVERED(n)`) and listed prominently by Step 03 (`AutoDiscoveredKeys` sheet, WARNING in the log) so a person can review it **before Step 04** and override it with a `korg_overrides` row. If nothing is unique the table is created without a key |
 
 **Behaviour change in 7.2.0:** until now an AGILETIC file with a copybook was always inferred and a data-found key was never applied. That is now `--agile-mode infer`; the default `cpy` treats AGILETIC like every other company.
 
@@ -239,7 +233,7 @@ python3 -m track_vsam.vsam_02_inventory --company FDIC
 Reads actual CSV data from S3 to verify candidate primary keys, profile data types using exact column headers from line 1 (`header=0`), and classify schema columns. Processes the single latest version per file:
 - **Sentinel & Blank Record Filtering**: Completely ignores and purges records where all column values are NULL, empty strings `""`, whitespace `'   '`, sentinel placeholder values (`"9"`, `"9999"`, `"9999-99-99"`, `"9999_99_99"`, `"999999"`), or literal nulls (`nan`, `none`, `null`). They are excluded from analysis, never counted in `rows_checked` or `rows_total`, and never evaluated for PK uniqueness or type errors. Files with only invalid/sentinel data rows are classified as **`EMPTY_NO_DATA`**.
 - **No Synthetic `col_1`/`col_2`**: Reads line 1 as headers (`header=0`) to map true column names directly.
-- **Standard type decisions (7.2.0)**: the data-driven decisions of the [datatype standard](#datatype-standard-copybook---postgresql-720) (`char(n)` vs `varchar(n)` on the raw lengths, calendar-valid dates / timestamps in ONE format at >= 80% with sentinel dates counted per column, `bigint` promotion of 5-9 digit `COMP` fields, the `POSSIBLE_BYTEA` review flag - never applied) and the `type_overrides` sheet on top. Zero hardcoded column names. The report has the sheets `TypeDecisions`, `TypeReview`, `OverridesApplied` and `AutoDiscoveredKeys`.
+- **Standard type decisions (7.2.0)**: the data-driven decisions of the [datatype standard](#datatype-standard-copybook---postgresql-740---raw-bronze) (`varchar` widening to the longest value + 2, `bigint` promotion of 5-9 digit `COMP` fields, the `POSSIBLE_BYTEA` review flag - never applied; no date detection since 7.4.0) and the `type_overrides` sheet on top. Zero hardcoded column names. The report has the sheets `TypeDecisions`, `TypeReview`, `OverridesApplied` and `AutoDiscoveredKeys`.
 - **Dynamic Varchar Auto-Widening**: Automatically widens varchar / char columns when actual data lengths exceed declared copybook widths (`varchar(max(declared, actual_max + 4))`).
 - **`--agile-mode cpy|infer`** (AGILETIC source company only, see the next section): the mode used is written to `vsam_03_type_gate.json` (`agile_mode` per source) and to the status CSV; Step 04 refuses a different mode.
 - **Korg / Schema Column Extraction**:

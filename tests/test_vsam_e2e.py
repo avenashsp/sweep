@@ -88,8 +88,8 @@ def test_headers_map_to_copybook_types_and_snapshots_replace_keyless_tables(repo
     cols = q("SELECT string_agg(column_name || ':' || data_type, ',' ORDER BY ordinal_position) FROM information_schema.columns "
              "WHERE table_schema = 'bss01104' AND table_name = 'stg_achfile_v' AND column_name NOT IN "
              "('createddate','createdby','modifieddate','modifiedby','createddate_m','createdby_m')")
-    assert cols == ("status_code:character,b_korg:numeric,amount:numeric,account_number:numeric,"
-                    "effective_date:timestamp without time zone,extra_note:text")                  # header names; the 7.2.0 standard: X(1) all one char -> char(1), zoned 9(n) -> numeric, X(10) dates -> timestamp (7.3.0: no date type)
+    assert cols == ("status_code:character varying,b_korg:character varying,amount:numeric,account_number:character varying,"
+                    "effective_date:character varying,extra_note:text")                  # header names; 7.4.0 raw bronze: X(n) and plain 9(n) -> varchar(n), 9(p)V9(s) -> numeric, dates stay text
     assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "20"
     import openpyxl
     report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
@@ -205,7 +205,7 @@ def test_bad_rows_are_rejected_valid_rows_load_and_9999_dates_are_kept(repo):
     ])
     run_steps(repo_dir, env, STEPS[1:6])
     assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "1"
-    assert q("SELECT effective_date::text FROM bss01112.stg_achfile_v WHERE account_number = 1002") == "9999-12-31 00:00:00"
+    assert q("SELECT effective_date::text FROM bss01112.stg_achfile_v WHERE account_number = '1002'") == "9999-12-31"
     reasons = q("SELECT string_agg(reason || '=' || n, ',' ORDER BY reason) FROM (SELECT reason, count(*) n FROM sweep_ctl.load_rejects "
                 "WHERE target_table = 'stg_achfile_v' GROUP BY reason) x")
     assert reasons == "ALL_NULL=1,BAD_VALUE=1,PK_BLANK=1,PK_SENTINEL=1"
@@ -238,7 +238,7 @@ def test_unchanged_files_are_skipped_and_changed_ones_reload(repo):
     run_steps(repo_dir, env, ["vsam_02_inventory"])
     r = run_step6(repo_dir, env)
     assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
-    assert q("SELECT status_code FROM bss01104.stg_achfile_v WHERE account_number = 1001") == "B"
+    assert q("SELECT status_code FROM bss01104.stg_achfile_v WHERE account_number = '1001'") == "B"
     assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "5"                # nothing deleted
     assert q("SELECT count(*) FROM bcs.stg_bcsxref_rec_v") == "5"                 # the unchanged keyless table was not touched
 
@@ -251,7 +251,7 @@ def test_a_failing_keyless_load_rolls_back_and_keeps_the_old_snapshot(repo):
     for f in data.glob("*BCSXREF*"):
         f.unlink()
     write_csv(data / "FDICSWP_SWP_BCSXREF_FLAT_20240301.csv", ["ref_id", "ref_name", "ref_date"],
-              [[1, "new", "2024-03-01"], [2, "new", "not-a-date"], [3, "new", "2024-03-01"]])
+              [[1, "new", "2024-03-01"], [2, "new", "a-value-much-longer-than-the-column-is-wide-for-sure"], [3, "new", "2024-03-01"]])
     run_steps(repo_dir, env, ["vsam_02_inventory"])
     r = run_step6(repo_dir, env, "--max-rejects", "1")
     assert r.returncode != 0
@@ -296,7 +296,7 @@ def test_vsam_loads_write_history_and_step_7_checks_the_ledger(repo):
     r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_07_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert "ledger mismatches" in r.stdout + r.stderr and "FE_Changes" in (r.stdout + r.stderr + "FE_Changes")
     # a row deleted outside the loaders
-    q("DELETE FROM bss01104.stg_achfile_v WHERE account_number = 1001")
+    q("DELETE FROM bss01104.stg_achfile_v WHERE account_number = '1001'")
     r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_07_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert r.returncode != 0 and "LEDGER_MISMATCH bss01104.stg_achfile_v" in r.stdout + r.stderr
 
@@ -372,21 +372,18 @@ def test_the_standard_types_are_decided_by_the_copybook_and_the_data_and_the_loa
         step(d, env, name)
     tbl = next(x for x in q("SELECT table_name FROM information_schema.tables WHERE table_name LIKE '%typefile%' AND table_schema = 'bcs'").split("\n"))
     t = column_types(tbl)
-    assert t["typ_id"] == "numeric(4,0)"                      # zoned 9(4): ALWAYS numeric (the copybook type)
-    assert t["typ_code"] == "char(2)"                          # PIC X(2), every value exactly 2 characters: char(n)
-    assert t["typ_eff"] == "timestamp without time zone"                              # PIC 9(8), calendar-valid YYYYMMDD at >= 80% of the non-sentinel values
-    assert t["typ_amt"] == "numeric(8,0)"                      # an 8-digit amount that is not a date stays numeric
+    assert t["typ_id"] == "varchar(4)"                          # plain PIC 9(4): varchar(n), leading zeros kept (7.4.0)
+    assert t["typ_code"] == "varchar(2)"                        # PIC X(2): always varchar, never char(n)
+    assert t["typ_eff"] == "varchar(8)" and t["typ_amt"] == "varchar(8)" and t["typ_ts"] == "varchar(14)"      # date-like digits are NOT detected: plain 9(n) stays varchar(n)
     assert t["typ_big"] == "bigint"                            # COMP of 5-9 digits holds 3000000000 (> 2147483647)
-    assert t["typ_hex"] == "varchar(8)"                        # hex text is wider than X(2): widened, and only REVIEWED as POSSIBLE_BYTEA - never bytea
-    assert t["typ_ts"] == "timestamp without time zone"
+    assert t["typ_hex"] == "varchar(6)"                        # hex text is wider than X(2): widened to the longest value (4) + 2, and only REVIEWED as POSSIBLE_BYTEA - never bytea
     prof = json.loads((d / "track_vsam" / "outputs" / "vsam_03_type_gate.json").read_text())
     entry = next(v for k, v in prof.items() if "|" in k and " | " not in k and "TYPEFILE" in k)
-    assert any(i.startswith("POSSIBLE_BYTEA:typ_hex") for i in entry["issues"]) and entry["date_sentinels"]["typ_eff"] == 1
+    assert any(i.startswith("POSSIBLE_BYTEA:typ_hex") for i in entry["issues"]) and "date_sentinels" not in entry and "date_formats" not in entry
     step(d, env, "vsam_06_load_data")
-    assert q(f"SELECT count(*) FROM bcs.{tbl}") == "6" and q(f"SELECT count(*) FROM bcs.{tbl} WHERE typ_eff IS NULL") == "1"                 # row 3: sentinel date -> NULL; row 4 rejected
-    assert q(f"SELECT typ_ts IS NULL FROM bcs.{tbl} WHERE typ_id = 3") == "t"                                                            # the all-zero timestamp sentinel -> NULL
-    rej = q("SELECT row_no || ':' || reason FROM sweep_ctl.load_rejects WHERE uri LIKE '%TYPEFILE%'")
-    assert "BAD_VALUE" in rej and q(f"SELECT count(*) FROM bcs.{tbl} WHERE typ_id = 4") == "0"                                            # the invalid date 20241345 is rejected per row
+    assert q(f"SELECT count(*) FROM bcs.{tbl}") == "7"                                                                                  # nothing is rejected: the raw text is loaded as it is
+    assert q(f"SELECT typ_eff FROM bcs.{tbl} WHERE typ_id = '3'") == "99999999" and q(f"SELECT typ_eff FROM bcs.{tbl} WHERE typ_id = '4'") == "20241345"      # sentinel / invalid dates are kept
+    assert q(f"SELECT typ_ts FROM bcs.{tbl} WHERE typ_id = '3'") == "00000000000000"
 
 
 AGILE_ROWS = [["A", "104", "1.5", "1001", "2024-01-01"], ["A", "112", "3.0", "1002", "2024-01-02"], ["B", "104", "4.5", "1003", "2024-01-03"], ["B", "112", "6.0", "1004", "2024-01-04"]]
@@ -409,7 +406,7 @@ def test_agile_mode_cpy_handles_an_agiletic_file_like_every_other_company(repo, 
     for name in STEPS[:5]:
         step(d, env, name, *(("--agile-mode", "cpy") if name in ("vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl") else ()))
     t = column_types(_agile_table())
-    assert t["account_number"] == "numeric(9,0)" and t["b_korg"] == "numeric(4,0)" and t["amount"] == "numeric(9,2)"      # the copybook types (standard), not inferred ones
+    assert t["account_number"] == "varchar(9)" and t["b_korg"] == "varchar(4)" and t["amount"] == "numeric(9,2)"      # the copybook types (standard), not inferred ones
     prof = json.loads((d / "track_vsam" / "outputs" / "vsam_03_type_gate.json").read_text())
     entry = next(v for k, v in prof.items() if "|" in k and " | " not in k and "AGILETIC" in k)
     assert entry["agile_mode"] == "cpy" and entry["pk_source"] == "COPYBOOK" and not entry.get("auto_pk_cols")
@@ -423,7 +420,7 @@ def test_agile_mode_infer_ignores_the_copybook_infers_types_and_applies_the_disc
     lm_rows = pd.read_csv(d / "track_vsam" / "outputs" / "vsam_02_load_matrix.csv", dtype=str).fillna("")
     assert set(lm_rows.loc[lm_rows["source_company"].str.upper() == "AGILETIC", "copybook_map"]) == {"NO_COPYBOOK"}                              # Step 02: the copybook is skipped
     t = column_types(_agile_table())
-    assert t["account_number"] == "integer" and t["status_code"] == "varchar(10)" and t["effective_date"] == "timestamp without time zone" and t["amount"] == "numeric"          # inferred from the data
+    assert t["account_number"] == "varchar(6)" and t["status_code"] == "varchar(3)" and t["effective_date"] == "varchar(12)" and t["amount"] == "varchar(5)"          # inferred raw: varchar(longest + 2)
     prof = json.loads((d / "track_vsam" / "outputs" / "vsam_03_type_gate.json").read_text())
     entry = next(v for k, v in prof.items() if "|" in k and " | " not in k and "AGILETIC" in k)
     assert entry["agile_mode"] == "infer" and entry["pk_source"] == "AUTO_DISCOVERED" and entry["auto_pk_cols"] and entry["pk_valid"]

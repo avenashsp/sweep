@@ -291,7 +291,7 @@ def test_vsam_bronze_loader_has_no_fe_rules_unknown_column_fails_and_dry_run_say
     _newer_snapshot(d, data)
     r = run(d, env, "vsam_06_load_data", check=False)
     assert "not found in table: effective_date" in (r.stdout + r.stderr) and "docs/fwd_ddl.md" in (r.stdout + r.stderr)
-    assert _q("SELECT status_code FROM bss01104.stg_achfile_v WHERE account_number = 1001") == "A"           # nothing changed
+    assert _q("SELECT status_code FROM bss01104.stg_achfile_v WHERE account_number = '1001'") == "A"           # nothing changed
     r = run(d, env, "vsam_06_load_data", "--dry-run", check=False)
     assert r.returncode != 0 and "PROBLEM" in r.stdout and "effective_date" in r.stdout
     _rule("ignore-column", "effective_date")                                                                 # a rules row in bronze is never applied

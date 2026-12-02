@@ -1,4 +1,4 @@
-# SWEEP: Unified Data Migration Framework (v7.3.3)
+# SWEEP: Unified Data Migration Framework (v7.4.0)
 
 SWEEP migrates large financial datasets into **AWS RDS Aurora PostgreSQL** from two sources:
 
@@ -109,7 +109,7 @@ metadata, per-table DDL fragments) and leaves every other entry untouched; a run
 
 VSAM (7.1.0): Step 05 `apply-ddl` creates the tables **and applies the copybook primary keys**; Step 06 `load-data` only loads data (it never creates a table or a key). Default: a key is not applied when Step 03 found that the data cannot carry it (Step 06 then refuses that source). `--force-pk` (Step 05, Step 06, `run-all`): every copybook key is applied, the eligible records are loaded and the key violations are rejected to `sweep_ctl.load_rejects`; a table without a primary key is not loaded. Each VSAM step ends its log with a summary of the real counts (docs/commands_vsam.md).
 
-VSAM datatypes (7.2.0; dates are `timestamp` columns since 7.3.0 - found by the whole word DATE / DT in the column name, formats CYYMMDD / YYYYDDD / YYYYMMDD / YYMMDD / YYYY_MM_DD / YYYY-MM-DD / MM/DD/YYYY / YYYY/MM/DD, >= 80% rule, sentinels NULL, Step 03 reads all rows by default): the type of a column always comes from the matched copybook field (`PIC X(n)` -> `varchar(n)`; packed `COMP-3` and zoned digits -> always `numeric(p+s, s)`; binary `COMP` -> `smallint` / `integer` / `bigint` / `numeric(p,0)`; `COMP-1` / `COMP-2` -> `real` / `double precision`; edited pictures -> `text`); the data decides only `char(n)` vs `varchar(n)`, `timestamp` (calendar-valid, >= 80% in one format; sentinel dates load as NULL), `bigint` promotion and a `POSSIBLE_BYTEA` review flag; the `type_overrides` sheet wins over both. `--agile-mode cpy|infer` (env `SWEEP_AGILE_MODE`, Steps 02-04) controls the AGILETIC source company: `cpy` (default) = like every other company, `infer` = copybook ignored (columns, types and key from the file, the key applied as `AUTO_DISCOVERED`). Details: docs/commands_vsam.md.
+VSAM datatypes (7.4.0, raw bronze): the type of a column always comes from the matched copybook field (`PIC X(n)` and plain `PIC 9(n)` -> `varchar(n)`, leading zeros kept; packed `COMP-3` and zoned digits with a decimal part -> `numeric(p+s, s)`; binary `COMP` -> `smallint` / `integer` / `bigint` / `numeric(p,0)`; `COMP-1` / `COMP-2` -> `real` / `double precision`; edited pictures -> `text`); the data only widens a `varchar(n)` to the longest value + 2, promotes a big `COMP` to `bigint` and sets a `POSSIBLE_BYTEA` review flag; there is no date / timestamp conversion (do it in silver); the `type_overrides` sheet wins over both. `--agile-mode cpy|infer` (env `SWEEP_AGILE_MODE`, Steps 02-04) controls the AGILETIC source company: `cpy` (default) = like every other company, `infer` = copybook ignored (columns, types and key from the file, the key applied as `AUTO_DISCOVERED`). Details: docs/commands_vsam.md.
 
 ## Layout
 
@@ -163,4 +163,4 @@ python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ 
 - [Targeted runs, merge-safe outputs, log tables](docs/targeting_and_outputs.md)
 - [Flag and environment reference](docs/flag_arguments.md)
 - [Sample outputs](docs/sweep_outputs.md)
-- [Changelog](CHANGELOG_v7.3.3.md)
+- [Changelog](CHANGELOG_v7.4.0.md)
