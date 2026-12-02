@@ -1,4 +1,4 @@
-# SWEEP CLI Command Reference - Oracle Migration Track (v7.4.0)
+# SWEEP CLI Command Reference - Oracle Migration Track (v7.4.2)
 
 > **6.0.0:** Steps 05-08 need `--layer` (Step 06 only `--layer bronze`); Steps 04, 05 and 07 refuse gold / gold_backup without `--allow-ddl`; Oracle 05 and 07 accept `--tables`; every step accepts `--tables`, `--schemas` / `--owners`, `--exclude-tables`, `--dry-run` (Oracle 02, 03, 06 also `--file` / `--filename`); targeted runs merge their outputs. Step 06 writes `sweep_ctl.oracle_load_log`, captures the applied delta for `promote` and loads again when the target table is empty. See [layers_and_promote.md](layers_and_promote.md) and [targeting_and_outputs.md](targeting_and_outputs.md).
 >
@@ -201,6 +201,8 @@ python3 -m track_oracle.oracle_04_generate_ddl --owners BSS01001
 ---
 
 ### Step 05: Apply DDL & Provision Target Tables (`apply-ddl`)
+> **7.4.2:** `tables deployed in postgres` counts the BASE TABLES (partitions included) of the Oracle rows of the layer manifest; the `public` schema (`public.dual`) is never counted.
+
 Executes pre-load DDL in PostgreSQL to create target schemas, control tables (`sweep_ctl`), and unconstrained bare tables:
 
 ```bash
@@ -289,6 +291,7 @@ python3 -m track_oracle.oracle_06_load_data --workers 4 --bg
 ---
 
 ### Step 07: Post-Load Keys, Indexes, Views & Triggers (`load-obj` / `post-load`)
+> **7.4.2:** the end-of-step summary separates `objects applied (created)` (objects that did not exist before) from `statements re-applied (idempotent)` (alter / validate / attach statements that are re-run every time) and counts the objects skipped because an FE file changed or dropped them (`FE_CHANGED`). Every failed object is listed directly under the summary block (`schema.object (type): first line of the error`; a foreign key whose parent table has no rows says so) and the exit code is non-zero. The `public` schema is never counted.
 Compiles primary keys, secondary indexes, foreign keys, views, and triggers across target tables:
 
 ```bash
@@ -321,6 +324,8 @@ python3 -m track_oracle.oracle_07_load_objects --stage all --bg
 ---
 
 ### Step 08: End-to-End Oracle Dump vs PostgreSQL Parity Audit (`validate` / `verify`)
+> **7.4.2:** `columns audited` counts only the columns of the tables the Oracle track owns, on both sides (the schemas are shared with the VSAM tables). `public` is never compared.
+
 Performs complete row count, column structure, datatype, and primary key reconciliation:
 
 ```bash
@@ -379,7 +384,7 @@ python3 sweep.py oracle load-data --min-size-mb 100 --max-size-mb 1000 --workers
 python3 sweep.py oracle load-data --min-size-mb 1000 --workers 2 --bg
 ```
 
-### Step 06 options (v7.4.0)
+### Step 06 options (v7.4.2)
 
 ```bash
 python3 sweep.py oracle load-data                           # default: rejected rows never fail a file (--max-rejects 0)

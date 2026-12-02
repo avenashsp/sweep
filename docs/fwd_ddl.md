@@ -1,4 +1,4 @@
-# FE SQL files - `sweep.py fwd-ddl` (v7.4.0)
+# FE SQL files - `sweep.py fwd-ddl` (v7.4.2)
 
 Forward engineering (FE) asks for tables to be created and Oracle / VSAM tables to be changed: add, drop or rename columns, retype, new constraints, indexes, views, triggers. Those
 changes are **SQL files in `fwd_ddl/`** that the Database team applies in **silver** and then moves on to **gold_backup** and **gold** (`silver -> gold_backup -> gold`), schema first, then data. **They never run in bronze:** bronze is the raw mirror of the source (the S3 files are loaded into it as they are); `promote` bridges the difference between the raw bronze tables and the FE-changed silver tables (section 2). The files contain **structure only**.
@@ -60,6 +60,10 @@ For every table a file touches, the **source columns** (Oracle: the Step 01 meta
 | (c) | the table was dropped and there is no `skip-table` rule |
 
 `--force` applies the file anyway (the warnings stay in the output). Fix the file (new file) or add the missing pragma instead whenever you can.
+
+### Keys before FE files (7.4.2)
+
+Before it applies a pending file, `fwd-ddl apply` and `fwd-ddl promote` check that every table a FOREIGN KEY of the file REFERENCES has a primary / unique key in that layer. If not, they stop BEFORE running anything and print the file, the table and the command: `python3 sweep.py oracle load-obj --layer <L> --stage pk [--allow-ddl]`. In silver the keys exist when the FE files run; in gold_backup and gold they are created by the key stage after the DDL. A parent table that does not exist yet (an earlier file creates it) is not checked. `chain` runs the key stage automatically for a layer before it applies that layer's FE files. Order for gold_backup and gold: DDL, source views, keys (`--stage pk`), FE files, data, remaining objects (indexes, foreign keys), validate.
 
 ## 5. Order of a Day-2 run
 

@@ -19,6 +19,7 @@ import sys
 import time
 import argparse
 from pathlib import Path
+from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import (
     log_summary,
     ORACLE_POST_LOAD_DIR,
@@ -148,7 +149,7 @@ def get_existing_catalog_objects():
             "FROM pg_constraint c "
             "JOIN pg_namespace n ON n.oid = c.connamespace "
             "JOIN pg_class cl ON cl.oid = c.conrelid "
-            "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')"
+            "WHERE n.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL
         )
         for r in query_db_dicts(sql_cons):
             s = r["s"].lower()
@@ -167,7 +168,7 @@ def get_existing_catalog_objects():
             "JOIN pg_class i ON i.oid = x.indexrelid "
             "JOIN pg_class cl ON cl.oid = x.indrelid "
             "JOIN pg_namespace n ON n.oid = cl.relnamespace "
-            "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')"
+            "WHERE n.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL
         )
         for r in query_db_dicts(sql_idx):
             s = r["s"].lower()
@@ -177,7 +178,7 @@ def get_existing_catalog_objects():
             catalog["indexes"].add((s, t, iname))
 
         sql_att = ("SELECT LOWER(n.nspname) AS s, LOWER(c.relname) AS iname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid "
-                   "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'i'")
+                   "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'i' AND n.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL)
         for r in query_db_dicts(sql_att):
             catalog["attached_indexes"].add((r["s"].lower(), r["iname"].lower()))
 
@@ -185,7 +186,7 @@ def get_existing_catalog_objects():
         sql_views = (
             "SELECT LOWER(table_schema) AS s, LOWER(table_name) AS v "
             "FROM information_schema.views "
-            "WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')"
+            "WHERE table_schema NOT IN " + EXCLUDED_SCHEMAS_SQL
         )
         for r in query_db_dicts(sql_views):
             s = r["s"].lower()
@@ -196,7 +197,7 @@ def get_existing_catalog_objects():
         sql_trg = (
             "SELECT LOWER(trigger_schema) AS s, LOWER(event_object_table) AS t, LOWER(trigger_name) AS trg "
             "FROM information_schema.triggers "
-            "WHERE trigger_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')"
+            "WHERE trigger_schema NOT IN " + EXCLUDED_SCHEMAS_SQL
         )
         for r in query_db_dicts(sql_trg):
             s = r["s"].lower()
@@ -229,7 +230,7 @@ def sync_identity_sequences():
             SELECT table_schema, table_name, column_name
             FROM information_schema.columns
             WHERE is_identity = 'YES'
-              AND table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')
+              AND table_schema NOT IN """ + EXCLUDED_SCHEMAS_SQL + """
         ) LOOP
             v_seq := pg_get_serial_sequence(quote_ident(r.table_schema) || '.' || quote_ident(r.table_name), r.column_name);
             IF v_seq IS NOT NULL THEN
@@ -264,7 +265,7 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
     if sel.table_selectors:
         try:
             cat = query_db_dicts("SELECT table_schema AS s, table_name AS t FROM information_schema.tables "
-                                 "WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta', 'sweep_delta')")
+                                 "WHERE table_schema NOT IN " + EXCLUDED_SCHEMAS_SQL)
         except RuntimeError as e:
             logger.error(f"Cannot validate the selectors: {e}")
             return False
@@ -654,7 +655,7 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
             "LEFT JOIN pg_constraint c ON c.conrelid = cl.oid "
             "LEFT JOIN pg_index x ON x.indrelid = cl.oid "
             "LEFT JOIN pg_class i ON i.oid = x.indexrelid "
-            "WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta') "
+            "WHERE n.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL + " "
             "GROUP BY n.nspname ORDER BY 1"
         )
         catalog_summary = query_db_dicts(sql_counts)
@@ -663,7 +664,10 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
 
     # 5. Generate Excel Report
     report_file = ORACLE_REPORTS_DIR / f"{get_db_name()}_oracle_07_load_objects_report_{ts}.xlsx"
-    total_applied = sum(1 for a in all_object_actions if a["status"] == "APPLIED")
+    # 7.4.2: "created" = an object that did not exist before; "re-applied" = statements that are idempotent (alter / validate / attach) and are re-run every time
+    REAPPLIED_TYPES = ("ALTER", "ALTER_COLUMN", "CHECK_VALIDATE", "FK_VALIDATE", "INDEX_ATTACH")
+    total_reapplied = sum(1 for a in all_object_actions if a["status"] == "APPLIED" and a["object_type"] in REAPPLIED_TYPES)
+    total_applied = sum(1 for a in all_object_actions if a["status"] == "APPLIED" and a["object_type"] not in REAPPLIED_TYPES)
     total_skipped_exists = sum(1 for a in all_object_actions if a["status"] == "SKIPPED_ALREADY_EXISTS")
     total_skipped_no_data = sum(1 for a in all_object_actions if a["status"] == "SKIPPED_NO_DATA")
     total_failed = sum(1 for a in all_object_actions if a["status"] == "FAILED")
@@ -672,6 +676,7 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
         {"Metric": "Post-Load Run Timestamp", "Value": ts},
         {"Metric": "Total Objects Evaluated", "Value": len(all_object_actions)},
         {"Metric": "Objects Applied (Newly Created)", "Value": total_applied},
+        {"Metric": "Statements Re-applied (idempotent alter / validate / attach)", "Value": total_reapplied},
         {"Metric": "Objects Skipped (Already Exist in DB)", "Value": total_skipped_exists},
         {"Metric": "Objects Skipped (No Data Loaded Yet)", "Value": total_skipped_no_data},
         {"Metric": "Objects Failed", "Value": total_failed},
@@ -687,22 +692,45 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
     generate_excel_report(report_file, sheets)
     sync_identity_sequences()
     logger.info(f"Excel report generated: {report_file}")
-    logger.info(f"Summary: Applied: {total_applied} | Skipped (Already Exist): {total_skipped_exists} | Skipped (No Data): {total_skipped_no_data} | Failed: {total_failed}")
+    logger.info(f"Summary: Created: {total_applied} | Re-applied: {total_reapplied} | Skipped (Already Exist): {total_skipped_exists} | Skipped (No Data): {total_skipped_no_data} | Failed: {total_failed}")
     
     log_summary(logger, Path(__file__).name, [
         ('total objects evaluated', len(all_object_actions)),
         ('objects applied (created)', total_applied),
         ('  - primary keys & unique', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] in ('PK', 'UNIQUE'))),
-        ('  - check & alter stmts', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] in ('CHECK', 'CHECK_VALIDATE', 'ALTER', 'ALTER_COLUMN', 'CONSTRAINT'))),
-        ('  - secondary indexes', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] in ('INDEX', 'INDEX_ATTACH'))),
-        ('  - foreign keys (valid)', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] in ('FK', 'FK_VALIDATE'))),
+        ('  - check constraints', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] in ('CHECK', 'CONSTRAINT'))),
+        ('  - secondary indexes', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] == 'INDEX')),
+        ('  - foreign keys', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] == 'FK')),
         ('  - views & triggers', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] in ('VIEW', 'TRIGGER'))),
+        ('statements re-applied (idempotent)', total_reapplied),
+        ('objects skipped (changed / dropped by FE files)', sum(1 for a in all_object_actions if a['status'] == 'FE_CHANGED')),
         ('objects skipped (exists)', total_skipped_exists),
         ('objects skipped (no data)', total_skipped_no_data),
         ('objects failed', total_failed),
     ])
+    _report_failed_objects(all_object_actions)
         
     return total_failed == 0
+
+
+def _report_failed_objects(actions):
+    """7.4.2: every failed object, directly under the summary block: schema.object (type): the first line of the error. A foreign key that failed
+    because its parent table has no rows says so."""
+    failed = [a for a in actions if a["status"] == "FAILED"]
+    if not failed:
+        return
+    logger.error(f"Failed objects ({len(failed)}):")
+    for a in failed:
+        reason = str(a.get("reason") or "").strip().splitlines()[0] if str(a.get("reason") or "").strip() else ""
+        hint = ""
+        m = re.search(r'is not present in table "?([A-Za-z0-9_]+)"?', str(a.get("reason") or ""))
+        if a["object_type"] in ("FK", "FK_VALIDATE") and m:
+            try:
+                if not query_db_dicts(f'SELECT 1 AS x FROM "{a["schema"]}"."{m.group(1)}" LIMIT 1'):
+                    hint = f" [the parent table {a['schema']}.{m.group(1)} has no rows: load it first, then re-run this stage]"
+            except Exception:                     # the hint is a convenience: never fail the report because of it
+                pass
+        logger.error(f"  FAILED {a['schema']}.{a['object_name']} ({a['object_type']}): {reason}{hint}")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.4.2] - 2026-12-02
+
+### Fixed / changed - findings of a full bronze -> gold run
+- **`public` is out of scope everywhere:** one `EXCLUDED_SCHEMAS` list in `engine/core/sweep_common.py` replaces the private copies; `public.dual` is still created but never counted, compared or reported (Oracle Step 05 `tables deployed` counts base tables of the layer manifest only).
+- **Gold superset reconcile:** the key stream (and promote's stream fallback) uses the COPY text format, so the end-of-data marker `\.` can never become a row; rows sent are compared with rows loaded and a mismatch is a clear error.
+- **`promote --dry-run`** predicts the real run: columns a model DDL replay would add count as present for the drift check.
+- **Keyless `model_output` table:** a full copy into an empty keyless target is a plain insert (all tracks).
+- **VSAM validate:** a table with no expected key and none present is `KEYLESS_OK`, not a PK issue.
+- **FE files:** `fwd-ddl apply` / `promote` stop BEFORE running anything when a FOREIGN KEY references a table without a key in that layer (names the file, the table and `oracle load-obj --layer L --stage pk`); `chain` runs the key stage before a layer's FE files.
+- **`load-obj`:** every failed object is listed under the summary (a foreign key to an empty parent says so), created vs re-applied vs FE-changed are counted separately.
+- **New `layers accept-drafts`** (see docs/layers_and_promote.md).
+- **Labels:** VSAM Step 07 header, Step 01 field counts, Step 02 file counts, Step 07 `tables audited`, Oracle Step 08 `columns audited` (Oracle-owned tables only); `_`-prefixed helper scripts are skipped silently by `scan-models`.
+
+---
+
 ## [7.4.0] - 2026-12-02
 
 ### Changed - VSAM bronze is RAW: all date / timestamp logic removed

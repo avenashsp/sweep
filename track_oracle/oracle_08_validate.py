@@ -319,8 +319,12 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
     total_tables_matched = sum(1 for t in table_comparison if t["table_status"] in ("MATCH",) + FE_STATUSES)
 
     total_cols_ora = sum(len(c_dict) for c_dict in oracle_cols_map.values())
-    total_cols_matched = sum(1 for c in column_comparison if c["overall_status"] in fe_ok)
-    type_mismatches_cnt = sum(1 for c in column_comparison if c["overall_status"] == "TYPE_MISMATCH")
+    # 7.4.2: only the columns of the tables the Oracle track owns count (the PostgreSQL schemas are shared with the VSAM tables, whose columns are not Oracle's)
+    oracle_owned = {(s, t) for (s, t) in oracle_cols_map}
+    owned_cmp = [c for c in column_comparison if (str(c.get("schema") or c.get("Schema") or c.get("target_schema") or "").lower(),
+                                                  str(c.get("table") or c.get("Table") or c.get("target_table") or "").lower()) in oracle_owned]
+    total_cols_matched = sum(1 for c in owned_cmp if c["overall_status"] in fe_ok)
+    type_mismatches_cnt = sum(1 for c in owned_cmp if c["overall_status"] == "TYPE_MISMATCH")
 
     total_cons_ora = sum(len(c_dict) for c_dict in oracle_cons_map.values())
     total_cons_matched = sum(1 for c in constraints_comparison if c["status"] in ("MATCH", "NOT_VALIDATED_BY_POLICY"))

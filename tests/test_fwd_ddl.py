@@ -424,3 +424,13 @@ def test_the_post_step_stops_a_file_when_createdby_has_overlong_values_and_names
     assert "app.customer.createdby" in out.out + out.err and "1 value(s) are longer than 40 characters" in out.out + out.err
     assert psql(db, "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'customer' AND column_name = 'extra'") == "0"
     assert psql(db, "SELECT character_maximum_length FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'customer' AND column_name = 'createdby'") == "100"
+
+
+def test_fk_parent_tables_are_found_in_an_fe_file():
+    """7.4.2: the tables a FOREIGN KEY references are checked for a key before the file is applied."""
+    import engine.evolution.sweep_fwd_ddl as fd
+    f = fd.FwdFile.__new__(fd.FwdFile)
+    f.statements = [('CREATE TABLE bcs.bank_contact (id int, bankid int, CONSTRAINT fk FOREIGN KEY (bankid) REFERENCES bcs.bank(bankid));', 1),
+                    ('ALTER TABLE "bss01001"."x" ADD FOREIGN KEY (a) REFERENCES "bss01001"."customer" (a);', 2),
+                    ("-- REFERENCES bcs.ignored(id)\nSELECT 'REFERENCES bcs.text(id)';", 3)]
+    assert fd.fk_parents(f) == [("bcs", "bank"), ("bss01001", "customer")]

@@ -10,6 +10,7 @@ sweep_validate.py - the checks shared by Oracle Step 08, VSAM Step 07, `layers r
 import re
 from collections import defaultdict
 
+from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import CTL_SCHEMA, lit, q, query_db_dicts
 
 LEDGER_MATCH, LEDGER_MISMATCH = "LEDGER_MATCH", "LEDGER_MISMATCH"
@@ -66,13 +67,13 @@ def ledger_unknown(dbname=None):
 
 def _keyed_tables(dbname=None):
     rows = query_db_dicts("SELECT DISTINCT n.nspname AS s, c.relname AS t FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid "
-                          "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE i.indisunique AND i.indisvalid", dbname=dbname)
+                          "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE i.indisunique AND i.indisvalid AND n.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL, dbname=dbname)
     return {(r["s"].lower(), r["t"].lower()) for r in rows}
 
 
 def _existing_tables(dbname=None):
     rows = query_db_dicts("SELECT table_schema AS s, table_name AS t FROM information_schema.tables "
-                          "WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')", dbname=dbname)
+                          "WHERE table_type = 'BASE TABLE' AND table_schema NOT IN " + EXCLUDED_SCHEMAS_SQL, dbname=dbname)
     return {(r["s"].lower(), r["t"].lower()) for r in rows}
 
 
@@ -204,7 +205,7 @@ PART_OK, PART_ROWCOUNT, PART_MISSING = "OK", "ROWCOUNT_MISMATCH", "MISSING_IN_TA
 PART_EXTRA, PART_INDEX, PART_DEFAULT_ROWS = "EXTRA_IN_TARGET", "INDEX_MISMATCH", "DEFAULT_PARTITION_ROWS"
 PART_FAILURES = (PART_ROWCOUNT, PART_MISSING, PART_EXTRA, PART_INDEX)       # DEFAULT_PARTITION_ROWS is a warning, OK is OK
 PARTITION_COLUMNS = ["parent", "partition", "rows_source", "rows_target", "indexes_source", "indexes_target", "status", "note"]
-_NOT_USER_SCHEMAS = "('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_delta', 'sweep_stage', 'sweep_meta')"
+_NOT_USER_SCHEMAS = EXCLUDED_SCHEMAS_SQL
 
 
 def partition_children(dbname=None):

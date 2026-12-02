@@ -1,4 +1,4 @@
-# Medallion layers, promote and migrate (v7.4.0)
+# Medallion layers, promote and migrate (v7.4.2)
 
 SWEEP now fills **four PostgreSQL databases in ONE Aurora cluster**, one per layer, in a fixed chain:
 
@@ -10,6 +10,16 @@ SWEEP now fills **four PostgreSQL databases in ONE Aurora cluster**, one per lay
 | `gold` | `SWEEPG` | all Oracle tables + the model output tables - **the only database the application and the FE team use** | gold_backup |
 
 Load order is always **bronze -> silver -> gold_backup -> gold**. S3 files are read **once** (into bronze), for Day-1 and for every Day-2 delta / snapshot. The Database team owns every layer; the application and the FE team change data, tables, columns and triggers directly in **gold**, so the pipeline must never damage gold: nothing is ever deleted, nothing in gold is ever truncated or replaced, and gold / gold_backup never get DDL from the pipeline.
+
+## 7.4.2: what changed in the layer commands
+
+* **`public` is out of scope everywhere.** One list, `EXCLUDED_SCHEMAS` in `engine/core/sweep_common.py` (`pg_catalog`, `information_schema`, `pg_toast`, `public`, `sweep_ctl`, `sweep_delta`, `sweep_meta`, `sweep_stage`), is used by every count, comparison, validation, manifest draft, objects report and summary. `public.dual` (the one-row view the translated Oracle views select from) is still created, but never counted, compared or reported.
+* **`layers accept-drafts [--layers silver,gold_backup,gold] [--dry-run]`** accepts the drafts of `layers scan-models`: a `.bak` of each manifest is kept; `silver_vsam_tables.draft.csv` (silver only) and `model_output_tables.draft.csv` (every layer) get `enabled=true`, missing rows are appended, and a model output whose table is also an Oracle row of the **silver** manifest (for example `bcs.bank`, written by DM03) turns THAT row into `track model_output`. It prints the rows added / changed per layer. `layers init-manifests` mentions it in its closing message.
+* **Gold's `objects: report`:** gold only REPORTS missing source views (for example `bcs.v_active_rate_tiers`) because the Database team owns gold; nothing is created there.
+* **Stream transport:** the key stream of the gold superset check and the stream fallback of `promote` use the COPY **text** format on both sides (`\.` can never become a row); the number of rows the source sent is compared with the number loaded, and a difference is an error ("transport defect"), never "one missing key per table".
+* **`promote --dry-run`** counts the columns a model DDL replay WOULD add as present, so it predicts the real run; a real column difference that no replay or FE rule covers still fails.
+* **A keyless `model_output` table** is a plain insert on a full copy into an EMPTY target (like every track); a keyless target that already has rows still fails.
+* **Order for gold_backup and gold:** DDL, source views, keys (`oracle load-obj --stage pk`), FE files, data, remaining objects (indexes, foreign keys), validate. `chain` runs the key stage of a layer automatically before it applies that layer's FE files.
 
 ## First promote into an empty target = a plain INSERT (7.0.0)
 
@@ -158,7 +168,7 @@ python3 sweep.py monitor [--layer L] [-w]
 ## 8. Recommended first run
 
 1. `python3 sweep.py migrate --all-layers`
-2. `python3 sweep.py layers init-manifests`, review the manifests; review the drafts written from the `data_models/` headers (`layers scan-models`), copy accepted rows.
+2. `python3 sweep.py layers init-manifests`, review the manifests; review the drafts written from the `data_models/` headers (`layers scan-models`), accept them with `layers accept-drafts` (review first with `--dry-run`).
 3. `python3 sweep.py layers check`
 4. `python3 sweep.py layers reconcile --from bronze --to silver`, `--from silver --to gold_backup`, `--from gold_backup --to gold` (informational), review the reports.
 5. Day-2: `python3 sweep.py chain --until gold_backup` (FE files, promote to silver, the data models, promote to gold_backup), review (`python3 sweep.py validate --layer gold_backup`), then `python3 sweep.py chain --until gold --skip-load` or `python3 sweep.py promote --from gold_backup --to gold`.

@@ -24,6 +24,7 @@ import argparse
 from pathlib import Path
 import pandas as pd
 
+from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import (
     log_summary,
     VSAM_REPORTS_DIR, VSAM_LOAD_LOG_TABLE,
@@ -80,7 +81,7 @@ def main():
     ensure_layer(args, logger)
 
     logger.info("=" * 75)
-    logger.info("SWEEP VSAM MIGRATION - STEP 08: VALIDATION & PARITY AUDIT")
+    logger.info("SWEEP VSAM MIGRATION - STEP 07: VALIDATION & PARITY AUDIT")
     logger.info("=" * 75)
 
     # Load Step 02 load matrix
@@ -146,6 +147,7 @@ def main():
     # 2. Row Counts, Column & Type Audit
     # ===========================================================================
     targets = lm.drop_duplicates(["target_schema", "target_table"])
+    n_load_pairs = len(targets)               # the (schema, table) pairs that receive data according to Step 02
     bcs_targets = lm.drop_duplicates(["target_table"]).copy()
     bcs_targets["target_schema"] = "bcs"
     targets = pd.concat([targets, bcs_targets]).drop_duplicates(["target_schema", "target_table"])
@@ -168,7 +170,7 @@ def main():
         c.numeric_scale,
         c.is_nullable
     FROM information_schema.columns c
-    WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema')
+    WHERE c.table_schema NOT IN """ + EXCLUDED_SCHEMAS_SQL + """
     ORDER BY c.table_schema, c.table_name, c.ordinal_position;
     """
     try:
@@ -200,7 +202,7 @@ def main():
       ON tc.constraint_name = kcu.constraint_name
      AND tc.table_schema = kcu.table_schema
     WHERE tc.constraint_type = 'PRIMARY KEY'
-      AND tc.table_schema NOT IN ('pg_catalog', 'information_schema')
+      AND tc.table_schema NOT IN """ + EXCLUDED_SCHEMAS_SQL + """
     GROUP BY tc.table_schema, tc.table_name;
     """
     try:
@@ -320,8 +322,10 @@ def main():
                 pk_status = "OK" if pk_match else "MISMATCH"
             else:
                 pk_status = "ACTIVE_PK"
+        elif not expected_pk:
+            pk_status = "KEYLESS_OK"                       # no key expected (a source without a copybook key) and none present: correct, not an issue
         else:
-            pk_status = "TABLE_UNCONSTRAINED (NO_PK)"
+            pk_status = "TABLE_UNCONSTRAINED (NO_PK)"      # a key was expected and is missing
 
         pk_audit_rows.append({
             "schema": schema, "table": table,
@@ -353,7 +357,7 @@ def main():
         if st:
             r["match"] = st
     for r in pk_audit_rows:
-        if r["match"] not in ("OK", "ACTIVE_PK") and fe.table_touched(r["schema"], r["table"]):
+        if r["match"] not in ("OK", "ACTIVE_PK", "KEYLESS_OK") and fe.table_touched(r["schema"], r["table"]):
             felog.add("FE_CHANGED", r["schema"], r["table"], file=fe.changed_tables[(r["schema"], r["table"])], was=r["match"],
                       detail="keys changed by an applied FE file")
             r["match"] = "FE_CHANGED"
@@ -391,13 +395,13 @@ def main():
 
     missing_cols = sum(1 for r in col_audit_rows if r["status"] not in ("OK",) + FE_STATUSES)
     type_mismatches = sum(1 for r in type_audit_rows if r["match"] not in ("OK", "AUDIT_NAME_CLASH") + FE_STATUSES)
-    pk_issues = sum(1 for r in pk_audit_rows if r["match"] not in ("OK", "ACTIVE_PK") + FE_STATUSES)
+    pk_issues = sum(1 for r in pk_audit_rows if r["match"] not in ("OK", "ACTIVE_PK", "KEYLESS_OK") + FE_STATUSES)
     not_loaded = sum(1 for r in recon if r["load_status"] == "NOT_LOADED")
 
     log_summary(logger, Path(__file__).name, [
         ('files reconciled', len(recon)),
         ('files NOT loaded', not_loaded),
-        ('tables audited', len(row_count_rows)),
+        ('tables audited (load pairs + bcs fallback copies)', f"{len(row_count_rows)} ({n_load_pairs} load pairs + {len(row_count_rows) - n_load_pairs} bcs)"),
         ('columns checked', len(col_audit_rows)),
         ('missing columns', missing_cols),
         ('type mismatches', type_mismatches),

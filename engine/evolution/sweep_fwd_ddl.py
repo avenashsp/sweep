@@ -26,7 +26,7 @@ from pathlib import Path
 
 import engine.core.sweep_audit as sweep_audit
 import engine.core.sweep_common as c
-from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, norm_col, query_db_dicts, run_psql, run_psql_script
+from engine.core.sweep_common import EXCLUDED_SCHEMAS, CTL_SCHEMA, clip_error, get_logger, lit, norm_col, q, query_db_dicts, run_psql, run_psql_script
 from engine.pipeline.sweep_layers import LayerError, chain, ensure_layer, get_layer, use_layer, verify_database
 from engine.core.sweep_targeting import Selector
 
@@ -37,7 +37,7 @@ FILE_RE = re.compile(r"^FE(\d+)_(.+)\.sql$")      # FE<number>_<description>.sql
 PRAGMA_RE = re.compile(r"^\s*--\s*sweep:([\w-]+)\s*(.*?)\s*$")
 DATA_WORDS = {"INSERT", "UPDATE", "DELETE", "COPY", "TRUNCATE", "MERGE"}
 TX_WORDS = {"BEGIN", "COMMIT", "ROLLBACK", "END", "START", "SAVEPOINT", "RELEASE", "ABORT"}
-SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "sweep_ctl", "sweep_delta", "sweep_stage", "sweep_meta")
+SYSTEM_SCHEMAS = EXCLUDED_SCHEMAS            # the ONE shared list (sweep_common.EXCLUDED_SCHEMAS, 7.4.2)
 RULE_KINDS = ("ignore-column", "rename-column", "default-column", "skip-table")
 LOCK_RETRIES = 5
 
@@ -341,6 +341,40 @@ def candidate_tables(f):
     found = {(a.lower(), b.lower()) for a, b in re.findall(r'"?([A-Za-z_][\w$]*)"?\s*\.\s*"?([A-Za-z_][\w$]*)"?', code)}
     found |= {(r[1], r[2]) for r in f.rules}
     return found
+
+
+_FK_REF = re.compile(r'\bREFERENCES\s+"?([A-Za-z_][\w$]*)"?\s*\.\s*"?([A-Za-z_][\w$]*)"?', re.I)
+
+
+def fk_parents(f):
+    """(schema, table) of every table a FOREIGN KEY of the file REFERENCES (qualified names; unqualified ones are not resolved)."""
+    code = strip_comments("\n".join(s for s, _ in f.statements))                 # quoted identifiers stay (blank_strings would blank them), text literals go
+    code = re.sub(r"\$(\w*)\$.*?\$\1\$", "''", code, flags=re.S)
+    code = re.sub(r"'(?:[^']|'')*'", "''", code)
+    return sorted({(a.lower(), b.lower()) for a, b in _FK_REF.findall(code)})
+
+
+def check_fk_parent_keys(files, layer):
+    """
+    7.4.2: before pending FE files are applied to a layer, every table a FOREIGN KEY of a file references must have a primary / unique key in that layer
+    (a layer whose keys are not created yet - gold_backup / gold right after the DDL - cannot take the foreign key). Stops BEFORE anything runs, naming
+    the file, the table and the command. A parent that does not exist yet is created by an earlier file or by this one: it is not checked.
+    """
+    have = {}
+    for f in files:
+        if layer.name not in f.layers:
+            continue
+        for s, t in fk_parents(f):
+            if (s, t) not in have:
+                ex = query_db_dicts(f"SELECT to_regclass({lit(q(s) + '.' + q(t))}) IS NOT NULL AS ex")
+                exists = bool(ex) and str(ex[0]["ex"]).lower() in ("t", "true")
+                keyed = exists and bool(query_db_dicts(
+                    f"SELECT 1 AS k FROM pg_constraint WHERE conrelid = to_regclass({lit(q(s) + '.' + q(t))}) AND contype IN ('p', 'u') LIMIT 1"))
+                have[(s, t)] = (exists, keyed)
+            exists, keyed = have[(s, t)]
+            if exists and not keyed:
+                raise FwdError(f"{f.name}: a FOREIGN KEY references {s}.{t}, which has no primary / unique key in {layer.name} yet. Nothing was applied. "
+                               f"Create the keys first: python3 sweep.py oracle load-obj --layer {layer.name} --stage pk [--allow-ddl]")
 
 
 def source_columns(candidates):
@@ -796,6 +830,7 @@ def cmd_apply(args):
             if not todo:
                 print(f"layer {layer.name}: no pending FE files")
                 return 0
+            check_fk_parent_keys(todo, layer)
             if dry:
                 results = dry_run_files(todo, layer, force=getattr(args, "force", False), allow_data=getattr(args, "allow_data", False))
                 print_results(layer, results, sel)
@@ -844,6 +879,7 @@ def cmd_promote(args):
             if not todo:
                 print(f"layer {tgt.name}: nothing to promote from {src.name}")
                 return 0
+            check_fk_parent_keys(todo, tgt)
             if dry:
                 results = dry_run_files(todo, tgt, force=getattr(args, "force", False), allow_data=getattr(args, "allow_data", False))
                 print_results(tgt, results, sel)

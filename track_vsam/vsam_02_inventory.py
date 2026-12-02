@@ -917,7 +917,8 @@ def main():
         "ColumnMapping": [{k: r.get(k, "") for k in COLMAP_FIELDS} for r in column_map_rows],
     })
 
-    logger.info(f"Inventory Complete: {len(df)} files discovered, {len(lm)} target table mappings planned.")
+    logger.info(f"Inventory Complete: {len(df)} source file(s) discovered (the latest dated copy of each; {len(seen_files)} files in S3 counting older copies), "
+                f"{len(lm)} target table mappings planned.")
     logger.info(f"Output CSVs : {OUT / 'vsam_02_inventory.csv'}, {OUT / 'vsam_02_load_matrix.csv'}, {OUT / 'vsam_02_latest_file_headers.csv'}")
     logger.info(f"Excel Report: {report_file}")
 
@@ -938,7 +939,8 @@ def main():
         dests_of[l["target_table"]].add(str(l["target_schema"]).lower())
     for tbl, dests in dests_of.items():
         by_group[",".join(sorted(label(d) for d in dests))].add(tbl)
-    summary = [("files in S3", len(seen_files)),
+    summary = [("files in S3 (all dated copies)", len(seen_files)),
+               ("sources discovered (latest copy of each)", len(df)),
                ("total file size", f"{total_bytes / (1024 ** 3):,.2f} GB" if total_bytes >= 1024 ** 3 else f"{total_bytes / (1024 ** 2):,.1f} MB"),
                ("files mapped", n_mapped),
                ("files not mapped", len(seen_files) - n_mapped),

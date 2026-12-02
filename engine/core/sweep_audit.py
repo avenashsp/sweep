@@ -186,6 +186,7 @@ def ensure_for_query_sql(query, normalize=False):
     normalize=True (silver, where FE files and models run): a column that ALREADY has the name of one of the six is first brought to the canonical
     definition (see _normalise_block); otherwise an existing column is left as it is.
     """
+    from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL as excluded      # imported here: sweep_common imports this module
     alters = "".join(f"ALTER TABLE %I.%I ADD COLUMN IF NOT EXISTS {column_def(c)};\n" for c in AUDIT_COLUMNS)
     trig = (f"DROP TRIGGER IF EXISTS {TRIGGER_NAME} ON %I.%I;\n"
             f"CREATE TRIGGER {TRIGGER_NAME} BEFORE INSERT OR UPDATE ON %I.%I FOR EACH ROW EXECUTE FUNCTION {FUNCTION}();")
@@ -195,7 +196,7 @@ def ensure_for_query_sql(query, normalize=False):
     return (f"DO $audit$ DECLARE r record; a record; n_bad bigint; has_trg boolean; BEGIN\n"
             f"  FOR r IN SELECT DISTINCT x.s, x.t FROM ({query}) x\n"
             f"    JOIN pg_class c ON c.oid = to_regclass(format('%I.%I', x.s, x.t))\n"
-            f"   WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND x.s NOT IN ('sweep_ctl', 'sweep_delta', 'sweep_stage', 'sweep_meta', 'pg_catalog', 'information_schema')\n"
+            f"   WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND x.s NOT IN {excluded}\n"
             f"  LOOP\n"
             f"{norm}"
             f"    EXECUTE format($q${alters}$q$, {args_alter});\n"

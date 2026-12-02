@@ -1,4 +1,4 @@
-# SWEEP CLI Command Reference - VSAM Migration Track (v7.4.0)
+# SWEEP CLI Command Reference - VSAM Migration Track (v7.4.2)
 
 > **7.4.0 (raw bronze):** no date / timestamp handling any more, plain `PIC 9(n)` is `varchar(n)` (leading zeros kept), a `varchar` is widened to the longest value + 2 - see the [datatype standard](#datatype-standard-copybook---postgresql-740---raw-bronze). **7.2.0:** the VSAM **datatype standard** (copybook -> PostgreSQL types, `bigint` decision, `POSSIBLE_BYTEA` review), the **`type_overrides` sheet** wired in (sheet > data > copybook) and **`--agile-mode cpy|infer`** for the AGILETIC source company - see [Datatype standard](#datatype-standard-copybook---postgresql-740---raw-bronze) and [`--agile-mode`](#--agile-mode-cpyinfer-agiletic-source-company-720).
 
@@ -90,6 +90,8 @@ python3 sweep.py vsam run-all --agile-mode infer
 ---
 
 ## 2. VSAM Step-by-Step Command Reference (Steps 01 - 07)
+
+> **7.4.2 labels:** Step 01 logs `Saved: ... (106 fields = 93 columns + 13 FILLER)` and the summary line is `fields extracted (excluding FILLER)`. Step 02 counts `files in S3 (all dated copies)` and `sources discovered (latest copy of each)` (the inventory has one row per source; older dated copies of a source follow it). Step 07 prints `STEP 07`, counts `tables audited (load pairs + bcs fallback copies)` (the (schema, table) pairs that receive data plus the `bcs` copy of each table, not the other provisioned schemas) and treats a table with no expected key and no key present as `KEYLESS_OK` (not a PK issue); only a missing or different key is. The `public` schema is never counted.
 
 ### Step 01: Extract Copybook Metadata (`extract` / `extract-copybooks`)
 Parses all COBOL copybooks (`.txt`, `.cbl`, `.cob`) in `track_vsam/inputs/copybooks/` (or `VSAM_COPYBOOK_DIR`) to extract column metadata, Cobol PICTURE datatypes, and identify candidate primary keys (fields grouped under `KEY` or `KEM`, or containing `KEY` in field name).

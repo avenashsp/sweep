@@ -19,6 +19,7 @@ from pathlib import Path
 
 import engine.core.sweep_audit as sweep_audit
 import engine.core.sweep_common as c
+from engine.core.sweep_common import EXCLUDED_SCHEMAS, EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, norm_col, q, query_db_dicts, run_psql, run_psql_script
 from engine.pipeline.sweep_layers import (DATA_KINDS, LayerError, OBJECT_FIELDS, get_layer, manifest_rows, read_objects, validate_object_rows, write_objects)
 from engine.core.sweep_merge import atomic_write_csv
@@ -26,7 +27,7 @@ from engine.core.sweep_merge import atomic_write_csv
 logger = get_logger("sweep_objects", to_file=False)
 
 CREATE_ORDER = ("type", "sequence", "function", "procedure", "view", "materialized_view", "trigger")
-SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "sweep_ctl", "sweep_delta", "sweep_stage", "sweep_meta")
+SYSTEM_SCHEMAS = EXCLUDED_SCHEMAS            # the ONE shared list (sweep_common.EXCLUDED_SCHEMAS, 7.4.2): system schemas, SWEEP schemas and public
 ORACLE_TO_TYPE = {"FUNCTION": "function", "PROCEDURE": "procedure", "TYPE": "type", "MATERIALIZED VIEW": "materialized_view"}
 
 
@@ -174,7 +175,7 @@ def db_objects(dbname=None):
 def db_relations(dbname=None):
     """{(schema, name)} of the tables, partitioned tables, views and materialized views of the database."""
     rows = query_db_dicts("SELECT n.nspname AS s, c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
-                          "WHERE c.relkind IN ('r', 'p', 'v', 'm') AND n.nspname NOT IN ('pg_catalog', 'information_schema')", dbname=dbname)
+                          "WHERE c.relkind IN ('r', 'p', 'v', 'm') AND n.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL, dbname=dbname)
     return {(r["s"].lower(), r["t"].lower()) for r in rows}
 
 
@@ -430,7 +431,7 @@ def sync_manifests(layer):
     kids = query_db_dicts(
         "SELECT cn.nspname AS cs, c.relname AS ct, pn.nspname AS ps, p.relname AS pt FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid "
         "JOIN pg_namespace cn ON cn.oid = c.relnamespace JOIN pg_class p ON p.oid = i.inhparent JOIN pg_namespace pn ON pn.oid = p.relnamespace "
-        "WHERE c.relkind IN ('r', 'p') AND p.relkind = 'p' AND cn.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1, 2")
+        "WHERE c.relkind IN ('r', 'p') AND p.relkind = 'p' AND cn.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL + " ORDER BY 1, 2")
     fields = ["track", "schema", "table", "promote_mode", "conflict_policy", "enabled", "kind", "parent"]
     add_tables = []
     for k in kids:

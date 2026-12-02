@@ -21,7 +21,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "7.4.0"
+__version__ = "7.4.2"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -158,6 +158,12 @@ ALL_DIRS = [
 ]
 for d in ALL_DIRS:
     d.mkdir(parents=True, exist_ok=True)
+
+
+# Schemas that are OUT OF SCOPE for every count, comparison, validation, manifest draft, objects report and summary (7.4.2). ONE list for the whole project:
+# the system schemas, SWEEP's own schemas and `public` (public.dual - a one-row view that translated Oracle views need - is created but never counted).
+EXCLUDED_SCHEMAS = ("pg_catalog", "information_schema", "pg_toast", "public", "sweep_ctl", "sweep_delta", "sweep_meta", "sweep_stage")
+EXCLUDED_SCHEMAS_SQL = "(" + ", ".join(f"'{_s}'" for _s in EXCLUDED_SCHEMAS) + ")"      # for `... NOT IN <this>` in SQL text
 
 
 # Environment-file names probed (in order) under BASE_DIR. The first one found wins.

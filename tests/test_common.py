@@ -6,7 +6,7 @@ import engine.core.sweep_common as c
 
 
 def test_version_is_6_0_0():
-    assert c.__version__ == "7.4.0"
+    assert c.__version__ == "7.4.2"
 
 
 @pytest.mark.parametrize("line,expected", [
@@ -148,3 +148,12 @@ def test_env_files_are_looked_up_in_env_first_then_the_project_root(tmp_path):
     assert sc.resolve_env_file("sweep.silver.env", tmp_path) == tmp_path / "sweep.silver.env"                # an older set-up in the root keeps working
     (tmp_path / "env" / "sweep.silver.env").write_text("y")
     assert sc.resolve_env_file("sweep.silver.env", tmp_path) == tmp_path / "env" / "sweep.silver.env"        # env/ wins
+
+
+def test_one_shared_list_of_schemas_that_are_out_of_scope():
+    import engine.core.sweep_common as sc
+    assert set(sc.EXCLUDED_SCHEMAS) == {"pg_catalog", "information_schema", "pg_toast", "public", "sweep_ctl", "sweep_delta", "sweep_meta", "sweep_stage"}
+    assert sc.EXCLUDED_SCHEMAS_SQL.startswith("('pg_catalog'") and "'public'" in sc.EXCLUDED_SCHEMAS_SQL
+    import engine.pipeline.sweep_objects as so
+    import engine.evolution.sweep_fwd_ddl as fd
+    assert so.SYSTEM_SCHEMAS == sc.EXCLUDED_SCHEMAS == fd.SYSTEM_SCHEMAS                   # no private copy any more

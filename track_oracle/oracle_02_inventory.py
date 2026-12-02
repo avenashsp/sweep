@@ -20,6 +20,7 @@ from collections import defaultdict
 from engine.core.sweep_merge import merge_csv
 from engine.pipeline.sweep_s3meta import canon_etag, canon_time
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
+from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import (
     log_summary,
     ORACLE_INPUTS_DIR,
@@ -57,7 +58,7 @@ def get_known_tables():
         from engine.core.sweep_common import query_db_dicts
         sql = (
             "SELECT table_schema, table_name FROM information_schema.tables "
-            "WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')"
+            "WHERE table_schema NOT IN " + EXCLUDED_SCHEMAS_SQL
         )
         for r in query_db_dicts(sql):
             s = (r.get("table_schema") or "").upper().strip()

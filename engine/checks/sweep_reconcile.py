@@ -75,10 +75,10 @@ def superset_missing(src, tgt, schema, table, cols, key, exact):
     from engine.pipeline.sweep_promote import STREAM_MARK, run_with_stream, source_argv
     key_text = lambda alias="": f"ROW({', '.join((alias + q(c)) for c in (key or cols))})::text"
     where = "" if exact else f"WHERE mod(abs(hashtextextended({key_text()}, 0)), {SAMPLE_MOD}) = 0"
-    copy_sql = f"COPY (SELECT {key_text()} FROM {q(schema)}.{q(table)} {where}) TO STDOUT WITH (FORMAT csv, ENCODING 'UTF8')"
+    copy_sql = f"COPY (SELECT {key_text()} FROM {q(schema)}.{q(table)} {where}) TO STDOUT WITH (FORMAT text, ENCODING 'UTF8')"          # text: every backslash is escaped, `\\.` can never be a row
     script = ("\\set ON_ERROR_STOP on\n\\pset tuples_only on\n\\pset format unaligned\nBEGIN;\n"
               "CREATE TEMP TABLE _k (k text) ON COMMIT DROP;\n"
-              "\\copy _k FROM STDIN WITH (FORMAT csv, ENCODING 'UTF8')\n" + STREAM_MARK + "\n"
+              "\\copy _k FROM STDIN WITH (FORMAT text, ENCODING 'UTF8')\n" + STREAM_MARK + "\n"
               f"SELECT '@@SUP@@' || (SELECT count(*) FROM _k) || '|' || (SELECT count(*) FROM _k LEFT JOIN "
               f"(SELECT {key_text()} AS k FROM {q(schema)}.{q(table)}) t USING (k) WHERE t.k IS NULL);\nROLLBACK;\n")
     res = run_with_stream(script, source_argv(layer_conn(src), copy_sql), "-c statement_timeout=0", 0)
@@ -87,6 +87,9 @@ def superset_missing(src, tgt, schema, table, cols, key, exact):
     for line in res.stdout.splitlines():
         if line.startswith("@@SUP@@"):
             n, miss = line[7:].split("|")
+            sent = getattr(res, "source_lines", None)
+            if sent is not None and int(n) != sent:             # a transport defect must never show up as "one missing key per table"
+                raise RuntimeError(f"key transport defect for {schema}.{table}: {sent} key(s) sent by the source, {int(n)} loaded into the check table")
             return int(n), int(miss)
     raise RuntimeError("superset check returned no result")
 

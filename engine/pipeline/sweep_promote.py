@@ -65,13 +65,16 @@ def timeout_sql(layer):
     return sql
 
 
-def source_copy_sql(cols, schema, table, seq=None, delta_table=None):
-    """COPY (...) TO STDOUT that reads the delta rows of `seq` (or the whole source table) in the source database."""
+def source_copy_sql(cols, schema, table, seq=None, delta_table=None, fmt="csv"):
+    """COPY (...) TO STDOUT that reads the delta rows of `seq` (or the whole source table) in the source database. fmt "text" (the stream transport,
+    7.4.2): the text format escapes every backslash, so no data line can ever be taken for the end-of-data marker `\\.`; one line = one row."""
     col_list = ", ".join(q(x) for x in cols)
     if delta_table:
         inner = f"SELECT {col_list} FROM {delta_table} WHERE _seq = {int(seq)} ORDER BY _row_no"
     else:
         inner = f"SELECT {col_list} FROM {q(schema)}.{q(table)}"
+    if fmt == "text":
+        return f"COPY ({inner}) TO STDOUT WITH (FORMAT text, ENCODING 'UTF8')"
     return f"COPY ({inner}) TO STDOUT WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')"
 
 
@@ -133,12 +136,14 @@ def run_with_stream(script, src_argv, options, timeout):
     src = subprocess.Popen(src_argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=psql_env(), **group_popen_kwargs())
     deadline = time.time() + timeout if timeout else None
     src_ok = False
+    sent_lines = 0                    # lines the source sent (text format: one line = one row), so a caller can compare it with what the target loaded
     try:
         tgt.stdin.write(head.encode("utf-8"))
         while True:
             chunk = src.stdout.read(1 << 20)
             if not chunk:
                 break
+            sent_lines += chunk.count(b"\n")
             tgt.stdin.write(chunk)
             if deadline and time.time() > deadline:
                 raise RuntimeError(f"promote transport timed out after {timeout}s")
@@ -154,7 +159,9 @@ def run_with_stream(script, src_argv, options, timeout):
     if not src_ok:
         src_err = (src.stderr.read() or b"").decode("utf-8", "replace")
         return subprocess.CompletedProcess(tgt.args, 1, out.decode("utf-8", "replace"), f"source read failed: {src_err}")
-    return subprocess.CompletedProcess(tgt.args, tgt.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"))
+    res = subprocess.CompletedProcess(tgt.args, tgt.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"))
+    res.source_lines = sent_lines
+    return res
 
 
 def run_apply_script(script, transport, src_argv, options, timeout=None):
@@ -307,6 +314,9 @@ def replay_model_ddl(src, tgt, mrow, opts):
         return 0
     if opts["dry_run"]:
         logger.info(f"{schema}.{table}: [dry run] would replay {len(stmts)} model DDL statement(s) in {tgt.name}")
+        # the columns the replay WOULD add count as present for the drift check that follows (a dry run must predict the real run)
+        added = re.findall(r'ADD COLUMN IF NOT EXISTS ("(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_]*)', "\n".join(stmts))
+        opts.setdefault("dry_added", {})[(schema, table)] = {a.strip('"').replace('""', '"') for a in added}
         return 0
     script = ("\\set ON_ERROR_STOP on\nBEGIN;\n" + "\n".join(stmts) + "\n" +
               f"INSERT INTO {CTL_SCHEMA}.model_run_log (run_id, model, status, mode, ended_at, message, ddl_capture) VALUES ({lit(opts['run_id'])}, "
@@ -369,6 +379,14 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     rules = rules_for(opts.get("fwd_rules") or [], schema, table)       # the FE rules of the TARGET layer (sweep_ctl.fwd_ddl_rules)
     tmeta = meta_cache.get((schema, table)) or load_table_meta(schema, table)
     meta_cache[(schema, table)] = tmeta
+    would_add = (opts.get("dry_added") or {}).get((schema, table)) if opts.get("dry_run") else None
+    if would_add:                    # dry run: the columns of a model DDL replay count as present (copied from the source column)
+        src_meta = {n: g for n, g in table_columns(schema, table, src.database)}
+        tmeta = dict(tmeta)
+        tmeta["columns"] = dict(tmeta["columns"])
+        for n in would_add:
+            if n not in tmeta["columns"] and n in src_meta:
+                tmeta["columns"][n] = {"type": "text", "notnull": False, "hasdef": True, "identity": "", "generated": ""}
     if rules.skip:
         raise PromoteError(f"SKIP table {schema}.{table} was dropped by an FE file in {tgt.name} (skip-table rule)")
     if not tmeta["columns"]:
@@ -402,10 +420,11 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     stage, stage_why = pick_staging(src, schema, table, delta, opts)
     keyed = plan["arbiter"] is not None
     if mode == "upsert" and not keyed:
-        if track == "model_output":
-            raise PromoteError("SKIP keyless model output table: no primary key to upsert on (set promote_mode=insert_only in the manifest)")
-        # a full copy into an EMPTY keyless table (the keys come later, from Step 07) is a plain insert: nothing to match on, nothing to overwrite
+        # a full copy into an EMPTY keyless table (the keys come later, from Step 07) is a plain insert: nothing to match on, nothing to overwrite -
+        # for every track, a model_output row included (7.4.2)
         empty = delta["full"] and query_db_dicts(f"SELECT NOT EXISTS (SELECT 1 FROM {q(schema)}.{q(table)}) AS e")[0]["e"].lower() in ("t", "true")
+        if not empty and track == "model_output":
+            raise PromoteError("SKIP keyless model output table: no primary key to upsert on (set promote_mode=insert_only in the manifest)")
         if not empty:
             raise PromoteError(f"{schema}.{table} has no key in {tgt.name} but promote_mode is upsert and the table already has rows: "
                                f"use insert_only or replace (or add the primary key first)")
@@ -437,11 +456,12 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     log_sql += "\n" + history_insert_sql(track, tgt.name, "promote", opts["run_id"], uri, schema, table,
                                          read=_c("raw"), inserted=_c("inserted"), updated=_c("updated"), unchanged=_c("unchanged"),
                                          rejected=_c("rejected"), dup=_c("dup"), reset=replace)
-    argv = source_argv(layer_conn(src), source_copy_sql(raw_cols, schema, table, seq, delta["delta_table"]))
     transport = opts["transport"]
+    argv = source_argv(layer_conn(src), source_copy_sql(raw_cols, schema, table, seq, delta["delta_table"], fmt="text" if transport == "stream" else "csv"))
     if transport == "stream":
         col_list = ", ".join(q(x) for x in raw_cols)
-        copy_from, stream_cmd = f"\\copy {stage.raw} ({col_list}) FROM STDIN WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');\n{STREAM_MARK}\n", ""
+        # text format on both sides (7.4.2): never a row for the end-of-data marker `\\.` (a PostgreSQL 18 server loaded it as a data row of a CSV copy)
+        copy_from, stream_cmd = f"\\copy {stage.raw} ({col_list}) FROM STDIN WITH (FORMAT text, ENCODING 'UTF8');\n{STREAM_MARK}\n", ""
     else:
         copy_from, stream_cmd = None, program_literal(argv)
     trig = probe_trigger_mode() if tgt.trigger_mode == "auto" else tgt.trigger_mode
@@ -465,6 +485,9 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
         (d / f"{tgt.name}_{schema}.{table}_{seq if seq is not None else 'full'}.sql").write_text(
             script + "\n-- STDOUT\n" + (res.stdout or "") + "\n-- STDERR\n" + (res.stderr or ""))
     counts, summary, reject_rows = parse_output(res.stdout)
+    sent = getattr(res, "source_lines", None)
+    if transport == "stream" and res.returncode == 0 and sent is not None and counts.get("raw") is not None and int(counts["raw"]) != sent:
+        raise PromoteError(f"stream transport defect on {schema}.{table}: the source sent {sent} row(s) but {int(counts['raw'])} were staged in {tgt.name}")
     if res.returncode != 0:
         if reject_rows and not dry:
             try:
@@ -927,6 +950,28 @@ def _objects_stage(layer, dry_run):
         logger.warning(f"chain: object {r['schema']}.{r['name']} ({r['object_type']}) {r['status']}: {r['message']}")
 
 
+def _key_stage(layer, allow_ddl, dry_run):
+    """7.4.2: the Oracle tables of a layer get their primary / unique keys (`oracle load-obj --stage pk`, run in-process) BEFORE the layer's FE files are
+    applied: an FE file may create a table with a FOREIGN KEY to a table whose key does not exist yet (gold_backup / gold right after the DDL).
+    Idempotent. Returns True when ok."""
+    if dry_run:
+        logger.info(f"chain: [dry run] would create the keys of {layer.name} (oracle load-obj --stage pk) before its FE files")
+        return True
+    from engine.pipeline.sweep_layers import verify_database
+    try:
+        import argparse
+        from engine.pipeline.sweep_layers import require_ddl
+        from track_oracle.oracle_07_load_objects import apply_post_load
+        require_ddl(layer, argparse.Namespace(allow_ddl=allow_ddl), logger, "the key stage of the chain")
+        logger.info(f"chain: keys of {layer.name} before its FE files (oracle load-obj --layer {layer.name} --stage pk)")
+        with use_layer(layer):
+            verify_database(layer)
+            return bool(apply_post_load(stages_to_run=["pk"], layer=layer))
+    except (LayerError, RuntimeError, SystemExit) as e:
+        logger.error(f"chain: key stage of {layer.name} failed: {clip_error(e) if not isinstance(e, SystemExit) else 'layer guard'}")
+        return False
+
+
 def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None, dry_run=False, skip_models=False, allow_ddl=False,
               models_args=None, skip_objects=False, staging=None, staging_min_mb=None):
     """
@@ -980,6 +1025,9 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
             if not tgt.allow_ddl and not allow_ddl:
                 logger.error(f"chain stopped: {len(pending)} FE file(s) must be applied to {tgt.name} ({', '.join(pending[:3])}); "
                              f"run the chain with --allow-ddl in the quiet window")
+                return EXIT_FAILED
+            if not _key_stage(tgt, allow_ddl, dry_run):
+                logger.error(f"chain stopped: the key stage of {tgt.name} (oracle load-obj --stage pk) failed; its FE files were not applied")
                 return EXIT_FAILED
             logger.info(f"chain: FE (fwd-ddl) files {src.name} -> {tgt.name}")
             if fd.cmd_promote(_fwd_args(tgt.name, from_layer=src.name, to_layer=tgt.name, allow_ddl=allow_ddl or tgt.allow_ddl, dry_run=dry_run)) != 0:

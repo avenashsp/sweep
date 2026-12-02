@@ -15,6 +15,7 @@ Self-references are ignored; tables in a reference cycle share one level.
 import csv
 from collections import defaultdict
 
+from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import META_CONSTRAINTS_CSV, get_logger, norm_col, query_db_dicts
 
 logger = get_logger("oracle_06_order", "oracle_06_load_data")
@@ -51,7 +52,7 @@ def live_edges():
             "p.relname AS parent_table FROM pg_constraint k "
             "JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace cn ON cn.oid = c.relnamespace "
             "JOIN pg_class p ON p.oid = k.confrelid JOIN pg_namespace pn ON pn.oid = p.relnamespace "
-            "WHERE k.contype = 'f' AND cn.nspname NOT IN ('pg_catalog', 'information_schema')")
+            "WHERE k.contype = 'f' AND cn.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL)
     except RuntimeError as e:
         logger.warning(f"Could not read live foreign keys ({e}); using the extracted metadata only")
         return edges

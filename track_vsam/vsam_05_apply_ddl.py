@@ -20,6 +20,7 @@ import sys
 import argparse
 from pathlib import Path
 
+from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import (
     log_summary,
     VSAM_OUTPUTS_DIR, VSAM_GEN_DDL_DIR, VSAM_PRE_LOAD_DIR, VSAM_REPORTS_DIR, SWEEP_META_SQL,
@@ -124,7 +125,7 @@ def main():
     sql_check = """
     SELECT table_schema, table_name, table_type
     FROM information_schema.tables
-    WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta')
+    WHERE table_schema NOT IN """ + EXCLUDED_SCHEMAS_SQL + """
     ORDER BY table_schema, table_name;
     """
     rows = query_db_rows(sql_check)

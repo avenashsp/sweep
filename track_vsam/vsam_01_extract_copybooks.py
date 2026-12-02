@@ -177,7 +177,7 @@ def main():
     full = not sel.filtered
     merge_csv(OUT / "vsam_01_copybook_extracts.csv", all_rows, full=full,
               scope=None if full else (lambda r: sel.matches_copybook(r.get("copybook_file", ""))), fieldnames=list(df.columns))
-    logger.info(f"Saved: {OUT / 'vsam_01_copybook_extracts.csv'} ({len(df)} fields)")
+    logger.info(f"Saved: {OUT / 'vsam_01_copybook_extracts.csv'} ({len(df)} fields = {int((df['is_filler'] == 'NO').sum())} columns + {int((df['is_filler'] != 'NO').sum())} FILLER)")
 
     ts = get_timestamp()
     report_file = VSAM_REPORTS_DIR / f"{get_db_name()}_vsam_01_extract_report_{ts}.xlsx"
@@ -197,7 +197,7 @@ def main():
     n_composite = sum(1 for r in summary_rows if r["key_type"].startswith("COMPOSITE"))
     n_error = sum(1 for r in summary_rows if r["key_type"] == "ERROR")
     items = [("copybooks in inputs", n_in_inputs),
-             ("fields extracted", sum(1 for r in all_rows if r["is_filler"] == "NO")),
+             ("fields extracted (excluding FILLER)", sum(1 for r in all_rows if r["is_filler"] == "NO")),
              ("copybooks with keys", n_single + n_composite),
              ("  single", n_single),
              ("  composite", n_composite),

@@ -186,7 +186,7 @@ def test_model_outputs_upsert_changed_rows_only_and_keyless_outputs_are_skipped(
                          {"track": "model_output", "schema": "models", "table": "keyless"}])
     env.manifest("bronze", [])
     psql(env.dbs["silver"], "INSERT INTO models.summary VALUES (1, 100), (2, 200), (3, 300); INSERT INTO models.keyless VALUES (1, 1)")
-    psql(env.dbs["gold_backup"], "INSERT INTO models.summary VALUES (1, 100), (2, 999), (5, 500)")       # 5 exists only in the target
+    psql(env.dbs["gold_backup"], "INSERT INTO models.summary VALUES (1, 100), (2, 999), (5, 500); INSERT INTO models.keyless VALUES (9, 9)")       # 5 exists only in the target; the keyless target has rows
     results, code = env.promote("silver", "gold_backup")
     by = {r["table"]: r for r in results}
     assert code != 0 and by["models.summary"]["status"] == "SUCCESS" and by["models.keyless"]["status"] == "SKIPPED"      # row 5 only exists in the target: the verification flags it (7.0.0)
@@ -635,3 +635,17 @@ def test_cleanup_stage_reports_a_table_it_cannot_lock_and_exits_nonzero(chain_en
     finally:
         holder.kill()
         holder.wait()
+
+
+def test_a_keyless_model_output_into_an_empty_target_is_a_plain_insert(chain_env):
+    """7.4.2: a full copy into an EMPTY keyless target is a plain insert for model_output rows too (a keyless target with rows still fails: test above)."""
+    env = chain_env
+    env.everywhere("CREATE SCHEMA models; CREATE TABLE models.keyless (id int, total int);")
+    for l in LAYERS[1:]:
+        env.manifest(l, [{"track": "model_output", "schema": "models", "table": "keyless"}])
+    env.manifest("bronze", [])
+    psql(env.dbs["silver"], "INSERT INTO models.keyless VALUES (1, 1), (2, 2)")
+    results, code = env.promote("silver", "gold_backup")
+    by = {r["table"]: r for r in results}
+    assert by["models.keyless"]["status"] == "SUCCESS" and by["models.keyless"]["inserted"] == 2, by
+    assert rows(env, "gold_backup", "models.keyless", "id, total") == "1:1,2:2"

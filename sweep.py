@@ -690,6 +690,9 @@ def cmd_layers(args):
         if args.layers_cmd == "scan-models":
             lc.scan_models(args.models_dir)
             return 0
+        if args.layers_cmd == "accept-drafts":
+            lc.accept_drafts([x for x in (args.layers or "").split(",") if x.strip()] or None, args.dry_run)
+            return 0
         if args.layers_cmd == "reconcile":
             import engine.checks.sweep_reconcile as rc
             return rc.reconcile_cmd(args.from_layer, args.to_layer, [t for t in (args.tables or "").split(",") if t.strip()] or None, args.exact)
@@ -706,7 +709,7 @@ def cmd_layers(args):
             if not args.all_layers:
                 ensure_layer(args, None, db=False)           # --layer (or SWEEP_LAYER) is required, like every command that touches a database
             return lc.cleanup_stage_cmd(None if args.all_layers else ensure_layer(args, None, db=False).name, args.all_layers, args.dry_run, args.lock_timeout)
-        print("Usage: python3 sweep.py layers {init-manifests,scan-models,sync-manifests,apply-objects,cleanup-stage,reconcile,check} ...")
+        print("Usage: python3 sweep.py layers {init-manifests,scan-models,accept-drafts,sync-manifests,apply-objects,cleanup-stage,reconcile,check} ...")
         return 0
     except LayerError as e:
         return _layer_error(e)
@@ -872,6 +875,10 @@ def main():
     l_init.add_argument("--force", action="store_true", help="Replace existing manifests (a .bak is kept)")
     l_scan = l_sub.add_parser("scan-models", help="Read the data models (SWEEP_MODEL headers) and DRAFT the silver VSAM list and the output tables for review")
     l_scan.add_argument("--models-dir", default=None, help="Folder with the data-model Python scripts (default data_models/; they are only read)")
+    l_acc = l_sub.add_parser("accept-drafts", help="Accept the drafts of scan-models into the manifests (.bak kept): silver_vsam_tables.draft.csv (silver) and "
+                                                   "model_output_tables.draft.csv (every layer); a model output that is also an Oracle row of silver turns that row into model_output")
+    l_acc.add_argument("--layers", default=None, help="Comma-separated layers (default: silver, gold_backup, gold)")
+    l_acc.add_argument("--dry-run", action="store_true", help="Print what would be added / changed; write nothing")
     l_syn = l_sub.add_parser("sync-manifests", help="Write the partition children and objects that exist in a layer's database but not in its manifests to "
                                                     "layers/<layer>_tables.additions.csv / <layer>_objects.additions.csv for review (never edits a manifest)")
     l_syn.add_argument("--layer", help="One layer")

@@ -9,6 +9,7 @@ Generates: reports/05_applyDDL_report_<timestamp>.xlsx
 import sys
 import argparse
 from pathlib import Path
+from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import layer_dir, ORACLE_OUTPUTS_DIR
 from engine.core.sweep_ddlfrag import FragmentStore
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
@@ -126,9 +127,13 @@ def deploy_ddl(schemas_filter=None, skip_meta=False, selector=None, layer=None):
     verified_tables = []
     try:
         sql_tables = ("SELECT table_schema, table_name FROM information_schema.tables "
-                      "WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'sweep_ctl', 'sweep_stage', 'sweep_meta') "
+                      "WHERE table_type = 'BASE TABLE' AND table_schema NOT IN " + EXCLUDED_SCHEMAS_SQL + " "
                       "ORDER BY table_schema, table_name")
         tbl_rows = query_db_dicts(sql_tables)
+        if manifest_driven:        # 7.4.2: count the base tables (incl. partitions) of the Oracle rows of the layer manifest only (never a VSAM table of a shared schema)
+            from engine.pipeline.sweep_layers import manifest_rows
+            mine = {(r["schema"], r["table"]) for r in manifest_rows(layer, kinds=("table", "partitioned", "partition")) if r["track"] == "oracle"}
+            tbl_rows = [t for t in tbl_rows if (t["table_schema"].lower(), t["table_name"].lower()) in mine]
 
         # Query partition inheritance counts
         sql_parts = ("SELECT n.nspname AS schema_name, p.relname AS parent_table, count(*) AS partition_count "
@@ -136,6 +141,7 @@ def deploy_ddl(schemas_filter=None, skip_meta=False, selector=None, layer=None):
                      "JOIN pg_class p ON p.oid = i.inhparent "
                      "JOIN pg_class c ON c.oid = i.inhrelid "
                      "JOIN pg_namespace n ON n.oid = p.relnamespace "
+                     "WHERE n.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL + " "
                      "GROUP BY n.nspname, p.relname "
                      "ORDER BY 1, 2")
         part_counts = {}

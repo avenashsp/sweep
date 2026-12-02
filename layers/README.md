@@ -22,6 +22,8 @@ packages and synonyms are listed in `layers/objects_untranslated.draft.csv`. The
 
 The bronze manifest lists every VSAM **(active schema x table) pair** (all tables of the load matrix in every active schema + `bcs`), because Step 06 routes rows by `korg` to any active schema and Step 05 only provisions what the manifest lists.
 
+`python3 sweep.py layers accept-drafts [--layers ...] [--dry-run]` accepts the drafts of `scan-models` (a `.bak` is kept; a model output that is also an Oracle row of silver turns that row into `model_output`). Gold only reports missing source views (`objects: report`): the Database team owns gold.
+
 A layer only ever touches the tables of its own manifest. Create drafts with `python3 sweep.py layers init-manifests`
 (tables, partition children and objects) and `python3 sweep.py layers scan-models` (reads the `data_models/` headers), **review them**, and commit the
 reviewed manifests here (they contain no secrets). `python3 sweep.py layers sync-manifests --layer X` reads the layer's database and writes what exists

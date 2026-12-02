@@ -13,7 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from engine.core.sweep_common import META_CONSTRAINTS_CSV, META_PARTITIONS_CSV, META_TABLES_CSV, VSAM_OUTPUTS_DIR, get_logger, norm_col, partition_child_names
-from engine.pipeline.sweep_layers import LayerError, MANIFEST_FIELDS, _root, chain, get_layer, load_layers, manifest_rows, write_manifest
+from engine.pipeline.sweep_layers import LayerError, MANIFEST_FIELDS, _root, chain, get_layer, load_layers, manifest_rows, read_manifest, write_manifest
 from engine.core.sweep_merge import atomic_write_csv, atomic_write_text
 
 logger = get_logger("sweep_layers_cmds", to_file=False)
@@ -157,7 +157,7 @@ def init_manifests(force=False):
         logger.warning(f"data models not scanned: {e}")
     logger.info("Review the drafts: silver also needs the VSAM tables the data models read and the model output tables "
                 "(layers/silver_vsam_tables.draft.csv, layers/model_output_tables.draft.csv from the data_models/ headers); "
-                "gold_backup / gold need the model output tables.")
+                "gold_backup / gold need the model output tables. Accept them with: python3 sweep.py layers accept-drafts [--layers silver,gold_backup,gold] [--dry-run]")
     return result
 
 
@@ -248,7 +248,8 @@ def scan_models(models_dir=None, write=True):
     models_dir = Path(models_dir) if models_dir else default_models_dir()
     if not models_dir.is_dir():
         raise LayerError(f"models directory {models_dir} not found")
-    scripts = sorted(p for p in models_dir.rglob("*.py") if p.is_file() and "work" not in p.relative_to(models_dir).parts)
+    scripts = sorted(p for p in models_dir.rglob("*.py") if p.is_file() and "work" not in p.relative_to(models_dir).parts
+                     and not p.name.startswith("_"))              # 7.4.2: a file whose name starts with "_" is a helper (_dm_support.py), skipped silently
     if not scripts:
         raise LayerError(f"no Python scripts under {models_dir}")
     detail, reads_by, writes_by, unparsed = {}, defaultdict(set), defaultdict(set), []
@@ -325,6 +326,89 @@ def scan_models(models_dir=None, write=True):
         for item in unparsed + [{"script": "-", "problem": a} for a in ambiguous]:
             logger.warning(f"{item['script']}: {item['problem']}")
     return report, vsam_rows, out_rows
+
+
+# -----------------------------------------------------------------------------
+# accept-drafts (7.4.2)
+# -----------------------------------------------------------------------------
+def _read_draft(path):
+    if not path.exists():
+        return []
+    with open(path, newline="", encoding="utf-8") as fh:
+        return [r for r in csv.DictReader(fh) if (r.get("table") or "").strip()]
+
+
+def accept_drafts(layers=None, dry_run=False):
+    """
+    Accepts the drafts of `layers scan-models` into the manifests (a .bak of every manifest is kept): enabled=true for the rows of
+    silver_vsam_tables.draft.csv (silver only) and model_output_tables.draft.csv (every layer), the missing rows are appended, and a model output whose
+    table is also an Oracle row of the SILVER manifest turns THAT row into track model_output (DM03 writes bcs.bank, which is also an Oracle table).
+    Returns {layer: [(action, "schema.table")]}.
+    """
+    from engine.pipeline.sweep_layers import KINDS
+    root = _root() / "layers"
+    known = [l.name for l in load_layers() if l.upstream is not None]            # bronze has no model drafts
+    names = [n.strip() for n in (layers or known) if n.strip()]
+    bad = [n for n in names if n not in known]
+    if bad:
+        raise LayerError(f"unknown or non-draft layer(s) {', '.join(bad)}: choose from {', '.join(known)}")
+    vsam_draft = _read_draft(root / "silver_vsam_tables.draft.csv")
+    out_draft = [r for r in _read_draft(root / "model_output_tables.draft.csv") if (r.get("schema") or "").strip()]
+    if not vsam_draft and not out_draft:
+        raise LayerError(f"no drafts in {root}: run `python3 sweep.py layers scan-models` first")
+    result = {}
+    for name in names:
+        layer = get_layer(name)
+        if not layer.manifest_path.exists():
+            logger.warning(f"{layer.manifest_path} does not exist: run `layers init-manifests` first ({name} skipped)")
+            continue
+        rows = read_manifest(layer, include_disabled=True, kinds=KINDS)
+        idx = {(r["track"], r["schema"], r["table"]): r for r in rows}
+        by_table = defaultdict(list)
+        for r in rows:
+            by_table[(r["schema"], r["table"])].append(r)
+        actions = []
+
+        def accept(track, schema, table, mode, policy):
+            key = (track, schema, table)
+            if key in idx:
+                if not idx[key]["enabled"]:
+                    idx[key]["enabled"] = True
+                    actions.append(("enabled", f"{track}: {schema}.{table}"))
+                return
+            others = by_table.get((schema, table), [])
+            if track == "model_output" and name == "silver" and any(o["track"] == "oracle" for o in others):
+                o = next(o for o in others if o["track"] == "oracle")
+                idx.pop(("oracle", schema, table), None)
+                o["track"], o["enabled"] = "model_output", True
+                idx[("model_output", schema, table)] = o
+                actions.append(("changed to model_output", f"{schema}.{table} (was an Oracle row)"))
+                return
+            if others:
+                actions.append(("kept (the table is already a row of track " + others[0]["track"] + ")", f"{schema}.{table}"))
+                return
+            new = {"track": track, "schema": schema, "table": table, "promote_mode": mode, "conflict_policy": policy, "enabled": True, "kind": "table", "parent": ""}
+            rows.append(new)
+            idx[key] = new
+            by_table[(schema, table)].append(new)
+            actions.append(("added", f"{track}: {schema}.{table}"))
+
+        if name == "silver":
+            for d in vsam_draft:
+                accept("vsam", d["schema"].strip().lower(), d["table"].strip().lower(), (d.get("promote_mode") or "upsert").strip().lower(),
+                       (d.get("conflict_policy") or "source_wins").strip().lower())
+        for d in out_draft:
+            accept("model_output", d["schema"].strip().lower(), d["table"].strip().lower(), (d.get("promote_mode") or "upsert").strip().lower(),
+                   (d.get("conflict_policy") or "source_wins").strip().lower())
+        if actions and not dry_run:
+            write_manifest(layer, rows, force=True)                       # keeps a .bak
+        result[name] = actions
+        n_add = sum(1 for a, _ in actions if a == "added")
+        n_chg = sum(1 for a, _ in actions if a != "added")
+        logger.info(f"{name}: {n_add} row(s) added, {n_chg} changed{' (dry run: nothing written)' if dry_run else ''}")
+        for a, t in actions:
+            logger.info(f"  {a}: {t}")
+    return result
 
 
 # -----------------------------------------------------------------------------

@@ -331,3 +331,29 @@ def test_partition_child_names_are_the_ones_step_04_generates():
     rows[1]["bound"] = "MAXVALUE"
     _, _, step4 = o4.generate_partition_ddl("s", "events", rows)
     assert partition_child_names("events", rows) == step4 and not step4[-1].endswith("pdefault")           # a MAXVALUE partition: no extra default
+
+
+def test_accept_drafts_enables_appends_and_turns_a_colliding_oracle_row_into_model_output(layers_file, tmp_path):
+    """7.4.2: layers accept-drafts (a .bak is kept; a model output that is also an Oracle row of silver changes THAT row)."""
+    row = lambda t, s, tb, m="upsert", e=True: {"track": t, "schema": s, "table": tb, "promote_mode": m, "conflict_policy": "source_wins", "enabled": e, "kind": "table", "parent": ""}
+    sl.write_manifest("silver", [row("oracle", "bcs", "bank"), row("oracle", "bcs", "account")], force=False)
+    sl.write_manifest("gold_backup", [row("oracle", "bcs", "account")], force=False)
+    (tmp_path / "layers").mkdir(exist_ok=True)
+    fields = sl.MANIFEST_FIELDS
+    for name, rows in (("silver_vsam_tables.draft.csv", [{"track": "vsam", "schema": "bss01104", "table": "stg_x_v", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": "false"}]),
+                       ("model_output_tables.draft.csv", [{"track": "model_output", "schema": "bcs", "table": "bank", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": "false"},
+                                                         {"track": "model_output", "schema": "bcs", "table": "rate_out", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": "false"}])):
+        with open(tmp_path / "layers" / name, "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=fields)
+            w.writeheader()
+            w.writerows(rows)
+    dry = lc.accept_drafts(["silver"], dry_run=True)
+    assert [a for a, _ in dry["silver"]].count("added") == 2 and not (tmp_path / "layers" / "silver_tables.csv.bak").exists()
+    got = lc.accept_drafts(["silver", "gold_backup"])
+    silver = {(r["track"], r["schema"], r["table"]) for r in sl.read_manifest("silver", include_disabled=True)}
+    assert silver == {("model_output", "bcs", "bank"), ("oracle", "bcs", "account"), ("vsam", "bss01104", "stg_x_v"), ("model_output", "bcs", "rate_out")}
+    assert any(a == "changed to model_output" for a, _ in got["silver"]) and (tmp_path / "layers" / "silver_tables.csv.bak").exists()
+    gb = {(r["track"], r["schema"], r["table"]) for r in sl.read_manifest("gold_backup", include_disabled=True)}
+    assert ("vsam", "bss01104", "stg_x_v") not in gb and ("model_output", "bcs", "rate_out") in gb          # the VSAM draft is silver only
+    with pytest.raises(sl.LayerError, match="unknown or non-draft"):
+        lc.accept_drafts(["bronze"])
