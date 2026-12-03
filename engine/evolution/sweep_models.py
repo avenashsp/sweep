@@ -303,7 +303,7 @@ def fe_changed_since(schema, table, since, layer=None):
     """Name of the latest FE file that touched the table after `since` (a timestamp text), else ''."""
     try:
         rows = query_db_dicts(
-            f"SELECT file_name FROM {CTL_SCHEMA}.fwd_ddl_changes WHERE kind <> 'rule' AND recorded_at > {lit(since)}::timestamptz AND schema_name = {lit(schema)} "
+            f"SELECT file_name FROM {CTL_SCHEMA}.fwd_ddl_changes WHERE kind <> 'rule' AND recorded_at > {lit(since)}::timestamp AND schema_name = {lit(schema)} "
             f"AND (object_name = {lit(table)} OR object_name LIKE {lit(table + '.%')}) ORDER BY id DESC LIMIT 1", dbname=_db(layer))
     except RuntimeError:
         return ""
@@ -570,7 +570,7 @@ def verify_outputs(model, layer):
 def record_run(layer, run_id, model, status, mode, started, exit_code, log_file, seqs, result, message, ddl_capture=None):
     j = lambda v: "NULL" if v is None else lit(json.dumps(v, sort_keys=True)) + "::jsonb"
     run_psql(f"INSERT INTO {CTL_SCHEMA}.model_run_log (run_id, model, status, mode, started_at, ended_at, exit_code, log_file, input_seqs, result, message, ddl_capture) "
-             f"VALUES ({lit(run_id)}, {lit(model)}, {lit(status)}, {lit(mode)}, {lit(started)}::timestamptz, now(), "
+             f"VALUES ({lit(run_id)}, {lit(model)}, {lit(status)}, {lit(mode)}, {lit(started)}::timestamp, now(), "
              f"{'NULL' if exit_code is None else int(exit_code)}, {lit(log_file)}, {j(seqs)}, {j(result)}, {lit(message[:2000]) if message else 'NULL'}, "
              f"{lit(json.dumps(ddl_capture, sort_keys=True)) if ddl_capture else 'NULL'});",
              dbname=_db(layer))

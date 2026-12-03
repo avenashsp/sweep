@@ -88,3 +88,15 @@ def test_comment_markers_inside_quotes_are_not_comments():
     assert strip_sql_comments("SELECT '-- not a comment' FROM s.t") == "SELECT '-- not a comment' FROM s.t"
     assert strip_sql_comments('SELECT "a--b" FROM s.t') == 'SELECT "a--b" FROM s.t'
     assert scan_text("SELECT '/*' AS x FROM s.t WHERE y = 'it''s -- ok' ")[0] == {("s", "t")}
+
+
+def test_every_object_action_of_step_07_is_a_row_of_the_object_log_skipped_ones_too(pg_db, tmp_path, monkeypatch):
+    """7.5.0: applied, already-existing and failed table-level objects are all rows of sweep_ctl.object_log (track oracle, with stage and table)."""
+    layer = _setup(pg_db, tmp_path, monkeypatch)
+    assert lo.apply_post_load(stages_to_run=["index"], layer=layer)
+    first = _one("SELECT count(*) FROM sweep_ctl.object_log WHERE track = 'oracle' AND stage = 'index' AND status = 'APPLIED' AND table_schema = 'bss1' AND layer = 'bronze'")
+    assert int(first) >= 3                                               # the parent index and the two child indexes
+    assert lo.apply_post_load(stages_to_run=["index"], layer=layer)
+    assert int(_one("SELECT count(*) FROM sweep_ctl.object_log WHERE track = 'oracle' AND status = 'SKIPPED_ALREADY_EXISTS'")) >= 3
+    assert _one("SELECT count(DISTINCT run_id) FROM sweep_ctl.object_log") == "1"        # one process = one run id
+    assert _one("SELECT count(*) FROM sweep_ctl.object_log WHERE applied_at IS NULL") == "0"

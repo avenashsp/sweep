@@ -22,7 +22,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | **04** | `oracle.oracle_04_generate_ddl`<br>`python3 sweep.py oracle gen-ddl` | `'-h, --help'`, `'--tables TABLES'`, `'--owners, --schemas SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
 | **05** | `oracle.oracle_05_apply_ddl`<br>`python3 sweep.py oracle apply-ddl` | `'-h, --help'`, `'--skip-meta'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
 | **06** | `oracle.oracle_06_load_data`<br>`python3 sweep.py oracle load-data` | `'-h, --help'`, `'--workers WORKERS'`, `'--tables TABLES'`, `'--owners, --schemas SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--file FILE'`, `'--filename FILENAME'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'`, `'--gate-pass'`, `'--limit-files LIMIT_FILES'`, `'--max-size-mb MAX_SIZE_MB'`, `'--min-size-mb MIN_SIZE_MB'`, `'--reload'`, `'--full'`, `'--max-rejects MAX_REJECTS'`, `'--fast-bulk'`, `'--chunk-rows CHUNK_ROWS'`, `'--chunk-min-mb CHUNK_MIN_MB'`, `'--trigger-mode {auto,replica,disable}'` |
-| **07** | `oracle.oracle_07_load_objects`<br>`python3 sweep.py oracle load-obj` | `'-h, --help'`, `'--stage {all,pk,alter,index,fk,validate,views,triggers}'`, `'--only-loaded'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
+| **07** | `oracle.oracle_07_load_objects`<br>`python3 sweep.py oracle load-obj` | `'-h, --help'`, `'--stage {all,pk,alter,index,fk,validate,triggers}'`, `'--only-loaded'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
 | **08** | `oracle.oracle_08_validate`<br>`python3 sweep.py oracle validate` | `'-h, --help'`, `'--exact-counts'`, `'--file FILE'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
 | **All** | `python3 sweep.py oracle run-all` | `'-h, --help'`, `'--workers WORKERS'`, `'--bg'`, `'--tables TABLES'`, `'--owners, --schemas SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
 
@@ -157,14 +157,14 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 
 ---
 
-### Step 07: Post-Load Keys, Indexes, Views & Triggers
+### Step 07: Post-Load Keys, Indexes, Foreign Keys & Triggers (table-level objects)
 * **Script:** `track_oracle/oracle_07_load_objects.py`
 * **CLI:** `python3 sweep.py oracle load-obj` *(alias: `post-load`)*
 
 | Flag | Type | Default | Description | Example |
 | :--- | :--- | :--- | :--- | :--- |
 | `-h, --help` | flag | - | Show help message and exit | `python3 sweep.py oracle load-obj -h` |
-| `--stage STAGE` | choice | `all` | Specific stage: `all`, `pk`, `alter`, `index`, `fk`, `validate`, `views`, `triggers` | `--stage pk` |
+| `--stage STAGE` | choice | `all` | Specific stage: `all`, `pk`, `alter`, `index`, `fk`, `validate`, `triggers` | `--stage pk` |
 | `--schemas SCHEMAS`| string | all schemas | Comma-separated schemas to build objects for | `--schemas bss01001` |
 | `--only-loaded` | flag | false | Only build objects for tables that have loaded data | `--only-loaded` |
 | `--bg` | flag | false | Run as detached background daemon *(CLI only)* | `python3 sweep.py oracle load-obj --bg` |

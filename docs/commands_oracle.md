@@ -193,7 +193,7 @@ python3 -m track_oracle.oracle_04_generate_ddl --owners BSS01001
 * **Inputs**: Step 01 metadata extracts (and the dump file for view/trigger translation)
 * **Outputs** (one set per schema):
   - `track_oracle/outputs/pre_load/<schema>_tables.sql` (bare tables + partitions)
-  - `track_oracle/outputs/post_load/<schema>_unique_and_pk.sql`, `_alter_statements.sql`, `_indexes.sql`, `_fk_not_valid.sql`, `_fk_validate.sql`, `_views.sql`, `_triggers.sql`
+  - `track_oracle/outputs/post_load/<schema>_unique_and_pk.sql`, `_alter_statements.sql`, `_indexes.sql`, `_fk_not_valid.sql`, `_fk_validate.sql`, `_triggers.sql` (table-level; `_views.sql` is no longer applied by Step 07: views, materialized views, sequences, functions, procedures and types are schema-level objects created by `layers schema-obj`)
   - every `NOT_NULL` row of Step 01 (inline and `MODIFY`) becomes `ALTER TABLE ... ALTER COLUMN ... SET NOT NULL` in `_alter_statements.sql`; the bare tables of `pre_load` carry no NOT NULL, so the loader can reject bad rows instead of failing on them. CHECK constraints are added `NOT VALID` on purpose (validation is skipped per policy).
 * **Report**: `track_oracle/reports/<db>_oracle_04_generate_ddl_report_<timestamp>.xlsx`
 * **Log**: `track_oracle/logs/<db>_oracle_04_generate_ddl_<timestamp>.log`
@@ -291,7 +291,7 @@ python3 -m track_oracle.oracle_06_load_data --workers 4 --bg
 
 ---
 
-### Step 07: Post-Load Keys, Indexes, Views & Triggers (`load-obj` / `post-load`)
+### Step 07: Post-Load table-level objects: Keys, Checks, Indexes, Foreign Keys & Triggers (`load-obj` / `post-load`)
 > **7.4.2:** the end-of-step summary separates `objects applied (created)` (objects that did not exist before) from `statements re-applied (idempotent)` (alter / validate / attach statements that are re-run every time) and counts the objects skipped because an FE file changed or dropped them (`FE_CHANGED`). Every failed object is listed directly under the summary block (`schema.object (type): first line of the error`; a foreign key whose parent table has no rows says so) and the exit code is non-zero. The `public` schema is never counted.
 Compiles primary keys, secondary indexes, foreign keys, views, and triggers across target tables:
 
@@ -304,7 +304,6 @@ python3 sweep.py oracle load-obj --stage pk        # Primary keys / unique const
 python3 sweep.py oracle load-obj --stage alter     # Check constraints and ALTER statements only
 python3 sweep.py oracle load-obj --stage index     # Secondary indexes only
 python3 sweep.py oracle load-obj --stage fk        # Foreign keys only
-python3 sweep.py oracle load-obj --stage views     # Views only
 python3 sweep.py oracle load-obj --stage triggers  # Triggers only
 
 # Restrict object build to specific schemas

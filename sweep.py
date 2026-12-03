@@ -702,14 +702,14 @@ def cmd_layers(args):
         if args.layers_cmd == "sync-manifests":
             import engine.pipeline.sweep_objects as so
             return so.sync_manifests_cmd(args.layer, args.all_layers)
-        if args.layers_cmd == "apply-objects":
+        if args.layers_cmd == "schema-obj":
             import engine.pipeline.sweep_objects as so
             return so.apply_objects_cmd(ensure_layer(args, None, db=False).name, args.objects, args.dry_run)
         if args.layers_cmd == "cleanup-stage":
             if not args.all_layers:
                 ensure_layer(args, None, db=False)           # --layer (or SWEEP_LAYER) is required, like every command that touches a database
             return lc.cleanup_stage_cmd(None if args.all_layers else ensure_layer(args, None, db=False).name, args.all_layers, args.dry_run, args.lock_timeout)
-        print("Usage: python3 sweep.py layers {init-manifests,scan-models,accept-drafts,sync-manifests,apply-objects,cleanup-stage,reconcile,check} ...")
+        print("Usage: python3 sweep.py layers {init-manifests,scan-models,accept-drafts,sync-manifests,schema-obj,cleanup-stage,reconcile,check} ...")
         return 0
     except LayerError as e:
         return _layer_error(e)
@@ -815,7 +815,7 @@ def main():
     p_chain = subparsers.add_parser("chain", help="Load bronze from S3, then promote silver -> gold_backup -> gold (stops at the first failure)")
     p_chain.add_argument("--until", help="Stop after this stage: bronze, silver, models, gold_backup or gold (e.g. gold_backup, to review before gold)")
     p_chain.add_argument("--skip-models", action="store_true", help="Promote without running the data models")
-    p_chain.add_argument("--skip-objects", action="store_true", help="Do not run `layers apply-objects` after each layer's data step (views and other objects)")
+    p_chain.add_argument("--skip-objects", action="store_true", help="Do not run `layers schema-obj` after each layer's data step (views and other objects)")
     p_chain.add_argument("--allow-ddl", action="store_true", help="Also apply pending FE (fwd-ddl) files to gold_backup / gold")
     p_chain.add_argument("--tracks", default="oracle,vsam", help="Tracks to load into bronze: oracle, vsam or both (default both)")
     p_chain.add_argument("--skip-load", action="store_true", help="Do not load bronze (promote what bronze already holds)")
@@ -883,7 +883,7 @@ def main():
                                                     "layers/<layer>_tables.additions.csv / <layer>_objects.additions.csv for review (never edits a manifest)")
     l_syn.add_argument("--layer", help="One layer")
     l_syn.add_argument("--all-layers", action="store_true", help="Every layer")
-    l_obj = l_sub.add_parser("apply-objects", help="Create the views and other objects of layers/<layer>_objects.csv in a layer (eligible ones only; views are never promoted)")
+    l_obj = l_sub.add_parser("schema-obj", help="Create the schema-level objects (types, sequences, functions, procedures, views, materialized views) of layers/<layer>_objects.csv in a layer (eligible ones only; views are never promoted)")
     add_layer_arg(l_obj)
     l_obj.add_argument("--objects", help="Comma-separated schema.name list (default: all)")
     l_obj.add_argument("--dry-run", action="store_true", help="Eligibility analysis + a trial creation in a transaction that is rolled back")
@@ -963,7 +963,7 @@ def main():
     add_layer_arg(o_load)
     o_load.add_argument("--bg", action="store_true", help="Run in background daemon")
 
-    o_obj = o_sub.add_parser("load-obj", aliases=["post-load"], help="Step 07: Post-Load Keys, Indexes, Views, Triggers")
+    o_obj = o_sub.add_parser("load-obj", aliases=["post-load"], help="Step 07: Post-Load table-level objects (keys, checks, indexes, FKs, triggers)")
     o_obj.add_argument("--stage", choices=["all", "pk", "alter", "index", "fk", "validate", "views", "triggers"], default="all")
     o_obj.add_argument("--schemas", help="Comma-separated schemas")
     o_obj.add_argument("--only-loaded", action="store_true", help="Only load objects for tables with loaded data (default: all tables)")

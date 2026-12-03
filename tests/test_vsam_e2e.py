@@ -301,6 +301,18 @@ def test_vsam_loads_write_history_and_step_7_checks_the_ledger(repo):
     assert r.returncode != 0 and "LEDGER_MISMATCH bss01104.stg_achfile_v" in r.stdout + r.stderr
 
 
+def test_step_5_logs_every_primary_key_in_the_object_log(repo):
+    """7.5.0: VSAM Step 05 writes one sweep_ctl.object_log row per key (track vsam, stage pk), skipped ones too; a re-run logs them as already existing."""
+    repo_dir, data, env = repo
+    write_snapshot(data, "20240101", "A", range(1, 4), "x", 2)
+    run_steps(repo_dir, env, STEPS[:5])
+    n = int(q("SELECT count(*) FROM sweep_ctl.object_log WHERE track = 'vsam' AND object_type = 'PK' AND stage = 'pk' AND table_name IS NOT NULL"))
+    assert n >= 1
+    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_05_apply_ddl"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
+    assert int(q("SELECT count(*) FROM sweep_ctl.object_log WHERE track = 'vsam' AND status = 'SKIPPED_ALREADY_EXISTS'")) >= 1
+
+
 def test_step_5_does_not_recreate_a_table_an_fe_file_dropped_and_reports_fe_changed(repo):
     repo_dir, data, env = repo
     write_snapshot(data, "20240101", "A", range(1, 4), "x", 2)

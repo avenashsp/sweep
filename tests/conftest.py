@@ -133,7 +133,7 @@ def loader_session():
 
 @pytest.fixture(autouse=True)
 def _objects_ddl_dir(tmp_path, monkeypatch):
-    """The per-object DDL files of `layers init-manifests` / `apply-objects` go to a temp folder, never into the repository's outputs."""
+    """The per-object DDL files of `layers init-manifests` / `schema-obj` go to a temp folder, never into the repository's outputs."""
     monkeypatch.setenv("SWEEP_OBJECTS_DDL_DIR", str(tmp_path / "objects_ddl"))
 
 

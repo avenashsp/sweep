@@ -157,7 +157,7 @@ CREATE TABLE IF NOT EXISTS {REJECT_TABLE} (
     detail        text,
     row_data      jsonb,
     file_status   text DEFAULT 'LOADED',
-    rejected_at   timestamptz DEFAULT now()
+    rejected_at   timestamp DEFAULT localtimestamp
 );
 ALTER TABLE {REJECT_TABLE} ADD COLUMN IF NOT EXISTS track text;
 CREATE INDEX IF NOT EXISTS idx_sweep_load_rejects_uri ON {REJECT_TABLE} (uri);

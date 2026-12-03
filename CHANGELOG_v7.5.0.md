@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.5.0] - 2026-12-03
+
+### Added
+- **`sweep_ctl.object_log` records every object, Oracle and VSAM (migration 6):** new columns `track` (`oracle` / `vsam` / `layer`), `table_schema`, `table_name`, `run_id`, `stage`, `duration_sec`. Oracle Step 07 (PK / AK, checks, indexes, FK, FK validate, triggers), VSAM Step 05 (primary keys) and `layers schema-obj` write one row per object - applied, failed and skipped ones alike (`SKIPPED_*`, `UP_TO_DATE`, `NOT_ELIGIBLE`, ...). Dry runs log nothing; a log failure never fails a run.
+
+### Changed
+- **`timestamp without time zone` in the meta schemas:** all timestamp columns of `sweep_ctl`, `sweep_delta` and `sweep_stage` (and `sweep_meta.sql`, `sweep_stage._rej`, the migrations) are `timestamp` with `localtimestamp` defaults; migration 6 converts existing `timestamptz` columns with a plain cast (session-local time, no UTC). The `public` helper functions and the Oracle data-column mapping are unchanged.
+- **`layers apply-objects` is now `layers schema-obj`** (no alias). Table-level objects: PK / AK, alter / check, index, FK, FK validate, triggers (Oracle Step 07, VSAM Step 05). Schema-level objects: types, sequences, functions, procedures, views, materialized views (`layers schema-obj`). Step 07 no longer has a `views` stage and triggers are no longer objects-manifest types.
+
+---
+
 ## [7.4.4] - 2026-12-03
 
 ### Changed

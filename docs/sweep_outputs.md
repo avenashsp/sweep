@@ -270,7 +270,7 @@ CREATE TABLE sweep_ctl.oracle_load_log (          -- vsam_load_log: same columns
     worker_id       int DEFAULT 1,
     status          text DEFAULT 'SUCCESS',  -- 'SUCCESS' or 'FAILED'
     message         text,                    -- error text for FAILED rows; VSAM SUCCESS rows: source=<co|file>;snapshot=<version>
-    loaded_at       timestamptz DEFAULT now(),
+    loaded_at       timestamp DEFAULT localtimestamp,
     s3_last_modified text,                   -- S3 object metadata as loaded (UTC ISO 8601, ETag without quotes, bytes);
     s3_etag          text,                   -- a file is 'already loaded' only while all three still match S3
     s3_size          bigint

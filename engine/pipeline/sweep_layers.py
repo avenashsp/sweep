@@ -29,7 +29,7 @@ MANIFEST_FIELDS = ["track", "schema", "table", "promote_mode", "conflict_policy"
 KINDS = ("table", "partitioned", "partition")           # kind of a manifest row (7.0.0); an old manifest without the column = table
 DATA_KINDS = ("table", "partitioned")                   # what every consumer sees by default: tables and partitioned parents, never the children
 OBJECT_FIELDS = ["object_type", "schema", "name", "reads", "source", "enabled", "note"]
-OBJECT_TYPES = ("view", "materialized_view", "sequence", "function", "procedure", "trigger", "type")
+OBJECT_TYPES = ("view", "materialized_view", "sequence", "function", "procedure", "type")      # schema-level objects; triggers are table-level (Step 07)
 OBJECT_SOURCES = ("oracle_dump", "fe", "model", "manual")
 OBJECTS_MODES = ("apply", "report")
 TRACKS = ("oracle", "vsam", "model_output")
@@ -55,7 +55,7 @@ class Layer:
     lock_timeout: str = "30s"
     statement_timeout: str = "0"
     conflict_policy: str = "source_wins"
-    objects: str = ""                    # "apply" (apply-objects creates the layer's views and other objects) | "report" (only reports; default for the last layer)
+    objects: str = ""                    # "apply" (schema-obj creates the layer's views and other objects) | "report" (only reports; default for the last layer)
     downstream: str = field(default=None)
 
     @property

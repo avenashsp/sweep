@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-07_loadObjects.py - Post-Ingestion Keys, Constraints, Indexes, Views, and Triggers Enforcement
+07_loadObjects.py - Post-Ingestion table-level objects: Keys, Constraints, Indexes, and Triggers (views and other schema-level objects: `layers schema-obj`)
 Enforces intelligent, idempotent object creation:
   1. Loads objects for ALL tables defined in post-load scripts (regardless of whether tables currently contain data).
   2. If the objects already exist in the PostgreSQL catalog, LEAVES THEM ALONE (skips execution).
@@ -9,8 +9,7 @@ Enforces intelligent, idempotent object creation:
      - Stage 2: Secondary Indexes (CONCURRENTLY) (indexes.sql)
      - Stage 3: Foreign Keys (NOT VALID - rapid attach without table scans) (fk_not_valid.sql)
      - Stage 4: Foreign Key Validation (Safe off-peak constraint validation) (fk_validate.sql)
-     - Stage 5: Views and Materialized Views (views.sql)
-     - Stage 6: Triggers and Trigger Functions (triggers.sql)
+     - Stage 5: Triggers and Trigger Functions (triggers.sql)
 
 Generates: reports/07_loadObjects_report_<timestamp>.xlsx
 """
@@ -48,6 +47,7 @@ from engine.pipeline.sweep_layers import KINDS, add_layer_arg, ensure_layer, rea
 from engine.evolution.sweep_fwd_ddl import fe_reason, load_fe_changes
 from track_oracle.oracle_07_parser import parse_sql_file_blocks, simplify_case_to_coalesce
 
+from engine.pipeline.sweep_objlog import log_objects
 logger = get_logger("oracle_07_load_objects", "oracle_07_load_objects")
 
 STAGES = [
@@ -56,7 +56,6 @@ STAGES = [
     ("index", "indexes.sql", "Secondary Indexes (Concurrent)"),
     ("fk", "fk_not_valid.sql", "Foreign Keys (NOT VALID)"),
     ("validate", "fk_validate.sql", "Foreign Key Validations"),
-    ("views", "views.sql", "Views and Materialized Views"),
     ("triggers", "triggers.sql", "Triggers and Trigger Functions")
 ]
 
@@ -641,6 +640,12 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
                 "message": f"Applied: {applied_count}, Skipped Exists: {skipped_exists_count}, Skipped No Data: {skipped_no_data_count}, Failed: {failed_count}"
             })
 
+    # every object action of the run (applied, failed and skipped ones) goes to sweep_ctl.object_log; a dry run logs nothing
+    if not sel.dry_run:
+        log_objects([{"object_type": a["object_type"], "schema": a["schema"], "name": a["object_name"], "table_schema": a["schema"], "table_name": a.get("table", ""),
+                      "status": a["status"], "message": a.get("reason", ""), "stage": a["stage"], "duration_sec": a.get("duration_sec")}
+                     for a in all_object_actions], "oracle", layer.name if layer is not None else None)
+
     # 4. Query live object counts from database catalog
     catalog_summary = []
     try:
@@ -701,7 +706,7 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
         ('  - check constraints', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] in ('CHECK', 'CONSTRAINT'))),
         ('  - secondary indexes', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] == 'INDEX')),
         ('  - foreign keys', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] == 'FK')),
-        ('  - views & triggers', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] in ('VIEW', 'TRIGGER'))),
+        ('  - triggers', sum(1 for a in all_object_actions if a['status'] == 'APPLIED' and a['object_type'] in ('TRIGGER',))),
         ('statements re-applied (idempotent)', total_reapplied),
         ('objects skipped (changed / dropped by FE files)', sum(1 for a in all_object_actions if a['status'] == 'FE_CHANGED')),
         ('objects skipped (exists)', total_skipped_exists),
@@ -735,13 +740,13 @@ def _report_failed_objects(actions):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="07_loadObjects.py - Staged Post-Load Object Creator")
-    parser.add_argument("--stage", choices=["all", "pk", "alter", "index", "fk", "validate", "views", "triggers"], default="all",
-                        help="Stage: pk (PK/Unique), alter (Check & Alter constraints), index (Concurrent indexes), fk (Foreign keys), validate (FK validate), views (Views), triggers (Triggers), all (default)")
+    parser.add_argument("--stage", choices=["all", "pk", "alter", "index", "fk", "validate", "triggers"], default="all",
+                        help="Stage: pk (PK/Unique), alter (Check & Alter constraints), index (Concurrent indexes), fk (Foreign keys), validate (FK validate), triggers (Triggers), all (default); views and other schema-level objects: `layers schema-obj`")
     parser.add_argument("--only-loaded", action="store_true", help="Only load objects for tables where data has been loaded (default: load for all tables)")
     add_targeting_args(parser)
     add_layer_arg(parser)
     args = parser.parse_args()
-    layer = ensure_layer(args, logger, ddl_what="Step 07 (keys, indexes, views, triggers)")
+    layer = ensure_layer(args, logger, ddl_what="Step 07 (keys, indexes, triggers)")
 
     stages = [args.stage] if args.stage != "all" else None
 

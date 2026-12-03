@@ -28,6 +28,7 @@ from engine.core.sweep_common import (
 )
 
 from engine.core.sweep_common import layer_dir
+from engine.pipeline.sweep_objlog import log_objects
 from track_vsam.common_pk import apply_primary_keys
 from engine.core.sweep_ddlfrag import FragmentStore
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
@@ -119,6 +120,10 @@ def main():
         elif r["status"] == "FAILED":
             logger.error(f"FAILED {r['schema']}.{r['table']}: {r['message']}")
     pk_failed = [r for r in pk_results if r["status"] == "FAILED"]
+    # every key of the run (applied, already there, skipped, failed) goes to sweep_ctl.object_log
+    log_objects([{"object_type": "PK", "schema": r["schema"], "name": f"pk_{r['table']}", "table_schema": r["schema"], "table_name": r["table"], "stage": "pk",
+                  "status": "SKIPPED_ALREADY_EXISTS" if r["status"] == "EXISTS" else r["status"], "message": r["message"]} for r in pk_results],
+                "vsam", layer.name if layer is not None else None)
 
     # 4. Catalog verification
     logger.info("Verifying provisioned tables in PostgreSQL catalog...")

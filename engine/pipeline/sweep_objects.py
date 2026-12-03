@@ -1,32 +1,32 @@
 #!/usr/bin/env python3
 """
-sweep_objects.py - the schema-level OBJECTS of a layer (views, materialized views, standalone sequences, functions, procedures, triggers, types):
-the objects manifest layers/<layer>_objects.csv, `layers apply-objects` and `layers sync-manifests` (7.0.0).
+sweep_objects.py - the schema-level OBJECTS of a layer (types, sequences, functions, procedures, views, materialized views; triggers are TABLE-level
+objects and belong to Step 07): the objects manifest layers/<layer>_objects.csv, `layers schema-obj` and `layers sync-manifests` (7.0.0, renamed 7.5.0).
 
-  * VIEWS ARE NEVER PROMOTED (they hold no data): `apply-objects` creates them in every layer whose "objects" key is "apply"; the last layer
+  * VIEWS ARE NEVER PROMOTED (they hold no data): `schema-obj` creates them in every layer whose "objects" key is "apply"; the last layer
     (gold, owned by the application) defaults to "report": it only lists missing / extra objects and never runs DDL.
   * An object is created only when EVERY name in `reads` is (a) an enabled table or partitioned parent of THAT layer's tables manifest that exists in
     the layer's database, or (b) another view of the same layer that is itself eligible. A partition child is never a valid `reads` target.
-  * Creation order: types, sequences, functions / procedures, views (topological), materialized views, triggers; one transaction per object, a failure is
+  * Creation order: types, sequences, functions / procedures, views (topological), materialized views; one transaction per object, a failure is
     reported and does not stop the others; every run is logged in sweep_ctl.object_log.
   * The per-object DDL (translated, idempotent) lives in <outputs>/objects/<schema>/<name>.<type>.sql (SWEEP_OBJECTS_DDL_DIR overrides the folder).
 """
 import csv
 import hashlib
 import os
-import re
+import time
 from pathlib import Path
 
-import engine.core.sweep_audit as sweep_audit
 import engine.core.sweep_common as c
 from engine.core.sweep_common import EXCLUDED_SCHEMAS, EXCLUDED_SCHEMAS_SQL
-from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, norm_col, q, query_db_dicts, run_psql, run_psql_script
+from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, norm_col, q, query_db_dicts, run_psql_script
 from engine.pipeline.sweep_layers import (DATA_KINDS, LayerError, OBJECT_FIELDS, get_layer, manifest_rows, read_objects, validate_object_rows, write_objects)
 from engine.core.sweep_merge import atomic_write_csv
+from engine.pipeline.sweep_objlog import log_objects
 
 logger = get_logger("sweep_objects", to_file=False)
 
-CREATE_ORDER = ("type", "sequence", "function", "procedure", "view", "materialized_view", "trigger")
+CREATE_ORDER = ("type", "sequence", "function", "procedure", "view", "materialized_view")
 SYSTEM_SCHEMAS = EXCLUDED_SCHEMAS            # the ONE shared list (sweep_common.EXCLUDED_SCHEMAS, 7.4.2): system schemas, SWEEP schemas and public
 ORACLE_TO_TYPE = {"FUNCTION": "function", "PROCEDURE": "procedure", "TYPE": "type", "MATERIALIZED VIEW": "materialized_view"}
 
@@ -51,13 +51,13 @@ def parse_reads(sql, default_schema):
 # -----------------------------------------------------------------------------
 def draft_oracle_objects(write_files=True):
     """
-    ([rows of the objects manifest], [untranslated]) from the Oracle dump / metadata. Views and triggers are translated with the Step 04 functions,
+    ([rows of the objects manifest], [untranslated]) from the Oracle dump / metadata. Views are translated with the Step 04 functions,
     sequences with Step 04's sequence statement. Functions, procedures, types and materialized views are listed as enabled=false with a note
     (PL/SQL is not translated automatically); packages and synonyms have no manifest type and are listed in `untranslated` (never dropped silently).
     """
     from track_oracle import oracle_04_generate_ddl as o4
     rows, untranslated = [], []
-    views_by_owner, triggers_by_owner = o4.extract_views_and_triggers_from_dump()
+    views_by_owner, _triggers = o4.extract_views_and_triggers_from_dump()      # triggers are table-level objects (Step 07), not drafted here
     tables_by_schema = {}
     try:
         with open(c.META_TABLES_CSV, newline="", encoding="utf-8") as fh:
@@ -84,15 +84,6 @@ def draft_oracle_objects(write_files=True):
             name = norm_col(v["name"])
             reads = [r for r in parse_reads(sql, schema) if r != f"{schema}.{name}"]
             add("view", schema, name, sql, reads)
-    for owner, triggers in sorted(triggers_by_owner.items()):
-        schema = owner.lower()
-        for t in triggers:
-            sql = o4.translate_trigger_ddl(owner, t["name"], t["ddl"])
-            m = re.search(r'\bON\s+"?([\w$#]+)"?\s*\.\s*"?([\w$#]+)"?', sql, re.I)
-            if sql.lstrip().startswith("-- Could not parse"):
-                add("trigger", schema, norm_col(t["name"]), "", [], note="not translated: the trigger header could not be parsed", enabled=False)
-                continue
-            add("trigger", schema, norm_col(t["name"]), sql, [f"{m.group(1).lower()}.{norm_col(m.group(2))}"] if m else [])
     try:
         with open(c.META_SEQUENCES_CSV, newline="", encoding="utf-8") as fh:
             for sq in csv.DictReader(fh):
@@ -108,7 +99,7 @@ def draft_oracle_objects(write_files=True):
                 kind = (r.get("object_type") or "").upper().strip()
                 owner, name = (r.get("owner") or "").lower().strip(), norm_col(r.get("object_name", ""))
                 if not name or kind in ("VIEW", "TRIGGER"):
-                    continue                                   # translated above
+                    continue                                   # views translated above; triggers are table-level objects
                 otype = ORACLE_TO_TYPE.get(kind)
                 if otype and (otype, owner, name) not in done:
                     add(otype, owner, name, "", [], note=f"not translated: Oracle {kind} (PL/SQL is not translated automatically)", enabled=False)
@@ -154,9 +145,6 @@ UNION ALL
 SELECT CASE p.prokind WHEN 'p' THEN 'procedure' ELSE 'function' END, n.nspname, p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
  WHERE p.prokind IN ('f', 'p') AND n.nspname NOT IN ({_SYS}, 'public') AND n.nspname NOT LIKE 'pg\\_%' AND p.prorettype <> 'trigger'::regtype
    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
-UNION ALL
-SELECT 'trigger', n.nspname, t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
- WHERE NOT t.tgisinternal AND t.tgname <> '{sweep_audit.TRIGGER_NAME}' AND n.nspname NOT IN ({_SYS}) AND n.nspname NOT LIKE 'pg\\_%' AND NOT c.relispartition
 UNION ALL
 SELECT 'type', n.nspname, t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
  WHERE n.nspname NOT IN ({_SYS}) AND n.nspname NOT LIKE 'pg\\_%'
@@ -245,20 +233,12 @@ def _exists_sql(row):
         return f"SELECT to_regclass({lit(q(s) + '.' + q(n))}) IS NOT NULL AS ok"
     if t == "type":
         return f"SELECT to_regtype({lit(q(s) + '.' + q(n))}) IS NOT NULL AS ok"
-    if t == "trigger":
-        return (f"SELECT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
-                f"WHERE t.tgname = {lit(n)} AND n.nspname = {lit(s)} AND NOT t.tgisinternal) AS ok")
     return (f"SELECT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname = {lit(n)} AND n.nspname = {lit(s)}) AS ok")
 
 
 def object_exists(row, dbname=None):
     rows = query_db_dicts(_exists_sql(row), dbname=dbname)
     return bool(rows) and rows[0]["ok"] in ("t", "true")
-
-
-def _log(layer, row, status, message, sha):
-    run_psql(f"INSERT INTO {CTL_SCHEMA}.object_log (layer, object_type, schema_name, name, status, message, ddl_sha) VALUES "
-             f"({lit(layer)}, {lit(row['object_type'])}, {lit(row['schema'])}, {lit(row['name'])}, {lit(status)}, {lit((message or '')[:1000])}, {lit(sha or '')})")
 
 
 def _last_sha(layer, row):
@@ -280,7 +260,7 @@ def layer_context(layer):
 def objects_status(layer):
     """
     (missing, extra, undue) of the connected database against the layer's objects manifest (call it inside use_layer): `missing` = eligible objects
-    apply-objects has not created, `extra` = objects present but not in the manifest, `undue` = objects present although a dependency is not in the
+    schema-obj has not created, `extra` = objects present but not in the manifest, `undue` = objects present although a dependency is not in the
     layer's manifest. Each entry reads 'schema.name (type)'.
     """
     layer = layer if hasattr(layer, "objects") else get_layer(layer)
@@ -299,7 +279,7 @@ def objects_status(layer):
 
 def apply_objects(layer, only=None, dry_run=False):
     """
-    `layers apply-objects` for one layer (inside use_layer(layer)). Returns a list of result dicts {object_type, schema, name, status, message}:
+    `layers schema-obj` for one layer (inside use_layer(layer)). Returns a list of result dicts {object_type, schema, name, status, message}:
     APPLIED / UP_TO_DATE / TRIAL_OK (dry run) / FAILED / NOT_ELIGIBLE / NO_DDL / FE_PRESENT / FE_MISSING / MISSING / EXTRA / DISABLED.
     A layer whose "objects" key is "report" creates nothing (MISSING / EXTRA only).
     """
@@ -352,7 +332,7 @@ def apply_objects(layer, only=None, dry_run=False):
         res = {"object_type": r["object_type"], "schema": r["schema"], "name": r["name"], "status": "", "message": ""}
         results.append(res)
         if r["source"] == "fe":                                    # created by an FE file (fwd-ddl): only checked here
-            res.update(status="FE_PRESENT" if object_exists(r) else "FE_MISSING", message="created by an FE file; apply-objects never executes FE files")
+            res.update(status="FE_PRESENT" if object_exists(r) else "FE_MISSING", message="created by an FE file; schema-obj never executes FE files")
             continue
         p = ddl_path(r)
         if not p.exists():
@@ -360,6 +340,7 @@ def apply_objects(layer, only=None, dry_run=False):
             continue
         sql = p.read_text(encoding="utf-8")
         sha = hashlib.sha256(sql.encode("utf-8")).hexdigest()[:16]
+        res["ddl_sha"] = sha
         if not dry_run and _last_sha(layer.name, r) == sha and object_exists(r):
             res.update(status="UP_TO_DATE", message="already created from this DDL")
             continue
@@ -376,17 +357,17 @@ def apply_objects(layer, only=None, dry_run=False):
                 continue
             deps_sql = "".join(ddl_of[k].rstrip().rstrip(";") + ";\n" for k in _pending_deps(r))   # earlier objects it reads, created in the same trial
             ddl_of[key] = body
+        t0 = time.monotonic()
         out = run_psql_script("\\set ON_ERROR_STOP on\nBEGIN;\n" + deps_sql + body + "\n" + ("ROLLBACK;\n" if dry_run else "COMMIT;\n"))
+        res["duration_sec"] = time.monotonic() - t0
         if out.returncode != 0:
             msg = clip_error(out.stderr or out.stdout or "psql failed")
             res.update(status="FAILED", message=msg)
             failed.add(key)
-            if not dry_run:
-                _log(layer.name, r, "FAILED", msg, sha)
             continue
         res.update(status="TRIAL_OK" if dry_run else "APPLIED", message="trial creation rolled back" if dry_run else "")
-        if not dry_run:
-            _log(layer.name, r, "APPLIED", "", sha)
+    if not dry_run:
+        log_objects([dict(x, stage="schema") for x in results], "layer", layer.name)      # every object of the run, skipped ones too (a dry run logs nothing)
     return results
 
 
@@ -454,10 +435,6 @@ def sync_manifests(layer):
         if t == "view" or t == "materialized_view":
             body = query_db_dicts(f"SELECT pg_get_viewdef(to_regclass({lit(q(s) + '.' + q(n))}), true) AS d")
             reads = parse_reads(body[0]["d"], s) if body else []
-        elif t == "trigger":
-            tab = query_db_dicts(f"SELECT n.nspname || '.' || c.relname AS t FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
-                                 f"WHERE t.tgname = {lit(n)} AND n.nspname = {lit(s)} LIMIT 1")
-            reads = [tab[0]["t"]] if tab else []
         add_objs.append({"object_type": t, "schema": s, "name": n, "reads": ";".join(reads), "source": "manual", "enabled": "true", "note": "found by sync-manifests"})
     if add_objs:
         opath = layer.objects_path.with_name(f"{layer.name}_objects.additions.csv")

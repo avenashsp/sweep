@@ -934,7 +934,7 @@ def _fwd_args(layer=None, **kw):
 
 
 def _objects_stage(layer, dry_run):
-    """`layers apply-objects` for one layer inside the chain (7.0.0). Never fails the chain: a failed or ineligible object is only reported."""
+    """`layers schema-obj` for one layer inside the chain (7.0.0). Never fails the chain: a failed or ineligible object is only reported."""
     import engine.pipeline.sweep_objects as sweep_objects
     from engine.pipeline.sweep_layers import verify_database
     try:

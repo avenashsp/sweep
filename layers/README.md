@@ -12,13 +12,13 @@
   children are missing in the target database. Every other consumer sees tables and partitioned parents only (`manifest_rows(layer, kinds=...)` in `engine/pipeline/sweep_layers.py`).
 
 `layers/<layer>_objects.csv` (7.0.0) lists the schema-level objects of a layer - **views are never promoted, they are created per layer by
-`python3 sweep.py layers apply-objects --layer X`** when every table / view they read is in that layer's manifest and exists in its database:
+`python3 sweep.py layers schema-obj --layer X`** when every table / view they read is in that layer's manifest and exists in its database:
 `object_type` (view | materialized_view | sequence | function | procedure | trigger | type), `schema`, `name`, `reads` (semicolon separated
 `schema.name` the object depends on; for a trigger its table), `source` (oracle_dump | fe | model | manual), `enabled`, `note`.
 Example: `view,bss01001,v_active,bss01001.customer;bss01001.v_base,oracle_dump,true,`. The translated DDL of an object lives in
 `track outputs/objects/<schema>/<name>.<type>.sql`. Objects that cannot be translated (Oracle PL/SQL) are drafted with `enabled=false` and a note;
 packages and synonyms are listed in `layers/objects_untranslated.draft.csv`. The optional key `"objects": "apply" | "report"` of a layer in
-`sweep_layers.json` decides whether `apply-objects` creates (default) or only reports (default of the LAST layer, gold).
+`sweep_layers.json` decides whether `schema-obj` creates (default) or only reports (default of the LAST layer, gold).
 
 The bronze manifest lists every VSAM **(active schema x table) pair** (all tables of the load matrix in every active schema + `bcs`), because Step 06 routes rows by `korg` to any active schema and Step 05 only provisions what the manifest lists.
 

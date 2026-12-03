@@ -39,7 +39,7 @@ _LOG_COLUMNS = """
     worker_id       int DEFAULT 1,
     status          text DEFAULT 'SUCCESS',
     message         text,
-    loaded_at       timestamptz DEFAULT now(),
+    loaded_at       timestamp DEFAULT localtimestamp,
     s3_last_modified text,
     s3_etag          text,
     s3_size          bigint"""
@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.load_rejects (
     detail        text,
     row_data      jsonb,
     file_status   text DEFAULT 'LOADED',
-    rejected_at   timestamptz DEFAULT now()
+    rejected_at   timestamp DEFAULT localtimestamp
 );
 ALTER TABLE sweep_ctl.load_rejects ADD COLUMN IF NOT EXISTS track text;
 CREATE INDEX IF NOT EXISTS idx_sweep_load_rejects_uri ON sweep_ctl.load_rejects (uri);
@@ -96,8 +96,8 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.load_audit (
     total_bytes     bigint DEFAULT 0,
     duration_sec    numeric DEFAULT 0,
     message         text,
-    started_at      timestamptz DEFAULT now(),
-    completed_at    timestamptz DEFAULT now()
+    started_at      timestamp DEFAULT localtimestamp,
+    completed_at    timestamp DEFAULT localtimestamp
 );
 ALTER TABLE sweep_ctl.load_audit ADD COLUMN IF NOT EXISTS track text;
 
@@ -117,11 +117,11 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.delta_registry (
     full_copy       boolean DEFAULT false,
     delta_table     text,
     columns         text,
-    purged_at       timestamptz,
+    purged_at       timestamp,
     status          text NOT NULL DEFAULT 'SUCCESS',
     message         text,
-    created_at      timestamptz DEFAULT now(),
-    applied_at      timestamptz DEFAULT now(),
+    created_at      timestamp DEFAULT localtimestamp,
+    applied_at      timestamp DEFAULT localtimestamp,
     UNIQUE (target_schema, target_table, seq)
 );
 
@@ -141,15 +141,15 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.promote_log (
     rejected        bigint DEFAULT 0,
     status          text NOT NULL,
     message         text,
-    started_at      timestamptz DEFAULT now(),
-    finished_at     timestamptz
+    started_at      timestamp DEFAULT localtimestamp,
+    finished_at     timestamp
 );
 CREATE INDEX IF NOT EXISTS idx_sweep_promote_log_table ON sweep_ctl.promote_log (target_schema, target_table);
 
 CREATE TABLE IF NOT EXISTS sweep_ctl.schema_version (
     version     int PRIMARY KEY,
     name        text NOT NULL,
-    applied_at  timestamptz NOT NULL DEFAULT now(),
+    applied_at  timestamp NOT NULL DEFAULT localtimestamp,
     applied_by  text NOT NULL DEFAULT CURRENT_USER
 );
 """
@@ -163,7 +163,7 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_log (
     checksum      text NOT NULL,
     status        text NOT NULL,                 -- APPLIED / FAILED
     applied_by    text NOT NULL DEFAULT CURRENT_USER,
-    applied_at    timestamptz NOT NULL DEFAULT now(),
+    applied_at    timestamp NOT NULL DEFAULT localtimestamp,
     duration_sec  numeric,
     message       text
 );
@@ -176,7 +176,7 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_changes (
     schema_name   text,
     object_name   text,
     detail        jsonb,
-    recorded_at   timestamptz NOT NULL DEFAULT now()
+    recorded_at   timestamp NOT NULL DEFAULT localtimestamp
 );
 CREATE INDEX IF NOT EXISTS idx_sweep_fwd_ddl_changes_file ON sweep_ctl.fwd_ddl_changes (file_name);
 -- Loader rules registered from the pragmas of FE files
@@ -189,7 +189,7 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_rules (
     column_name   text,
     new_name      text,
     expression    text,
-    created_at    timestamptz NOT NULL DEFAULT now()
+    created_at    timestamp NOT NULL DEFAULT localtimestamp
 );
 CREATE INDEX IF NOT EXISTS idx_sweep_fwd_ddl_rules_table ON sweep_ctl.fwd_ddl_rules (table_name);
 -- Append-only load history: one row per load attempt (the load log keeps ONE row per file and is overwritten on a reload)
@@ -214,8 +214,8 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.load_history (
     s3_etag          text,
     s3_size          bigint,
     message          text,
-    started_at       timestamptz,
-    finished_at      timestamptz NOT NULL DEFAULT now()
+    started_at       timestamp,
+    finished_at      timestamp NOT NULL DEFAULT localtimestamp
 );
 CREATE INDEX IF NOT EXISTS idx_sweep_load_history_table ON sweep_ctl.load_history (target_schema, target_table);
 -- One row per data-model run (used in silver)
@@ -225,8 +225,8 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.model_run_log (
     model         text NOT NULL,
     status        text NOT NULL,                 -- SUCCESS / FAILED / SKIPPED
     mode          text,                          -- full / delta
-    started_at    timestamptz,
-    ended_at      timestamptz DEFAULT now(),
+    started_at    timestamp,
+    ended_at      timestamp DEFAULT localtimestamp,
     exit_code     int,
     log_file      text,
     input_seqs    jsonb,                         -- delta sequences processed per input table
@@ -248,7 +248,7 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.model_ddl_history (
     schema_name   text,
     object_identity text,
     captured_by   text NOT NULL DEFAULT SESSION_USER,
-    captured_at   timestamptz NOT NULL DEFAULT now()
+    captured_at   timestamp NOT NULL DEFAULT localtimestamp
 );
 CREATE INDEX IF NOT EXISTS idx_sweep_model_ddl_history_tag ON sweep_ctl.model_ddl_history (capture_tag);
 ALTER TABLE sweep_ctl.model_run_log ADD COLUMN IF NOT EXISTS ddl_capture text;
@@ -276,7 +276,7 @@ END
 $ev$;
 """
 
-# Migration 4 (v7.0.0): the log of `layers apply-objects`
+# Migration 4 (v7.0.0): the log of `layers schema-obj`
 CTL_OBJECTS_V4_SQL = """
 CREATE TABLE IF NOT EXISTS sweep_ctl.object_log (
     id            bigserial PRIMARY KEY,
@@ -287,7 +287,7 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.object_log (
     status        text NOT NULL,                 -- APPLIED / FAILED
     message       text,
     ddl_sha       text,                          -- first 16 hex characters of the SHA-256 of the DDL file that was run
-    applied_at    timestamptz NOT NULL DEFAULT now()
+    applied_at    timestamp NOT NULL DEFAULT localtimestamp
 );
 CREATE INDEX IF NOT EXISTS idx_sweep_object_log_object ON sweep_ctl.object_log (layer, schema_name, name, id);
 """
@@ -364,6 +364,28 @@ END
 $m5$;
 """
 
+# Migration 6 (v7.5.0): the object_log records EVERY object (constraints, keys, indexes, views, triggers, sequences, functions ...) of both tracks, and the
+# timestamp columns of the three meta schemas are `timestamp without time zone` (a plain cast: the session's local wall-clock time, no UTC conversion).
+CTL_OBJECTS_V6_SQL = """
+ALTER TABLE sweep_ctl.object_log ADD COLUMN IF NOT EXISTS track         text;               -- oracle / vsam / layer
+ALTER TABLE sweep_ctl.object_log ADD COLUMN IF NOT EXISTS table_schema  text;               -- the table of a table-level object
+ALTER TABLE sweep_ctl.object_log ADD COLUMN IF NOT EXISTS table_name    text;
+ALTER TABLE sweep_ctl.object_log ADD COLUMN IF NOT EXISTS run_id        text;
+ALTER TABLE sweep_ctl.object_log ADD COLUMN IF NOT EXISTS stage         text;               -- pk / alter / index / fk / validate / triggers / schema
+ALTER TABLE sweep_ctl.object_log ADD COLUMN IF NOT EXISTS duration_sec  numeric;
+DO $m6$
+DECLARE r record;
+BEGIN
+    FOR r IN SELECT c.table_schema AS s, c.table_name AS t, c.column_name AS col
+               FROM information_schema.columns c
+               JOIN information_schema.tables tb ON tb.table_schema = c.table_schema AND tb.table_name = c.table_name AND tb.table_type = 'BASE TABLE'
+              WHERE c.table_schema IN ('sweep_ctl', 'sweep_delta', 'sweep_stage') AND c.data_type = 'timestamp with time zone' LOOP
+        EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I TYPE timestamp without time zone USING %I::timestamp', r.s, r.t, r.col, r.col);
+    END LOOP;
+END
+$m6$;
+"""
+
 # Copies the rows of the old single load_log into the two new tables and renames it. Runs only while the old table
 # exists and has not been renamed yet, so a second run (or a fresh install) does nothing.
 LEGACY_COPY_SQL = """
@@ -403,8 +425,9 @@ MIGRATIONS = [
     (3, "audit_trigger_function_ddl_capture", CTL_OBJECTS_V3_SQL),
     (4, "object_log", CTL_OBJECTS_V4_SQL),
     (5, "sweep_stage_schema", CTL_OBJECTS_V5_SQL),
+    (6, "object_log_all_objects_timestamp", CTL_OBJECTS_V6_SQL),
 ]
-CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL      # the state a fresh install (sweep_meta.sql) creates
+CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL      # the state a fresh install (sweep_meta.sql) creates
 LATEST_VERSION = MIGRATIONS[-1][0]
 
 _VERSION_TABLE_SQL = """
@@ -412,7 +435,7 @@ CREATE SCHEMA IF NOT EXISTS sweep_ctl;
 CREATE TABLE IF NOT EXISTS sweep_ctl.schema_version (
     version     int PRIMARY KEY,
     name        text NOT NULL,
-    applied_at  timestamptz NOT NULL DEFAULT now(),
+    applied_at  timestamp NOT NULL DEFAULT localtimestamp,
     applied_by  text NOT NULL DEFAULT CURRENT_USER
 );
 """

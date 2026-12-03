@@ -245,7 +245,7 @@ def test_layers_check_does_not_call_an_fe_dropped_column_drift(chain_env, capsys
     assert "schema drift vs bronze: none" in out
 
 
-# ================================================================ 7.0.0: objects manifest, apply-objects, sync-manifests
+# ================================================================ 7.0.0: objects manifest, schema-obj, sync-manifests
 def _obj(name, reads, otype="view", schema="app", source="manual", enabled=True):
     return {"object_type": otype, "schema": schema, "name": name, "reads": reads, "source": source, "enabled": enabled, "note": ""}
 
@@ -288,9 +288,12 @@ def test_apply_objects_creates_eligible_views_in_dependency_order_and_reports_wh
     assert order.split(",")[0] == "seq1" and order.index("v1") < order.index("v2")                                  # sequences first, then views in dependency order
     assert psql(env.dbs["silver"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app'") == "2"
     assert psql(env.dbs["bronze"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app'") == "0"                 # one layer's run never touches another
+    assert psql(env.dbs["silver"], "SELECT string_agg(name || ':' || status, ',' ORDER BY name) FROM sweep_ctl.object_log") == \
+        "seq1:APPLIED,v1:APPLIED,v2:APPLIED,v3:NOT_ELIGIBLE,v4:NOT_ELIGIBLE,v5:NOT_ELIGIBLE"                         # 7.5.0: skipped objects get a row too
+    assert psql(env.dbs["silver"], "SELECT string_agg(DISTINCT track || '/' || stage, ',') FROM sweep_ctl.object_log") == "layer/schema"
     again = _run_objects("silver")                                                                                  # a re-run is a no-op
     assert again["app.v1"]["status"] == "UP_TO_DATE" and again["app.v2"]["status"] == "UP_TO_DATE"
-    assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.object_log") == "3"
+    assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.object_log WHERE status = 'UP_TO_DATE'") == "3"
     only = _run_objects("silver", only="app.v1")
     assert set(only) == {"app.v1"}                                                                                  # --objects narrows the run
     assert so.summary_line(list(only.values())) == "1 UP_TO_DATE"
