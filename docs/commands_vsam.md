@@ -1,4 +1,4 @@
-# SWEEP CLI Command Reference - VSAM Migration Track (v7.4.3)
+# SWEEP CLI Command Reference - VSAM Migration Track (v7.4.4)
 
 > **7.4.0 (raw bronze):** no date / timestamp handling any more, plain `PIC 9(n)` is `varchar(n)` (leading zeros kept), a `varchar` is widened to the longest value + 2 - see the [datatype standard](#datatype-standard-copybook---postgresql-740---raw-bronze). **7.2.0:** the VSAM **datatype standard** (copybook -> PostgreSQL types, `bigint` decision, `POSSIBLE_BYTEA` review), the **`type_overrides` sheet** wired in (sheet > data > copybook) and **`--agile-mode cpy|infer`** for the AGILETIC source company - see [Datatype standard](#datatype-standard-copybook---postgresql-740---raw-bronze) and [`--agile-mode`](#--agile-mode-cpyinfer-agiletic-source-company-720).
 
@@ -127,8 +127,8 @@ Bronze holds the data **as the file has it**. The type of a column **always come
 | :--- | :--- |
 | `PIC X(n)`, `A(n)` | `varchar(n)` (trailing spaces are trimmed on load; the data may widen it, see below) |
 | plain `PIC 9(n)` / `S9(n)` `DISPLAY` (no `V`) | `varchar(n)` - **leading zeros are kept** (`0012345` stays `0012345`) |
-| zoned `DISPLAY` `9(p)V9(s)` / `S9(p)V9(s)` (with a decimal part) | `numeric(p+s, s)` |
-| packed `COMP-3` | `numeric(p+s, s)` - also when `s = 0` (`numeric(p,0)`); never `real` / float |
+| packed `COMP-3` integer `S9(n) COMP-3` / `9(n) COMP-3` (no decimal part) | `varchar(n)` (7.4.4: such fields hold codes and dates too, for example `STMTDT PIC S9(07) COMP-3` holding `2024-01-15`; Step 03 widens the column to the longest value + 2) |
+| zoned `DISPLAY` `9(p)V9(s)` / `S9(p)V9(s)` and packed `COMP-3` `S9(p)V9(s)` (with a decimal part) | `numeric(p+s, s)`; never `real` / float |
 | binary `COMP` / `COMP-4` / `COMP-5` / `BINARY`, no `V` | 1-4 digits `smallint`, 5-9 digits `integer`, 10-18 digits `bigint`, more than 18 `numeric(p,0)` |
 | binary with `V` (implied decimals) | `numeric(p+s, s)` |
 | `COMP-1` / `COMP-2` | `real` / `double precision` |
@@ -354,6 +354,8 @@ Per file, inside one `BEGIN ... COMMIT`:
 **Keyed tables** are upserted: `INSERT ... ON CONFLICT (key) DO UPDATE ... WHERE (table columns) IS DISTINCT FROM (file columns)`, so only rows that actually differ are updated (`inserted`, `updated`, `unchanged` are counted separately). Rows missing from a newer snapshot are **never deleted**.
 
 **Tables without a key (snapshot replace).** VSAM files are full snapshots, so a keyless table is **replaced**. All files that feed one keyless table are loaded in a **single transaction on one connection** (one `\copy` per file into temp tables, then `TRUNCATE` + `INSERT`, the vsam_load_log rows and `COMMIT`). If any file of the table fails, the whole transaction rolls back and the table keeps its old data (every file of the table is reported `FAILED`).
+
+**Automatic file retry (7.4.4).** A unit (file, or all files of a keyless table) that fails on a stream error or a lost connection is reloaded from the start (`SWEEP_FILE_RETRIES`, default 2; `SWEEP_FILE_RETRY_PAUSE`, default 30 s, doubled each try); the transaction rolled back, so a retry is safe. Data errors are never retried. The result rows have `attempts`.
 
 **Which files are loaded.** Only the newest version per (company, source file). A file counts as already loaded only when `sweep_ctl.vsam_load_log` has `SUCCESS` rows for it, the stored S3 `LastModified`, `ETag` and size all equal what S3 reports now (Step 06 checks the object right before loading and stores the values) **and every table it loaded rows into still holds rows** (a table somebody truncated by hand is loaded again). A changed file is reloaded even with the same name and path; `--reload` forces a reload. A keyless shared table reloads **all** of its files whenever **any** one of them changed; keyed tables load only the changed files. A file older than a snapshot of the same source that is already loaded is `SKIPPED`.
 

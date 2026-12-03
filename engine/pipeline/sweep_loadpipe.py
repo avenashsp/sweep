@@ -8,8 +8,10 @@ identical: the reject table, trigger handling probe, output markers, and the "up
 """
 import json
 import os
+import re
 import subprocess
 import tempfile
+import time
 import uuid
 
 import engine.core.sweep_audit as sweep_audit
@@ -552,3 +554,57 @@ def chunked_script(prologue, copy_stdin_sql, chunk_sql, epilogue, argv, chunk_ro
                 kill_process_group(proc)
                 proc.wait()
     yield epilogue
+
+
+# -----------------------------------------------------------------------------
+# automatic file retry (7.4.4): a file that failed on a stream error or a lost connection is loaded again from the start
+# -----------------------------------------------------------------------------
+TRANSIENT_ERROR = re.compile(
+    r"source stream failed|download failed|connection reset|connection broken|connection to server (?:on socket .*)?(?:was lost|failed)|"
+    r"terminating connection|ssl connection has been closed|ssl syscall error|server closed the connection|could not connect to server|"
+    r"connection timed out|read timed out|broken pipe|unexpected eof|unexpected end of file|connection refused|could not receive data|"
+    r"the database system is (?:starting up|shutting down)|stream transport failed|no route to host|temporary failure in name resolution", re.I)
+
+
+def is_transient_error(message):
+    """True for a stream / network / connection failure (a retry from the start can succeed); data errors (rejects, constraints, row counts) are never transient."""
+    return bool(message) and bool(TRANSIENT_ERROR.search(str(message)))
+
+
+def file_retry_settings():
+    """(retries, pause seconds) from SWEEP_FILE_RETRIES (default 2; 0 = no retry) and SWEEP_FILE_RETRY_PAUSE (default 30 s, doubled after every try)."""
+    def num(name, default, cast):
+        try:
+            return max(cast(os.environ.get(name, default)), 0)
+        except (TypeError, ValueError):
+            return cast(default)
+    return num("SWEEP_FILE_RETRIES", "2", int), num("SWEEP_FILE_RETRY_PAUSE", "30", float)
+
+
+def retry_file_load(fn, label, error_of, log, retries=None, pause=None, sleep=time.sleep):
+    """
+    Calls fn() and, when it failed on a transient error, calls it again from the start (up to `retries` more times, `pause` seconds apart, doubling).
+    error_of(result) -> the error text of a failed result ('' = success). The transaction of a failed attempt rolled back, so a retry is safe.
+    Returns (result, attempts). A RuntimeError raised by fn is treated like a failed result and re-raised when it is not retried.
+    """
+    if retries is None or pause is None:
+        d_retries, d_pause = file_retry_settings()
+        retries = d_retries if retries is None else retries
+        pause = d_pause if pause is None else pause
+    attempt = 0
+    while True:
+        exc, result = None, None
+        try:
+            result = fn()
+            err = error_of(result)
+        except RuntimeError as e:
+            exc, err = e, str(e)
+        if not err or attempt >= retries or not is_transient_error(err):
+            if exc is not None:
+                raise exc
+            return result, attempt + 1
+        wait = pause * (2 ** attempt)
+        first = str(err).strip().splitlines()[0][:200] if str(err).strip() else ""
+        log.warning(f"{label}: transient error (retry {attempt + 1}/{retries} in {wait:g}s, the file is reloaded from the start): {first}")
+        sleep(wait)
+        attempt += 1

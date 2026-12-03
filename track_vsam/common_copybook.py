@@ -121,8 +121,8 @@ def sql_type(pic, usage):
     The STANDARD copybook -> PostgreSQL type (7.4.0, raw bronze):
       PIC X(n) / A(n)                              varchar(n)
       PIC 9(n) / S9(n) DISPLAY without a decimal   varchar(n)   plain digits are kept as text: leading zeros are never lost
-      packed COMP-3                                numeric(p+s, s)  also when s = 0; never real / float
-      zoned DISPLAY 9(p)V9(s) with a decimal part  numeric(p+s, s)
+      packed COMP-3 / zoned DISPLAY without a decimal part (S9(n) COMP-3, S9(n), 9(n))   varchar(n)  (7.4.4: such fields hold codes and dates too)
+      packed COMP-3 / zoned DISPLAY 9(p)V9(s) with a decimal part   numeric(p+s, s)  never real / float
       binary COMP / COMP-4 / COMP-5 / BINARY       1-4 digits smallint | 5-9 integer | 10-18 bigint | >18 numeric(p,0); with V numeric(p+s, s)
       COMP-1 real, COMP-2 double precision
       anything else (edited pictures, unknown)     text
@@ -139,7 +139,7 @@ def sql_type(pic, usage):
         tot = p + s
         if kind == "binary" and s == 0:
             return "smallint" if tot <= 4 else "integer" if tot <= 9 else "bigint" if tot <= 18 else f"numeric({tot},0)"
-        if kind == "zoned" and s == 0:
+        if kind in ("zoned", "packed") and s == 0:           # plain digits (zoned DISPLAY or packed COMP-3) without a decimal part: text, never numeric (7.4.4)
             return f"varchar({tot})"
         return f"numeric({tot},{s})"
     x = _expand_pic(pic)

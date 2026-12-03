@@ -230,6 +230,15 @@ class LoadOutcome(NamedTuple):
     trigger_mode: str = ""
     path: str = ""            # how the file was loaded: fast bulk / staged / staged, chunked
     staging: str = ""         # where the big staging tables lived: temp / cluster ("" = fast bulk, no staging)
+    attempts: int = 1         # how many tries the file needed (SWEEP_FILE_RETRIES, 7.4.4)
+
+
+def load_with_retry(job, worker_id, **kwargs):
+    """load_single_file with the automatic retry of 7.4.4: a stream error or a lost connection reloads the file from the start (SWEEP_FILE_RETRIES)."""
+    from engine.pipeline.sweep_loadpipe import retry_file_load
+    out, attempts = retry_file_load(lambda: load_single_file(job, worker_id, **kwargs), f"[Worker {worker_id}] {job['filename']}",
+                                    lambda o: o.error if o.status == "FAILED" else "", logger)
+    return out._replace(attempts=attempts)
 
 
 META_CACHE = {}
@@ -645,7 +654,7 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
             futures = {}
             for idx, job in enumerate(level_jobs):
                 worker_id = (idx % workers) + 1
-                f = executor.submit(load_single_file, job, worker_id, dry_run=dry_run, max_rejects=max_rejects,
+                f = executor.submit(load_with_retry, job, worker_id, dry_run=dry_run, max_rejects=max_rejects,
                                     fast_bulk=fast_bulk, trigger_mode=trigger_mode,
                                     chunk_rows=chunk_rows, chunk_min_mb=chunk_min_mb, staging=staging, staging_min_mb=staging_min_mb)
                 futures[f] = job
@@ -675,6 +684,7 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
                     "load_level": job.get("load_level", ""),
                     "load_path": out.path,
                     "staging": out.staging,
+                    "attempts": out.attempts,
                 "load_order_rank": job.get("load_order_rank", ""),
                     "target_schema": job["target_schema"],
                     "target_table": job["target_table"],

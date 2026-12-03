@@ -411,11 +411,11 @@ def test_the_summaries_of_steps_1_to_4_report_the_real_numbers(repo):
     assert int(s1["copybooks in inputs"]) == len(list(cbdir.glob("*.txt"))) + len(list(cbdir.glob("*.cbl"))) + len(list(cbdir.glob("*.cob")))
     assert int(s1["copybooks with keys"]) == int(s1["single"]) + int(s1["composite"]) >= 1                                           # the ACH copybook has a key
     assert int(s1["copybooks in inputs"]) == int(s1["copybooks with keys"]) + int(s1["copybooks without keys"]) + int(s1.get("copybooks that failed to parse", 0))
-    assert int(s1["fields extracted"]) >= 1
+    assert int(s1["fields extracted (excluding FILLER)"]) >= 1
     s2 = summary_of(outs[2], 2)
-    assert s2["files in S3"] == "2" and int(s2["files mapped"]) + int(s2["files not mapped"]) == 2 and s2["total file size"].endswith(" MB")
+    assert s2["files in S3 (all dated copies)"] == "2" and s2["sources discovered (latest copy of each)"] == "2" and int(s2["files mapped"]) + int(s2["files not mapped"]) == 2 and s2["total file size"].endswith(" MB")
     assert s2["tables to be loaded with data"] == "2"
-    assert sum(int(v) for k, v in s2.items() if k not in ("files in S3", "total file size", "files mapped", "files not mapped", "tables to be loaded with data")) == 2
+    assert sum(int(v) for k, v in s2.items() if k not in ("files in S3 (all dated copies)", "sources discovered (latest copy of each)", "total file size", "files mapped", "files not mapped", "tables to be loaded with data")) == 2
     s3 = summary_of(outs[3], 3)
     assert s3["files profiled"] == "2" and int(s3["files with PK"]) == int(s3["candidate"]) + int(s3["copybook"])
     assert int(s3["PK passed files"]) + int(s3["PK failed files"]) == int(s3["copybook"]) and int(s3["copybook"]) >= 1            # a file with no key is neither passed nor failed

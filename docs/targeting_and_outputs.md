@@ -1,4 +1,4 @@
-# Targeted runs, merge-safe outputs and the load log tables (v7.4.3)
+# Targeted runs, merge-safe outputs and the load log tables (v7.4.4)
 
 ## 1. Uniform targeting flags
 

@@ -6,7 +6,7 @@ import engine.core.sweep_common as c
 
 
 def test_version_is_6_0_0():
-    assert c.__version__ == "7.4.3"
+    assert c.__version__ == "7.4.4"
 
 
 @pytest.mark.parametrize("line,expected", [
@@ -165,3 +165,48 @@ def test_a_single_file_load_has_no_time_limit_by_default(monkeypatch):
     monkeypatch.delenv("SWEEP_LOAD_TIMEOUT", raising=False)
     assert int(__import__("os").getenv("SWEEP_LOAD_TIMEOUT", "0") or 0) == 0 and sc.LOAD_TIMEOUT == 0
     assert "SWEEP_LOAD_TIMEOUT" in (sc.BASE_DIR / "env" / "sweep.env.sample").read_text()
+
+
+def test_file_retry_reloads_on_a_transient_error_only_and_gives_up_after_the_limit():
+    """7.4.4: a stream error / lost connection retries the file from the start; a data error never does."""
+    from engine.pipeline.sweep_loadpipe import is_transient_error, retry_file_load
+
+    class Log:
+        def __init__(self):
+            self.lines = []
+
+        def warning(self, m, *a):
+            self.lines.append(m)
+
+    for msg in ("data feed failed: source stream failed (exit 1): download failed: s3://b/k to - (\"Connection broken: ConnectionResetError(104, 'Connection reset by peer')\")",
+                "psql:<stdin>:2000077: FATAL:  terminating connection due to administrator command\npsql:<stdin>:2000077: SSL connection has been closed unexpectedly",
+                "gzip: stdin: unexpected end of file", "connection to server was lost"):
+        assert is_transient_error(msg), msg
+    for msg in ("", "duplicate key value violates unique constraint", "23 row(s) rejected", "NOT NULL column(s) without a default are absent"):
+        assert not is_transient_error(msg), msg
+
+    calls, waits, log = [], [], Log()
+    outcomes = iter(["source stream failed: Connection reset by peer", "connection to server was lost", ""])
+    res, n = retry_file_load(lambda: calls.append(1) or next(outcomes), "f.csv.gz", lambda r: r, log, retries=2, pause=5, sleep=waits.append)
+    assert (res, n, len(calls)) == ("", 3, 3) and waits == [5, 10] and len(log.lines) == 2 and "retry 1/2" in log.lines[0]       # pause doubles
+    calls.clear()
+    res, n = retry_file_load(lambda: calls.append(1) or "source stream failed", "f", lambda r: r, Log(), retries=2, pause=0, sleep=lambda s: None)
+    assert n == 3 and len(calls) == 3 and res == "source stream failed"                                                     # gives up after N retries
+    calls.clear()
+    res, n = retry_file_load(lambda: calls.append(1) or "3 rows rejected: constraint violation", "f", lambda r: r, Log(), retries=2, pause=0, sleep=lambda s: None)
+    assert n == 1 and len(calls) == 1                                                                                          # a data error is never retried
+    calls.clear()
+    res, n = retry_file_load(lambda: calls.append(1) or "connection reset", "f", lambda r: r, Log(), retries=0, pause=0, sleep=lambda s: None)
+    assert n == 1                                                                                                              # SWEEP_FILE_RETRIES=0: no retry
+
+
+def test_file_retry_settings_come_from_the_environment(monkeypatch):
+    from engine.pipeline.sweep_loadpipe import file_retry_settings
+    monkeypatch.delenv("SWEEP_FILE_RETRIES", raising=False)
+    monkeypatch.delenv("SWEEP_FILE_RETRY_PAUSE", raising=False)
+    assert file_retry_settings() == (2, 30.0)
+    monkeypatch.setenv("SWEEP_FILE_RETRIES", "5")
+    monkeypatch.setenv("SWEEP_FILE_RETRY_PAUSE", "1.5")
+    assert file_retry_settings() == (5, 1.5)
+    monkeypatch.setenv("SWEEP_FILE_RETRIES", "abc")
+    assert file_retry_settings()[0] == 2

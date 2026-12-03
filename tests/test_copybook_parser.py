@@ -34,7 +34,7 @@ def test_pseudo_text_names_comp3_and_digit_leading_fields():
     assert by["USA090-KORG"]["usage"] == "COMP-3"
     assert by["USA090-06BALCUR"]["sql_type"] == "numeric(15,2)"
     assert by["USA090-06DIVENP"]["sql_type"] == "numeric(13,5)"
-    assert by["USA090-KAACCOUNT"]["sql_type"] == "numeric(18,0)"
+    assert by["USA090-KAACCOUNT"]["sql_type"] == "varchar(18)"          # packed integer: varchar(n) (7.4.4)
     assert ":" not in "".join(by)
 
 
@@ -92,9 +92,9 @@ from track_vsam.common_copybook import field_lengths, pic_digits, sql_type, usag
 @pytest.mark.parametrize("pic,usage,expected", [
     # PIC X / A -> varchar(n)
     ("X(10)", None, "varchar(10)"), ("A(3)", "", "varchar(3)"), ("X", "DISPLAY", "varchar(1)"), ("XX(2)", None, "varchar(3)"),
-    # packed COMP-3: ALWAYS numeric(p+s, s), also when s = 0 (and with COMPUTATIONAL-3 / PACKED-DECIMAL)
-    ("S9(7)V99", "COMP-3", "numeric(9,2)"), ("9(5)", "COMP-3", "numeric(5,0)"), ("S9(5)", "COMPUTATIONAL-3", "numeric(5,0)"),
-    ("9(3)V9(4)", "PACKED-DECIMAL", "numeric(7,4)"), ("S9(18)", "COMP-3", "numeric(18,0)"),
+    # packed COMP-3: varchar(n) for a packed INTEGER (7.4.4: such fields hold codes and dates too), numeric(p+s, s) with a decimal part
+    ("S9(7)V99", "COMP-3", "numeric(9,2)"), ("9(5)", "COMP-3", "varchar(5)"), ("S9(5)", "COMPUTATIONAL-3", "varchar(5)"), ("S9(07)", "COMP-3", "varchar(7)"),
+    ("9(3)V9(4)", "PACKED-DECIMAL", "numeric(7,4)"), ("S9(18)", "COMP-3", "varchar(18)"),
     # zoned DISPLAY: plain digits (no decimal part) are varchar(n) (7.4.0); with a decimal part numeric(p+s, s)
     ("9(8)", None, "varchar(8)"), ("S9(9)", "DISPLAY", "varchar(9)"), ("S9(9)V99", None, "numeric(11,2)"), ("9(18)", None, "varchar(18)"),
     ("9", None, "varchar(1)"), ("9(3)V9(2)", None, "numeric(5,2)"),

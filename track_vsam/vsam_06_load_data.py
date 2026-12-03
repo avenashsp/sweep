@@ -947,7 +947,13 @@ def main():
                                 "load_pct": "0%", "schema_counts": {},
                                 "error": f"not loaded: another file of {table} could not be prepared; the table keeps its old data"})
             return out
-        return run_unit(table, specs, worker_id, run, tg_prof)
+        from engine.pipeline.sweep_loadpipe import retry_file_load          # 7.4.4: a stream error / lost connection reloads the unit from the start
+        failed_err = lambda rs: next((r.get("error") for r in rs if r.get("status") == "FAILED" and r.get("error")), "")
+        results, attempts = retry_file_load(lambda: run_unit(table, specs, worker_id, run, tg_prof), f"[Worker {worker_id}] {', '.join(s['name'] for s in specs)}",
+                                            failed_err, logger)
+        for r in results:
+            r["attempts"] = attempts
+        return results
 
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         future_map = {pool.submit(work, u, i % max_workers + 1): u for i, u in enumerate(units)}

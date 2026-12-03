@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.4.4] - 2026-12-03
+
+### Changed
+- **VSAM types:** a packed `COMP-3` integer (`S9(n) COMP-3`, `9(n) COMP-3`, no decimal part) is now `varchar(n)` like zoned `S9(n)` DISPLAY (fields such as `STMTDT PIC S9(07) COMP-3` hold dates like `2024-01-15`); Step 03 still widens each column to the longest value + 2. Fields with decimals stay `numeric(p+s, s)`; `COMP` / `COMP-4` / `COMP-5` / `BINARY` stay `smallint` / `integer` / `bigint`; `COMP-1` / `COMP-2` stay `real` / `double precision`. Existing bronze tables keep their old types: drop and re-create them (Steps 04 + 05) and reload.
+- **Automatic file retry (Oracle and VSAM Step 06):** a file that fails on a stream error or a lost connection is reloaded from the start up to `SWEEP_FILE_RETRIES` times (default 2), `SWEEP_FILE_RETRY_PAUSE` seconds apart (default 30, doubled each try). Data errors are never retried; each retry is logged and the result rows carry `attempts`. Both variables are in every `env/*.sample`.
+
+---
+
 ## [7.4.3] - 2026-12-03
 
 ### Changed - no time limit on a single file load
