@@ -1,4 +1,4 @@
-# SWEEP CLI Command Reference - Oracle Migration Track (v7.4.2)
+# SWEEP CLI Command Reference - Oracle Migration Track (v7.4.3)
 
 > **6.0.0:** Steps 05-08 need `--layer` (Step 06 only `--layer bronze`); Steps 04, 05 and 07 refuse gold / gold_backup without `--allow-ddl`; Oracle 05 and 07 accept `--tables`; every step accepts `--tables`, `--schemas` / `--owners`, `--exclude-tables`, `--dry-run` (Oracle 02, 03, 06 also `--file` / `--filename`); targeted runs merge their outputs. Step 06 writes `sweep_ctl.oracle_load_log`, captures the applied delta for `promote` and loads again when the target table is empty. See [layers_and_promote.md](layers_and_promote.md) and [targeting_and_outputs.md](targeting_and_outputs.md).
 >
@@ -283,7 +283,7 @@ python3 -m track_oracle.oracle_06_load_data --workers 4 --bg
 * **NOT NULL columns**: when the table has them (Step 07 applies `SET NOT NULL` after the first load, so a reload meets them), the staged and chunked loads reject a row with a NULL there as `NOT_NULL` (one entry per column in `sweep_ctl.load_rejects`, ONE rejected row in the counts); `--fast-bulk` is a direct `COPY`, so one NULL in a NOT NULL column **fails the whole file** (nothing is loaded) - by design.
 * **Bad rows**: `NOT_NULL`, `CHECK`, `BAD_VALUE`, `FK_MISSING` and `ALT_KEY_CONFLICT` rows are rejected, not fatal; they are listed in `sweep_ctl.load_rejects` and the `Reject_Summary` / `Rejected_Rows` sheets. **By default (`--max-rejects 0`) rejected rows never fail a file**; only technical errors (a row-count mismatch, a broken stream) roll it back. `--max-rejects N` fails and rolls back a file at N rejected rows.
 * **Atomicity**: each file is one transaction (staging, validation, upsert, `oracle_load_log` row, delta capture, `COMMIT`); a failed or truncated stream leaves no rows behind. File names are shell-quoted, so keys with spaces, quotes or `;` are safe.
-* **Safety**: a failed "is the table empty?" / "does it have a PK?" lookup fails the file instead of guessing. Each file is bounded by `SWEEP_LOAD_TIMEOUT` (default 6 h). PostgreSQL 16 or later is required (`pg_input_is_valid`).
+* **Safety**: a failed "is the table empty?" / "does it have a PK?" lookup fails the file instead of guessing. A file load has NO time limit by default (`SWEEP_LOAD_TIMEOUT=0`, 7.4.3); set `SWEEP_LOAD_TIMEOUT=<seconds>` in `env/sweep.env` to bound it. PostgreSQL 16 or later is required (`pg_input_is_valid`).
 * **Exit code**: non-zero if any file failed
 * **Report**: `track_oracle/reports/<db>_oracle_06_load_data_report_<timestamp>.xlsx`
 * **Log**: `track_oracle/logs/<db>_oracle_06_load_data_<timestamp>.log`
@@ -384,7 +384,7 @@ python3 sweep.py oracle load-data --min-size-mb 100 --max-size-mb 1000 --workers
 python3 sweep.py oracle load-data --min-size-mb 1000 --workers 2 --bg
 ```
 
-### Step 06 options (v7.4.2)
+### Step 06 options (v7.4.3)
 
 ```bash
 python3 sweep.py oracle load-data                           # default: rejected rows never fail a file (--max-rejects 0)

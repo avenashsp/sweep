@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.4.3] - 2026-12-03
+
+### Changed - no time limit on a single file load
+- `SWEEP_LOAD_TIMEOUT` now defaults to `0` (no limit; it was 6 h): a single file takes as long as it needs. The variable is listed in every `env/*.sample` file (`export SWEEP_LOAD_TIMEOUT=0`); put a number of seconds there to bound a file load again. `SWEEP_PSQL_TIMEOUT` (single psql calls, 2 h) is unchanged.
+
+---
+
 ## [7.4.2] - 2026-12-02
 
 ### Fixed / changed - findings of a full bronze -> gold run

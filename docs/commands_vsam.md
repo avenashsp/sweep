@@ -1,4 +1,4 @@
-# SWEEP CLI Command Reference - VSAM Migration Track (v7.4.2)
+# SWEEP CLI Command Reference - VSAM Migration Track (v7.4.3)
 
 > **7.4.0 (raw bronze):** no date / timestamp handling any more, plain `PIC 9(n)` is `varchar(n)` (leading zeros kept), a `varchar` is widened to the longest value + 2 - see the [datatype standard](#datatype-standard-copybook---postgresql-740---raw-bronze). **7.2.0:** the VSAM **datatype standard** (copybook -> PostgreSQL types, `bigint` decision, `POSSIBLE_BYTEA` review), the **`type_overrides` sheet** wired in (sheet > data > copybook) and **`--agile-mode cpy|infer`** for the AGILETIC source company - see [Datatype standard](#datatype-standard-copybook---postgresql-740---raw-bronze) and [`--agile-mode`](#--agile-mode-cpyinfer-agiletic-source-company-720).
 

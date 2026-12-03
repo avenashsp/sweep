@@ -6,7 +6,7 @@ import engine.core.sweep_common as c
 
 
 def test_version_is_6_0_0():
-    assert c.__version__ == "7.4.2"
+    assert c.__version__ == "7.4.3"
 
 
 @pytest.mark.parametrize("line,expected", [
@@ -157,3 +157,11 @@ def test_one_shared_list_of_schemas_that_are_out_of_scope():
     import engine.pipeline.sweep_objects as so
     import engine.evolution.sweep_fwd_ddl as fd
     assert so.SYSTEM_SCHEMAS == sc.EXCLUDED_SCHEMAS == fd.SYSTEM_SCHEMAS                   # no private copy any more
+
+
+def test_a_single_file_load_has_no_time_limit_by_default(monkeypatch):
+    """7.4.3: SWEEP_LOAD_TIMEOUT defaults to 0 (no limit) and is read from the environment (env/sweep.env)."""
+    import engine.core.sweep_common as sc
+    monkeypatch.delenv("SWEEP_LOAD_TIMEOUT", raising=False)
+    assert int(__import__("os").getenv("SWEEP_LOAD_TIMEOUT", "0") or 0) == 0 and sc.LOAD_TIMEOUT == 0
+    assert "SWEEP_LOAD_TIMEOUT" in (sc.BASE_DIR / "env" / "sweep.env.sample").read_text()

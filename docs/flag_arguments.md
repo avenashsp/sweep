@@ -1,4 +1,4 @@
-# SWEEP Migration Framework - Complete CLI Flags Reference (v7.4.2)
+# SWEEP Migration Framework - Complete CLI Flags Reference (v7.4.3)
 
 Complete flags reference for all CLI commands and python scripts in the **SWEEP Unified Data Migration Framework** across both **Oracle** and **VSAM** tracks.
 
@@ -435,7 +435,7 @@ All parameters can be pre-configured via `env/sweep.env` in the `env/` folder at
 | `PGSSLMODE` | PostgreSQL SSL connection mode | `prefer` (or `require`) |
 | `SWEEP_ALLOW_NO_PASSWORD` | Set to `1` for trust / peer authentication (no password, no `.pgpass`) | unset |
 | `SWEEP_PSQL_TIMEOUT` | Timeout in seconds for every `psql` call (queries, DDL files) | `7200` |
-| `SWEEP_LOAD_TIMEOUT` | Timeout in seconds for one file load (`\copy` pipeline); `0` disables. The load and its S3/gzip children are killed on expiry | `21600` |
+| `SWEEP_LOAD_TIMEOUT` | Timeout in seconds for one file load (`\copy` pipeline); `0` = NO limit (default since 7.4.3: a single file takes as long as it needs). Set it in `env/sweep.env` (or the layer env file) to cap a file; the load and its S3/gzip children are killed on expiry. Listed in every `env/*.sample` | `0` |
 | `SWEEP_HEAD_THREADS` | Parallel S3 `HEAD` requests used to compare LastModified / ETag / size of already-loaded files before a load | `16` |
 | `SWEEP_CONNECT_RETRIES` | Retries (exponential backoff) for connection-establishment failures only; statements that actually ran are never retried | `3` |
 | `AWS_DEFAULT_REGION` | AWS Region for S3 buckets | `us-east-2` |

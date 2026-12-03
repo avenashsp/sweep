@@ -21,7 +21,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "7.4.2"
+__version__ = "7.4.3"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -620,7 +620,7 @@ def run_subprocess_checked(args, *, input_text=None, env=None, capture=True, tim
         raise RuntimeError(f"{what} execution failed (code {res.returncode}): {err}")
 
 
-LOAD_TIMEOUT = int(os.getenv("SWEEP_LOAD_TIMEOUT", "21600"))  # 6h per file; 0 disables
+LOAD_TIMEOUT = int(os.getenv("SWEEP_LOAD_TIMEOUT", "0") or 0)  # seconds per file load; 0 = NO limit (default since 7.4.3): a file takes as long as it needs
 
 
 def run_psql_script(script_text, *, options=None, timeout=None, retries=CONNECT_RETRIES, dbname=None):
