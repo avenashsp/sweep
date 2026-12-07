@@ -21,7 +21,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "7.5.0"
+__version__ = "7.6.0"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -99,7 +99,6 @@ ORACLE_LOGS_DIR = ORACLE_DIR / "logs"
 ORACLE_META_DIR = ORACLE_OUTPUTS_DIR / "oracle_metadata"
 ORACLE_PRE_LOAD_DIR = layer_dir(ORACLE_OUTPUTS_DIR / "pre_load")
 ORACLE_POST_LOAD_DIR = layer_dir(ORACLE_OUTPUTS_DIR / "post_load")
-ORACLE_DUMP_DIR = ORACLE_INPUTS_DIR / "oracle_dump" if (ORACLE_INPUTS_DIR / "oracle_dump").exists() else ORACLE_INPUTS_DIR
 
 # Track-Specific Directories: VSAM (vsam/{inputs,outputs,reports,logs})
 VSAM_DIR = BASE_DIR / "track_vsam"
@@ -122,13 +121,7 @@ LOGS_DIR = ORACLE_LOGS_DIR
 PRE_LOAD_DIR = ORACLE_PRE_LOAD_DIR
 POST_LOAD_DIR = ORACLE_POST_LOAD_DIR
 
-SWEEP_META_SQL = (
-    ORACLE_INPUTS_DIR / "sweep_meta.sql"
-    if (ORACLE_INPUTS_DIR / "sweep_meta.sql").exists()
-    else VSAM_INPUTS_DIR / "sweep_meta.sql"
-    if (VSAM_INPUTS_DIR / "sweep_meta.sql").exists()
-    else BASE_DIR / "sweep_meta.sql"
-)
+SWEEP_META_SQL = BASE_DIR / "sweep_meta.sql"      # the one control schema script, in the root folder (both tracks)
 
 # Standard Metadata CSV File Paths for Oracle
 META_TABLES_CSV = ORACLE_META_DIR / "oracle_01_metadata_tables.csv"
@@ -200,6 +193,42 @@ def parse_env_line(line):
     if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
         val = val[1:-1]
     return (key, val) if key else None
+
+
+ENV_HIDDEN_PREFIXES = ("PG", "AWS_")                       # database and AWS settings are not listed by `sweep.py check`
+ENV_HIDDEN_NAMES = {"ORACLE_S3_BUCKET", "VSAM_S3_BUCKET", "S3_BUCKET"}
+ENV_SECRET_WORDS = ("PASSWORD", "SECRET", "TOKEN", "CREDENTIAL")
+
+
+def env_file_in_use(filepath=None):
+    """The env file load_env_file reads (the same order: the layer's sweep.<layer>.env first when a layer is selected), or None."""
+    layer_env = env_candidates(f"sweep.{LAYER}.env") if LAYER else []
+    for p in [filepath] + layer_env + [c for n in ENV_FILE_NAMES for c in env_candidates(n)]:
+        if p and Path(p).exists():
+            return Path(p)
+    return None
+
+
+def env_file_settings(filepath=None):
+    """
+    (env file in use or None, [(name, value in the file, value in force, '(shell)' when the shell overrides it)]) for every variable of that file
+    except the PostgreSQL (PG*) and AWS ones (AWS_*, the S3 buckets). A name that looks like a secret (PASSWORD / SECRET / TOKEN / CREDENTIAL) shows ****.
+    """
+    p = env_file_in_use(filepath)
+    if p is None:
+        return None, []
+    out = []
+    with open(p, "r", encoding="utf-8") as f:
+        for raw in f:
+            kv = parse_env_line(raw)
+            if not kv or kv[0].upper().startswith(ENV_HIDDEN_PREFIXES) or kv[0].upper() in ENV_HIDDEN_NAMES:
+                continue
+            name, val = kv
+            now = os.environ.get(name, val)
+            if any(w in name.upper() for w in ENV_SECRET_WORDS):
+                val, now = "****", "****"
+            out.append((name, val, now, "(shell)" if now != val else ""))
+    return p, out
 
 
 def load_env_file(filepath=None):

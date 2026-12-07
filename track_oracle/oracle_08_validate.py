@@ -75,7 +75,6 @@ from engine.core.sweep_common import (
     META_SEQUENCES_CSV,
     META_TABLE_STATS_CSV,
     META_TABLES_CSV,
-    ORACLE_DUMP_DIR,
     ORACLE_INPUTS_DIR,
     ORACLE_OUTPUTS_DIR,
     ORACLE_REPORTS_DIR,
@@ -122,10 +121,9 @@ def load_or_extract_metadata(dump_file=None, owners_filter=None):
         if dump_file and Path(dump_file).exists():
             target_dump = Path(dump_file)
         else:
-            candidates = list(ORACLE_INPUTS_DIR.glob("*.sql")) + (list(ORACLE_DUMP_DIR.glob("*.sql")) if ORACLE_DUMP_DIR != ORACLE_INPUTS_DIR else [])
-            valid_candidates = [c for c in candidates if c.name != "sweep_meta.sql"]
-            if valid_candidates:
-                target_dump = valid_candidates[0]
+            candidates = list(ORACLE_INPUTS_DIR.glob("*.sql"))
+            if candidates:
+                target_dump = candidates[0]
 
         if target_dump:
             logger.info(f"Auto-extracting metadata from master dump: {target_dump}...")
@@ -138,7 +136,7 @@ def load_or_extract_metadata(dump_file=None, owners_filter=None):
             except (RuntimeError, OSError, ValueError, ImportError, AttributeError, KeyError) as e:
                 logger.error(f"Failed to auto-extract metadata: {e}")
         else:
-            logger.warning("No Oracle SQL dump file found in inputs/oracle/oracle_dump/. Proceeding with available files.")
+            logger.warning("No Oracle SQL dump file found in track_oracle/inputs/. Proceeding with available files.")
 
     def read_csv_dicts(path):
         if not path.exists():
@@ -362,7 +360,7 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
         totals = {}
     exec_summary = [
         {"Metric": "Audit Execution Timestamp", "Value": ts, "Parity_Assessment": "COMPLETED"},
-        {"Metric": "Master Oracle Dump Source", "Value": str(dump_file or "track_oracle/inputs/oracle_dump/"), "Parity_Assessment": "VERIFIED"},
+        {"Metric": "Master Oracle Dump Source", "Value": str(dump_file or "track_oracle/inputs/"), "Parity_Assessment": "VERIFIED"},
         {"Metric": "Target PostgreSQL Host", "Value": f"{PGUSER}@{PGHOST}:{PGPORT}/{PGDATABASE}", "Parity_Assessment": "CONNECTED" if db_connected else "UNREACHABLE"},
         {"Metric": "Overall Migration Parity Verdict", "Value": verdict_label, "Parity_Assessment": "PASS" if is_overall_pass else "REVIEW_REQUIRED"},
         {"Metric": "Total Actionable Discrepancies", "Value": len(discrepancies), "Parity_Assessment": "ZERO" if len(discrepancies) == 0 else f"{len(discrepancies)} ISSUES"},
@@ -447,7 +445,7 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="08_validate.py - Full-Fledged Oracle Dump vs PostgreSQL Parity Audit")
     parser.add_argument("--exact-counts", action="store_true", help="Perform exact live COUNT(*) queries instead of catalog approximations")
-    parser.add_argument("--file", help="Master Oracle SQL dump file path (defaults to inputs/oracle/oracle_dump/*.sql)")
+    parser.add_argument("--file", help="Master Oracle SQL dump file path (defaults to track_oracle/inputs/*.sql)")
     parser.add_argument("--bg", action="store_true", help="Run detached in background supervisor")
     add_targeting_args(parser, schemas="--schemas")      # --file here is the Oracle dump, not an S3 file
     add_layer_arg(parser)

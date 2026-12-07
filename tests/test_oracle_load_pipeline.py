@@ -505,7 +505,7 @@ def test_fast_bulk_advances_the_sequence_and_layers_check_is_clean(gz_file):
 
 
 def test_the_vsam_script_and_the_fast_script_carry_the_sequence_statement():
-    from track_vsam.vsam_06_pipeline import build_unit_script
+    from track_vsam.vsam_07_pipeline import build_unit_script
     from engine.pipeline.sweep_loadpipe import sequence_sql
     cols = {"id": {"type": "integer", "notnull": True, "hasdef": False, "identity": "d", "generated": ""},
             "v": {"type": "text", "notnull": False, "hasdef": False, "identity": "", "generated": ""}}

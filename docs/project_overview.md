@@ -32,8 +32,8 @@ Unlike traditional migration tools that stage gigabytes or terabytes of CSV data
        │ • oracle_03_type_gate.py     │     │ • vsam_03_type_gate.py      │     │  • sweep.py logs -f     │
        │ • oracle_04_generate_ddl.py  │     │ • vsam_04_generate_ddl.py   │     │  • sweep.py stop        │
        │ • oracle_05_apply_ddl.py     │     │ • vsam_05_apply_ddl.py      │     │  • sweep.py run-all     │
-       │ • oracle_06_load_data.py     │     │ • vsam_06_load_data.py      │     └─────────────────────────┘
-       │ • oracle_07_load_objects.py  │     │ • vsam_07_validate.py       │
+       │ • oracle_06_load_data.py     │     │ • vsam_07_load_data.py      │     └─────────────────────────┘
+       │ • oracle_07_load_objects.py  │     │ • vsam_08_validate.py       │
        │ • oracle_08_validate.py      │     │                             │
        └──────────────────────────────┘     └──────────────────────────────┘
 ```
@@ -53,9 +53,9 @@ To achieve maximum ingestion velocity, heavy database constraints and indexes ar
 - **Phase C (Post-Load)**: Secondary indexes, unique constraints, foreign keys, views, and triggers are compiled in parallel across available workers once data ingestion is complete.
 
 ### 3. Merged Ingestion Step in VSAM
-In the VSAM pipeline, Step 06 (`vsam load-data`) applies primary keys itself and loads with the same staged, one-transaction-per-file workflow as the Oracle track: PK constraints are applied to the destination tables before loading, bad rows (`BAD_VALUE`, `NOT_NULL`, `PK_BLANK`, `PK_SENTINEL`, `ALL_NULL`) are rejected and reported, and valid rows are upserted via `ON CONFLICT (pk_cols) DO UPDATE ... WHERE ... IS DISTINCT FROM ...`. Only the newest file version per (company, source file) is loaded.
+In the VSAM pipeline, Step 06 (`vsam apply-obj`, optional) creates the primary keys and Step 07 (`vsam load-data`) loads with the same staged, one-transaction-per-file workflow as the Oracle track: bad rows (`BAD_VALUE`, `NOT_NULL`, `PK_BLANK`, `PK_SENTINEL`, `ALL_NULL`) are rejected and reported, and valid rows are upserted via `ON CONFLICT (pk_cols) DO UPDATE ... WHERE ... IS DISTINCT FROM ...`. Only the newest file version per (company, source file) is loaded.
 - **VSAM files are full snapshots.** A table **with** a primary key is upserted in place (rows missing from a newer snapshot are not deleted). A table **without** one is **replaced** by each new snapshot: all files of the table are loaded in a single transaction on one connection (temp staging, `TRUNCATE` + `INSERT`, `vsam_load_log` rows, `COMMIT`); if any file fails the table keeps its old data. Partial runs (`--company`, `--tables`, `--limit-files`) need `--force-truncate` to replace a populated table, because other source files of a shared table may be missing.
-- **Keys are never guessed.** A primary key comes only from a copybook KEY/KEM group (with every key column reliably mapped) or from a person (`korg_overrides`); positional auto-discovery only produces a *candidate* that is reported, not applied. A key that cannot be applied is an error.
+- **Keys are never guessed.** A primary key comes only from a person: the `pkey` column of the `copybook_mapping` sheet or the `korg_overrides` sheet (which wins); a blank `pkey` is a keyless table. A key the data cannot carry is not applied (warning); the table is then loaded keyless.
 - **A failed VSAM file leaves no partial data** (one transaction per file); a file is reloaded only when its S3 LastModified / ETag / size changed (or with `--reload`).
 
 ### 3a. VSAM datatype standard (7.2.0)
@@ -70,9 +70,9 @@ VSAM files always have a header row, but its names and column order differ from 
 - **KORG Segregation Rule**: When a file has no copybook but a `korg` column is present, columns and types are inferred directly from data, key columns are auto-discovered sequentially, and records are segregated by `korg` trailing digits into active company schemas (unmatched/sentinels to `bcs`).
 - **Active Schema Cross-Routing**: If a record contains an active schema identifier from Agiletics (even if not explicitly mapped to that file, e.g. FDIC file containing `110` / `bss01110`), records route directly into that active schema. Inactive schemas and invalid sentinel values route to `bcs`.
 
-### 5. Key Candidates (never applied)
-- When copybooks are missing, unique columns are searched sequentially from left to right (up to 8 columns) and **reported as candidates only** (`candidate key (not applied)`); a guessed key is never applied. A key becomes a primary key only when it comes from a copybook KEY group (every key column an ACCEPTED match) or from `korg_overrides`.
-- A copybook key that cannot be applied (duplicates in the data, key columns missing from the file) is an **error**: Step 03 reports `PK_ERROR` and Step 06 does not load that source. A file without a copybook is loaded without a key (keyless).
+### 5. Keys (7.6.0)
+- A key becomes a primary key only when it is written in the `pkey` column of `copybook_mapping` or in `korg_overrides` (every key column an ACCEPTED match); nothing is detected from the copybook KEY groups or from the data (except `--agile-mode infer`).
+- A key that cannot be applied (duplicates / NULLs in the data, key columns missing from the file) is reported by Step 03 (`PK_ERROR`) and **not applied** by Step 06: the table is loaded keyless. A file without a copybook is loaded without a key.
 - For the **AGILETIC** source company the default `--agile-mode cpy` handles it like every other company (columns, key, types from the copybook); `--agile-mode infer` ignores the copybook (columns = headers, types inferred, key = `korg_overrides` row or the unique combination found in the data, applied as `AUTO_DISCOVERED(n)` after review). Steps 02-04 must use the same mode (7.2.0).
 
 ### 6. Transaction Logging & Idempotency (`sweep_ctl.oracle_load_log` / `vsam_load_log`)
@@ -176,9 +176,10 @@ sweep/
 │   ├── vsam_03_type_gate.py     # Step 03: Verify PK uniqueness & extract schema_col (korg)
 │   ├── vsam_04_generate_ddl.py  # Step 04: Generate PostgreSQL DDL in gen_ddl/
 │   ├── vsam_05_apply_ddl.py     # Step 05: Provision target schemas and bare tables
-│   ├── vsam_06_load_data.py     # Step 06: Schema-segregated staged ingestion & upsert (one transaction per file)
-│   ├── vsam_06_pipeline.py      #   - SQL pipeline: staging, routing, validation, upsert / snapshot replace
-│   ├── vsam_07_validate.py      # Step 07: Post-migration catalog & parity validation
+│   ├── vsam_06_apply_obj.py     # Step 06: Create the primary keys (optional)
+│   ├── vsam_07_load_data.py     # Step 07: Schema-segregated staged ingestion & upsert (one transaction per file)
+│   ├── vsam_07_pipeline.py      #   - SQL pipeline: staging, routing, validation, upsert / snapshot replace
+│   ├── vsam_08_validate.py      # Step 08: Post-migration catalog & parity validation
 │   ├── vsam_common.py           # Compatibility facade re-exporting the modules below
 │   ├── common_cobol.py          #   copybook text -> field tree (sequence areas, :TAG: names, multi-line statements)
 │   ├── common_colmap.py         #   header -> copybook column mapping (Hungarian), overrides, --tbl-col, effective columns
@@ -210,7 +211,7 @@ sweep/
 │   ├── fwd_ddl.md               # FE SQL files: fwd-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM06, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v7.5.0.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v7.6.0.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

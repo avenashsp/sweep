@@ -16,13 +16,13 @@ from pathlib import Path
 import pytest
 
 import engine.core.sweep_common as c
-from conftest import layer_env
+from conftest import layer_env, set_pkey
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parent.parent
 COPYBOOK = Path(__file__).parent / "data" / "copybooks"
 STEPS = ["vsam_01_extract_copybooks", "vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl",
-         "vsam_05_apply_ddl", "vsam_06_load_data", "vsam_07_validate"]
+         "vsam_05_apply_ddl", "vsam_06_apply_obj", "vsam_07_load_data", "vsam_08_validate"]
 
 ACH_COPYBOOK = """\
        01  ACH-REC.                                                     00010001
@@ -49,9 +49,10 @@ def write_csv(path, header, rows):
 def repo(tmp_path, pg_db):
     dst = tmp_path / "repo"
     shutil.copytree(ROOT, dst, ignore=shutil.ignore_patterns(
-        ".git", "__pycache__", "outputs", "reports", "logs", ".pytest_cache", "tests", ".sweep_bg_jobs.json*"))
-    (dst / "track_vsam" / "inputs" / "copybooks").mkdir(parents=True, exist_ok=True)
+        ".git", "__pycache__", "outputs", "reports", "logs", ".pytest_cache", "tests", "inputs", ".sweep_bg_jobs.json*"))
+    shutil.copytree(ROOT / "tests" / "data" / "vsam_inputs", dst / "track_vsam" / "inputs")      # the inputs are not in the repository: the test copies come from tests/data
     (dst / "track_vsam" / "inputs" / "copybooks" / "ACHFILE.txt").write_text(ACH_COPYBOOK)
+    set_pkey(dst / "track_vsam" / "inputs", "ACHFILE", "ach_acct_nbr, ach_korg")           # the key of the test copybook (Step 06 applies it)
     data = tmp_path / "data" / "batch"
     data.mkdir(parents=True)
     env = dict(os.environ, PGDATABASE=pg_db, VSAM_BASE=str(tmp_path / "data"), PYTHONPATH=str(dst),
@@ -92,7 +93,7 @@ def test_headers_map_to_copybook_types_and_snapshots_replace_keyless_tables(repo
                     "effective_date:character varying,extra_note:text")                  # header names; 7.4.0 raw bronze: X(n) and plain 9(n) -> varchar(n), 9(p)V9(s) -> numeric, dates stay text
     assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "20"
     import openpyxl
-    report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
+    report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_07_load_data_report*.xlsx"))[-1]
     rows = list(openpyxl.load_workbook(report, read_only=True)["LoadSummary"].iter_rows(values_only=True))
     head = rows[0]
     ach = next(r for r in rows[1:] if r[head.index("tablename")] == "stg_achfile_v")
@@ -153,34 +154,34 @@ def test_wrong_copybook_type_falls_back_to_text_instead_of_nulling_data(repo):
              "SELECT amount FROM bss01112.stg_achfile_v) x") == "12.50,n/a"
 
 
-def test_guessed_keys_are_reported_but_not_applied(repo):
+def test_keys_come_only_from_the_pkey_column_never_from_the_data(repo):
     repo_dir, data, env = repo
     write_snapshot(data, "20240101", "A", range(1, 6), "x", 5)
     run_steps(repo_dir, env, STEPS[:2])
     import pandas as pd
     inv = pd.read_csv(repo_dir / "track_vsam" / "outputs" / "vsam_02_inventory.csv", dtype=str).fillna("")
     row = inv[inv["source_filename"] == "BCSXREF"].iloc[0]
-    assert row["key_columns"] in ("", "b_korg")          # never an auto-discovered key
-    assert "ref_id" in row["candidate_key_columns"] and "KEY_CANDIDATE_NOT_APPLIED" in row["issues"]
+    assert row["key_columns"] in ("", "b_korg")          # BCSXREF has a pkey (b_korg, bcsx_ref_id) but the file has no bcsx_ref_id column: never an auto-discovered key
+    assert "candidate_key_columns" not in inv.columns and "KEY_CANDIDATE_NOT_APPLIED" not in row["issues"]
 
 
 def test_gzip_timestamped_file_names_are_accepted(repo):
     repo_dir, data, env = repo
     with gzip.open(data / "FDICSWP_SWP_BCSXREF_FLAT_20240201123015.csv.gz", "wt", newline="") as fh:
         csv.writer(fh).writerows([["ref_id", "ref_name"], [1, "a"], [2, "b"]])
-    run_steps(repo_dir, env, STEPS[:3] + STEPS[3:6])
+    run_steps(repo_dir, env, STEPS[:7])
     assert q("SELECT count(*) FROM bcs.stg_bcsxref_rec_v") == "2"
 
 
 # ---------------------------------------------------------------------------- staged load (v5.4.0)
 def run_step6(repo_dir, env, *extra):
-    return subprocess.run([sys.executable, "-m", "track_vsam.vsam_06_load_data", *extra], cwd=repo_dir, env=env,
+    return subprocess.run([sys.executable, "-m", "track_vsam.vsam_07_load_data", *extra], cwd=repo_dir, env=env,
                           capture_output=True, text=True, timeout=300)
 
 
 def load_summary(repo_dir):
     import openpyxl
-    report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
+    report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_07_load_data_report*.xlsx"))[-1]
     rows = list(openpyxl.load_workbook(report, read_only=True)["LoadSummary"].iter_rows(values_only=True))
     head = rows[0]
     return {r[head.index("tablename")]: dict(zip(head, r)) for r in rows[1:]}
@@ -203,7 +204,7 @@ def test_bad_rows_are_rejected_valid_rows_load_and_9999_dates_are_kept(repo):
         ["A", "104", "not-a-number", "1005", "2024-01-01", "bad amount"],
         ["", "", "", "", "", ""],
     ])
-    run_steps(repo_dir, env, STEPS[1:6])
+    run_steps(repo_dir, env, STEPS[1:7])
     assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "1"
     assert q("SELECT effective_date::text FROM bss01112.stg_achfile_v WHERE account_number = '1002'") == "9999-12-31"
     reasons = q("SELECT string_agg(reason || '=' || n, ',' ORDER BY reason) FROM (SELECT reason, count(*) n FROM sweep_ctl.load_rejects "
@@ -216,7 +217,7 @@ def test_bad_rows_are_rejected_valid_rows_load_and_9999_dates_are_kept(repo):
     assert ach["rejected by reason"] == "ALL_NULL = 1, BAD_VALUE = 1, PK_BLANK = 1, PK_SENTINEL = 1"
     assert ach["status"] == "SUCCESS"
     import openpyxl
-    report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_06_load_data_report*.xlsx"))[-1]
+    report = sorted((repo_dir / "track_vsam" / "reports").glob("*vsam_07_load_data_report*.xlsx"))[-1]
     wb = openpyxl.load_workbook(report, read_only=True)
     assert {"Reject_Summary", "Rejected_Rows"} <= set(wb.sheetnames)
     assert len(list(wb["Rejected_Rows"].iter_rows(values_only=True))) == 1 + 4                  # header + 4 rejected rows
@@ -225,7 +226,7 @@ def test_bad_rows_are_rejected_valid_rows_load_and_9999_dates_are_kept(repo):
 def test_unchanged_files_are_skipped_and_changed_ones_reload(repo):
     repo_dir, data, env = repo
     write_snapshot(data, "20240101", "A", range(1, 11), "x", 5)
-    run_steps(repo_dir, env, STEPS[:6])
+    run_steps(repo_dir, env, STEPS[:7])
     first = q("SELECT string_agg(DISTINCT s3_etag, ',') FROM sweep_ctl.vsam_load_log WHERE s3_etag IS NOT NULL AND s3_last_modified IS NOT NULL AND s3_size > 0")
     assert first
     r = run_step6(repo_dir, env)
@@ -246,7 +247,7 @@ def test_unchanged_files_are_skipped_and_changed_ones_reload(repo):
 def test_a_failing_keyless_load_rolls_back_and_keeps_the_old_snapshot(repo):
     repo_dir, data, env = repo
     write_snapshot(data, "20240101", "A", range(1, 6), "x", 5)
-    run_steps(repo_dir, env, STEPS[:6])
+    run_steps(repo_dir, env, STEPS[:7])
     assert q("SELECT count(*) FROM bcs.stg_bcsxref_rec_v") == "5"
     for f in data.glob("*BCSXREF*"):
         f.unlink()
@@ -265,22 +266,22 @@ def test_a_failing_keyless_load_rolls_back_and_keeps_the_old_snapshot(repo):
     assert q("SELECT count(*) FROM sweep_ctl.load_rejects WHERE reason = 'BAD_VALUE' AND file_status = 'LOADED'") == "1"
 
 
-def test_a_copybook_key_that_cannot_be_applied_is_an_error(repo):
+def test_a_key_the_data_cannot_carry_is_not_applied_and_the_table_is_loaded_keyless(repo):
     repo_dir, data, env = repo
     write_csv(data / "FDICSWP_FDIC_ACHFILE_FLAT_20240101.csv", HDR, [
         ["A", "104", "1.5", "1001", "2024-01-01", "x"], ["A", "104", "2.5", "1001", "2024-01-01", "same key twice"]])
-    run_steps(repo_dir, env, STEPS[:5])
+    run_steps(repo_dir, env, STEPS[:6])                                  # Step 06 warns (PK_NOT_APPLIED) and exits 0
+    assert q("SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid WHERE i.indisprimary AND c.relname = 'stg_achfile_v'") == "0"
     r = run_step6(repo_dir, env)
-    assert r.returncode != 0
-    assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "0"
-    assert "cannot be applied" in r.stdout + r.stderr
+    assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
+    assert q("SELECT count(*) FROM bss01104.stg_achfile_v") == "2"       # keyless: every record is loaded
 
 
 def test_vsam_loads_write_history_and_step_7_checks_the_ledger(repo):
     from engine.checks.sweep_validate import ledger_check
     repo_dir, data, env = repo
     write_snapshot(data, "20240101", "A", range(1, 11), "x", 5)
-    run_steps(repo_dir, env, STEPS[:6])
+    run_steps(repo_dir, env, STEPS[:7])
     assert q("SELECT string_agg(DISTINCT track || ':' || status || ':' || source, ',') FROM sweep_ctl.load_history") == "vsam:SUCCESS:s3"
     assert q("SELECT sum(rows_inserted) FROM sweep_ctl.load_history WHERE target_table = 'stg_achfile_v'") == "10"
     assert q("SELECT sum(rows_inserted) FROM sweep_ctl.load_history WHERE target_table = 'stg_bcsxref_rec_v'") == "5"
@@ -293,22 +294,22 @@ def test_vsam_loads_write_history_and_step_7_checks_the_ledger(repo):
     assert run_step6(repo_dir, env).returncode == 0
     xr = [r for r in ledger_check() if r["target_table"] == "stg_bcsxref_rec_v"][0]
     assert (xr["ledger_rule"], xr["ledger_rows"], xr["actual_rows"], xr["ledger_status"]) == ("latest snapshot", 2, 2, "LEDGER_MATCH")
-    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_07_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_08_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert "ledger mismatches" in r.stdout + r.stderr and "FE_Changes" in (r.stdout + r.stderr + "FE_Changes")
     # a row deleted outside the loaders
     q("DELETE FROM bss01104.stg_achfile_v WHERE account_number = '1001'")
-    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_07_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_08_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert r.returncode != 0 and "LEDGER_MISMATCH bss01104.stg_achfile_v" in r.stdout + r.stderr
 
 
-def test_step_5_logs_every_primary_key_in_the_object_log(repo):
-    """7.5.0: VSAM Step 05 writes one sweep_ctl.object_log row per key (track vsam, stage pk), skipped ones too; a re-run logs them as already existing."""
+def test_step_6_logs_every_primary_key_in_the_object_log(repo):
+    """7.6.0: VSAM Step 06 (apply-obj) writes one sweep_ctl.object_log row per key (track vsam, stage pk), skipped ones too; a re-run logs them as already existing."""
     repo_dir, data, env = repo
     write_snapshot(data, "20240101", "A", range(1, 4), "x", 2)
-    run_steps(repo_dir, env, STEPS[:5])
+    run_steps(repo_dir, env, STEPS[:6])
     n = int(q("SELECT count(*) FROM sweep_ctl.object_log WHERE track = 'vsam' AND object_type = 'PK' AND stage = 'pk' AND table_name IS NOT NULL"))
     assert n >= 1
-    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_05_apply_ddl"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_06_apply_obj"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
     assert int(q("SELECT count(*) FROM sweep_ctl.object_log WHERE track = 'vsam' AND status = 'SKIPPED_ALREADY_EXISTS'")) >= 1
 
@@ -392,7 +393,7 @@ def test_the_standard_types_are_decided_by_the_copybook_and_the_data_and_the_loa
     prof = json.loads((d / "track_vsam" / "outputs" / "vsam_03_type_gate.json").read_text())
     entry = next(v for k, v in prof.items() if "|" in k and " | " not in k and "TYPEFILE" in k)
     assert any(i.startswith("POSSIBLE_BYTEA:typ_hex") for i in entry["issues"]) and "date_sentinels" not in entry and "date_formats" not in entry
-    step(d, env, "vsam_06_load_data")
+    step(d, env, "vsam_07_load_data")
     assert q(f"SELECT count(*) FROM bcs.{tbl}") == "7"                                                                                  # nothing is rejected: the raw text is loaded as it is
     assert q(f"SELECT typ_eff FROM bcs.{tbl} WHERE typ_id = '3'") == "99999999" and q(f"SELECT typ_eff FROM bcs.{tbl} WHERE typ_id = '4'") == "20241345"      # sentinel / invalid dates are kept
     assert q(f"SELECT typ_ts FROM bcs.{tbl} WHERE typ_id = '3'") == "00000000000000"
@@ -415,7 +416,7 @@ def _agile_table():
 
 def test_agile_mode_cpy_handles_an_agiletic_file_like_every_other_company(repo, tmp_path):
     d, data, env = _agile_repo(repo, tmp_path)
-    for name in STEPS[:5]:
+    for name in STEPS[:6]:
         step(d, env, name, *(("--agile-mode", "cpy") if name in ("vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl") else ()))
     t = column_types(_agile_table())
     assert t["account_number"] == "varchar(9)" and t["b_korg"] == "varchar(4)" and t["amount"] == "numeric(9,2)"      # the copybook types (standard), not inferred ones
@@ -427,7 +428,7 @@ def test_agile_mode_cpy_handles_an_agiletic_file_like_every_other_company(repo, 
 
 def test_agile_mode_infer_ignores_the_copybook_infers_types_and_applies_the_discovered_key(repo, tmp_path):
     d, data, env = _agile_repo(repo, tmp_path)
-    for name in STEPS[:5]:
+    for name in STEPS[:6]:
         step(d, env, name, *(("--agile-mode", "infer") if name in ("vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl") else ()))
     lm_rows = pd.read_csv(d / "track_vsam" / "outputs" / "vsam_02_load_matrix.csv", dtype=str).fillna("")
     assert set(lm_rows.loc[lm_rows["source_company"].str.upper() == "AGILETIC", "copybook_map"]) == {"NO_COPYBOOK"}                              # Step 02: the copybook is skipped
@@ -443,7 +444,7 @@ def test_agile_mode_infer_ignores_the_copybook_infers_types_and_applies_the_disc
     assert set(pk_cols.split(",")) == set(entry["auto_pk_cols"])                                                                                # source of truth: Step 03 -> Step 04 -> database
     r = step(d, env, "vsam_04_generate_ddl", check=False)                                                                                       # default mode (cpy) differs from the recorded infer
     assert r.returncode == 1 and "differs from the mode Step 03 recorded" in r.stdout + r.stderr
-    step(d, env, "vsam_06_load_data")
+    step(d, env, "vsam_07_load_data")
     assert sum(int(q(f'SELECT count(*) FROM "{sch}".{_agile_table()}')) for sch in q(f"SELECT table_schema FROM information_schema.tables WHERE table_name = '{_agile_table()}'").split("\n")) == 4
 
 

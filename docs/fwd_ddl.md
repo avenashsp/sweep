@@ -78,6 +78,6 @@ load bronze from S3                    (raw, no FE files)
 
 * **Data `promote` refuses a hop between FE layers** (silver -> gold_backup, gold_backup -> gold) while the target layer has pending FE files that the source layer has already applied (`--ignore-pending-fwd` overrides, for a baseline or a repair). **bronze -> silver is never gated:** bronze has no FE files, and the silver files may be applied right after the data.
 * **`chain`** follows exactly this order and stops at silver: it never continues past silver while silver has pending FE files. FE files for gold_backup / gold are applied only with `chain --allow-ddl`.
-* **Steps 04 / 05 / 07** do not recreate or fail on objects an FE file dropped or changed: they report `FE_CHANGED`. (Oracle Step 04 only writes DDL files and never touches the database, so the `FE_CHANGED` report of the Oracle track is made by Step 05 and Step 07.)
-* **Validation:** differences that an applied FE file explains are `FE_ADDED` / `FE_CHANGED` / `FE_DROPPED`, count as PASS and are listed in the `FE_Changes` sheet of the Oracle Step 08, VSAM Step 07, `layers reconcile`, `layers check` and `validate` reports.
+* **Steps 04 / 05 / 06 / 07** do not recreate or fail on objects an FE file dropped or changed: they report `FE_CHANGED`. (Oracle Step 04 only writes DDL files and never touches the database, so the `FE_CHANGED` report of the Oracle track is made by Step 05 and Step 07.)
+* **Validation:** differences that an applied FE file explains are `FE_ADDED` / `FE_CHANGED` / `FE_DROPPED`, count as PASS and are listed in the `FE_Changes` sheet of the Oracle Step 08, VSAM Step 08, `layers reconcile`, `layers check` and `validate` reports.
 * `python3 sweep.py monitor --layer L` shows the pending FE files of a layer.

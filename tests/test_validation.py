@@ -127,7 +127,7 @@ def test_fe_overlay_classifies_only_what_an_applied_file_explains():
 def test_a_type_difference_on_an_audit_named_column_is_audit_name_clash_and_counts_as_pass():
     import engine.core.sweep_audit as au
     from engine.checks.sweep_validate import FE_STATUSES
-    from track_vsam import vsam_07_validate as v7
+    from track_vsam import vsam_08_validate as v7
     assert au.AUDIT_NAME_CLASH == "AUDIT_NAME_CLASH"
     assert set(v7.AUDIT_REQUIRED) == set(au.AUDIT_NAMES)
     rows = [{"match": "OK"}, {"match": "AUDIT_NAME_CLASH"}, {"match": "MISMATCH"}]

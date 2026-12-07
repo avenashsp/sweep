@@ -30,7 +30,9 @@ track_vsam/reports/
 track_vsam/outputs/
 
 # --- Large / customer data inputs (never commit data dumps) ---
-track_vsam/inputs/copybooks/
+# input files are added locally after cloning, never committed (the folders are not part of the repository)
+track_oracle/inputs/
+track_vsam/inputs/
 *.csv
 !layers/*.csv
 *.csv.gz

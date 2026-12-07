@@ -46,7 +46,7 @@ Individual steps are modules, run from the repository root:
 
 ```bash
 python3 sweep.py vsam load-data --workers 4
-python3 -m track_vsam.vsam_06_load_data --workers 4      # same thing, without the CLI wrapper
+python3 -m track_vsam.vsam_07_load_data --workers 4      # same thing, without the CLI wrapper
 ```
 
 Every step exits `0` on success and non-zero on failure (`2` for an invalid selection or a missing / refused `--layer`, `3` when the connected database is not the layer's database).
@@ -107,7 +107,7 @@ metadata, per-table DDL fragments) and leaves every other entry untouched; a run
 | 7 | `load-obj` (PK, indexes, FK, views, triggers) | `validate` |
 | 8 | `validate` | n/a |
 
-VSAM (7.1.0): Step 05 `apply-ddl` creates the tables **and applies the copybook primary keys**; Step 06 `load-data` only loads data (it never creates a table or a key). Default: a key is not applied when Step 03 found that the data cannot carry it (Step 06 then refuses that source). `--force-pk` (Step 05, Step 06, `run-all`): every copybook key is applied, the eligible records are loaded and the key violations are rejected to `sweep_ctl.load_rejects`; a table without a primary key is not loaded. Each VSAM step ends its log with a summary of the real counts (docs/commands_vsam.md).
+VSAM (7.6.0): Step 05 `apply-ddl` creates the tables (no keys); Step 06 `apply-obj` (optional) creates the primary keys named in the `pkey` column of the `copybook_mapping` sheet (or `korg_overrides`), for the tables you choose (`--tables`, `--exclude`); Step 07 `load-data` only loads data; Step 08 `validate`. Skip Step 06 (`run-all --skip-apply-obj`) and every table stays keyless. A key the data cannot carry (duplicates / NULLs) is not applied. With a key: only valid records are loaded and upserted, the rest is rejected; without a key: all data is loaded and only the records that are entirely NULL / sentinel / zero are rejected.
 
 VSAM datatypes (7.4.0, raw bronze): the type of a column always comes from the matched copybook field (`PIC X(n)`, plain `PIC 9(n)` / `S9(n)` and packed `S9(n) COMP-3` integers -> `varchar(n)`, leading zeros kept; packed `COMP-3` and zoned digits with a decimal part -> `numeric(p+s, s)`; binary `COMP` -> `smallint` / `integer` / `bigint` / `numeric(p,0)`; `COMP-1` / `COMP-2` -> `real` / `double precision`; edited pictures -> `text`); the data only widens a `varchar(n)` to the longest value + 2, promotes a big `COMP` to `bigint` and sets a `POSSIBLE_BYTEA` review flag; there is no date / timestamp conversion (do it in silver); the `type_overrides` sheet wins over both. `--agile-mode cpy|infer` (env `SWEEP_AGILE_MODE`, Steps 02-04) controls the AGILETIC source company: `cpy` (default) = like every other company, `infer` = copybook ignored (columns, types and key from the file, the key applied as `AUTO_DISCOVERED`). Details: docs/commands_vsam.md.
 
@@ -138,7 +138,7 @@ tests/                  pytest suite (integration tests need a reachable Postgre
 docs/                   overview, command and flag references, output descriptions
 ```
 
-The repository root is importable because every entry point is run from it (`python3 sweep.py`, `python3 -m track_vsam.vsam_06_load_data`); `sweep.py` puts the root first on `PYTHONPATH` for the steps it starts, and the scripts run by path (`engine/monitor/sweep_bg.py`, `data_models/*.py`) insert the root themselves.
+The repository root is importable because every entry point is run from it (`python3 sweep.py`, `python3 -m track_vsam.vsam_07_load_data`); `sweep.py` puts the root first on `PYTHONPATH` for the steps it starts, and the scripts run by path (`engine/monitor/sweep_bg.py`, `data_models/*.py`) insert the root themselves.
 
 Generated `logs/`, `reports/` and `outputs/` folders are git-ignored.
 
@@ -163,4 +163,4 @@ python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ 
 - [Targeted runs, merge-safe outputs, log tables](docs/targeting_and_outputs.md)
 - [Flag and environment reference](docs/flag_arguments.md)
 - [Sample outputs](docs/sweep_outputs.md)
-- [Changelog](CHANGELOG_v7.5.0.md)
+- [Changelog](CHANGELOG_v7.6.0.md)

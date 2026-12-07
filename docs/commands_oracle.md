@@ -105,13 +105,13 @@ python3 sweep.py oracle extract --bg
 python3 sweep.py oracle extract --owners BSS01001,BSS01002
 
 # Specify a custom Oracle DDL dump file path
-python3 sweep.py oracle extract --file track_oracle/inputs/oracle_dump/oracle_master_ddl.sql
+python3 sweep.py oracle extract --file track_oracle/inputs/oracle_master_ddl.sql
 
 # Standalone module equivalent (run from the repository root):
 python3 -m track_oracle.oracle_01_extract_mtd --owners BSS01001 --bg
 ```
 
-* **Inputs**: `track_oracle/inputs/oracle_dump/*.sql` (or `--file`)
+* **Inputs**: `track_oracle/inputs/*.sql` (or `--file`)
 * **Outputs**: `track_oracle/outputs/oracle_metadata/oracle_01_metadata_{tables,constraints,indexes,partitions,table_stats,sequences,objects}.csv`
 * **NOT NULL (6.2.2)**: every NOT NULL column gets ONE `NOT_NULL` row (`NN_<table>_<column>`) in `oracle_01_metadata_constraints.csv` - whether the dump declares it inline in `CREATE TABLE` (`"BALANCE" NUMBER(15,2) DEFAULT 0 NOT NULL ENABLE`) or later with `ALTER TABLE ... MODIFY ("STATUS" DEFAULT 'A' NOT NULL ENABLE)`. A column that both declare is written once. Primary-key and identity columns get none (the key / the identity already enforces it). The `nullable` flag of `oracle_01_metadata_tables.csv` still shows the `CREATE TABLE` definition only.
 * **Report**: `track_oracle/reports/<db>_oracle_01_extract_report_<timestamp>.xlsx`
@@ -222,7 +222,7 @@ python3 sweep.py oracle apply-ddl --skip-meta
 python3 -m track_oracle.oracle_05_apply_ddl --schemas BSS01001
 ```
 
-* **Inputs**: `track_oracle/inputs/sweep_meta.sql`, `track_oracle/outputs/pre_load/*_tables.sql`
+* **Inputs**: `sweep_meta.sql` (repository root), `track_oracle/outputs/pre_load/*_tables.sql`
 * **Target DB**: Provisions the `sweep_ctl` control tables (`oracle_load_log`, `vsam_load_log`, ...), target schemas, and bare tables
 * **Exit code**: non-zero if any DDL script failed (the remaining scripts are still attempted and listed in the report)
 * **Report**: `track_oracle/reports/<db>_oracle_05_apply_ddl_report_<timestamp>.xlsx`
@@ -342,7 +342,7 @@ python3 sweep.py oracle validate --schemas BSS01001
 python3 sweep.py oracle validate --tables BROKERACCOUNTDETAIL,SECURITYMASTER
 
 # Specify custom master Oracle SQL dump file (auto-extracts if metadata CSVs are missing)
-python3 sweep.py oracle validate --file track_oracle/inputs/oracle_dump/oracle_master_ddl.sql
+python3 sweep.py oracle validate --file track_oracle/inputs/oracle_master_ddl.sql
 
 # Standalone module equivalent (run from the repository root):
 python3 -m track_oracle.oracle_08_validate --exact-counts

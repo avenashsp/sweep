@@ -31,7 +31,6 @@ import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_common import (
     log_summary,
     ORACLE_INPUTS_DIR,
-    ORACLE_DUMP_DIR,
     ORACLE_PRE_LOAD_DIR,
     ORACLE_POST_LOAD_DIR,
     ORACLE_REPORTS_DIR,
@@ -198,23 +197,18 @@ def generate_partition_ddl(schema, table, part_rows):
 
 def extract_views_and_triggers_from_dump(dump_file=None):
     """
-    Scans the master Oracle SQL dump file in inputs/oracle_dump/ (or inputs/) to extract full VIEW and TRIGGER DDL blocks.
+    Scans the master Oracle SQL dump file directly in inputs/ to extract full VIEW and TRIGGER DDL blocks.
     Returns: (dict_of_views_by_owner, dict_of_triggers_by_owner)
     """
     if dump_file and Path(dump_file).exists():
         target_sql = Path(dump_file)
     else:
         candidates = []
-        if ORACLE_DUMP_DIR.exists():
-            candidates = [f for f in (list(ORACLE_DUMP_DIR.glob("*.sql")) +
-                                     list(ORACLE_DUMP_DIR.glob("*.ddl")) +
-                                     list(ORACLE_DUMP_DIR.glob("*.txt")))
-                          if f.is_file() and f.name.lower() != "sweep_meta.sql"]
-        if not candidates and ORACLE_INPUTS_DIR.exists():
+        if ORACLE_INPUTS_DIR.exists():
             candidates = [f for f in (list(ORACLE_INPUTS_DIR.glob("*.sql")) +
                                      list(ORACLE_INPUTS_DIR.glob("*.ddl")) +
                                      list(ORACLE_INPUTS_DIR.glob("*.txt")))
-                          if f.is_file() and f.name.lower() != "sweep_meta.sql"]
+                          if f.is_file()]
         if not candidates:
             return {}, {}
         target_sql = candidates[0]

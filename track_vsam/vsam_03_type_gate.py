@@ -571,7 +571,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                     result["issues"].append(comp_msg)
                     result["pk_error"] = f"korg_overrides primary key ({', '.join(key_cols)}) cannot be applied: {comp_msg}"
                     result["status"] = "PK_ERROR"
-                    logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. Step 06 will not load this source.")
+                    logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. apply-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
             else:
                 missing = [k for k in key_cols if k not in col_map]
                 result["pk_valid"] = False
@@ -580,7 +580,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                 result["issues"].append(f"KEY_COLS_MISSING_IN_DATA:{','.join(missing)}")
                 result["pk_error"] = f"korg_overrides primary key column(s) not found in the file: {', '.join(missing)}"
                 result["status"] = "PK_ERROR"
-                logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. Step 06 will not load this source.")
+                logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. apply-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
         else:
             discovered = find_unique_key_columns_sequential(df, max_cols=8)
             result["extracted_pk_cols"] = []
@@ -629,7 +629,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                         result["issues"].append(comp_msg)
                         result["pk_error"] = f"Copybook primary key ({', '.join(key_cols)}) cannot be applied: {comp_msg}"
                         result["status"] = "PK_ERROR"
-                        logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. Step 06 will not load this source.")
+                        logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. apply-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
                 else:
                     missing = [k for k in key_cols_df if k not in col_map]
                     result["pk_valid"] = False
@@ -638,26 +638,19 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                     result["issues"].append(f"KEY_COLS_MISSING_IN_DATA:{','.join(missing)}")
                     result["pk_error"] = f"Copybook primary key column(s) not found in the file: {', '.join(missing)}"
                     result["status"] = "PK_ERROR"
-                    logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. Step 06 will not load this source.")
+                    logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. apply-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
             else:
                 result["pk_valid"] = False
                 result["pk_cols"] = []
                 result["pk_type"] = "NO_PK"
                 result["issues"].append("NO_PK_IN_COPYBOOK")
         else:
-            # Copybook NOT present: sequential positional discovery is only a SUGGESTION. A guessed key can be
-            # wrong or unstable, so it is reported as a candidate and never applied as a primary key.
-            discovered = find_unique_key_columns_sequential(df, max_cols=8)
+            # Copybook NOT present: no key (nothing is guessed from the data; a korg_overrides row can still give one)
             result["extracted_pk_cols"] = []
-            result["candidate_pk_cols"] = list(discovered) if discovered else []
             result["pk_valid"] = False
             result["pk_cols"] = []
             result["pk_type"] = "NO_PK"
-            if discovered:
-                result["issues"].append(f"KEY_CANDIDATE_NOT_APPLIED({len(discovered)}): {', '.join(discovered)}")
-                logger.info(f"  [KEY-CANDIDATE] {source_key}: unique columns {', '.join(discovered)} (not applied; add to korg_overrides to approve)")
-            else:
-                result["issues"].append("NO_UNIQUE_DATA_UPTO_8_COLS")
+            result["issues"].append("NO_COPYBOOK_NO_PK")
 
         # Standard datatype decisions (7.4.0, raw bronze): the copybook type, retyped by the DATA only where the standard says so (profile_types), and by a
         # person last (the type_overrides sheet wins over both)
@@ -981,7 +974,7 @@ def main():
                 "pk_cols": ", ".join(result["pk_cols"]),
                 "pk_valid": "YES" if result["pk_valid"] else "NO",
                 "pk_origin": ("CANDIDATE" if result.get("pk_source") == "AUTO_DISCOVERED" else "COPYBOOK" if result.get("extracted_pk_cols") else
-                              ("CANDIDATE" if result.get("candidate_pk_cols") else "NONE")),
+                              "NONE"),
                 "agile_mode": result.get("agile_mode", "cpy") if is_agiletic_company(co) else "n/a",
                 "copybook": copybook_display,
                 "schema_col": schema_col_name,

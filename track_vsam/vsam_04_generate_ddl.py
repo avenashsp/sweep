@@ -240,8 +240,8 @@ def main():
         # Check for AGILETIC source company
         is_agiletic = is_agiletic_company(co) and agile_mode == "infer"      # cpy (default): handled like every other company
 
-        # A key is applied ONLY when it comes from the copybook KEY group (Step 02: every key column an ACCEPTED match,
-        # already in the load matrix) or from korg_overrides. Nothing is guessed and Step 03's profile is never a source
+        # A key is planned ONLY when it comes from the `pkey` column of copybook_mapping (Step 02: every key column an ACCEPTED match,
+        # already in the load matrix) or from korg_overrides (which wins). Nothing is guessed and Step 03's profile is never a source
         # of keys; a source without a trusted key is created (and loaded) without a primary key.
         if is_agiletic:
             # --agile-mode infer: Step 03 profile -> Step 04 DDL -> database. The key is the one Step 03 found valid (the korg_overrides row, else the unique

@@ -58,7 +58,7 @@ python3 sweep.py logs --track vsam -f
 python3 sweep.py logs --track vsam -n 100
 
 # View a specific log file in the vsam logs directory
-python3 sweep.py logs --file track_vsam/logs/SWEEPB_vsam_06_load_data_20261108_154430.log
+python3 sweep.py logs --file track_vsam/logs/SWEEPB_vsam_07_load_data_20261108_154430.log
 ```
 
 ### Clean Cancellation (`stop`)
@@ -69,7 +69,7 @@ Safely terminates running background jobs *and every child process they started*
 python3 sweep.py stop
 
 # Stop a specific job by name
-python3 sweep.py stop --name vsam_06_load_data
+python3 sweep.py stop --name vsam_07_load_data
 
 # Stop background processes AND end in-flight PostgreSQL sessions opened by SWEEP
 # (only sessions with application_name = 'sweep'; other users' sessions are left alone)
@@ -83,18 +83,18 @@ Executes the VSAM pipeline end-to-end (Steps 01 through 07) in sequence:
 # Run VSAM pipeline end-to-end in background daemon with 4 workers
 python3 sweep.py vsam run-all --workers 4 --bg
 
-# AGILETIC sources inferred from the data instead of the copybook (passed to steps 02, 03 and 04); --force-pk is passed to steps 05 and 06
+# AGILETIC sources inferred from the data instead of the copybook (passed to steps 02, 03 and 04); `--skip-apply-obj` leaves out Step 06 (every table keyless)
 python3 sweep.py vsam run-all --agile-mode infer
 ```
 
 ---
 
-## 2. VSAM Step-by-Step Command Reference (Steps 01 - 07)
+## 2. VSAM Step-by-Step Command Reference (Steps 01 - 08)
 
-> **7.4.2 labels:** Step 01 logs `Saved: ... (106 fields = 93 columns + 13 FILLER)` and the summary line is `fields extracted (excluding FILLER)`. Step 02 counts `files in S3 (all dated copies)` and `sources discovered (latest copy of each)` (the inventory has one row per source; older dated copies of a source follow it). Step 07 prints `STEP 07`, counts `tables audited (load pairs + bcs fallback copies)` (the (schema, table) pairs that receive data plus the `bcs` copy of each table, not the other provisioned schemas) and treats a table with no expected key and no key present as `KEYLESS_OK` (not a PK issue); only a missing or different key is. The `public` schema is never counted.
+> **7.4.2 labels:** Step 01 logs `Saved: ... (106 fields = 93 columns + 13 FILLER)` and the summary line is `fields extracted (excluding FILLER)`. Step 02 counts `files in S3 (all dated copies)` and `sources discovered (latest copy of each)` (the inventory has one row per source; older dated copies of a source follow it). Step 08 prints `STEP 08`, counts `tables audited (load pairs + bcs fallback copies)` (the (schema, table) pairs that receive data plus the `bcs` copy of each table, not the other provisioned schemas) and treats a table with no expected key and no key present as `KEYLESS_OK` (not a PK issue); only a missing or different key is. The `public` schema is never counted.
 
 ### Step 01: Extract Copybook Metadata (`extract` / `extract-copybooks`)
-Parses all COBOL copybooks (`.txt`, `.cbl`, `.cob`) in `track_vsam/inputs/copybooks/` (or `VSAM_COPYBOOK_DIR`) to extract column metadata, Cobol PICTURE datatypes, and identify candidate primary keys (fields grouped under `KEY` or `KEM`, or containing `KEY` in field name).
+Parses all COBOL copybooks (`.txt`, `.cbl`, `.cob`) in `track_vsam/inputs/copybooks/` (or `VSAM_COPYBOOK_DIR`) to extract column metadata, Cobol PICTURE datatypes, and mark the primary key fields named in the **`pkey` column** of the `copybook_mapping` sheet (the copybook `KEY` / `KEM` groups are no longer used to detect keys).
 
 The reader (`track_vsam/common_cobol.py`) copes with real mainframe layouts:
 - fixed-format **sequence areas** - line/change numbers in columns 1-6 (`106618`) and in columns 73-80 (`00040001`), including numbers glued to the closing period (`VALUE SPACE.00050001`);
@@ -139,7 +139,7 @@ Bronze holds the data **as the file has it**. The type of a column **always come
 2. **`POSSIBLE_BYTEA` (review only, never applied automatically):** every non-empty value of a `PIC X(n)` column is exactly `2n` hex digits and at least one contains a letter A-F. The flag is in the report (`TypeReview` sheet, the profile `issues`); `bytea` is applied only through the `type_overrides` sheet.
 3. **`bigint` promotion:** a `COMP` field of 5-9 digits becomes `bigint` when an observed value is greater than 2147483647 (an unsigned `9(9)`).
 
-**Step 06 conversion of the file columns** (the typed staging validates with `pg_input_is_valid` and casts; a bad value is rejected per row as `BAD_VALUE`):
+**Step 07 conversion of the file columns** (the typed staging validates with `pg_input_is_valid` and casts; a bad value is rejected per row as `BAD_VALUE`):
 
 | Table column type | Conversion |
 | :--- | :--- |
@@ -166,7 +166,7 @@ Only source companies matching `AGILETIC` are affected; every other company is u
 
 | Mode | Columns | Types | Key |
 | :--- | :--- | :--- | :--- |
-| **`cpy`** (default) | from the copybook, exactly like every other company; a file with no copybook follows the normal "no copybook" path (headers become columns, types inferred from the data by Step 03) | the standard (above) | copybook KEY group, then `korg_overrides` |
+| **`cpy`** (default) | from the copybook, exactly like every other company; a file with no copybook follows the normal "no copybook" path (headers become columns, types inferred from the data by Step 03) | the standard (above) | `korg_overrides`, then the `pkey` column |
 | **`infer`** | the file headers (the copybook is ignored, also when one exists; Step 02 skips the copybook mapping like `no_copybook_entries`) | inferred from the data (`infer_columns_from_df`, 7.4.0: every column is raw `varchar(longest value + 2)`, `text` when empty or very long), then the `type_overrides` sheet | a `korg_overrides` row (it wins), otherwise the unique column combination found in the data (positional search over the first 8 columns, over all rows read; with `--rows N` it is marked as a **SAMPLE** result). It is **applied** by Step 04 (tag `AUTO_DISCOVERED(n)`) and listed prominently by Step 03 (`AutoDiscoveredKeys` sheet, WARNING in the log) so a person can review it **before Step 04** and override it with a `korg_overrides` row. If nothing is unique the table is created without a key |
 
 **Behaviour change in 7.2.0:** until now an AGILETIC file with a copybook was always inferred and a data-found key was never applied. That is now `--agile-mode infer`; the default `cpy` treats AGILETIC like every other company.
@@ -200,10 +200,10 @@ Each match carries a score and a status: **ACCEPTED** (score >= 0.70, exact, ove
 | `headers` (default) | the S3 file headers | from the mapped copybook column |
 | `copybook` | the mapped copybook column names (unmapped headers keep their own name) | from the mapped copybook column |
 
-The default can also be set with `VSAM_TBL_COL`. The choice is stored in `track_vsam/outputs/vsam_02_column_map.csv`, which Steps 03, 04, 06 and 07 read, so they cannot disagree. Switching later means re-running Steps 02-05 on fresh tables (existing tables are not renamed).
+The default can also be set with `VSAM_TBL_COL`. The choice is stored in `track_vsam/outputs/vsam_02_column_map.csv`, which Steps 03, 04, 07 and 08 read, so they cannot disagree. Switching later means re-running Steps 02-05 on fresh tables (existing tables are not renamed).
 
 #### Keys
-A primary key is applied only when it comes from a **copybook KEY/KEM group** (every key column must be an ACCEPTED match) or from a person (`korg_overrides` sheet). Unique columns that the code finds by itself are listed as `candidate key (not applied)` in the report and never become a primary key - a guessed key can be wrong. Tables without a key are replaced by each new snapshot (see Step 06).
+Since 7.6.0 the key is **written by a person**: the `pkey` column of the `copybook_mapping` sheet of `vsam_master_mapping.xlsx` (blank = keyless), or the `korg_overrides` sheet of `vsam_master_overrides.xlsx`, which wins over `pkey`. The copybook `KEY` / `KEM` groups are not read and unique columns are no longer discovered (only `--agile-mode infer` discovers keys from the data). Every key column must be an ACCEPTED match of the file; otherwise the key is dropped and reported (`KEY_COLUMN_*`). Step 04 plans the key, **Step 06 (`apply-obj`) creates it**. Tables without a key are replaced by each new snapshot (see Step 07).
 
 ```bash
 # Standard discovery and inventory mapping
@@ -225,7 +225,7 @@ python3 -m track_vsam.vsam_02_inventory --company FDIC
 * **Outputs Generated**:
   - `track_vsam/outputs/vsam_02_inventory.csv`, `vsam_02_load_matrix.csv`, `vsam_02_latest_file_headers.csv` (unprefixed legacy copies are also written).
   - `track_vsam/outputs/vsam_02_column_map.csv`: one row per header (and per unused copybook column) - see the `ColumnMapping` sheet below.
-  - `track_vsam/reports/<db>_vsam_02_inventory_report_<timestamp>.xlsx`: sheets `Summary`, `FileInventory` (adds `key source`, `candidate key (not applied)`, `mapped / review / unmapped columns`), `LatestFileHeaders` and **`ColumnMapping`** (`source_company`, `source_filename`, `latest_filename`, `copybook_name`, `header_position`, `header`, `table_column`, `copybook_field`, `copybook_col`, `pic`, `usage`, `copybook_type`, `pg_type`, `is_key`, `score`, `confidence`, `status`, `method`, `tbl_col_mode`).
+  - `track_vsam/reports/<db>_vsam_02_inventory_report_<timestamp>.xlsx`: sheets `Summary`, `FileInventory` (adds `key source` - `OVERRIDE`, `COPYBOOK` or `NONE` -, `mapped / review / unmapped columns`), `LatestFileHeaders` and **`ColumnMapping`** (`source_company`, `source_filename`, `latest_filename`, `copybook_name`, `header_position`, `header`, `table_column`, `copybook_field`, `copybook_col`, `pic`, `usage`, `copybook_type`, `pg_type`, `is_key`, `score`, `confidence`, `status`, `method`, `tbl_col_mode`).
 
 > Only the newest file version per (company, source file) is kept, always (VSAM files are full snapshots). `sweep.py vsam inventory` exposes `--s3` and `--company`.
 
@@ -300,14 +300,10 @@ python3 -m track_vsam.vsam_04_generate_ddl --execute
 
 ---
 
-### Step 05: Apply Table DDL and Primary Keys (`apply-ddl`)
-Deploys `sweep_meta.sql` (`sweep_ctl` and `sweep_meta` control schemas), provisions all target schemas and tables in PostgreSQL from `track_vsam/outputs/gen_ddl/all_tables.sql` and then **applies the copybook primary keys** (the Step 04 key fragments, `pk_<table>`). Since 7.1.0 this is the only place where VSAM tables are created and keyed: Step 06 only loads data.
+### Step 05: Apply Table DDL (`apply-ddl`)
+Deploys `sweep_meta.sql` (from the repository root: `sweep_ctl`, `sweep_delta`, `sweep_stage` and `sweep_meta`) and provisions all target schemas and **tables** in PostgreSQL from the Step 04 table fragments (`track_vsam/outputs/gen_ddl/all_tables.sql`). Since 7.6.0 Step 05 creates **no keys**: primary keys are created by Step 06 (`apply-obj`), and Step 07 only loads data.
 
-Two modes:
-* **default** - a key is applied only when Step 03 found that the data can carry it. A source whose key failed the profile (`pk_error`: duplicate keys, key column not in the file) gets **no key** (`PK_SKIPPED`, with the Step 03 message in the log and the `PrimaryKeys` sheet of the report) and Step 06 refuses that source, as before.
-* **`--force-pk`** - **every** copybook key is applied, whatever Step 03 found. The tables are empty, so the key goes on; a key the database refuses is reported `FAILED` (the step exits 1) and the table stays without a key. Pair it with `load-data --force-pk` (see Step 06).
-
-Idempotent: a table that already has a primary key is left as it is (`EXISTS`). `--tables`, `--schemas`, `--dry-run` and `--layer` work as for every step; gold and gold_backup refuse the step without `--allow-ddl`.
+Idempotent. `--tables`, `--schemas`, `--dry-run` and `--layer` work as for every step; gold and gold_backup refuse the step without `--allow-ddl`.
 
 ```bash
 # Apply table DDL across all schemas
@@ -319,9 +315,6 @@ python3 sweep.py vsam apply-ddl --bg
 # Skip re-deploying sweep_meta.sql control schema
 python3 sweep.py vsam apply-ddl --skip-meta
 
-# Apply EVERY copybook primary key, whatever the data looks like (pair with load-data --force-pk)
-python3 sweep.py vsam apply-ddl --force-pk
-
 # Standalone module equivalent (run from the repository root):
 python3 -m track_vsam.vsam_05_apply_ddl
 ```
@@ -329,13 +322,40 @@ python3 -m track_vsam.vsam_05_apply_ddl
 * **Outputs Generated**:
   - Log records in `track_vsam/logs/` detailing schema creation and table provisioning.
   - `track_vsam/reports/<db>_vsam_05_apply_ddl_report_<timestamp>.xlsx` (sheet `ProvisionedTables`).
-  - PostgreSQL target tables ready for streaming bulk load.
+  - PostgreSQL target tables (keyless) ready for Step 06 / Step 07.
 * **Exit code**: non-zero if the generated DDL is missing or any statement fails (the whole script runs with `ON_ERROR_STOP`).
 
 ---
 
-### Step 06: Schema-Segregated Streaming Ingestion & Dynamic Upsert (`load-data` / `load`)
-Since 5.4.0 the VSAM loader works exactly like the Oracle loader: temp staging tables, bulk `\copy`, set-based validation in SQL and **one transaction per file** (`track_vsam/vsam_06_pipeline.py`; shared helpers in `engine/pipeline/sweep_loadpipe.py`). A failed file leaves no partial data.
+### Step 06: Apply Primary Keys (`apply-obj`)
+**New in 7.6.0, optional.** Creates the primary keys of the tables Step 05 made. The keys come from:
+
+1. the `korg_overrides` sheet of `vsam_master_overrides.xlsx` (**wins** over the copybook key), or
+2. the **`pkey` column of the `copybook_mapping` sheet** of `vsam_master_mapping.xlsx` (one row per copybook; columns separated by comma, `;` or `+`; copybook field names or table column names). A **blank `pkey` means the table is keyless**.
+
+Nothing else is a key: the copybook `KEY` / `KEM` groups are no longer read and unique columns are never guessed (the only exception is `--agile-mode infer`, which still discovers keys from the data for AGILETIC sources).
+
+Rules:
+* **Skip Step 06 and every table stays keyless** (`run-all --skip-apply-obj` does that in one command).
+* A key is **not applied** when the data cannot carry it: the S3 data holds duplicate or blank key values (Step 03 `PK_ERROR`), a key column is not in the file, or the table already holds such rows. The table stays keyless, the reason is logged as `PK_NOT_APPLIED` and in the report; it is a warning, not a failure, and the other tables continue.
+* `--tables a,b` creates the keys of those tables only; `--exclude t1,t2` (alias `--exclude-tables`) leaves those tables keyless. `--schemas`, `--dry-run` and `--layer` work as for every step.
+* Idempotent: a table that already has the planned key is `EXISTS`; a table with a different key is reported `DIFFERENT_KEY` and left alone (exit 1).
+* Every key is recorded in `sweep_ctl.object_log` (`object_type = 'PK'`, track `vsam`, stage `pk`).
+
+```bash
+python3 sweep.py vsam apply-obj --layer bronze
+python3 sweep.py vsam apply-obj --layer bronze --tables stg_achfile_v,stg_ddmast_v
+python3 sweep.py vsam apply-obj --layer bronze --exclude stg_notefile_v
+python3 sweep.py vsam apply-obj --layer bronze --dry-run
+python3 -m track_vsam.vsam_06_apply_obj --layer bronze
+```
+
+* **Outputs**: `track_vsam/reports/<db>_vsam_06_apply_obj_report_<timestamp>.xlsx` (sheet `PrimaryKeys`: schema, table, columns, status `APPLIED` / `EXISTS` / `BLOCKED` / `DIFFERENT_KEY` / `FAILED` / `TABLE_MISSING`, message) and the end-of-log summary (`keys created`, `keys already in place`, `keys not applied`, `keys failed`).
+
+---
+
+### Step 07: Schema-Segregated Streaming Ingestion & Dynamic Upsert (`load-data` / `load`)
+Since 5.4.0 the VSAM loader works exactly like the Oracle loader: temp staging tables, bulk `\copy`, set-based validation in SQL and **one transaction per file** (`track_vsam/vsam_07_pipeline.py`; shared helpers in `engine/pipeline/sweep_loadpipe.py`). A failed file leaves no partial data.
 
 **Staging (7.1.0):** the big staging tables (`_raw<i>`, `_s<i>`, `_ex<i>`) are TEMP tables on the instance's local disk (`--staging temp`) or UNLOGGED tables in `sweep_stage` on the cluster volume (`--staging cluster`); `--staging auto` (default) uses the cluster volume when the **sum of the compressed sizes of the files of the load group** is at least `--staging-min-mb` (default 256). See [Staging of big files](layers_and_promote.md).
 
@@ -347,9 +367,10 @@ Per file, inside one `BEGIN ... COMMIT`:
 5. row-count check `read = inserted + updated + unchanged + rejected + duplicates`, otherwise the file rolls back;
 6. rejected rows go to `sweep_ctl.load_rejects`, the `sweep_ctl.vsam_load_log` rows (with the S3 metadata) are written and the applied delta is registered, `COMMIT`.
 
-**Keys.** Only a primary key from the copybook KEY group (every key column an ACCEPTED match) or from `korg_overrides` is applied - never a guessed one. The key is applied to the destination tables by **Step 05** (Step 06 never creates a table and never adds a key: a table that does not exist, or whose copybook key is not applied, fails with "run Step 05 first" - it is never silently loaded as a keyless snapshot); if it cannot be applied (for example duplicates in the data, or key columns missing from the file) that is an **error**: the source is not loaded (Step 03 reports `PK_ERROR`, Step 06 fails the file). A file without a copybook is loaded **without** a key.
-
-**`--force-pk` (Step 05 + Step 06).** The default refuses a source whose key the data cannot carry. With `apply-ddl --force-pk` every copybook key is applied first, and `load-data --force-pk` then loads each file through the normal keyed path: the **eligible records are loaded** and the key violations are **rejected to `sweep_ctl.load_rejects`** with the reason (a blank / NULL / placeholder key column: `PK_BLANK` / `PK_SENTINEL`; an empty record: `ALL_NULL`; a duplicate key inside the file: the **last** record wins and the earlier ones are `DUP_IN_FILE`). A file that does not have the key column at all is **skipped** (every record would violate the key). A **table without a primary key is not loaded at all** (no truncate, no snapshot replace): its files are reported `SKIPPED`. `--force-pk` is also accepted by `run-all`.
+**Keys (7.6.0).** The loader follows the key that exists in the table: Step 06 (`apply-obj`) creates it, Step 07 never creates a table or a key. A table that does not exist fails with "run Step 05 first".
+* **Table has a primary key:** only the **valid** records are loaded and upserted; every record that violates the key is **rejected to `sweep_ctl.load_rejects`** (a blank / NULL / placeholder key column: `PK_BLANK` / `PK_SENTINEL`; an entirely empty record: `ALL_NULL`; a duplicate key inside the file: the **last** record wins and the earlier ones are `DUP_IN_FILE`). A file without a key column fails.
+* **Table has no primary key** (Step 06 skipped, the table excluded, no `pkey`, or the data could not carry the key): **all** the data is loaded (snapshot replace) and only the records that are **entirely NULL / blank / sentinel / zero** are rejected (`ALL_NULL`). Duplicates are kept.
+* `--force-pk` and the Step 03 `pk_error` refusal are gone.
 
 **Keyed tables** are upserted: `INSERT ... ON CONFLICT (key) DO UPDATE ... WHERE (table columns) IS DISTINCT FROM (file columns)`, so only rows that actually differ are updated (`inserted`, `updated`, `unchanged` are counted separately). Rows missing from a newer snapshot are **never deleted**.
 
@@ -407,10 +428,10 @@ python3 sweep.py vsam load-data --company FDIC --workers 4
 python3 sweep.py vsam load-data --tables vsamkorg,stg_ftxref_v --workers 4
 
 # Standalone module equivalent (run from the repository root):
-python3 -m track_vsam.vsam_06_load_data --workers 4
+python3 -m track_vsam.vsam_07_load_data --workers 4
 ```
 
-#### Generated Excel Workbook (`track_vsam/reports/<db>_vsam_06_load_data_report_<timestamp>.xlsx`, plus `track_vsam/outputs/<db>_vsam_06_load_log_<run_id>.csv`):
+#### Generated Excel Workbook (`track_vsam/reports/<db>_vsam_07_load_data_report_<timestamp>.xlsx`, plus `track_vsam/outputs/<db>_vsam_07_load_log_<run_id>.csv`):
 1. **`LoadSummary` Sheet**:
    - `s3 filename`, `tablename`, `copybook` (name or `NO_COPYBOOK`), `korg column` (name or `NO_KORG`)
    - `total recs`: records read from the file
@@ -433,7 +454,7 @@ python3 -m track_vsam.vsam_06_load_data --workers 4
 
 ---
 
-### Step 07: End-to-End Validation & Parity Audit (`validate` / `verify`)
+### Step 08: End-to-End Validation & Parity Audit (`validate` / `verify`)
 Performs thorough reconciliation and audit:
 - Reconciles S3 files against `sweep_ctl.vsam_load_log`.
 - Executes exact PostgreSQL row counts (`COUNT(*)` with `--exact-counts`).
@@ -455,11 +476,11 @@ python3 sweep.py vsam validate --tables vsamkorg --exact-counts
 python3 sweep.py vsam validate --schema bss01001 --exact-counts
 
 # Standalone module equivalent (run from the repository root):
-python3 -m track_vsam.vsam_07_validate --exact-counts
+python3 -m track_vsam.vsam_08_validate --exact-counts
 ```
 
 * **Outputs Generated**:
-  - `track_vsam/reports/<db>_vsam_07_validate_report_<timestamp>.xlsx`: sheets `FileReconciliation`, `RowCounts`, `ColumnAudit`, `TypeAudit`, `PKAudit`, `Ledger`, `FE_Changes`.
+  - `track_vsam/reports/<db>_vsam_08_validate_report_<timestamp>.xlsx`: sheets `FileReconciliation`, `RowCounts`, `ColumnAudit`, `TypeAudit`, `PKAudit`, `Ledger`, `FE_Changes`.
 
 ---
 

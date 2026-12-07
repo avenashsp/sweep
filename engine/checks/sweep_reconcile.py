@@ -457,7 +457,7 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
         felog = FeLog(fe)
         if lay.upstream is None:
             env = dict(__import__("os").environ, PYTHONPATH=str(BASE_DIR))
-            for track, mod in (("oracle", "track_oracle.oracle_08_validate"), ("vsam", "track_vsam.vsam_07_validate")):
+            for track, mod in (("oracle", "track_oracle.oracle_08_validate"), ("vsam", "track_vsam.vsam_08_validate")):
                 if track not in tracks:
                     continue
                 cmd = [sys.executable, "-m", mod, "--layer", lay.name]

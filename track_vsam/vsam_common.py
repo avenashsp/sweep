@@ -42,6 +42,7 @@ from track_vsam.common_mapping import (  # noqa: F401
     _side_csv,
     ref_tables,
     get_korg_override_pkey,
+    copybook_pkey_map,
     get_active_schemas_map,
     get_all_active_schemas,
     get_last_3_digits,
@@ -56,7 +57,6 @@ from track_vsam.common_mapping import (  # noqa: F401
     type_override_rows,
 )
 from track_vsam.common_records import (  # noqa: F401
-    is_key_group_or_field,
     check_schema_col_is_pk,
     is_sentinel_or_empty_val,
     is_invalid_or_sentinel_record,
@@ -70,8 +70,6 @@ from track_vsam.common_records import (  # noqa: F401
     col_ends_with_schema_suffix,
     is_col_in_pk,
     identify_schema_col,
-    find_unique_key_columns,
-    resolve_file_key,
 )
 from track_vsam.common_copybook import (  # noqa: F401
     norm_usage,
@@ -155,6 +153,7 @@ __all__ = [
     "_side_csv",
     "ref_tables",
     "get_korg_override_pkey",
+    "copybook_pkey_map",
     "get_active_schemas_map",
     "get_all_active_schemas",
     "get_last_3_digits",
@@ -167,7 +166,6 @@ __all__ = [
     "load_type_overrides",
     "resolve_type_overrides",
     "type_override_rows",
-    "is_key_group_or_field",
     "check_schema_col_is_pk",
     "is_sentinel_or_empty_val",
     "is_invalid_or_sentinel_record",
@@ -181,8 +179,6 @@ __all__ = [
     "col_ends_with_schema_suffix",
     "is_col_in_pk",
     "identify_schema_col",
-    "find_unique_key_columns",
-    "resolve_file_key",
     "norm_usage",
     "dedupe",
     "parse_filename",

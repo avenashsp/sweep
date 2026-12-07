@@ -46,17 +46,13 @@ from track_vsam.vsam_common import (
     COPYBOOK_DIR,
     copybook_overrides,
     copybook_ref,
-    delim_for,
     extract_version_key,
-    filter_invalid_rows,
     filter_latest_versions,
     find_copybook_files,
-    find_unique_key_columns_sequential,
     first_row,
     get_korg_override_pkey,
     get_vsam_folders,
     load_master_copybook_info,
-    make_columns_unique,
     match_source,
     OUT,
     parse_filename,
@@ -660,44 +656,26 @@ def main():
             col_review = sum(1 for e in col_entries if e["status"] == "REVIEW")
             col_unmapped = sum(1 for e in col_entries if e["status"] == "UNMAPPED")
 
-            # Determine key columns using hierarchy (a key is only applied when it comes from a trusted source):
-            # 1. Copybook keys            (translated to table columns; every key column must be ACCEPTED)
-            # 2. korg_overrides sheet / mapping sheet (typed by a person)
-            # 3. Auto-discovery from data -> reported as CANDIDATE only, NEVER applied as a primary key
+            # Key columns (never guessed): 1. the korg_overrides sheet (typed by a person, wins); 2. the `pkey` column of the copybook_mapping sheet
+            # (translated to table columns; every key column must be ACCEPTED); otherwise the table is keyless. Nothing is detected from the
+            # copybook text or from the data.
             if cm_key in keys_cache:
-                final_keys, key_source, candidate_keys, key_issues = keys_cache[cm_key]
+                final_keys, key_source, key_issues = keys_cache[cm_key]
             else:
                 cb_keys = cb_key_map.get(cb_key_name, [])
                 override_keys = get_korg_override_pkey(company, src, p.name)
-                korg_key_raw = (m[2] or "") if m else ""
-                korg_keys = [norm_col(c.strip()) for c in re.split(r"[,;+]", korg_key_raw) if c.strip()] if korg_key_raw else []
-                key_issues, candidate_keys = [], []
-
-                if cb_keys and cb_found:
+                key_issues = []
+                if override_keys:
+                    final_keys, key_source = resolve_user_keys(override_keys, col_entries, tbl_col), "OVERRIDE"
+                elif cb_keys and cb_found:
                     final_keys, key_issues = translate_key_columns(cb_keys, col_entries, tbl_col)
                     key_source = "COPYBOOK" if final_keys else "COPYBOOK_UNMAPPED"
-                elif override_keys:
-                    final_keys, key_source = resolve_user_keys(override_keys, col_entries, tbl_col), "OVERRIDE"
-                elif korg_keys and cb_found:     # without a copybook the korg column is only a schema discriminator
-                    final_keys, key_source = resolve_user_keys(korg_keys, col_entries, tbl_col), "KORG_SHEET"
                 else:
                     final_keys, key_source = [], "NONE"
-                if not final_keys and isinstance(p, Path) and p.exists() and p.stat().st_size > 0:
-                    # Auto-discovery is only a suggestion: it can pick a wrong or unstable key.
-                    try:
-                        d = delim_for(str(p))
-                        sample_df = pd.read_csv(p, sep=d, nrows=5000, header=0, dtype=str)
-                        sample_df.columns = make_columns_unique(sample_df.columns)
-                        sample_df = filter_invalid_rows(sample_df)
-                        candidate_keys = find_unique_key_columns_sequential(sample_df, max_cols=8)
-                    except FILE_READ_ERRORS:
-                        candidate_keys = []
-                keys_cache[cm_key] = (final_keys, key_source, candidate_keys, key_issues)
+                keys_cache[cm_key] = (final_keys, key_source, key_issues)
 
             key_col_display = ", ".join(final_keys)
             issues.extend(key_issues)
-            if candidate_keys and not final_keys:
-                issues.append(f"KEY_CANDIDATE_NOT_APPLIED:{','.join(candidate_keys)}")
 
             # RULE EVALUATION
             # Rule 1: No copybook and No korg -> directly load it in the bcs schema
@@ -753,7 +731,6 @@ def main():
                 "postgres_table": tbl_mapped,
                 "key_columns": key_col_display,
                 "key_source": key_source,
-                "candidate_key_columns": ", ".join(candidate_keys),
                 "mapped_columns": col_mapped,
                 "review_columns": col_review,
                 "unmapped_columns": col_unmapped,
@@ -794,7 +771,7 @@ def main():
     inv_cols = [
         "folder", "version_date", "s3_filename", "company_token", "source_company", "source_filename",
         "has_header", "copybook_map", "korg_map", "copybook_status", "broker_name", "schema_name", "table_name",
-        "postgres_table", "key_columns", "key_source", "candidate_key_columns", "mapped_columns", "review_columns",
+        "postgres_table", "key_columns", "key_source", "mapped_columns", "review_columns",
         "unmapped_columns", "file_size_mb", "mapping_status", "full_path", "copybook_file", "issues"
     ]
     lm_cols = [
@@ -886,7 +863,6 @@ def main():
             "table name": r.get("table_name", ""),
             "key columns": r.get("key_columns", ""),
             "key source": r.get("key_source", ""),
-            "candidate key (not applied)": r.get("candidate_key_columns", ""),
             "mapped columns": r.get("mapped_columns", 0),
             "review columns": r.get("review_columns", 0),
             "unmapped columns": r.get("unmapped_columns", 0),

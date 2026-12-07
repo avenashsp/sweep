@@ -76,8 +76,9 @@ def test_fresh_install_and_migrated_database_have_the_same_columns(pg_db):
     assert m.migrate_current_database() == []          # nothing left to do
 
 
-def test_meta_sql_files_are_identical():
-    assert (c.ORACLE_INPUTS_DIR / "sweep_meta.sql").read_text() == (c.VSAM_INPUTS_DIR / "sweep_meta.sql").read_text()
+def test_there_is_one_sweep_meta_sql_in_the_root_folder():
+    assert c.SWEEP_META_SQL == c.BASE_DIR / "sweep_meta.sql" and c.SWEEP_META_SQL.exists()
+    assert not (c.ORACLE_INPUTS_DIR / "sweep_meta.sql").exists() and not (c.VSAM_INPUTS_DIR / "sweep_meta.sql").exists()
 
 
 def test_migration_2_adds_the_fe_and_history_tables_to_a_version_1_database(pg_db):
@@ -119,7 +120,7 @@ def test_migration_5_creates_sweep_stage_redefines_the_event_functions_and_is_id
 
 
 def test_migration_5_replaces_an_old_ddl_history_function_and_the_meta_files_skip_sweep_stage(pg_db):
-    old = (c.ORACLE_INPUTS_DIR / "sweep_meta.sql").read_text()
+    old = c.SWEEP_META_SQL.read_text()
     assert old.count("'sweep_stage'") >= 3 and "CREATE SCHEMA IF NOT EXISTS sweep_stage" in old
     c.run_psql("CREATE OR REPLACE FUNCTION sweep_ctl.fn_record_ddl_history() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN NULL; END $$; "
                "DELETE FROM sweep_ctl.schema_version WHERE version = 5")

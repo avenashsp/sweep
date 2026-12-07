@@ -10,12 +10,12 @@ from pathlib import Path
 import pytest
 
 import engine.core.sweep_common as c
-from conftest import layer_env
+from conftest import layer_env, set_pkey
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parent.parent
 STEPS = ["vsam_01_extract_copybooks", "vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl",
-         "vsam_05_apply_ddl", "vsam_06_load_data", "vsam_07_validate"]
+         "vsam_05_apply_ddl", "vsam_06_apply_obj", "vsam_07_load_data", "vsam_08_validate"]
 ACH_COPYBOOK = """\
        01  ACH-REC.                                                     00010001
            05  ACH-KEY.                                                 00020001
@@ -39,9 +39,10 @@ def _write_csv(path, header, rows):
 def repo(tmp_path, pg_db):
     dst = tmp_path / "repo"
     shutil.copytree(ROOT, dst, ignore=shutil.ignore_patterns(
-        ".git", "__pycache__", "outputs", "reports", "logs", ".pytest_cache", "tests", ".sweep_bg_jobs.json*"))
-    (dst / "track_vsam" / "inputs" / "copybooks").mkdir(parents=True, exist_ok=True)
+        ".git", "__pycache__", "outputs", "reports", "logs", ".pytest_cache", "tests", "inputs", ".sweep_bg_jobs.json*"))
+    shutil.copytree(ROOT / "tests" / "data" / "vsam_inputs", dst / "track_vsam" / "inputs")      # the inputs are not in the repository: the test copies come from tests/data
     (dst / "track_vsam" / "inputs" / "copybooks" / "ACHFILE.txt").write_text(ACH_COPYBOOK)
+    set_pkey(dst / "track_vsam" / "inputs", "ACHFILE", "ach_acct_nbr, ach_korg")           # the key of the test copybook (Step 06 applies it)
     data = tmp_path / "data" / "batch"
     data.mkdir(parents=True)
     hdr = ["status_code", "b_korg", "amount", "account_number", "effective_date"]
@@ -123,8 +124,8 @@ def test_bad_selectors_fail_before_anything_runs_with_exit_code_2(repo):
     snapshot = {p.name: p.read_bytes() for p in out.glob("*.csv")}
     cases = [("vsam_02_inventory", ["--tables", "no_such_table"]), ("vsam_02_inventory", ["--company", "NOPE"]),
              ("vsam_02_inventory", ["--file", "missing.csv"]), ("vsam_03_type_gate", ["--tables", "no_such_table"]),
-             ("vsam_04_generate_ddl", ["--tables", "no_such_table"]), ("vsam_06_load_data", ["--file", "missing.csv"]),
-             ("vsam_06_load_data", ["--exclude-tables", "no_such_table"]), ("vsam_07_validate", ["--tables", "no_such_table"]),
+             ("vsam_04_generate_ddl", ["--tables", "no_such_table"]), ("vsam_07_load_data", ["--file", "missing.csv"]),
+             ("vsam_07_load_data", ["--exclude-tables", "no_such_table"]), ("vsam_08_validate", ["--tables", "no_such_table"]),
              ("vsam_01_extract_copybooks", ["--copybook", "nope"])]
     for step, extra in cases:
         r = run(d, env, step, *extra, check=False)
@@ -144,9 +145,9 @@ def test_dry_run_writes_nothing_in_every_step(repo):
     after = {str(p): p.read_bytes() for p in out.rglob("*") if p.is_file() and p.suffix in (".csv", ".json", ".sql")}
     assert before == after
     run(d, env, "vsam_05_apply_ddl", "--dry-run")
-    r6 = run(d, env, "vsam_06_load_data", "--dry-run", check=False)           # Step 05 was only previewed: the tables do not exist -> problems, non-zero (7.3.2)
+    r6 = run(d, env, "vsam_07_load_data", "--dry-run", check=False)           # Step 05 was only previewed: the tables do not exist -> problems, non-zero (7.3.2)
     assert r6.returncode != 0 and "does not exist: run Step 05" in r6.stdout and "problem(s)" in r6.stdout
-    run(d, env, "vsam_07_validate", "--dry-run")
+    run(d, env, "vsam_08_validate", "--dry-run")
     assert c.run_psql("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'bcs'", tuples_only=True, unaligned=True) == "0"
 
 
@@ -160,7 +161,7 @@ def test_step06_file_selector_loads_only_that_file_and_copybook_selector_merges_
     run(d, env, "vsam_01_extract_copybooks", "--copybook", "ACHFILE")
     assert [l for l in ext.read_text().splitlines()[1:] if not l.startswith("ACHFILE")] == [l for l in all_lines[1:] if not l.startswith("ACHFILE")]
 
-    run(d, env, "vsam_06_load_data", "--file", "FDICSWP_SWP_BCSXREF_FLAT_20240101.csv", "--force-truncate")
+    run(d, env, "vsam_07_load_data", "--file", "FDICSWP_SWP_BCSXREF_FLAT_20240101.csv", "--force-truncate")
     assert c.run_psql("SELECT count(*) FROM bcs.stg_bcsxref_rec_v", tuples_only=True, unaligned=True) == "5"
     assert c.run_psql("SELECT count(*) FROM bss01104.stg_achfile_v", tuples_only=True, unaligned=True) == "0"
     assert c.run_psql("SELECT string_agg(target_table, ',') FROM sweep_ctl.vsam_load_log", tuples_only=True, unaligned=True) == "stg_bcsxref_rec_v"
@@ -188,7 +189,7 @@ def _q(sql):
 
 def test_vsam_load_registers_full_copies_first_and_captures_deltas_afterwards(repo):
     d, data, env = repo
-    for step in STEPS[:6]:
+    for step in STEPS[:7]:
         run(d, env, step)
     reg = _q("SELECT string_agg(target_schema || '.' || target_table || '#' || seq || ':' || full_copy || ':' || rows_total, ',' ORDER BY target_schema, target_table) "
              "FROM sweep_ctl.delta_registry")
@@ -205,7 +206,7 @@ def test_vsam_load_registers_full_copies_first_and_captures_deltas_afterwards(re
     rows_.append(["A", "104", 99.5, 1999, "2024-01-01"])                # account 1999 is new (korg 104)
     _write_csv(data / "FDICSWP_FDIC_ACHFILE_FLAT_20240201.csv", hdr, rows_)
     _write_csv(data / "FDICSWP_SWP_BCSXREF_FLAT_20240201.csv", ["ref_id", "ref_name", "ref_date"], [[i, f"y{i}", "2024-01-01"] for i in range(1, 7)])
-    for step in ("vsam_02_inventory", "vsam_03_type_gate", "vsam_06_load_data"):
+    for step in ("vsam_02_inventory", "vsam_03_type_gate", "vsam_07_load_data"):
         run(d, env, step)
     assert _q("SELECT seq || ':' || full_copy || ':' || rows_inserted || '/' || rows_updated FROM sweep_ctl.delta_registry "
               "WHERE target_schema = 'bss01104' AND target_table = 'stg_achfile_v' AND seq = 2") == "2:false:1/1"
@@ -217,17 +218,17 @@ def test_vsam_load_registers_full_copies_first_and_captures_deltas_afterwards(re
 
 def test_unchanged_vsam_files_are_reloaded_when_a_table_they_loaded_into_was_truncated(repo):
     d, data, env = repo
-    for step in STEPS[:6]:
+    for step in STEPS[:7]:
         run(d, env, step)
     assert _q("SELECT count(*) FROM bss01104.stg_achfile_v") == "5" and _q("SELECT count(*) FROM bcs.stg_bcsxref_rec_v") == "5"
-    r = run(d, env, "vsam_06_load_data")                                       # unchanged files, nothing truncated: skipped
+    r = run(d, env, "vsam_07_load_data")                                       # unchanged files, nothing truncated: skipped
     assert "Pending: 0" in r.stdout
     _q("TRUNCATE bss01104.stg_achfile_v")                                      # a keyed table emptied by hand
-    r = run(d, env, "vsam_06_load_data")
+    r = run(d, env, "vsam_07_load_data")
     assert "is empty" in r.stdout
     assert _q("SELECT count(*) FROM bss01104.stg_achfile_v") == "5" and _q("SELECT count(*) FROM bss01112.stg_achfile_v") == "5"
     _q("TRUNCATE bcs.stg_bcsxref_rec_v")                                       # a keyless table emptied by hand
-    run(d, env, "vsam_06_load_data")
+    run(d, env, "vsam_07_load_data")
     assert _q("SELECT count(*) FROM bcs.stg_bcsxref_rec_v") == "5"
 
 
@@ -284,22 +285,22 @@ _ENV = {}
 def test_vsam_bronze_loader_has_no_fe_rules_unknown_column_fails_and_dry_run_says_so(repo):
     d, data, env = repo
     _ENV[str(d)] = env
-    for step in STEPS[:6]:
+    for step in STEPS[:7]:
         run(d, env, step)
     # a column the table lost (FE files run in silver, so this only happens by hand) -> the file FAILS, it is not dropped silently
     _fe_sql("ALTER TABLE @S@.stg_achfile_v DROP COLUMN effective_date")
     _newer_snapshot(d, data)
-    r = run(d, env, "vsam_06_load_data", check=False)
+    r = run(d, env, "vsam_07_load_data", check=False)
     assert "not found in table: effective_date" in (r.stdout + r.stderr) and "docs/fwd_ddl.md" in (r.stdout + r.stderr)
     assert _q("SELECT status_code FROM bss01104.stg_achfile_v WHERE account_number = '1001'") == "A"           # nothing changed
-    r = run(d, env, "vsam_06_load_data", "--dry-run", check=False)
+    r = run(d, env, "vsam_07_load_data", "--dry-run", check=False)
     assert r.returncode != 0 and "PROBLEM" in r.stdout and "effective_date" in r.stdout
     _rule("ignore-column", "effective_date")                                                                 # a rules row in bronze is never applied
-    assert run(d, env, "vsam_06_load_data", "--dry-run", check=False).returncode != 0
-    assert run(d, env, "vsam_06_load_data", check=False).returncode != 0
+    assert run(d, env, "vsam_07_load_data", "--dry-run", check=False).returncode != 0
+    assert run(d, env, "vsam_07_load_data", check=False).returncode != 0
 
 
-# ================================================================ 7.1.0: Step 05 applies the keys, Step 06 only loads, --force-pk, the end-of-log summaries
+# ================================================================ 7.6.0: Step 05 tables, Step 06 keys (apply-obj), Step 07 loads, the end-of-log summaries
 import re  # noqa: E402
 
 import engine.core.sweep_common as sc  # noqa: E402
@@ -346,61 +347,93 @@ def _steps_to(d, env, last, **extra):
     return outs
 
 
-def test_step_05_applies_the_copybook_key_and_step_06_only_loads(repo):
+def test_step_05_creates_tables_only_step_06_applies_the_pkey_and_step_07_only_loads(repo):
     d, data, env = repo
     outs = _steps_to(d, env, 5)
-    assert _pks(env, "stg_achfile_v") >= 1 and _pks(env, "stg_bcsxref_rec_v") == 0           # the copybook key is applied by Step 05; a keyless source has none
+    assert _pks(env, "stg_achfile_v") == 0                                                       # Step 05 never creates a key
     s5 = summary_of(outs[5], 5)
-    assert int(s5["PKs applied"]) >= 1 and int(s5["tables applied"]) >= 2 and int(s5["schemas applied"]) >= 1
-    r = run(d, env, "vsam_06_load_data")
+    assert int(s5["tables applied"]) >= 2 and int(s5["schemas applied"]) >= 1 and not any(k.startswith("PKs") for k in s5)
+    r6 = run(d, env, "vsam_06_apply_obj")
+    assert _pks(env, "stg_achfile_v") >= 1 and _pks(env, "stg_bcsxref_rec_v") == 0               # the pkey column of copybook_mapping; a source without a key stays keyless
+    s6 = summary_of(r6.stdout, 6)
+    assert int(s6["keys created"]) >= 1 and s6["keys failed"] == "0"
+    again = summary_of(run(d, env, "vsam_06_apply_obj").stdout, 6)
+    assert again["keys created"] == "0" and int(again["keys already in place"]) >= 1            # re-running changes nothing
+    r = run(d, env, "vsam_07_load_data")
     assert _count(env, "stg_achfile_v") == 10 and _count(env, "stg_bcsxref_rec_v") == 5
-    s6 = summary_of(r.stdout, 6)
-    assert int(s6["total s3 files"]) == int(s6["loaded"]) + int(s6["failed"]) + int(s6["skipped"]) and s6["loaded"] == "2" and s6["failed"] == "0"
-    assert int(s6["total rows"]) == int(s6["inserted"]) + int(s6["updated"]) + int(s6["skipped (unchanged)"]) + int(s6["rejected"]) == 15
-    assert s6["inserted"] == "15" and s6["rejected"] == "0"                                  # the summary equals what is in the tables
+    s7 = summary_of(r.stdout, 7)
+    assert int(s7["total s3 files"]) == int(s7["loaded"]) + int(s7["failed"]) + int(s7["skipped"]) and s7["loaded"] == "2" and s7["failed"] == "0"
+    assert int(s7["total rows"]) == int(s7["inserted"]) + int(s7["updated"]) + int(s7["skipped (unchanged)"]) + int(s7["rejected"]) == 15
+    assert s7["inserted"] == "15" and s7["rejected"] == "0"                                  # the summary equals what is in the tables
+    assert _db(env, "SELECT count(*) FROM sweep_ctl.object_log WHERE track = 'vsam' AND object_type = 'PK'") != "0"
 
 
-def test_step_06_never_creates_a_table_or_a_key(repo):
+def test_step_07_never_creates_a_table(repo):
     d, data, env = repo
     _steps_to(d, env, 4)
-    r = run(d, env, "vsam_06_load_data", check=False)
+    r = run(d, env, "vsam_07_load_data", check=False)
     out = r.stdout + r.stderr
     assert r.returncode != 0 and "run Step 05" in out and _db(env, "SELECT count(*) FROM information_schema.tables WHERE table_name = 'stg_achfile_v'") == "0"
-    run(d, env, "vsam_05_apply_ddl")
-    for s in _db(env, "SELECT table_schema FROM information_schema.tables WHERE table_name = 'stg_achfile_v'").split():
-        _db(env, f'ALTER TABLE "{s}".stg_achfile_v DROP CONSTRAINT IF EXISTS pk_stg_achfile_v')
-    r = run(d, env, "vsam_06_load_data", check=False)
-    assert "is not applied: run Step 05" in r.stdout + r.stderr and _pks(env, "stg_achfile_v") == 0 and _count(env, "stg_achfile_v") == 0       # NOT loaded as a snapshot
-    assert _count(env, "stg_bcsxref_rec_v") == 5                                                 # the keyless table is still loaded (default: snapshot replace)
 
 
-def test_default_mode_applies_no_key_when_the_data_cannot_carry_it_and_step_06_refuses_the_source(repo):
+def test_skipping_step_06_keeps_every_table_keyless_and_loads_every_record(repo):
     d, data, env = repo
     _ach_with_duplicates(data)
-    outs = _steps_to(d, env, 5)
-    assert _pks(env, "stg_achfile_v") == 0 and "PK_SKIPPED" in outs[5]
-    s5 = summary_of(outs[5], 5)
-    assert any(k.startswith("PKs not applied") for k in s5)
-    r = run(d, env, "vsam_06_load_data", check=False)
-    assert _count(env, "stg_achfile_v") == 0 and "cannot be applied" in r.stdout + r.stderr
-    assert _count(env, "stg_bcsxref_rec_v") == 5
+    _steps_to(d, env, 5)                                                                          # Step 06 is skipped
+    r = run(d, env, "vsam_07_load_data")
+    assert _pks(env, "stg_achfile_v") == 0 and _pks(env, "stg_bcsxref_rec_v") == 0
+    assert _count(env, "stg_achfile_v") == 10 and _count(env, "stg_bcsxref_rec_v") == 5          # keyless: every record, the duplicates too
+    assert _db(env, "SELECT count(*) FROM sweep_ctl.load_rejects WHERE reason IN ('DUP_IN_FILE', 'PK_BLANK', 'PK_SENTINEL')") == "0"
+    assert summary_of(r.stdout, 7)["rejected"] == "0"
 
 
-def test_force_pk_applies_every_key_and_loads_the_eligible_records_rejecting_the_violations(repo):
+def test_a_keyless_load_rejects_only_the_records_that_are_entirely_empty(repo):
+    d, data, env = repo
+    hdr = ["status_code", "b_korg", "amount", "account_number", "effective_date"]
+    rows_ = [["A", "104", i * 1.5, 1000 + i, "2024-01-01"] for i in range(1, 4)] + [["", "", "", "", ""], ["0", "0", "0", "0", ""]]
+    _write_csv(data / "FDICSWP_FDIC_ACHFILE_FLAT_20240101.csv", hdr, rows_)
+    _steps_to(d, env, 5)
+    run(d, env, "vsam_07_load_data")
+    assert _count(env, "stg_achfile_v") == 3
+    assert _db(env, "SELECT count(*) FROM sweep_ctl.load_rejects WHERE reason = 'ALL_NULL' AND target_table = 'stg_achfile_v'") == "2"
+
+
+def test_apply_obj_does_not_apply_a_key_the_data_cannot_carry_and_the_table_is_loaded_keyless(repo):
     d, data, env = repo
     _ach_with_duplicates(data)
     _steps_to(d, env, 4)
-    r5 = run(d, env, "vsam_05_apply_ddl", "--force-pk")
-    assert _pks(env, "stg_achfile_v") >= 1 and "PK_SKIPPED" not in r5.stdout
-    r = run(d, env, "vsam_06_load_data", "--force-pk")
-    assert _count(env, "stg_achfile_v") == 8                                                    # the eligible records (last record of a duplicated key wins)
-    assert _db(env, "SELECT count(*) FROM sweep_ctl.load_rejects WHERE reason = 'DUP_IN_FILE' AND target_table = 'stg_achfile_v'") == "2"
-    s6 = summary_of(r.stdout, 6)
-    assert s6["inserted"] == "8" and s6["rejected"] == "2"                                       # rejected = every record that went to load_rejects
-    assert int(s6["total rows"]) == int(s6["inserted"]) + int(s6["updated"]) + int(s6["skipped (unchanged)"]) + int(s6["rejected"])
-    assert _count(env, "stg_bcsxref_rec_v") == 0                                        # --force-pk: a table without a primary key is NOT loaded (no snapshot replace)
-    assert s6["skipped"] == "1" and "no primary key" in r.stdout
+    run(d, env, "vsam_05_apply_ddl")
+    r6 = run(d, env, "vsam_06_apply_obj")
+    assert _pks(env, "stg_achfile_v") == 0 and "PK_NOT_APPLIED" in r6.stdout + r6.stderr
+    s6 = summary_of(r6.stdout, 6)
+    assert any(k.startswith("keys not applied") and v != "0" for k, v in s6.items())
+    run(d, env, "vsam_07_load_data")
+    assert _count(env, "stg_achfile_v") == 10 and _count(env, "stg_bcsxref_rec_v") == 5
 
+
+def test_a_keyed_load_loads_only_the_valid_records_and_rejects_the_rest(repo):
+    d, data, env = repo
+    hdr = ["status_code", "b_korg", "amount", "account_number", "effective_date"]
+    rows_ = [["A", "104", i * 1.5, 1000 + i, "2024-01-01"] for i in range(1, 7)]
+    _write_csv(data / "FDICSWP_FDIC_ACHFILE_FLAT_20240101.csv", hdr, rows_)
+    _steps_to(d, env, 6)                                                                          # the key is applied on the (clean) source
+    rows_ += [["A", "104", 99.5, 1001, "2024-01-01"], ["A", "104", 5.5, "", "2024-01-01"], ["", "", "", "", ""]]   # a duplicate key, a blank key, an all-empty record
+    _write_csv(data / "FDICSWP_FDIC_ACHFILE_FLAT_20240101.csv", hdr, rows_)
+    run(d, env, "vsam_07_load_data", "--reload")
+    assert _pks(env, "stg_achfile_v") >= 1 and _count(env, "stg_achfile_v") == 6
+    reasons = _db(env, "SELECT string_agg(DISTINCT reason, ',' ORDER BY reason) FROM sweep_ctl.load_rejects WHERE target_table = 'stg_achfile_v'")
+    assert "DUP_IN_FILE" in reasons and "PK_BLANK" in reasons and "ALL_NULL" in reasons
+
+
+def test_apply_obj_tables_and_exclude_and_dry_run(repo):
+    d, data, env = repo
+    _steps_to(d, env, 5)
+    dry = run(d, env, "vsam_06_apply_obj", "--dry-run")
+    assert _pks(env, "stg_achfile_v") == 0 and "dry run" in dry.stdout.lower()
+    run(d, env, "vsam_06_apply_obj", "--exclude", "stg_achfile_v")
+    assert _pks(env, "stg_achfile_v") == 0                                                       # excluded: stays keyless
+    run(d, env, "vsam_06_apply_obj", "--tables", "stg_achfile_v")
+    assert _pks(env, "stg_achfile_v") >= 1
 
 
 def test_the_summaries_of_steps_1_to_4_report_the_real_numbers(repo):
@@ -428,11 +461,11 @@ def test_the_summaries_of_steps_1_to_4_report_the_real_numbers(repo):
 def test_vsam_dry_run_names_every_missing_destination_table_and_exits_non_zero(repo):
     d, data, env = repo
     _ENV[str(d)] = env
-    for step in STEPS[:6]:
+    for step in STEPS[:7]:
         run(d, env, step)
-    ok = run(d, env, "vsam_06_load_data", "--dry-run", check=False)
+    ok = run(d, env, "vsam_07_load_data", "--dry-run", check=False)
     assert ok.returncode == 0 and " 0 problem(s)" in ok.stdout                                                # every destination table exists
     _q("DROP TABLE bss01104.stg_achfile_v")                                                                   # ONE schema loses the table
-    bad = run(d, env, "vsam_06_load_data", "--dry-run", check=False)
+    bad = run(d, env, "vsam_07_load_data", "--dry-run", check=False)
     assert bad.returncode != 0 and "PROBLEM" in bad.stdout and "stg_achfile_v does not exist" in bad.stdout and "run Step 05" in bad.stdout
     assert " 0 problem(s)" not in bad.stdout

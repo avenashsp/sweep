@@ -7,7 +7,7 @@ base64-encoded into a Word document together with one-liner extract commands (Po
 
 The version is read from engine/core/sweep_common.py. Real env files, outputs, logs and reports are not tracked by git, so they are never
 included. The result is checked before the script finishes: the python3 one-liner is run on a copy and the extracted files must
-equal `git ls-files` minus EXCLUDE_DIRS. The folders in EXCLUDE_DIRS (the test suite `tests/`) are left out of the package.
+equal `git ls-files` minus EXCLUDE_DIRS / EXCLUDE_NAMES. The folders in EXCLUDE_DIRS (the test suite `tests/`) and every `inputs/` folder are left out of the package.
 Needs python-docx (requirements-dev.txt).
 """
 import argparse
@@ -33,10 +33,12 @@ PYTHON = 'python3 -c "import zipfile,re,base64,glob,os;d=sorted(glob.glob(\'fdic
 
 
 EXCLUDE_DIRS = ("tests",)          # tracked folders that are NOT put into the package (the repository itself still has them)
+EXCLUDE_NAMES = ("inputs",)        # a folder of this name anywhere is never packaged (input files are added locally; 7.6.0)
 
 
 def excluded(path):
-    return any(path == d or path.startswith(d + "/") for d in EXCLUDE_DIRS)
+    parts = path.split("/")
+    return any(path == d or path.startswith(d + "/") for d in EXCLUDE_DIRS) or any(p in EXCLUDE_NAMES for p in parts[:-1])
 
 
 def version():
@@ -56,7 +58,7 @@ def build(out_dir, ref="HEAD"):
     name = f"fdicsweep_package_v{v}.docx"
     with tempfile.TemporaryDirectory() as tmp:
         zpath = Path(tmp) / "s.zip"
-        git("archive", "--format=zip", "-9", "-o", str(zpath), ref, "--", ".", *[f":(exclude){d}" for d in EXCLUDE_DIRS])
+        git("archive", "--format=zip", "-9", "-o", str(zpath), ref, "--", ".", *[f":(exclude){d}" for d in EXCLUDE_DIRS], *[f":(exclude,glob)**/{n}/**" for n in EXCLUDE_NAMES])
         payload = base64.b64encode(zpath.read_bytes()).decode()
     doc = Document()
     doc.add_heading(TITLE, 1)

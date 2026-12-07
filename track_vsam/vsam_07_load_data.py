@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
 =============================================================================
-track_vsam/vsam_06_load_data.py - Step 06: Schema-Segregated S3 Streaming & Upsert
+track_vsam/vsam_07_load_data.py - Step 07: Schema-Segregated S3 Streaming & Upsert
 =============================================================================
 Streams VSAM flat files from S3 into PostgreSQL with the SAME workflow as the Oracle track: temp staging tables,
-bulk \\copy, set-based validation in SQL, one transaction per file (see track_vsam/vsam_06_pipeline.py).
+bulk \\copy, set-based validation in SQL, one transaction per file (see track_vsam/vsam_07_pipeline.py).
 
   1. Keys: only a primary key from the copybook KEY group (every key column reliably mapped) or from
      korg_overrides is applied - never a guessed one. A key that cannot be applied is an ERROR. A table without
@@ -19,8 +19,8 @@ bulk \\copy, set-based validation in SQL, one transaction per file (see track_vs
      never deleted.
 
 Generates:
-  - outputs/vsam/<db>_vsam_06_load_log_<run_id>.csv
-  - reports/vsam/<db>_vsam_06_load_data_report_<ts>.xlsx
+  - outputs/vsam/<db>_vsam_07_load_log_<run_id>.csv
+  - reports/vsam/<db>_vsam_07_load_data_report_<ts>.xlsx
 =============================================================================
 """
 import argparse
@@ -74,7 +74,7 @@ from track_vsam.common_colmap import effective_columns_meta, header_to_table_map
 from track_vsam.common_config import PG_ENCODING
 from track_vsam.common_files import first_row, has_trailing_delim, pg_delim, pg_quote
 from track_vsam.common_mapping import get_active_schemas_map, get_all_active_schemas, get_korg_override_pkey
-from track_vsam.vsam_06_pipeline import build_unit_script, parse_counts
+from track_vsam.vsam_07_pipeline import build_unit_script, parse_counts
 from track_vsam.vsam_common import (
     OUT,
     check_table_exists,
@@ -84,7 +84,7 @@ from track_vsam.vsam_common import (
     read_json,
 )
 
-logger = get_logger("vsam_06_load_data", "vsam_06_load_data")
+logger = get_logger("vsam_07_load_data", "vsam_07_load_data")
 LOCK = threading.Lock()
 ACTIVE_WORKERS_FILE = VSAM_LOGS_DIR / "active_workers.json"
 _ACTIVE_STREAMS = {}
@@ -198,7 +198,7 @@ def newer_snapshot_loaded(table, source_key, version):
 # Per-file preparation (columns, key, routing)
 # -----------------------------------------------------------------------------
 def expected_key(task, tg):
-    """Primary key of the source: copybook KEY group (Step 02) or korg_overrides - never guessed."""
+    """Planned primary key of the source (copybook pkey / korg_overrides, Step 02) - informational: the load follows the key Step 06 applied."""
     raw = str(task.get("key_columns", "") or "")
     key = [norm_col(c.strip()) for c in re.split(r"[,;+]", raw) if c.strip()]
     if not key:
@@ -326,36 +326,27 @@ def table_has_rows(schema, table):
     return bool(query_db_rows(f"SELECT 1 FROM {q(schema)}.{q(table)} LIMIT 1"))
 
 
-def resolve_table(table, specs, force_pk=False):
+def resolve_table(table, specs):
     """
-    Load-only (7.1.0): Step 05 creates the tables and applies the primary keys, Step 06 never does. Returns
-    {dests, cols, arbiter ([] = keyless), has_data}. A table that does not exist, or whose copybook key is not applied, is an error
-    that names Step 05 - it is never created or keyed here (and never silently treated as keyless: that would replace it as a snapshot).
+    Returns {dests, cols, arbiter ([] = keyless), has_data}. Step 05 creates the tables, Step 06 (apply-obj) applies the primary keys. A table
+    that does not exist is an error that names Step 05. A table WITHOUT a live primary key (Step 06 skipped, or the data could not carry the
+    key) is keyless: it is loaded whole (all records but the ones that are entirely NULL / sentinel / zero) as a snapshot replace.
     """
     dests = destinations(specs)
     for d in dests:
         if not check_table_exists(d, table):
             raise RuntimeError(f"table {d}.{table} does not exist: run Step 05 (python3 sweep.py vsam apply-ddl --layer <layer>) first; "
-                               f"Step 06 only loads data")
-    expected = next((s["expected_key"] for s in specs if s["expected_key"]), [])
+                               f"Step 07 only loads data")
     pk = []
     for d in dests:
-        d_pk = live_pk(d, table)
-        if expected and not d_pk:
-            raise RuntimeError(f"the primary key ({', '.join(expected)}) of {d}.{table} is not applied: run Step 05 "
-                               f"(python3 sweep.py vsam apply-ddl --layer <layer>{' --force-pk' if force_pk else ''}) first; Step 06 only loads data")
-        pk = pk or d_pk
+        pk = pk or live_pk(d, table)
     cols = load_table_meta(dests[0], table)["columns"]
     has_data = any(table_has_rows(d, table) for d in dests) if not pk else True
     return {"dests": dests, "cols": cols, "arbiter": pk, "has_data": has_data}
 
 
 def table_is_keyed(table, tasks, tg_prof):
-    """Cheap check used for planning: does this table have (or will it get) a primary key?"""
-    for t in tasks:
-        tg = tg_prof.get(f"{t.get('source_company', '')}|{t.get('source_filename', t.get('source_file', ''))}", {})
-        if expected_key(t, tg):
-            return True
+    """Cheap check used for planning: has the table a live primary key (applied by Step 06)?"""
     try:
         return bool(query_db_rows(
             f"SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid WHERE c.relname = {lit(table.lower())} "
@@ -488,9 +479,6 @@ def run_unit(table, specs, worker_id, run, tg_prof):
     record_stream_start(worker_id, "bcs", table, specs[0]["uri"], names if len(specs) == 1 else f"{len(specs)} files", sum(s["size_mb"] for s in specs))
     info = None
     try:
-        bad = [s for s in specs if s["pk_error"]]
-        if bad and not run.get("force_pk"):         # default: a source whose key the data cannot carry is not loaded (--force-pk: its key violations are rejected instead)
-            raise RuntimeError(bad[0]["pk_error"])
         dests0 = destinations(specs)
         tr = rules_for(run.get("fwd_rules") or [], dests0, table)
         if tr.skip:        # the table was dropped by an FE file: the files are skipped, not failed - and the table is NOT recreated
@@ -502,11 +490,7 @@ def run_unit(table, specs, worker_id, run, tg_prof):
         if dropped:
             raise RuntimeError(f"table {dropped[0]}.{table} was dropped by FE file {fe.dropped_tables[(dropped[0], table)]}; it is not recreated "
                                f"- add a `-- sweep:skip-table {dropped[0]}.{table}` pragma to an FE file (docs/fwd_ddl.md)")
-        info = resolve_table(table, specs, run.get("force_pk"))
-        if run.get("force_pk") and not info["arbiter"]:     # --force-pk: a table without a primary key is not loaded at all (no truncate / snapshot replace)
-            reason = f"--force-pk: table {table} has no primary key (no copybook key), so it is not loaded (no snapshot replace)"
-            logger.warning(f"[Worker {worker_id}] SKIPPED {names}: {reason}")
-            return [_file_result(s, "SKIPPED", 0, reason, info, {}, [], [], worker_id, _mapped_set(s)) for s in specs]
+        info = resolve_table(table, specs)
         if not info["arbiter"] and info["has_data"] and PARTIAL_RUN and not FORCE_TRUNCATE:
             raise RuntimeError(
                 f"{table} already contains rows and has no primary key; this partial run (--company/--tables/--limit-files) "
@@ -518,10 +502,6 @@ def run_unit(table, specs, worker_id, run, tg_prof):
             if not s["present"]:
                 raise RuntimeError(f"No column of {s['name']} matches the columns of {table}")
             missing_key = [k for k in info["arbiter"] if k not in s["present"]]
-            if missing_key and run.get("force_pk"):         # every record would violate the key: the file is skipped, not rejected row by row
-                reason = f"--force-pk: primary key column(s) {', '.join(missing_key)} of {table} are not in {s['name']}; the file is skipped"
-                logger.warning(f"[Worker {worker_id}] SKIPPED {s['name']}: {reason}")
-                return [_file_result(s, "SKIPPED", 0, reason, info, {}, [], [], worker_id, _mapped_set(s))]
             if missing_key:
                 raise RuntimeError(f"Primary key column(s) {', '.join(missing_key)} of {table} are not in {s['name']}")
             s["stream_cmd"] = stream_program_literal(s["uri"])
@@ -738,7 +718,7 @@ def classify_tasks(tasks, tg_prof, reload, heads_live):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Step 06: Stream VSAM data from S3 to PostgreSQL with staged validation, upsert and schema segregation.")
+    parser = argparse.ArgumentParser(description="Step 07: Stream VSAM data from S3 to PostgreSQL with staged validation, upsert and schema segregation.")
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     add_targeting_args(parser, company=True, file=True)
     add_layer_arg(parser)
@@ -753,16 +733,12 @@ def main():
     parser.add_argument("--max-rejects", type=int, default=DEFAULT_MAX_REJECTS,
                         help=f"Fail (and roll back) a file when this many rows are rejected (default {DEFAULT_MAX_REJECTS} = never; only technical errors fail a file)")
     add_staging_args(parser)
-    parser.add_argument("--force-pk", action="store_true",
-                        help="Pairs with Step 05 --force-pk (every copybook key applied): a source whose key Step 03 found invalid is NOT refused - its eligible records "
-                             "are loaded and the key violations (blank / sentinel key, duplicate key: the last record wins) are rejected to sweep_ctl.load_rejects. "
-                             "A file without the key column is skipped; a table without a primary key is not loaded at all (no snapshot replace)")
     parser.add_argument("--bg", action="store_true", help="Run in background daemon mode")
     args = parser.parse_args()
     sel = selector_or_exit(args, logger)
     layer = ensure_layer(args, logger)
     sweep_common.set_loader_tag(sweep_common.TAG_LOADER)      # createdby_m = 'dcc_migration' for every row this run loads
-    require_bronze(layer, logger, "VSAM Step 06")
+    require_bronze(layer, logger, "VSAM Step 07")
     if not sel.dry_run:
         require_migrated(logger)
 
@@ -838,16 +814,12 @@ def main():
                 if tr.skip:
                     logger.warning(f"[DRY-RUN] SKIPPED {label}: table was dropped by an FE file (skip-table rule)")
                     continue
-                # EVERY destination schema is checked, with the two checks resolve_table() makes in the real load (the table exists, the copybook key is applied)
-                expected = spec.get("expected_key") or []
+                # EVERY destination schema is checked, with the check resolve_table() makes in the real load (the table exists)
                 bad = []
                 for d in dests:
                     if not check_table_exists(d, t["target_table"]):
                         bad.append(f"table {d}.{t['target_table']} does not exist: run Step 05 (python3 sweep.py vsam apply-ddl --layer <layer>) first; "
-                                   f"Step 06 only loads data")
-                    elif expected and not live_pk(d, t["target_table"]):
-                        bad.append(f"the primary key ({', '.join(expected)}) of {d}.{t['target_table']} is not applied: run Step 05 "
-                                   f"(python3 sweep.py vsam apply-ddl --layer <layer>) first; Step 06 only loads data")
+                                   f"Step 07 only loads data")
                 if bad:
                     problems += len(bad)
                     for msg in bad:
@@ -898,7 +870,7 @@ def main():
     # HEAD right before loading: the load_log rows store exactly what was loaded
     heads = head_many([t["full_path"] for t in tasks])
     run = {"fwd_rules": [], "fe": None, "max_rejects": args.max_rejects, "heads": heads, "replica": probe_trigger_mode() == "replica",
-           "staging": args.staging, "staging_min_mb": args.staging_min_mb, "force_pk": args.force_pk,
+           "staging": args.staging, "staging_min_mb": args.staging_min_mb,
            "capture": {"run_id": current_run_id(), "layer": "bronze", "full": args.full}}
 
     results = [{"s3_filename": t.get("s3_filename"), "filename": t.get("s3_filename"), "table": t["target_table"], "uri": t["full_path"],
@@ -973,14 +945,14 @@ def main():
     record_stream_end(None)
 
     ts = get_timestamp()
-    log_csv = OUT / f"{get_db_name()}_vsam_06_load_log_{run_id}.csv"
+    log_csv = OUT / f"{get_db_name()}_vsam_07_load_log_{run_id}.csv"
     load_summary_rows = build_load_summary(results)
     schema_breakdown_rows = build_schema_breakdown(results)
     reject_summary, rejected_rows = build_reject_sheets(results)
     pd.DataFrame(load_summary_rows).to_csv(log_csv, index=False)
     logger.info(f"Load log saved: {log_csv}")
 
-    report_file = VSAM_REPORTS_DIR / f"{get_db_name()}_vsam_06_load_data_report_{ts}.xlsx"
+    report_file = VSAM_REPORTS_DIR / f"{get_db_name()}_vsam_07_load_data_report_{ts}.xlsx"
     VSAM_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     success_count = sum(1 for r in results if r["status"] == "SUCCESS")
     failed_count = sum(1 for r in results if r["status"] == "FAILED")
@@ -1002,7 +974,7 @@ def main():
         "RunOverview": run_overview_rows,
     })
     logger.info(f"Excel Report: {report_file}")
-    # Files: loaded + failed + skipped (unchanged since the last load, older snapshot, --force-pk / FE skips). Rows: of the LOADED files only; a failed file
+    # Files: loaded + failed + skipped (unchanged since the last load, older snapshot, FE skips). Rows: of the LOADED files only; a failed file
     # rolled back, a skipped file read nothing. "rejected" = every record that went to sweep_ctl.load_rejects (bad values, key violations, duplicate keys).
     ok_rows = [r for r in results if r["status"] == "SUCCESS"]
     n_skipped_files = skipped + sum(1 for r in results if r["status"] == "SKIPPED")
@@ -1011,7 +983,7 @@ def main():
     unch = sum(r.get("rows_unchanged", 0) for r in ok_rows)
     rej = sum(r.get("rows_rejected", 0) + r.get("duplicates_dropped", 0) for r in ok_rows)
     n_cluster = sum(1 for r in results if r.get("staging") == "cluster")
-    log_summary(logger, f"VSAM step 6 ({Path(__file__).name})", [
+    log_summary(logger, f"VSAM step 7 ({Path(__file__).name})", [
         ("total s3 files", success_count + failed_count + n_skipped_files),
         ("  loaded", success_count),
         ("  failed", failed_count),

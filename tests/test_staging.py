@@ -6,7 +6,7 @@ import pytest
 import engine.pipeline.sweep_loadpipe as lp
 import engine.pipeline.sweep_promote as sp
 import track_oracle.oracle_06_pipeline as pl
-import track_vsam.vsam_06_pipeline as vp
+import track_vsam.vsam_07_pipeline as vp
 
 META = {"columns": {"id": {"type": "integer", "notnull": True, "hasdef": False, "identity": "", "generated": ""},
                     "v": {"type": "text", "notnull": False, "hasdef": False, "identity": "", "generated": ""}},

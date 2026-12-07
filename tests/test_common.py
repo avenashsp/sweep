@@ -6,7 +6,7 @@ import engine.core.sweep_common as c
 
 
 def test_version_is_6_0_0():
-    assert c.__version__ == "7.5.0"
+    assert c.__version__ == "7.6.0"
 
 
 @pytest.mark.parametrize("line,expected", [

@@ -2,10 +2,10 @@
 import pytest
 
 import engine.core.sweep_common as c
-import track_vsam.vsam_06_load_data as v6
+import track_vsam.vsam_07_load_data as v6
 from track_vsam.common_mapping import get_last_3_digits, get_active_schemas_map, match_schema_by_last3
 from track_vsam.common_records import is_pk_val_invalid, is_sentinel_or_empty_val
-from track_vsam.vsam_06_pipeline import HELPERS, build_unit_script, parse_counts
+from track_vsam.vsam_07_pipeline import HELPERS, build_unit_script, parse_counts
 
 
 def _unit(arbiter, n_files=1):
@@ -208,7 +208,7 @@ def test_the_vsam_cluster_script_runs_and_leaves_nothing_in_sweep_stage(pg_db, t
 
 
 # ================================================================ 7.2.0: type-aware conversion of the file columns (the standard)
-from track_vsam.vsam_06_pipeline import value_exprs  # noqa: E402
+from track_vsam.vsam_07_pipeline import value_exprs  # noqa: E402
 
 
 def _convert(pg_type, values):

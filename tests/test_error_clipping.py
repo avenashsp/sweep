@@ -1,7 +1,7 @@
 import pytest
 
 import engine.core.sweep_common as c
-from track_vsam.vsam_06_load_data import build_load_summary, format_schema_counts
+from track_vsam.vsam_07_load_data import build_load_summary, format_schema_counts
 
 
 def test_short_messages_are_kept_exactly():

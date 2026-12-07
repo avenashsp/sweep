@@ -109,7 +109,7 @@ python3 sweep.py promote --purge [--dry-run]
 * **`--status`** prints the delta x layer matrix (`SUCCESS` / `FAILED` / `PENDING` / `BLOCKED`). **`--purge`** removes delta tables once **every** later layer applied them plus `SWEEP_DELTA_RETENTION_DAYS` (default 14); the registry rows stay.
 * **`--full`** copies the whole source table (baseline or resynchronization) instead of the deltas.
 * **FE files and promote:** FE files run in silver (never in bronze) and move on with `fwd-ddl promote`. A hop silver -> gold_backup / gold_backup -> gold is refused while the target layer has pending FE files that the source layer already applied (`python3 sweep.py fwd-ddl promote --from L --to L` first; `--ignore-pending-fwd` overrides). **bronze -> silver applies the FE rules of silver** (`ignore-column`, `rename-column`, `default-column`, `skip-table`) while it stages the bronze delta; a bronze column that is missing in silver and has no rule is still schema drift. See [fwd_ddl.md](fwd_ddl.md).
-* **`sweep_ctl.load_history`:** every load attempt - an S3 file (Oracle / VSAM Step 06) or a promote hop - is one append-only row (run id, track, layer, source, uri, table, SUCCESS / FAILED, rows read / inserted / updated / unchanged / rejected / duplicates, `rows_before` on the first row of a table = its ledger baseline, S3 metadata), written **inside the load transaction**; a failed attempt gets a FAILED row of its own.
+* **`sweep_ctl.load_history`:** every load attempt - an S3 file (Oracle / VSAM Step 07) or a promote hop - is one append-only row (run id, track, layer, source, uri, table, SUCCESS / FAILED, rows read / inserted / updated / unchanged / rejected / duplicates, `rows_before` on the first row of a table = its ledger baseline, S3 metadata), written **inside the load transaction**; a failed attempt gets a FAILED row of its own.
 
 ### Gold safeguards (gold is live)
 
@@ -161,8 +161,8 @@ python3 sweep.py validate --layer L [--tables a,b] [--exact] [--tracks oracle,vs
 python3 sweep.py monitor [--layer L] [-w]
 ```
 
-* **validate** writes one Excel report with a verdict per component and for the layer (exit code 0 = PASS). **bronze** = Oracle Step 08 + VSAM Step 07 (their own reports) + the ledger; **every other layer** = reconcile with its upstream (gold: superset check) + a column-by-column schema comparison with FE-explained differences + the ledger. Sheets: `Summary`, `Reconcile`, `Schema`, `Ledger`, `FE_Changes`.
-* **ledger check** (Oracle Step 08, VSAM Step 07, `validate`): `count(table) == rows_before + sum(rows_inserted)` from `sweep_ctl.load_history` (exact counts), status `LEDGER_MATCH` / `LEDGER_MISMATCH` (columns in `Row_Count_Audit` / `RowCounts`, sheet `Ledger`): a row deleted or added outside the loaders shows up. A keyless VSAM table is replaced by every run, so its ledger is the rows of the latest snapshot.
+* **validate** writes one Excel report with a verdict per component and for the layer (exit code 0 = PASS). **bronze** = Oracle Step 08 + VSAM Step 08 (their own reports) + the ledger; **every other layer** = reconcile with its upstream (gold: superset check) + a column-by-column schema comparison with FE-explained differences + the ledger. Sheets: `Summary`, `Reconcile`, `Schema`, `Ledger`, `FE_Changes`.
+* **ledger check** (Oracle Step 08, VSAM Step 08, `validate`): `count(table) == rows_before + sum(rows_inserted)` from `sweep_ctl.load_history` (exact counts), status `LEDGER_MATCH` / `LEDGER_MISMATCH` (columns in `Row_Count_Audit` / `RowCounts`, sheet `Ledger`): a row deleted or added outside the loaders shows up. A keyless VSAM table is replaced by every run, so its ledger is the rows of the latest snapshot.
 * **monitor --layer** adds the layer and database name, a compact last-promote line and the number of pending FE files to the dashboard header.
 
 ## 8. Recommended first run
@@ -181,7 +181,7 @@ One row per object a run looked at, whatever the outcome (`APPLIED`, `FAILED`, `
 | Level | Written by | `track` | `stage` | `object_type` |
 |---|---|---|---|---|
 | Table level | Oracle Step 07 (`oracle load-obj`) | `oracle` | `pk` / `alter` / `index` / `fk` / `validate` / `triggers` | `PK`, `UNIQUE`, `CHECK`, `ALTER`, `INDEX`, `FK`, `FK_VALIDATE`, `TRIGGER` ... |
-| Table level | VSAM Step 05 (primary keys) | `vsam` | `pk` | `PK` |
+| Table level | VSAM Step 06 (`vsam apply-obj`, primary keys) | `vsam` | `pk` | `PK` |
 | Schema level | `layers schema-obj` (and the chain) | `layer` | `schema` | `type`, `sequence`, `function`, `procedure`, `view`, `materialized_view` |
 
 Columns: `layer, object_type, schema_name, name, status, message, ddl_sha, applied_at, track, table_schema, table_name, run_id, stage, duration_sec`. `applied_at` is `timestamp without time zone` (session-local time).

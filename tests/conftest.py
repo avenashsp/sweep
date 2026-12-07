@@ -41,7 +41,7 @@ def pg_db(pg_available, monkeypatch):
     name = f"sweep_test_{uuid.uuid4().hex[:10]}"
     sweep_common.run_psql(f'CREATE DATABASE "{name}"', dbname="postgres")
     monkeypatch.setattr(sweep_common, "PGDATABASE", name)
-    meta = ROOT / "track_oracle" / "inputs" / "sweep_meta.sql"
+    meta = ROOT / "sweep_meta.sql"
     sweep_common.run_psql(meta, is_file=True)
     import engine.evolution.sweep_migrate as sweep_migrate
     sweep_migrate.migrate_current_database()       # records schema version 1 like `sweep.py migrate`
@@ -143,3 +143,20 @@ def _no_real_fe_files(tmp_path, monkeypatch):
     exercises FE files points `sweep_fwd_ddl.FWD_DIR` at its own folder."""
     import engine.evolution.sweep_fwd_ddl as fd
     monkeypatch.setattr(fd, "FWD_DIR", tmp_path / "no_fe_files")
+
+
+def set_pkey(inputs_dir, copybook, pkey):
+    """Writes the `pkey` cell of one copybook row of copybook_mapping in the test copy of vsam_master_mapping.xlsx."""
+    import openpyxl
+    path = Path(inputs_dir) / "vsam_master_mapping.xlsx"
+    wb = openpyxl.load_workbook(path)
+    ws = wb["copybook_mapping"]
+    head = [str(c.value).strip().lower() if c.value is not None else "" for c in ws[1]]
+    if "pkey" not in head:
+        ws.cell(row=1, column=len(head) + 1, value="pkey")
+        head.append("pkey")
+    pi, ci = head.index("pkey") + 1, head.index("copybook") + 1
+    for row in range(2, ws.max_row + 1):
+        if str(ws.cell(row=row, column=ci).value or "").strip().upper() == copybook.upper():
+            ws.cell(row=row, column=pi, value=pkey)
+    wb.save(path)

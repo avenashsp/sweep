@@ -23,7 +23,7 @@ from engine.core.sweep_merge import merge_csv
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
 from engine.core.sweep_common import (
     log_summary,
-    ORACLE_INPUTS_DIR, ORACLE_DUMP_DIR, ORACLE_REPORTS_DIR,
+    ORACLE_INPUTS_DIR, ORACLE_REPORTS_DIR,
     META_TABLES_CSV, META_CONSTRAINTS_CSV, META_INDEXES_CSV, META_PARTITIONS_CSV,
     META_TABLE_STATS_CSV, META_SEQUENCES_CSV, META_OBJECTS_CSV,
     get_logger, get_timestamp, get_db_name, generate_excel_report
@@ -117,7 +117,8 @@ def parse_column_def(item):
     if not m:
         return None
     name, rest = m.group(1).upper(), m.group(2)
-    t = re.match(r'([A-Za-z][\w$#]*)\s*(?:\(([^)]*)\))?(.*)$', rest, re.S)
+    # the type may be quoted and schema-qualified: "SYS"."XMLTYPE", SYS.XMLTYPE (only the last part is the type)
+    t = re.match(r'(?:"?[\w$#]+"?\s*\.\s*)?"?([A-Za-z][\w$#]*)"?\s*(?:\(([^)]*)\))?(.*)$', rest, re.S)
     if not t:
         return None
     dtype, args, tail = t.group(1).upper(), t.group(2), t.group(3)
@@ -174,13 +175,24 @@ def parse_column_def(item):
     else:
         gen = "VIRTUAL" if ("VIRTUAL" in up or "GENERATED ALWAYS AS" in up) else ""
 
+    # inline constraints of the column: [CONSTRAINT n] PRIMARY KEY | UNIQUE | REFERENCES t (c)
+    ident = r'"?([\w$#]+)"?'
+    inline = []
+    for kind, pat in (("P", rf'(?:CONSTRAINT\s+{ident}\s+)?PRIMARY\s+KEY\b'),
+                      ("U", rf'(?:CONSTRAINT\s+{ident}\s+)?UNIQUE\b(?!\s*\()'),
+                      ("R", rf'(?:CONSTRAINT\s+{ident}\s+)?REFERENCES\s+(?:{ident}\s*\.\s*)?{ident}\s*(\([^)]*\))?')):
+        m_in = re.search(pat, tail, re.I)
+        if m_in:
+            inline.append((kind, m_in))
+
     return {
+        "inline": inline,
         "column_name": name,
         "data_type": dtype,
         "data_length": length,
         "data_precision": prec,
         "data_scale": scale,
-        "nullable": "N" if "NOT NULL" in up else "Y",
+        "nullable": "N" if ("NOT NULL" in up or re.search(r"\bPRIMARY\s+KEY\b", up)) else "Y",
         "default_expr": dm.group(1).strip() if dm else "",
         "generated": gen,
         "is_identity": is_identity,
@@ -482,10 +494,25 @@ def parse_table_ddl(text, default_owner="", source_file=""):
         col = parse_column_def(item)
         if col:
             inline_cols.append(col)
+        else:
+            logger.warning(f"{owner}.{table}: column definition not understood, the column is NOT extracted: {' '.join(item.split())[:120]}")
 
     pinfo = parse_partitions_clause(tail)
     is_part = "Y" if pinfo else "N"
     is_temp = "Y" if "TEMPORARY" in m_tbl.group(1).upper() else "N"
+
+    # inline (column level) constraints become the same entries as the table level ones
+    for c in inline_cols:
+        cn_name = c["column_name"]
+        for kind, m_in in c["inline"]:
+            if kind in ("P", "U"):
+                inline_cons.append({"constraint_name": (m_in.group(1) or "").upper(), "ctype": kind, "columns": cn_name,
+                                    "ref_owner": "", "ref_table": "", "ref_columns": "", "check_condition": ""})
+            else:
+                ref_cols, _ = clean_idents(m_in.group(4)[1:-1]) if m_in.group(4) else ([], False)
+                inline_cons.append({"constraint_name": (m_in.group(1) or "").upper(), "ctype": "R", "columns": cn_name,
+                                    "ref_owner": (m_in.group(2) or "").upper(), "ref_table": m_in.group(3).upper(),
+                                    "ref_columns": ";".join(ref_cols), "check_condition": ""})
 
     pk_cols = {col for cn in inline_cons if cn["ctype"] == "P" for col in cn["columns"].split(";") if col}
 
@@ -500,7 +527,7 @@ def parse_table_ddl(text, default_owner="", source_file=""):
             "data_length": c["data_length"],
             "data_precision": c["data_precision"],
             "data_scale": c["data_scale"],
-            "nullable": c["nullable"],
+            "nullable": "N" if c["column_name"] in pk_cols else c["nullable"],
             "is_pk": "Y" if c["column_name"] in pk_cols else "N",
             "is_identity": c.get("is_identity", "N"),
             "identity_options": c.get("identity_options", ""),
@@ -571,29 +598,23 @@ def extract_metadata_from_master(sql_file_path=None, owners_filter=None, selecto
     def index_selected(idx):
         return sel.matches(idx.get("table_owner") or idx["owner"], idx.get("table_name", ""))
 
-    # Locate master SQL file: prioritize inputs/oracle_dump/, fallback to inputs/
+    # Locate master SQL file: the dump file is directly in inputs/
     master_files = []
     if sql_file_path:
         p = Path(sql_file_path)
         if p.exists():
             master_files = [p]
     else:
-        # Check inputs/oracle_dump/ first
-        if ORACLE_DUMP_DIR.exists():
-            master_files = [f for f in (list(ORACLE_DUMP_DIR.glob("*.sql")) +
-                                       list(ORACLE_DUMP_DIR.glob("*.ddl")) +
-                                       list(ORACLE_DUMP_DIR.glob("*.txt")))
-                            if f.is_file() and f.name.lower() != "sweep_meta.sql"]
-        # Fallback to inputs/ excluding sweep_meta.sql
-        if not master_files and ORACLE_INPUTS_DIR.exists():
+        # the dump is a file directly in track_oracle/inputs/ (added locally: the folder is not part of the repository)
+        if ORACLE_INPUTS_DIR.exists():
             master_files = [f for f in (list(ORACLE_INPUTS_DIR.glob("*.sql")) +
                                        list(ORACLE_INPUTS_DIR.glob("*.ddl")) +
                                        list(ORACLE_INPUTS_DIR.glob("*.txt")))
-                            if f.is_file() and f.name.lower() != "sweep_meta.sql"]
+                            if f.is_file()]
 
     if not master_files:
-        logger.error(f"No Oracle SQL dump file found in {ORACLE_DUMP_DIR} or {ORACLE_INPUTS_DIR}!")
-        logger.info(f"Please place your Oracle SQL dump file in: {ORACLE_DUMP_DIR}")
+        logger.error(f"No Oracle SQL dump file found in {ORACLE_INPUTS_DIR}!")
+        logger.info(f"Please place your Oracle SQL dump file in: {ORACLE_INPUTS_DIR} (for example oracle_master_ddl.sql)")
         return False
 
     target_sql = master_files[0]

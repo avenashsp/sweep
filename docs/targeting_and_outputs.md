@@ -7,7 +7,7 @@ Every step - Oracle 01-08, VSAM 01-07, `run-all` and the layer commands - unders
 | Flag | Meaning |
 |---|---|
 | `--tables a,b` | `SCHEMA.TABLE` or a bare table name, case-insensitive. A bare name matches that table in every schema. |
-| `--schemas s1,s2` | Schemas / owners. Aliases: `--owners` (Oracle steps), `--schema` (VSAM Step 07). |
+| `--schemas s1,s2` | Schemas / owners. Aliases: `--owners` (Oracle steps), `--schema` (VSAM Step 08). |
 | `--exclude-tables a,b` | Same syntax as `--tables`; an excluded table is never selected. |
 | `--file` / `--filename` | An S3 file (full URI, key suffix or file name) for the steps that work on S3 files: Oracle 02, 03, 06; VSAM 02, 03, 06. |
 | `--company` | VSAM company tokens. |
@@ -21,7 +21,7 @@ New in 6.0.0: Oracle 05 and 07 accept `--tables`; VSAM 01 has `--copybook`; VSAM
 
 A run **without any filter is a full run**; a run with filters is a **targeted run**.
 
-Notes: VSAM `--schemas` in Step 06 selects the files that load into those schemas; each selected file is still loaded completely (all destination schemas). VSAM Step 02 processes all sources that feed the same shared table together so their columns stay unified.
+Notes: VSAM `--schemas` in Step 07 selects the files that load into those schemas; each selected file is still loaded completely (all destination schemas). VSAM Step 02 processes all sources that feed the same shared table together so their columns stay unified.
 
 ## 2. Merge-safe outputs
 
@@ -41,7 +41,7 @@ Layer-dependent outputs (generated DDL) live under per-layer folders (`outputs/<
 
 ## 3. Log tables
 
-> **6.1.0:** every load attempt (Oracle / VSAM Step 06 and `promote`) is also one append-only row of `sweep_ctl.load_history`, written in the load transaction (failed attempts get a FAILED row). Oracle Step 08, VSAM Step 07 and `validate` compare each table with it (`count == rows_before + sum(rows_inserted)`; a keyless VSAM table with its latest snapshot). FE rules from `fwd_ddl/` (`ignore-column`, `rename-column`, `default-column`, `skip-table`) apply to the targeted loads too. See [fwd_ddl.md](fwd_ddl.md).
+> **6.1.0:** every load attempt (Oracle Step 06 / VSAM Step 07 and `promote`) is also one append-only row of `sweep_ctl.load_history`, written in the load transaction (failed attempts get a FAILED row). Oracle Step 08, VSAM Step 08 and `validate` compare each table with it (`count == rows_before + sum(rows_inserted)`; a keyless VSAM table with its latest snapshot). FE rules from `fwd_ddl/` (`ignore-column`, `rename-column`, `default-column`, `skip-table`) apply to the targeted loads too. See [fwd_ddl.md](fwd_ddl.md).
 
 | Table | Key | Content |
 |---|---|---|

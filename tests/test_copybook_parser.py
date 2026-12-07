@@ -9,12 +9,13 @@ from track_vsam.vsam_01_extract_copybooks import parse_copybook_with_keys
 DATA = Path(__file__).parent / "data" / "copybooks"
 
 
-def fields(name):
-    return parse_copybook_with_keys(DATA / name)
+def fields(name, pkeys=None):
+    """pkeys = the `pkey` cell of the copybook_mapping sheet (7.6.0); no pkey = no key field."""
+    return parse_copybook_with_keys(DATA / name, pkeys=pkeys or [])
 
 
 def test_fixed_format_with_sequence_numbers_and_change_tags():
-    f = fields("MXSOPTO.txt")
+    f = fields("MXSOPTO.txt", ["mxsopto_agile_bank", "mxsopto_broker_account"])
     names = [x["field_name"] for x in f]
     assert names == [
         "MXSOPTO-AGILE-BANK", "MXSOPTO-BROKER-ACCOUNT", "MXSOPTO-FROM-PRODUCT-CUSIP", "MXSOPTO-TO-PRODUCT-CUSIP",
@@ -27,7 +28,7 @@ def test_fixed_format_with_sequence_numbers_and_change_tags():
 
 
 def test_pseudo_text_names_comp3_and_digit_leading_fields():
-    f = fields("USA090.txt")
+    f = fields("USA090.txt", ["usa090_korg", "usa090_kaaccount"])
     by = {x["field_name"]: x for x in f}
     assert list(by)[:3] == ["USA090-KORG", "USA090-KAACCOUNT", "USA090-KRPT"]
     assert [x["field_name"] for x in f if x["is_key"]] == ["USA090-KORG", "USA090-KAACCOUNT"]
@@ -38,18 +39,18 @@ def test_pseudo_text_names_comp3_and_digit_leading_fields():
     assert ":" not in "".join(by)
 
 
-def test_multiline_value_clause_and_key_groups():
-    f = fields("NEXTMODEL.txt")
+def test_multiline_value_clause_and_the_key_is_only_what_pkey_names():
+    f = fields("NEXTMODEL.txt", ["next_model_type", "next_model_bank", "next_model_read_cusip"])
     by = {x["field_name"]: x for x in f}
-    assert by["NEXT-MODEL-TYPE"]["is_key"] and by["NEXT-MODEL-BANK"]["is_key"]
-    assert by["NEXT-MODEL-READ-CUSIP"]["is_key"]                       # under NEXT-MODEL-READ-KEY
+    assert by["NEXT-MODEL-TYPE"]["is_key"] and by["NEXT-MODEL-BANK"]["is_key"] and by["NEXT-MODEL-READ-CUSIP"]["is_key"]
     assert not by["NEXT-MODEL-MAX-MODEL"]["is_key"]
+    assert not any(x["is_key"] for x in fields("NEXTMODEL.txt"))        # a KEY group is no longer detected: no pkey, no key
     assert by["NEXT-MODEL-REST-OF-RECORD"]["sql_type"] == "varchar(2836)"
     assert sum(1 for x in f if x["is_filler"]) == 1
 
 
 def test_redefines_is_skipped_and_numeric_sequence_columns_are_removed():
-    f = fields("MXSDEBIT.txt")
+    f = fields("MXSDEBIT.txt", ["mxs_key"])
     names = [x["field_name"] for x in f]
     assert names[0] == "MXS-KEY" and "MXS-COUNTER-ARRAY-R_1" not in names       # REDEFINES not duplicated
     assert [n for n in names if n.startswith("MXS-DEBIT-CNT")] == [f"MXS-DEBIT-CNT{i}" for i in range(6)]

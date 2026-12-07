@@ -1,16 +1,10 @@
 #!/usr/bin/env python3
 """
 =============================================================================
-track_vsam/vsam_05_apply_ddl.py - Step 05: Apply the DDL (tables and primary keys)
+track_vsam/vsam_05_apply_ddl.py - Step 05: Apply the DDL (tables only)
 =============================================================================
-Applies the control schema (sweep_ctl), creates the target tables from Step 04 and then applies the copybook primary keys
-(the Step 04 key fragments). Step 06 only loads data: it never creates a table and never adds a key.
-
-Two modes (see track_vsam/common_pk.py):
-  default      a key is applied only when Step 03 found that the data can carry it; otherwise the table gets NO key (PK_SKIPPED)
-               and Step 06 refuses that source
-  --force-pk   every copybook key is applied regardless of the data; Step 06 then loads the eligible records and rejects the
-               key violations to sweep_ctl.load_rejects
+Applies the control schema (sweep_ctl, sweep_meta) and creates the target tables from Step 04. No primary key is created here: keys are Step 06
+(apply-obj), which is optional - skip it and every table stays keyless.
 
 Generates:
   - reports/vsam/<db>_vsam_05_apply_ddl_report_<ts>.xlsx
@@ -28,8 +22,6 @@ from engine.core.sweep_common import (
 )
 
 from engine.core.sweep_common import layer_dir
-from engine.pipeline.sweep_objlog import log_objects
-from track_vsam.common_pk import apply_primary_keys
 from engine.core.sweep_ddlfrag import FragmentStore
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from engine.evolution.sweep_fwd_ddl import load_fe_changes
@@ -41,9 +33,6 @@ logger = get_logger("vsam_05_apply_ddl", "vsam_05_apply_ddl")
 def main():
     parser = argparse.ArgumentParser(description="Step 05: Apply pre-load DDL (tables only, no PK) to PostgreSQL.")
     parser.add_argument("--skip-meta", action="store_true", help="Skip re-deploying sweep_meta.sql control schema")
-    parser.add_argument("--force-pk", action="store_true",
-                        help="Apply EVERY copybook primary key, whatever Step 03 found about the data (default: a key whose data cannot carry it is not applied). "
-                             "Step 06 --force-pk then loads the eligible records and rejects the key violations")
     parser.add_argument("--bg", action="store_true", help="Run in background")
     add_targeting_args(parser)
     add_layer_arg(parser)
@@ -92,6 +81,7 @@ def main():
         for sc in sorted({sc for sc, _ in picked}):
             run_psql(store.script_for(sc, "pre", [t for s_, t in picked if s_ == sc]))
         logger.info(f"[+] {len(picked)} target table(s) provisioned.")
+        done_targets = list(picked)
     else:
         ddl_file = (
             VSAM_GEN_DDL_DIR / "vsam_04_all.sql" if (VSAM_GEN_DDL_DIR / "vsam_04_all.sql").exists() else
@@ -109,21 +99,7 @@ def main():
         logger.info(f"Executing table DDL: {ddl_file}...")
         run_psql(ddl_file, is_file=True)
         logger.info("[+] Target tables and schemas provisioned.")
-    # 3. Primary keys: the copybook key of every table that has one (Step 04 fragment). Default: only where Step 03 found the data can carry it.
-    done_targets = [(sc, t) for sc, t in (picked if use_fragments else known) if not fe.table_dropped(sc, t)]
-    pk_results = apply_primary_keys(store, done_targets, force_pk=args.force_pk)
-    for r in pk_results:
-        if r["status"] == "APPLIED":
-            logger.info(f"Applied primary key to {r['schema']}.{r['table']}")
-        elif r["status"] == "PK_SKIPPED":
-            logger.warning(f"PK_SKIPPED {r['schema']}.{r['table']}: {r['message']} (no key applied; use --force-pk to apply it anyway)")
-        elif r["status"] == "FAILED":
-            logger.error(f"FAILED {r['schema']}.{r['table']}: {r['message']}")
-    pk_failed = [r for r in pk_results if r["status"] == "FAILED"]
-    # every key of the run (applied, already there, skipped, failed) goes to sweep_ctl.object_log
-    log_objects([{"object_type": "PK", "schema": r["schema"], "name": f"pk_{r['table']}", "table_schema": r["schema"], "table_name": r["table"], "stage": "pk",
-                  "status": "SKIPPED_ALREADY_EXISTS" if r["status"] == "EXISTS" else r["status"], "message": r["message"]} for r in pk_results],
-                "vsam", layer.name if layer is not None else None)
+        done_targets = [(sc, t) for sc, t in (picked if use_fragments else known) if not fe.table_dropped(sc, t)]
 
     # 4. Catalog verification
     logger.info("Verifying provisioned tables in PostgreSQL catalog...")
@@ -145,7 +121,6 @@ def main():
     VSAM_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     generate_excel_report(report_file, {
         "ProvisionedTables": res,
-        "PrimaryKeys": pk_results or [{"schema": "", "table": "", "status": "no copybook keys", "message": ""}],
     })
 
     logger.info(f"Target Provisioning Complete: {len(res)} tables verified in catalog.")
@@ -153,17 +128,11 @@ def main():
 
     in_db = {(r["schema"], r["table"]) for r in res}
     applied_tables = [(sc, t) for sc, t in done_targets if (sc, t) in in_db]
-    in_place = sum(1 for r in pk_results if r["status"] in ("APPLIED", "EXISTS"))
     summary = [("schemas applied", len({sc for sc, _ in applied_tables})),
-               ("tables applied", len(applied_tables)),
-               ("PKs applied", in_place)]
-    skipped_pk = sum(1 for r in pk_results if r["status"] == "PK_SKIPPED")
-    if skipped_pk:
-        summary.append(("PKs not applied (the data cannot carry the key; --force-pk applies them)", skipped_pk))
-    if pk_failed:
-        summary.append(("PKs failed", len(pk_failed)))
+               ("tables applied", len(applied_tables))]
     log_summary(logger, f"VSAM step 5 ({Path(__file__).name})", summary)
-    return not pk_failed
+    logger.info("Primary keys are created by Step 06 (python3 sweep.py vsam apply-obj); skip it and every table stays keyless.")
+    return True
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 =============================================================================
-track_vsam/vsam_07_validate.py - Step 07: End-to-End Validation & Parity Audit
+track_vsam/vsam_08_validate.py - Step 08: End-to-End Validation & Parity Audit
 =============================================================================
 Performs comprehensive post-migration validation:
   1. Row Count Validation: source file estimated rows vs PostgreSQL exact counts.
@@ -13,7 +13,7 @@ Performs comprehensive post-migration validation:
   6. S3 File Reconciliation: S3 planned files vs sweep_ctl.vsam_load_log.
 
 Generates:
-  - reports/vsam/<db>_vsam_07_validate_report_<ts>.xlsx
+  - reports/vsam/<db>_vsam_08_validate_report_<ts>.xlsx
     Sheets: RowCounts | ColumnAudit | TypeAudit | PKAudit | FileReconciliation
 =============================================================================
 """
@@ -38,7 +38,7 @@ from track_vsam.common_colmap import effective_columns_meta
 from track_vsam.common_mapping import resolve_type_overrides
 from track_vsam.vsam_common import OUT, load_csv_safe, read_json
 
-logger = get_logger("vsam_07_validate", "vsam_07_validate")
+logger = get_logger("vsam_08_validate", "vsam_08_validate")
 
 AUDIT_REQUIRED = set(sweep_audit.AUDIT_NAMES)      # the six canonical audit columns
 
@@ -71,7 +71,7 @@ def cb_sql_base(sql_type):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Step 07: Comprehensive VSAM migration validation.")
+    parser = argparse.ArgumentParser(description="Step 08: Comprehensive VSAM migration validation.")
     parser.add_argument("--exact-counts", action="store_true", help="Perform exact count(*) queries on target tables")
     parser.add_argument("--bg", action="store_true", help="Run in background")
     add_targeting_args(parser, schemas="--schema", company=True)
@@ -81,7 +81,7 @@ def main():
     ensure_layer(args, logger)
 
     logger.info("=" * 75)
-    logger.info("SWEEP VSAM MIGRATION - STEP 07: VALIDATION & PARITY AUDIT")
+    logger.info("SWEEP VSAM MIGRATION - STEP 08: VALIDATION & PARITY AUDIT")
     logger.info("=" * 75)
 
     # Load Step 02 load matrix
@@ -133,7 +133,7 @@ def main():
     for r in lm.itertuples():
         fname = getattr(r, fname_col, "")
         done_key = f"{r.full_path}|{r.target_schema}"
-        # Files without a schema column are routed 100% to the fallback 'bcs' schema (Step 06 rule), so a
+        # Files without a schema column are routed 100% to the fallback 'bcs' schema (Step 07 rule), so a
         # 'bcs' load-log row also counts as the file having been loaded.
         l_info = loaded_map.get(done_key) or loaded_map.get(f"{r.full_path}|bcs", {})
         recon.append({
@@ -325,7 +325,7 @@ def main():
         elif not expected_pk:
             pk_status = "KEYLESS_OK"                       # no key expected (a source without a copybook key) and none present: correct, not an issue
         else:
-            pk_status = "TABLE_UNCONSTRAINED (NO_PK)"      # a key was expected and is missing
+            pk_status = "KEYLESS_NOT_APPLIED"              # a key is planned but Step 06 (apply-obj) did not apply it (skipped, or the data could not carry it): loaded keyless, not an error
 
         pk_audit_rows.append({
             "schema": schema, "table": table,
@@ -357,7 +357,7 @@ def main():
         if st:
             r["match"] = st
     for r in pk_audit_rows:
-        if r["match"] not in ("OK", "ACTIVE_PK", "KEYLESS_OK") and fe.table_touched(r["schema"], r["table"]):
+        if r["match"] not in ("OK", "ACTIVE_PK", "KEYLESS_OK", "KEYLESS_NOT_APPLIED") and fe.table_touched(r["schema"], r["table"]):
             felog.add("FE_CHANGED", r["schema"], r["table"], file=fe.changed_tables[(r["schema"], r["table"])], was=r["match"],
                       detail="keys changed by an applied FE file")
             r["match"] = "FE_CHANGED"
@@ -378,7 +378,7 @@ def main():
     # Excel Report
     # ===========================================================================
     ts = get_timestamp()
-    report_file = VSAM_REPORTS_DIR / f"{get_db_name()}_vsam_07_validate_report_{ts}.xlsx"
+    report_file = VSAM_REPORTS_DIR / f"{get_db_name()}_vsam_08_validate_report_{ts}.xlsx"
     VSAM_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     generate_excel_report(report_file, {
         "FileReconciliation": recon,
@@ -395,10 +395,10 @@ def main():
 
     missing_cols = sum(1 for r in col_audit_rows if r["status"] not in ("OK",) + FE_STATUSES)
     type_mismatches = sum(1 for r in type_audit_rows if r["match"] not in ("OK", "AUDIT_NAME_CLASH") + FE_STATUSES)
-    pk_issues = sum(1 for r in pk_audit_rows if r["match"] not in ("OK", "ACTIVE_PK", "KEYLESS_OK") + FE_STATUSES)
+    pk_issues = sum(1 for r in pk_audit_rows if r["match"] not in ("OK", "ACTIVE_PK", "KEYLESS_OK", "KEYLESS_NOT_APPLIED") + FE_STATUSES)
     not_loaded = sum(1 for r in recon if r["load_status"] == "NOT_LOADED")
 
-    log_summary(logger, Path(__file__).name, [
+    log_summary(logger, f"VSAM step 8 ({Path(__file__).name})", [
         ('files reconciled', len(recon)),
         ('files NOT loaded', not_loaded),
         ('tables audited (load pairs + bcs fallback copies)', f"{len(row_count_rows)} ({n_load_pairs} load pairs + {len(row_count_rows) - n_load_pairs} bcs)"),

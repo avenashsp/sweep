@@ -70,7 +70,7 @@ Oct-11   2393632    oracle_03_type_gate      4m 28s         FINISHED
 Oct-12   2396817    oracle_06_load_data      7h 31m         FINISHED
 Oct-26   2198158    oracle_07_load_objects   1d 1h          STOPPED
 Oct-28   2247354    vsam_02_inventory        9h 13m         STOPPED
-Nov-01   2348514    vsam_06_load_data        3h 4m          STOPPED
+Nov-01   2348514    vsam_07_load_data        3h 4m          STOPPED
 Nov-04   2396587    oracle_05_apply_ddl      2m 33s         FINISHED
 ================================================================================
 ```
@@ -94,7 +94,7 @@ Progress      : 470/704 files (66.8%)           Runtime        : 3h 39m
 Volume        : 85.90/127.72 GB                 Committed Rows : 1.6 Billion
 Average Speed : ~18.7K rows/sec                 PID            : 61358
 -- VSAM TRACK -------------------------------------------------------------------------------
-Active Daemon : vsam_06_load_data               Status         : RUNNING (4 workers)
+Active Daemon : vsam_07_load_data               Status         : RUNNING (4 workers)
 Progress      : 911/2,881 files (31.6%)         Runtime        : 3h 57m
 Volume        : 125.25/50.62 GB                 Committed Rows : 8.3 Billion
 Average Speed : ~178 rows/sec                   PID            : 279890
@@ -127,12 +127,12 @@ bss01105.stg_statement_msg_rec_v                     25             1s          
 Real-time streaming log feed from worker threads and loaders:
 
 ```text
---- Tailing: SWEEPB_vsam_06_load_data_20261108_154430.log (last 40 lines; following with -f, Ctrl+C to exit) ---
-[2026-11-08 16:44:37] [INFO] [vsam_06_load_data] [SUCCESS] bss01115.stg_ftxref_v (FDICSWP_FINTEC...)
-[2026-11-08 16:44:55] [INFO] [vsam_06_load_data] [SUCCESS] bss01116.stg_ftxref_v (FDICSWP_FINTEC...)
-[2026-11-08 16:45:34] [INFO] [vsam_06_load_data] [SUCCESS] bss01104,bss01112.vsamkorg <- FDICSWP_FDIC_VSAMKORG_FLAT_20260901.csv.gz (1840221 rows, 24.1s)
-[2026-11-08 16:45:35] [ERROR] [vsam_06_load_data] [Worker 2] Load failed for FDICSWP_SWP_ACHFILE_FLAT_20260901.csv.gz: bcs.stg_achfile_v already contains rows and has no primary key. Refusing to TRUNCATE it without --force-truncate ...
-[2026-11-08 16:45:35] [INFO] [vsam_06_load_data] [FAILED] bcs.stg_achfile_v <- FDICSWP_SWP_ACHFILE_FLAT_20260901.csv.gz (0 rows, 0.1s)
+--- Tailing: SWEEPB_vsam_07_load_data_20261108_154430.log (last 40 lines; following with -f, Ctrl+C to exit) ---
+[2026-11-08 16:44:37] [INFO] [vsam_07_load_data] [SUCCESS] bss01115.stg_ftxref_v (FDICSWP_FINTEC...)
+[2026-11-08 16:44:55] [INFO] [vsam_07_load_data] [SUCCESS] bss01116.stg_ftxref_v (FDICSWP_FINTEC...)
+[2026-11-08 16:45:34] [INFO] [vsam_07_load_data] [SUCCESS] bss01104,bss01112.vsamkorg <- FDICSWP_FDIC_VSAMKORG_FLAT_20260901.csv.gz (1840221 rows, 24.1s)
+[2026-11-08 16:45:35] [ERROR] [vsam_07_load_data] [Worker 2] Load failed for FDICSWP_SWP_ACHFILE_FLAT_20260901.csv.gz: bcs.stg_achfile_v already contains rows and has no primary key. Refusing to TRUNCATE it without --force-truncate ...
+[2026-11-08 16:45:35] [INFO] [vsam_07_load_data] [FAILED] bcs.stg_achfile_v <- FDICSWP_SWP_ACHFILE_FLAT_20260901.csv.gz (0 rows, 0.1s)
 ```
 
 ---
@@ -185,7 +185,7 @@ The `GateSummary` sheet adds per-source detail: `company`, `source_file`, `versi
 
 ### 2.1b VSAM Step 02: Inventory Report and Column Mapping
 * **Path:** `track_vsam/reports/<db>_vsam_02_inventory_report_<timestamp>.xlsx` - sheets `Summary`, `FileInventory`, `LatestFileHeaders`, **`ColumnMapping`**; the same mapping is written to `track_vsam/outputs/vsam_02_column_map.csv`.
-* **`FileInventory`** adds: `key source` (`COPYBOOK`, `OVERRIDE`, `KORG_SHEET`, `COPYBOOK_UNMAPPED`, `NONE`), `candidate key (not applied)`, `mapped columns`, `review columns`, `unmapped columns`.
+* **`FileInventory`** adds: `key source` (`OVERRIDE`, `COPYBOOK`, `COPYBOOK_UNMAPPED`, `NONE`), `mapped columns`, `review columns`, `unmapped columns`.
 * **`ColumnMapping`** (one row per S3 header, plus one row per copybook column that is not in the file):
 
 | Column | Description |
@@ -203,8 +203,8 @@ Rows with status `REVIEW` or `UNMAPPED` are the ones to check; correct them in t
 
 ---
 
-### 2.2 VSAM Step 06: Ingestion Load Report
-* **Path:** `track_vsam/reports/<db>_vsam_06_load_data_report_<timestamp>.xlsx` (plus `track_vsam/outputs/<db>_vsam_06_load_log_<run_id>.csv`)
+### 2.2 VSAM Step 07: Ingestion Load Report
+* **Path:** `track_vsam/reports/<db>_vsam_07_load_data_report_<timestamp>.xlsx` (plus `track_vsam/outputs/<db>_vsam_07_load_log_<run_id>.csv`)
 * **Sheets:** `LoadSummary` (Master File Execution), `SchemaBreakdown` (Cross-Tabulation Matrix) and `RunOverview` (run id, task / success / failed counts, rows loaded and skipped, workers).
 
 #### Sheet 1: `LoadSummary` (17 Columns)
@@ -235,11 +235,11 @@ Cross-tabulates rows against schemas:
 
 ---
 
-### 2.3 VSAM Step 07 & Oracle Step 08: Validation Reports
+### 2.3 VSAM Step 08 & Oracle Step 08: Validation Reports
 
 > **6.1.0:** both reports gain the ledger check (`ledger_rows`, `ledger_status` = `LEDGER_MATCH` / `LEDGER_MISMATCH`, `ledger_note` in `Row_Count_Audit` / `RowCounts`; VSAM also a `Ledger` sheet) and an `FE_Changes` sheet listing the differences an applied FE file explains (`FE_ADDED` / `FE_CHANGED` / `FE_DROPPED`, they count as PASS and appear as such in the statuses). The Oracle executive summary has two new lines: the ledger and the FE-explained differences.
 * **Oracle:** `track_oracle/reports/<db>_oracle_08_validate_report_<timestamp>.xlsx` (11 tabs, `FE_Changes` is new in 6.1.0: `Executive_Summary`, `Schema_Comparison`, `Table_Comparison`, `Column_Comparison`, `Constraints_Comparison`, `Index_Comparison`, `Sequence_Comparison`, `Views_and_Triggers`, `Row_Count_Audit`, `Partitions` (7.0.0), `Discrepancies`). The step exits `0` only for a full-parity verdict.
-* **VSAM:** `track_vsam/reports/<db>_vsam_07_validate_report_<timestamp>.xlsx` (7 tabs: `FileReconciliation`, `RowCounts`, `ColumnAudit`, `TypeAudit`, `PKAudit`, `Ledger`, `FE_Changes`). The step exits `1` when files are not loaded, columns are missing or types mismatch.
+* **VSAM:** `track_vsam/reports/<db>_vsam_08_validate_report_<timestamp>.xlsx` (7 tabs: `FileReconciliation`, `RowCounts`, `ColumnAudit`, `TypeAudit`, `PKAudit`, `Ledger`, `FE_Changes`). The step exits `1` when files are not loaded, columns are missing or types mismatch.
 
 Includes side-by-side reconciliation of:
 - `Executive_Summary`: High-level counts, pass/fail status, and audit KPIs.
@@ -284,7 +284,7 @@ CREATE TABLE sweep_ctl.oracle_load_log (          -- vsam_load_log: same columns
 
 ## Step 06 reject reporting and end-of-step summary (v7.2.0)
 
-`track_oracle/reports/oracle_06_load_data_*.xlsx` and `track_vsam/reports/*_vsam_06_load_data_report_*.xlsx` have the sheets `Reject_Summary` (file, table, reason, detail, row count) and `Rejected_Rows` (record number, reason, detail, row as JSON, up to 10,000 rows; all rows are kept in `sweep_ctl.load_rejects`). Oracle's `File_Execution_Details` carries `load_level`, `load_path` (`fast bulk` / `staged` / `staged, chunked`), `rows_read`, `rows_inserted`, `rows_updated`, `rows_unchanged`, `rows_rejected`, `duplicates_dropped`; the VSAM `LoadSummary` carries `inserted`, `updated`, `unchanged`, `skipped recs`, `rejected by reason`, `duplicates dropped`.
+`track_oracle/reports/oracle_06_load_data_*.xlsx` and `track_vsam/reports/*_vsam_07_load_data_report_*.xlsx` have the sheets `Reject_Summary` (file, table, reason, detail, row count) and `Rejected_Rows` (record number, reason, detail, row as JSON, up to 10,000 rows; all rows are kept in `sweep_ctl.load_rejects`). Oracle's `File_Execution_Details` carries `load_level`, `load_path` (`fast bulk` / `staged` / `staged, chunked`), `rows_read`, `rows_inserted`, `rows_updated`, `rows_unchanged`, `rows_rejected`, `duplicates_dropped`; the VSAM `LoadSummary` carries `inserted`, `updated`, `unchanged`, `skipped recs`, `rejected by reason`, `duplicates dropped`.
 
 Every step ends its log with one compact summary block (a single log record, aligned, dotted leaders), for example:
 
@@ -310,7 +310,7 @@ Every step ends its log with one compact summary block (a single log record, ali
 
 | Object | Purpose |
 |---|---|
-| `sweep_ctl.load_history` | (ledger status `LEDGER_BASELINE_UNKNOWN` = informational: a fast-bulk load into a non-empty table, no empty-table baseline) append-only row per load attempt (Oracle / VSAM Step 06, promote): run id, track, layer, source (`s3` / `promote`), uri, table, status, rows read / inserted / updated / unchanged / rejected / duplicates, `rows_before` (ledger baseline), S3 metadata, message |
+| `sweep_ctl.load_history` | (ledger status `LEDGER_BASELINE_UNKNOWN` = informational: a fast-bulk load into a non-empty table, no empty-table baseline) append-only row per load attempt (Oracle / VSAM Step 07, promote): run id, track, layer, source (`s3` / `promote`), uri, table, status, rows read / inserted / updated / unchanged / rejected / duplicates, `rows_before` (ledger baseline), S3 metadata, message |
 | `sweep_ctl.fwd_ddl_log` / `fwd_ddl_changes` / `fwd_ddl_rules` | applied FE files (SHA-256, status), the catalog changes each file made, the loader rules from its pragmas |
 | `sweep_ctl.model_run_log` | one row per model run: status (`SUCCESS` / `FAILED` / `SKIPPED`), mode, exit code, log file, input sequences, result line, `ddl_capture` (the DDL the model ran, replayed by promote) |
 | `sweep_ctl.model_ddl_history` | DDL commands captured in a model session (event trigger `sweep_capture_ddl`), keyed by `<run_id>:<model>` (6.3.0) |
@@ -331,4 +331,4 @@ Every step ends its log with one compact summary block (a single log record, ali
 ## 7.4.2 summary changes
 
 * Oracle Step 05 `tables deployed in postgres` counts base tables of the layer manifest only (never `public`). Oracle Step 07 shows `objects applied (created)`, `statements re-applied (idempotent)`, `objects skipped (changed / dropped by FE files)` and lists every failed object under the block. Oracle Step 08 `columns audited` counts only Oracle-owned tables.
-* VSAM Step 01: `fields extracted (excluding FILLER)`; Step 02: `files in S3 (all dated copies)` and `sources discovered (latest copy of each)`; Step 07: `STEP 07` header, `tables audited (load pairs + bcs fallback copies)`, `PK issues` without keyless-on-purpose tables (`KEYLESS_OK` in the `PKAudit` sheet).
+* VSAM Step 01: `fields extracted (excluding FILLER)`; Step 02: `files in S3 (all dated copies)` and `sources discovered (latest copy of each)`; Step 08: `STEP 08` header, `tables audited (load pairs + bcs fallback copies)`, `PK issues` without keyless-on-purpose tables (`KEYLESS_OK` in the `PKAudit` sheet).

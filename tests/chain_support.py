@@ -30,7 +30,7 @@ def chain_env(pg_available, tmp_path, monkeypatch):
     dbs = {l: f"sweep_t{tag}_{l}" for l in LAYERS}
     for name in dbs.values():
         c.run_psql(f'CREATE DATABASE "{name}"', dbname="postgres")
-    meta = c.ORACLE_INPUTS_DIR / "sweep_meta.sql"
+    meta = c.SWEEP_META_SQL
     f = write_layers_file(tmp_path / "sweep_layers.json", dbs, gold={"lock_timeout": "1s"}, gold_backup={"lock_timeout": "1s"})
     monkeypatch.setattr(sl, "LAYERS_FILE", f)
     monkeypatch.setattr(order, "live_edges", lambda: {})

@@ -7,9 +7,8 @@ Parses all COBOL copybook (.txt) files from track_vsam/inputs/copybooks/ and
 extracts column metadata including name, PIC type, SQL type, length,
 and primary key identification.
 
-Key column detection rules:
-  - Any field whose PARENT group name contains '-KEY' or '-KEM' is a PK field.
-  - Single or composite keys are both supported.
+Key columns: the `pkey` column of the `copybook_mapping` sheet (vsam_master_mapping.xlsx) names the key fields of each copybook (comma, semicolon
+or + separated; single or composite). A blank `pkey` means the copybook has no key. Nothing is detected from the copybook text (KEY / KEM groups).
 
 Generates:
   - outputs/vsam/vsam_01_copybook_extracts.csv    (all fields)
@@ -35,7 +34,7 @@ from engine.core.sweep_merge import merge_csv
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from track_vsam.common_cobol import read_copybook_tree
 from track_vsam.common_config import COPYBOOK_DIR
-from track_vsam.vsam_common import field_lengths, is_key_group_or_field, norm_usage, OUT, sql_type
+from track_vsam.vsam_common import copybook_pkey_map, field_lengths, norm_usage, OUT, sql_type
 
 logger = get_logger("vsam_01_extract_copybooks", "vsam_01_extract_copybooks")
 
@@ -48,31 +47,30 @@ def _walk(node):
 USAGE_RX = re.compile(r"\b(COMPUTATIONAL-[1-5]|COMPUTATIONAL|COMP-[1-5]|COMP|BINARY|PACKED-DECIMAL)\b", re.I)
 
 
-def parse_copybook_with_keys(path):
+def parse_copybook_with_keys(path, pkeys=None):
     """
     Parse a COBOL copybook file. Returns list of field dicts with:
       name, pic, usage, sql_type, len_display, len_storage, is_key, is_filler
-    Key fields are those whose parent group or field name matches KEY/KEM conventions.
+    Key fields are the ones named in the `pkey` column of the copybook_mapping sheet for this copybook (`pkeys`; default: read from the sheet).
     Text handling (sequence areas, comments, :TAG: names, multi-line statements) lives in
     vsam.common_cobol.
     """
     root = read_copybook_tree(path)
     for node in _walk(root):
         node["usage"] = norm_usage(node["usage_raw"]) if node.get("usage_raw") else None
-        node["is_key_group"] = is_key_group_or_field(node.get("name", ""))
 
-    # Flatten: carry down key-group status from parent
-    def flat(nodes, parent_is_key=False):
+    if pkeys is None:
+        pkeys = copybook_pkey_map().get(Path(path).stem.upper(), [])
+    key_names = {norm_col(k) for k in pkeys}
+
+    def flat(nodes):
         for n in nodes:
             if n["redef"]:
                 continue
-            # This node is a key group, or its parent was a key group, or this elementary field is a key
-            is_key = parent_is_key or n["is_key_group"]
             for i in range(1, (n["occurs"] or 1) + 1):
                 sfx = f"_{i}" if n["occurs"] else ""
                 if n["children"]:
-                    # Pass key status down to children
-                    yield from flat(n["children"], parent_is_key=is_key)
+                    yield from flat(n["children"])
                 elif n["pic"] or n["usage"] in ("COMP-1", "COMP-2"):
                     ld, ls = field_lengths(n["pic"], n["usage"])
                     st = sql_type(n["pic"], n["usage"])
@@ -85,7 +83,7 @@ def parse_copybook_with_keys(path):
                         "sql_type": st,
                         "len_display": ld,
                         "len_storage": ls,
-                        "is_key": is_key and not is_fill,
+                        "is_key": (norm_col(n["name"] + sfx) in key_names or norm_col(n["name"]) in key_names) and not is_fill,
                         "is_filler": is_fill
                     }
 

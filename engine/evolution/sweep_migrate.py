@@ -16,7 +16,7 @@ Migration 1 (v6.0.0)
   * sweep_ctl.delta_registry, promote_log, schema_version and the sweep_delta schema
 
 CREATE TABLE IF NOT EXISTS does not add columns to an existing table, so every column that older versions of a table
-may lack is also added with ALTER TABLE ... ADD COLUMN IF NOT EXISTS. oracle|track_vsam/inputs/sweep_meta.sql creates the
+may lack is also added with ALTER TABLE ... ADD COLUMN IF NOT EXISTS. sweep_meta.sql (root folder) creates the
 same objects for a fresh install; a test keeps both in step.
 """
 from engine.core.sweep_common import get_logger, lit, query_db_dicts, run_psql, run_psql_script

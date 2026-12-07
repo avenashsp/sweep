@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [7.6.0] - 2026-12-07
+
+Ports the eight changes made in the fdicsweep repository (Oracle DDL parser, key sources, `sweep_meta.sql`, `check`, inputs, VSAM Step 06).
+
+### Added
+- **VSAM Step 06 `apply-obj`** (`python3 sweep.py vsam apply-obj`, alias `apply-pk`; `track_vsam/vsam_06_apply_obj.py`): creates the primary keys, optional. Targets: `--tables`, `--exclude` / `--exclude-tables`, `--schemas`, `--dry-run`, `--layer`. A key the data cannot carry (duplicates or NULLs in the key columns, a key column missing from the file, or `pk_error` from Step 03) is **not applied** (`PK_NOT_APPLIED`, a warning); the table stays keyless. Idempotent; every key is a row of `sweep_ctl.object_log` (track `vsam`, stage `pk`). `run-all` / `vsam run-all` take `--skip-apply-obj`; skipping Step 06 keeps every table keyless.
+- **`pkey` column of the `copybook_mapping` sheet** (`vsam_master_mapping.xlsx`) is the VSAM primary key: comma / `;` / `+` separated columns, copybook field names or table column names; blank = keyless. The `korg_overrides` sheet wins over `pkey`.
+- **Oracle DDL parser:** a quoted, schema-qualified column type (`"SYS"."XMLTYPE"`) is read as its last part (`XMLTYPE` -> `xml`); a column definition the parser cannot read is **logged as a warning** (never dropped silently); inline `PRIMARY KEY` / `UNIQUE` / `REFERENCES` become constraint rows (inline `NOT NULL` is a `NOT_NULL` entry applied by `load-obj --stage alter`).
+- **`sweep.py check`** lists the variables exported in the env file in use (`--layer X`: that layer's `env/sweep.X.env` only), without `PG*`, `AWS_*` and the S3 bucket variables; names containing PASSWORD, SECRET, TOKEN or CREDENTIAL are shown as `****`.
+
+### Changed
+- **VSAM steps renumbered (hard switch, no aliases):** 05 `apply-ddl` (tables only, no keys, no `--force-pk`), **06 `apply-obj`**, **07 `load-data`**, **08 `validate`**. Modules `vsam_07_load_data`, `vsam_07_pipeline`, `vsam_08_validate`; the load log CSV is `<db>_vsam_07_load_log_<run_id>.csv`.
+- **Load rules:** a table WITH a primary key loads only the valid records (upsert) and rejects `PK_BLANK` / `PK_SENTINEL` / `DUP_IN_FILE` / `ALL_NULL`; a table WITHOUT one loads all the data and rejects only the records that are entirely NULL / blank / sentinel / zero (`ALL_NULL`, now also for keyless tables). The keyed / keyless decision follows the key that exists in the table.
+- **Keys are never detected:** the copybook `KEY` / `KEM` group detection and the unique-column candidate discovery are removed (data discovery stays only in `--agile-mode infer`). Step 08 reports a planned but not applied key as `KEYLESS_NOT_APPLIED` (not an issue).
+- **One `sweep_meta.sql` in the repository root** (Oracle and VSAM); the name checks of Oracle Step 01 / 04 are gone; `check`, tests and docs follow.
+- **Inputs:** the Oracle dump is read from `track_oracle/inputs/oracle_master_ddl.sql` (no `oracle_dump` subfolder); the `inputs/` folders are no longer in the repository or in the package (`make_package.py`): add your inputs locally after cloning. Test inputs live in `tests/data/`.
+
+### Removed
+- `--force-pk` (Step 05 / 07, `run-all`) and the Step 03 `pk_error` refusal of a source in the loader; `is_key_group_or_field`, `resolve_file_key`, `find_unique_key_columns`; the `candidate key (not applied)` report column and the `KEY_CANDIDATE_NOT_APPLIED` issue.
+
+---
+
 ## [7.5.0] - 2026-12-03
 
 ### Added
