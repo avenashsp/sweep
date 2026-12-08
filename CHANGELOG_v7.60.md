@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [7.6.0] - 2026-12-07
+## [7.60] - 2026-12-07
 
 Ports the eight changes made in the fdicsweep repository (Oracle DDL parser, key sources, `sweep_meta.sql`, `check`, inputs, VSAM Step 06).
 

@@ -1,4 +1,4 @@
-"""7.6.0: `sweep.py check` lists the variables of the env file in use (layer file first); PG*, AWS_* and the buckets are hidden, secrets masked."""
+"""7.60: `sweep.py check` lists the variables of the env file in use (layer file first); PG*, AWS_* and the buckets are hidden, secrets masked."""
 import engine.core.sweep_common as c
 
 

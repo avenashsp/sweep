@@ -107,7 +107,7 @@ metadata, per-table DDL fragments) and leaves every other entry untouched; a run
 | 7 | `load-obj` (PK, indexes, FK, views, triggers) | `validate` |
 | 8 | `validate` | n/a |
 
-VSAM (7.6.0): Step 05 `apply-ddl` creates the tables (no keys); Step 06 `apply-obj` (optional) creates the primary keys named in the `pkey` column of the `copybook_mapping` sheet (or `korg_overrides`), for the tables you choose (`--tables`, `--exclude`); Step 07 `load-data` only loads data; Step 08 `validate`. Skip Step 06 (`run-all --skip-apply-obj`) and every table stays keyless. A key the data cannot carry (duplicates / NULLs) is not applied. With a key: only valid records are loaded and upserted, the rest is rejected; without a key: all data is loaded and only the records that are entirely NULL / sentinel / zero are rejected.
+VSAM (7.60): Step 05 `apply-ddl` creates the tables (no keys); Step 06 `apply-obj` (optional) creates the primary keys named in the `pkey` column of the `copybook_mapping` sheet (or `korg_overrides`), for the tables you choose (`--tables`, `--exclude`); Step 07 `load-data` only loads data; Step 08 `validate`. Skip Step 06 (`run-all --skip-apply-obj`) and every table stays keyless. A key the data cannot carry (duplicates / NULLs) is not applied. With a key: only valid records are loaded and upserted, the rest is rejected; without a key: all data is loaded and only the records that are entirely NULL / sentinel / zero are rejected.
 
 VSAM datatypes (7.4.0, raw bronze): the type of a column always comes from the matched copybook field (`PIC X(n)`, plain `PIC 9(n)` / `S9(n)` and packed `S9(n) COMP-3` integers -> `varchar(n)`, leading zeros kept; packed `COMP-3` and zoned digits with a decimal part -> `numeric(p+s, s)`; binary `COMP` -> `smallint` / `integer` / `bigint` / `numeric(p,0)`; `COMP-1` / `COMP-2` -> `real` / `double precision`; edited pictures -> `text`); the data only widens a `varchar(n)` to the longest value + 2, promotes a big `COMP` to `bigint` and sets a `POSSIBLE_BYTEA` review flag; there is no date / timestamp conversion (do it in silver); the `type_overrides` sheet wins over both. `--agile-mode cpy|infer` (env `SWEEP_AGILE_MODE`, Steps 02-04) controls the AGILETIC source company: `cpy` (default) = like every other company, `infer` = copybook ignored (columns, types and key from the file, the key applied as `AUTO_DISCOVERED`). Details: docs/commands_vsam.md.
 
@@ -163,4 +163,4 @@ python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ 
 - [Targeted runs, merge-safe outputs, log tables](docs/targeting_and_outputs.md)
 - [Flag and environment reference](docs/flag_arguments.md)
 - [Sample outputs](docs/sweep_outputs.md)
-- [Changelog](CHANGELOG_v7.6.0.md)
+- [Changelog](CHANGELOG_v7.60.md)

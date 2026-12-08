@@ -10,7 +10,7 @@ DATA = Path(__file__).parent / "data" / "copybooks"
 
 
 def fields(name, pkeys=None):
-    """pkeys = the `pkey` cell of the copybook_mapping sheet (7.6.0); no pkey = no key field."""
+    """pkeys = the `pkey` cell of the copybook_mapping sheet (7.60); no pkey = no key field."""
     return parse_copybook_with_keys(DATA / name, pkeys=pkeys or [])
 
 

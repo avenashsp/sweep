@@ -300,7 +300,7 @@ def test_vsam_bronze_loader_has_no_fe_rules_unknown_column_fails_and_dry_run_say
     assert run(d, env, "vsam_07_load_data", check=False).returncode != 0
 
 
-# ================================================================ 7.6.0: Step 05 tables, Step 06 keys (apply-obj), Step 07 loads, the end-of-log summaries
+# ================================================================ 7.60: Step 05 tables, Step 06 keys (apply-obj), Step 07 loads, the end-of-log summaries
 import re  # noqa: E402
 
 import engine.core.sweep_common as sc  # noqa: E402

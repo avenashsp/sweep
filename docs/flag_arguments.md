@@ -256,7 +256,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 
 ---
 
-### Step 06: Apply Primary Keys (`apply-obj`, new in 7.6.0)
+### Step 06: Apply Primary Keys (`apply-obj`, new in 7.60)
 * **Script:** `track_vsam/vsam_06_apply_obj.py`
 * **CLI:** `python3 sweep.py vsam apply-obj` *(alias: `apply-pk`)*
 

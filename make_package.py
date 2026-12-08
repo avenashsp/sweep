@@ -33,7 +33,7 @@ PYTHON = 'python3 -c "import zipfile,re,base64,glob,os;d=sorted(glob.glob(\'fdic
 
 
 EXCLUDE_DIRS = ("tests",)          # tracked folders that are NOT put into the package (the repository itself still has them)
-EXCLUDE_NAMES = ("inputs",)        # a folder of this name anywhere is never packaged (input files are added locally; 7.6.0)
+EXCLUDE_NAMES = ("inputs",)        # a folder of this name anywhere is never packaged (input files are added locally; 7.60)
 
 
 def excluded(path):

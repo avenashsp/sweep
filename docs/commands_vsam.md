@@ -203,7 +203,7 @@ Each match carries a score and a status: **ACCEPTED** (score >= 0.70, exact, ove
 The default can also be set with `VSAM_TBL_COL`. The choice is stored in `track_vsam/outputs/vsam_02_column_map.csv`, which Steps 03, 04, 07 and 08 read, so they cannot disagree. Switching later means re-running Steps 02-05 on fresh tables (existing tables are not renamed).
 
 #### Keys
-Since 7.6.0 the key is **written by a person**: the `pkey` column of the `copybook_mapping` sheet of `vsam_master_mapping.xlsx` (blank = keyless), or the `korg_overrides` sheet of `vsam_master_overrides.xlsx`, which wins over `pkey`. The copybook `KEY` / `KEM` groups are not read and unique columns are no longer discovered (only `--agile-mode infer` discovers keys from the data). Every key column must be an ACCEPTED match of the file; otherwise the key is dropped and reported (`KEY_COLUMN_*`). Step 04 plans the key, **Step 06 (`apply-obj`) creates it**. Tables without a key are replaced by each new snapshot (see Step 07).
+Since 7.60 the key is **written by a person**: the `pkey` column of the `copybook_mapping` sheet of `vsam_master_mapping.xlsx` (blank = keyless), or the `korg_overrides` sheet of `vsam_master_overrides.xlsx`, which wins over `pkey`. The copybook `KEY` / `KEM` groups are not read and unique columns are no longer discovered (only `--agile-mode infer` discovers keys from the data). Every key column must be an ACCEPTED match of the file; otherwise the key is dropped and reported (`KEY_COLUMN_*`). Step 04 plans the key, **Step 06 (`apply-obj`) creates it**. Tables without a key are replaced by each new snapshot (see Step 07).
 
 ```bash
 # Standard discovery and inventory mapping
@@ -301,7 +301,7 @@ python3 -m track_vsam.vsam_04_generate_ddl --execute
 ---
 
 ### Step 05: Apply Table DDL (`apply-ddl`)
-Deploys `sweep_meta.sql` (from the repository root: `sweep_ctl`, `sweep_delta`, `sweep_stage` and `sweep_meta`) and provisions all target schemas and **tables** in PostgreSQL from the Step 04 table fragments (`track_vsam/outputs/gen_ddl/all_tables.sql`). Since 7.6.0 Step 05 creates **no keys**: primary keys are created by Step 06 (`apply-obj`), and Step 07 only loads data.
+Deploys `sweep_meta.sql` (from the repository root: `sweep_ctl`, `sweep_delta`, `sweep_stage` and `sweep_meta`) and provisions all target schemas and **tables** in PostgreSQL from the Step 04 table fragments (`track_vsam/outputs/gen_ddl/all_tables.sql`). Since 7.60 Step 05 creates **no keys**: primary keys are created by Step 06 (`apply-obj`), and Step 07 only loads data.
 
 Idempotent. `--tables`, `--schemas`, `--dry-run` and `--layer` work as for every step; gold and gold_backup refuse the step without `--allow-ddl`.
 
@@ -328,7 +328,7 @@ python3 -m track_vsam.vsam_05_apply_ddl
 ---
 
 ### Step 06: Apply Primary Keys (`apply-obj`)
-**New in 7.6.0, optional.** Creates the primary keys of the tables Step 05 made. The keys come from:
+**New in 7.60, optional.** Creates the primary keys of the tables Step 05 made. The keys come from:
 
 1. the `korg_overrides` sheet of `vsam_master_overrides.xlsx` (**wins** over the copybook key), or
 2. the **`pkey` column of the `copybook_mapping` sheet** of `vsam_master_mapping.xlsx` (one row per copybook; columns separated by comma, `;` or `+`; copybook field names or table column names). A **blank `pkey` means the table is keyless**.
@@ -367,7 +367,7 @@ Per file, inside one `BEGIN ... COMMIT`:
 5. row-count check `read = inserted + updated + unchanged + rejected + duplicates`, otherwise the file rolls back;
 6. rejected rows go to `sweep_ctl.load_rejects`, the `sweep_ctl.vsam_load_log` rows (with the S3 metadata) are written and the applied delta is registered, `COMMIT`.
 
-**Keys (7.6.0).** The loader follows the key that exists in the table: Step 06 (`apply-obj`) creates it, Step 07 never creates a table or a key. A table that does not exist fails with "run Step 05 first".
+**Keys (7.60).** The loader follows the key that exists in the table: Step 06 (`apply-obj`) creates it, Step 07 never creates a table or a key. A table that does not exist fails with "run Step 05 first".
 * **Table has a primary key:** only the **valid** records are loaded and upserted; every record that violates the key is **rejected to `sweep_ctl.load_rejects`** (a blank / NULL / placeholder key column: `PK_BLANK` / `PK_SENTINEL`; an entirely empty record: `ALL_NULL`; a duplicate key inside the file: the **last** record wins and the earlier ones are `DUP_IN_FILE`). A file without a key column fails.
 * **Table has no primary key** (Step 06 skipped, the table excluded, no `pkey`, or the data could not carry the key): **all** the data is loaded (snapshot replace) and only the records that are **entirely NULL / blank / sentinel / zero** are rejected (`ALL_NULL`). Duplicates are kept.
 * `--force-pk` and the Step 03 `pk_error` refusal are gone.

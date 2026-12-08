@@ -1,4 +1,4 @@
-"""7.6.0: Step 01 reads quoted schema-qualified types, inline PRIMARY KEY / UNIQUE / REFERENCES and warns about a column it cannot read."""
+"""7.60: Step 01 reads quoted schema-qualified types, inline PRIMARY KEY / UNIQUE / REFERENCES and warns about a column it cannot read."""
 import track_oracle.oracle_01_extract_mtd as m
 
 DDL = '''CREATE TABLE "A"."T" (

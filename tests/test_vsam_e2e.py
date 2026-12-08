@@ -303,7 +303,7 @@ def test_vsam_loads_write_history_and_step_7_checks_the_ledger(repo):
 
 
 def test_step_6_logs_every_primary_key_in_the_object_log(repo):
-    """7.6.0: VSAM Step 06 (apply-obj) writes one sweep_ctl.object_log row per key (track vsam, stage pk), skipped ones too; a re-run logs them as already existing."""
+    """7.60: VSAM Step 06 (apply-obj) writes one sweep_ctl.object_log row per key (track vsam, stage pk), skipped ones too; a re-run logs them as already existing."""
     repo_dir, data, env = repo
     write_snapshot(data, "20240101", "A", range(1, 4), "x", 2)
     run_steps(repo_dir, env, STEPS[:6])

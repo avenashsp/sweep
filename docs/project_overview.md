@@ -70,7 +70,7 @@ VSAM files always have a header row, but its names and column order differ from 
 - **KORG Segregation Rule**: When a file has no copybook but a `korg` column is present, columns and types are inferred directly from data, key columns are auto-discovered sequentially, and records are segregated by `korg` trailing digits into active company schemas (unmatched/sentinels to `bcs`).
 - **Active Schema Cross-Routing**: If a record contains an active schema identifier from Agiletics (even if not explicitly mapped to that file, e.g. FDIC file containing `110` / `bss01110`), records route directly into that active schema. Inactive schemas and invalid sentinel values route to `bcs`.
 
-### 5. Keys (7.6.0)
+### 5. Keys (7.60)
 - A key becomes a primary key only when it is written in the `pkey` column of `copybook_mapping` or in `korg_overrides` (every key column an ACCEPTED match); nothing is detected from the copybook KEY groups or from the data (except `--agile-mode infer`).
 - A key that cannot be applied (duplicates / NULLs in the data, key columns missing from the file) is reported by Step 03 (`PK_ERROR`) and **not applied** by Step 06: the table is loaded keyless. A file without a copybook is loaded without a key.
 - For the **AGILETIC** source company the default `--agile-mode cpy` handles it like every other company (columns, key, types from the copybook); `--agile-mode infer` ignores the copybook (columns = headers, types inferred, key = `korg_overrides` row or the unique combination found in the data, applied as `AUTO_DISCOVERED(n)` after review). Steps 02-04 must use the same mode (7.2.0).
@@ -211,7 +211,7 @@ sweep/
 │   ├── fwd_ddl.md               # FE SQL files: fwd-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM06, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v7.6.0.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v7.60.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`
