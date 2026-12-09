@@ -97,8 +97,8 @@ If the target table was **empty** before the load (a Day-1 style load) or `--ful
 ## 4. `promote` - moving data one hop
 
 ```
-python3 sweep.py promote --from <layer> --to <layer> [--tables a,b] [--full] [--dry-run] [--workers N] [--transport auto|program|stream]
-python3 sweep.py promote --status [--tables ...] [--limit N]
+python3 sweep.py promote --from <layer> --to <layer> [--tables a,b] [--schemas s1,s2] [--full] [--dry-run] [--workers N] [--transport auto|program|stream]
+python3 sweep.py promote --status [--tables ...] [--schemas ...] [--limit N]
 python3 sweep.py promote --purge [--dry-run]
 ```
 
@@ -124,8 +124,10 @@ python3 sweep.py promote --purge [--dry-run]
 ## 5. `chain`
 
 ```
-python3 sweep.py chain [--until bronze|silver|models|gold_backup|gold] [--skip-models] [--models a,b] [--force-models] [--allow-ddl] [--tracks oracle,vsam] [--skip-load] [--workers N] [--tables ...] [--dry-run]
+python3 sweep.py chain [--until bronze|silver|models|gold_backup|gold] [--skip-models] [--models a,b] [--force-models] [--allow-ddl] [--tracks oracle,vsam] [--skip-load] [--workers N] [--tables ...] [--schemas ...] [--dry-run]
 ```
+
+**One schema (8.02).** `--schemas s1,s2` (aliases `--owners`, `--schema`; case-insensitive, combines with `--tables`) narrows `promote`, `promote --status` and `chain` to every table of those schemas; a schema that is not in the target manifest is an error before anything moves. In `chain` it also limits the bronze loads (`oracle load-data` / `vsam load-data --schemas`): when the schema belongs to one track only, name it with `--tracks` (the other track would refuse an unknown schema). `chain` still checks manifest completeness of the whole layer and runs the data models unless `--skip-models` is given. Example for one schema all the way: `python3 sweep.py chain --until gold --schemas BSS01001 --tracks oracle --skip-models`, or `--skip-load` when bronze is already loaded.
 
 The order of a Day-2 run, **stopping at the first failure**:
 

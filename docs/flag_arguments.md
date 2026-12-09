@@ -403,8 +403,8 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 
 | Command | Flags |
 | :--- | :--- |
-| `promote` | `--from L`, `--to L`, `--tables`, `--full`, `--dry-run`, `--workers N`, `--transport {auto,program,stream}`, `--status`, `--purge`, `--limit N`, `--ignore-pending-fwd`, `--ignore-model-status`, `--allow-ddl` (replay the DDL a data model ran in silver on gold backup / gold) |
-| `chain` | `--until {bronze,silver,models,gold_backup,gold}`, `--skip-models`, `--models a,b`, `--force-models`, `--allow-ddl`, `--tracks oracle,vsam`, `--skip-load`, `--workers N`, `--transport`, `--tables`, `--dry-run` |
+| `promote` | `--from L`, `--to L`, `--tables`, `--schemas` (alias `--owners`, `--schema`; 8.02), `--full`, `--dry-run`, `--workers N`, `--transport {auto,program,stream}`, `--status`, `--purge`, `--limit N`, `--ignore-pending-fwd`, `--ignore-model-status`, `--allow-ddl` (replay the DDL a data model ran in silver on gold backup / gold) |
+| `chain` | `--schemas` (8.02: one schema through every layer; limits the bronze loads too), `--until {bronze,silver,models,gold_backup,gold}`, `--skip-models`, `--models a,b`, `--force-models`, `--allow-ddl`, `--tracks oracle,vsam`, `--skip-load`, `--workers N`, `--transport`, `--tables`, `--dry-run` |
 | `fwd-ddl status` / `check` | `--layer L` (optional: all layers), `--allow-ddl` (check on gold / gold_backup) |
 | `fwd-ddl apply` | `--layer L` (required; silver, gold_backup or gold - bronze is refused), `--file F`, `--dry-run`, `--allow-data`, `--force`, `--allow-ddl` (required on gold / gold_backup) |
 | `fwd-ddl promote` | `--from L`, `--to L` (required; silver -> gold_backup -> gold), `--dry-run`, `--allow-data`, `--force`, `--allow-ddl` |

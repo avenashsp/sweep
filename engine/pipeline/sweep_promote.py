@@ -666,9 +666,9 @@ def check_hop(from_layer, to_layer):
     return src, tgt
 
 
-def select_rows(src, tgt, tables, logger_=logger):
-    """Manifest rows of the target (enabled) that the source layer also owns, narrowed by --tables."""
-    from engine.core.sweep_targeting import Selector, SelectorError, parse_table_ref
+def select_rows(src, tgt, tables, logger_=logger, schemas=None):
+    """Manifest rows of the target (enabled) that the source layer also owns, narrowed by --tables and --schemas."""
+    from engine.core.sweep_targeting import Selector, SelectorError, parse_table_ref, split_list
     all_rows = manifest_rows(tgt, kinds=KINDS)             # every kind, to validate the manifest and to resolve partition children to their parent
     tgt_rows = [r for r in all_rows if r["kind"] in DATA_KINDS]        # promote moves tables and partitioned parents only: data goes ONCE, through the parent
     if not tgt_rows:
@@ -688,7 +688,7 @@ def select_rows(src, tgt, tables, logger_=logger):
             resolved.append(t)
     tables = list(dict.fromkeys(resolved))
     src_keys = {(r["schema"], r["table"]) for r in read_manifest(src)}
-    sel = Selector(tables=[parse_table_ref(t) for t in (tables or [])])
+    sel = Selector(tables=[parse_table_ref(t) for t in (tables or [])], schemas={x.lower() for x in split_list(schemas)})
     try:
         sel.validate_tables([(r["schema"], r["table"]) for r in tgt_rows], what=f"the {tgt.name} manifest")
     except SelectorError as e:
@@ -715,15 +715,15 @@ def fwd_pending_between(src, tgt):
 
 
 def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, workers=4, transport=None, force_full_without_delta=False,
-            ignore_pending_fwd=False, ignore_model_status=False, allow_ddl=False, staging=None, staging_min_mb=None):
+            ignore_pending_fwd=False, ignore_model_status=False, allow_ddl=False, staging=None, staging_min_mb=None, schemas=None):
     """
-    Moves data one hop. Returns (results, exit_code). Tables are processed parent-first, level by level (all tables of a level
+    Moves data one hop (`schemas` / `tables` narrow it; every selected schema must be in the target manifest). Returns (results, exit_code). Tables are processed parent-first, level by level (all tables of a level
     finish before the next level starts, workers in parallel inside a level); every table is its own transaction.
     """
     from track_oracle.oracle_06_order import plan_levels
     from engine.evolution.sweep_migrate import LATEST_VERSION
     src, tgt = check_hop(from_layer, to_layer)
-    rows = select_rows(src, tgt, tables)
+    rows = select_rows(src, tgt, tables, schemas=schemas)
     if not ignore_pending_fwd and src.upstream is not None:   # schema first, then data: the FE files of an FE layer (silver ->) must be in the next layer. bronze has none
         pending = fwd_pending_between(src, tgt)
         if pending:
@@ -826,7 +826,7 @@ def write_promote_report(results, src, tgt, dry_run):
 # -----------------------------------------------------------------------------
 # status matrix, purge, chain
 # -----------------------------------------------------------------------------
-def promote_status(tables=None, limit=10):
+def promote_status(tables=None, limit=10, schemas=None):
     """
     The delta x layer status matrix: for every table the latest `limit` deltas with their state in each layer
     (SUCCESS = applied, FAILED = last attempt failed, BLOCKED = previous layer has not applied it, PENDING = can be promoted).
@@ -850,8 +850,8 @@ def promote_status(tables=None, limit=10):
             if r["seq"] not in ("", None) and r["status"] == "FAILED":
                 failures[(lay.name, r["s"], r["t"], int(r["seq"]))] = "FAILED"
     keys = sorted({(s, t, sq) for (_, s, t, sq) in reg})
-    from engine.core.sweep_targeting import Selector, parse_table_ref
-    sel = Selector(tables=[parse_table_ref(t) for t in (tables or [])])
+    from engine.core.sweep_targeting import Selector, parse_table_ref, split_list
+    sel = Selector(tables=[parse_table_ref(t) for t in (tables or [])], schemas={x.lower() for x in split_list(schemas)})
     per_table = defaultdict(list)
     for s, t, sq in keys:
         if sel.matches(s, t):
@@ -973,7 +973,7 @@ def _key_stage(layer, allow_ddl, dry_run):
 
 
 def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None, dry_run=False, skip_models=False, allow_ddl=False,
-              models_args=None, skip_objects=False, staging=None, staging_min_mb=None):
+              models_args=None, skip_objects=False, staging=None, staging_min_mb=None, schemas=None):
     """
     The order of a Day-2 run (schema first, then data, per layer):
       load bronze from S3 (raw, no FE files ever) -> data promote bronze -> silver -> fwd-ddl apply (silver) -> RUN THE DATA MODELS in silver ->
@@ -1046,7 +1046,7 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
             return EXIT_FAILED
         results, code = promote(src.name, tgt.name, tables=tables, dry_run=dry_run, workers=workers, transport=transport,
                                 ignore_pending_fwd=dry_run, ignore_model_status=skip_models or dry_run, allow_ddl=allow_ddl,
-                                staging=staging, staging_min_mb=staging_min_mb)
+                                staging=staging, staging_min_mb=staging_min_mb, schemas=schemas)
         if code != 0:
             logger.error(f"chain stopped at {tgt.name}: {src.name} -> {tgt.name} had failures (later layers are not touched)")
             return code

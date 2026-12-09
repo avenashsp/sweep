@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.02] - 2026-12-09
+
+### Added
+- **`--schemas` on `promote` and `chain`** (aliases `--owners`, `--schema`; case-insensitive; combines with `--tables`): moves every table of the named schema(s) one hop (`promote`) or through every layer (`chain`). A schema that is not in the target manifest stops the run before anything moves. `promote --status` takes it too. In `chain` the schema is also handed to the bronze loads (`oracle load-data` / `vsam load-data --schemas`); a schema that exists in one track only needs `--tracks oracle` or `--tracks vsam`. `chain` still checks manifest completeness of the whole layer and runs the data models unless `--skip-models` is given.
+- Tests in `tests/test_promote.py`: only the named schema moves (the other stays pending), list / case handling, `--tables` combination, unknown schema, `--status`, the CLI flags, and `chain` handing the schema to every hop.
+
+---
+
 ## [8.01] - 2026-12-09
 
 The env file becomes the central control file; one Oracle dump finder; the VSAM key plan.

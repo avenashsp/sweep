@@ -1,5 +1,6 @@
 """Delta capture in bronze and the promote chain bronze -> silver -> gold_backup -> gold (needs PostgreSQL; four temp databases)."""
 import subprocess
+import sys
 import time
 
 import pytest
@@ -7,7 +8,7 @@ import pytest
 import engine.core.sweep_common as c
 import engine.pipeline.sweep_layers as sl
 import engine.pipeline.sweep_promote as sp
-from chain_support import DELTA1, LAYERS, day1, psql, rows
+from chain_support import CUSTOMER, DELTA1, LAYERS, day1, psql, rows
 from conftest import write_layers_file
 
 pytestmark = pytest.mark.integration
@@ -649,3 +650,60 @@ def test_a_keyless_model_output_into_an_empty_target_is_a_plain_insert(chain_env
     by = {r["table"]: r for r in results}
     assert by["models.keyless"]["status"] == "SUCCESS" and by["models.keyless"]["inserted"] == 2, by
     assert rows(env, "gold_backup", "models.keyless", "id, total") == "1:1,2:2"
+
+
+# ---------------------------------------------------------------- 8.02: --schemas on promote and chain
+HR = ("CREATE SCHEMA IF NOT EXISTS hr; CREATE TABLE hr.staff (id int PRIMARY KEY, name text, qty int, modifieddate timestamp);"
+      "INSERT INTO hr.staff VALUES (1,'a',10,'2020-01-01');")
+
+
+def _two_schemas(env):
+    env.everywhere(CUSTOMER + HR)
+    for l in LAYERS:
+        env.manifest(l, [{"schema": "app", "table": "customer"}, {"schema": "hr", "table": "staff"}])
+    env.bronze_load(DELTA1)
+    env.bronze_load("id,name,qty\n1,a2,11\n", table="staff", schema="hr")
+
+
+def test_promote_schemas_moves_only_the_tables_of_that_schema(chain_env):
+    env = chain_env
+    _two_schemas(env)
+    results, code = env.promote("bronze", "silver", schemas="hr")
+    assert code == 0 and [(r["table"], r["status"]) for r in results] == [("hr.staff", "SUCCESS")]
+    assert rows(env, "silver", "hr.staff") == "1:a2:11" and rows(env, "silver") == "1:a:10,2:b:20,3:c:30"       # app.customer was not touched
+    results, code = env.promote("bronze", "silver", schemas=" APP ,")                                            # case-insensitive, a list
+    assert code == 0 and [(r["table"], r["status"]) for r in results] == [("app.customer", "SUCCESS")]
+    assert rows(env, "silver") == "1:a:10,2:b2:20,3:c:30,4:d:40"
+
+
+def test_promote_schemas_combines_with_tables_and_an_unknown_schema_is_an_error(chain_env):
+    env = chain_env
+    _two_schemas(env)
+    results, code = env.promote("bronze", "silver", schemas="app", tables=["customer"], dry_run=True)
+    assert [r["table"] for r in results] == ["app.customer"]
+    with pytest.raises(sl.LayerError) as e:
+        env.promote("bronze", "silver", schemas="nope")
+    assert "nope" in str(e.value)
+
+
+def test_promote_status_and_the_cli_accept_schemas(chain_env):
+    env = chain_env
+    _two_schemas(env)
+    rows_, _layers = sp.promote_status(schemas="hr")
+    assert {r["table"] if isinstance(r, dict) and "table" in r else str(r) for r in rows_} and all("staff" in str(r) for r in rows_)
+    out = subprocess.run([sys.executable, "sweep.py", "promote", "--help"], cwd=sp.c.BASE_DIR, capture_output=True, text=True).stdout
+    assert "--schemas" in out
+    out = subprocess.run([sys.executable, "sweep.py", "chain", "--help"], cwd=sp.c.BASE_DIR, capture_output=True, text=True).stdout
+    assert "--schemas" in out
+
+
+def test_chain_schemas_hands_the_schema_to_every_promote_hop(chain_env, monkeypatch):
+    env = chain_env
+    _two_schemas(env)
+    seen = []
+    real = sp.promote
+    monkeypatch.setattr(sp, "promote", lambda *a, **kw: (seen.append((a[:2], kw.get("schemas"))), real(*a, **kw))[1])
+    code = sp.run_chain(until="gold_backup", load_cmds=[], transport="program", skip_models=True, skip_objects=True, schemas="hr")
+    assert code == 0 and [s[1] for s in seen] == ["hr", "hr"] and seen[0][0] == ("bronze", "silver")
+    for l in ("silver", "gold_backup"):
+        assert rows(env, l, "hr.staff") == "1:a2:11" and rows(env, l) == "1:a:10,2:b:20,3:c:30"

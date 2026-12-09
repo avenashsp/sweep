@@ -587,7 +587,7 @@ def cmd_promote(args):
     try:
         tables = [t for t in (args.tables or "").split(",") if t.strip()]
         if args.status:
-            rows, layers = sp.promote_status(tables=tables or None, limit=args.limit)
+            rows, layers = sp.promote_status(tables=tables or None, limit=args.limit, schemas=args.schemas)
             print(sp.format_status(rows, layers))
             return 0
         if args.purge:
@@ -600,7 +600,8 @@ def cmd_promote(args):
                                    workers=args.workers, transport=args.transport, ignore_pending_fwd=getattr(args, "ignore_pending_fwd", False),
                                    ignore_model_status=getattr(args, "ignore_model_status", False),
                                    allow_ddl=getattr(args, "allow_ddl", False),
-                                   staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None))
+                                   staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None),
+                                   schemas=args.schemas)
         for r in results:
             print(f"{r['status']:<10} {r['table']:<50} inserted {r['inserted']:>9} updated {r['updated']:>9} unchanged {r['unchanged']:>9}"
                   + (f"  {r['message']}" if r["message"] else ""))
@@ -639,12 +640,13 @@ def cmd_chain(args):
                 return _layer_error(LayerError(f"unknown track {track!r}: oracle, vsam"))
             load.append([sys.executable, str(BASE_DIR / "sweep.py"), track, "load-data", "--layer", "bronze", "--workers", str(args.workers)]
                         + (["--staging", args.staging] if getattr(args, "staging", None) else [])
-                        + (["--staging-min-mb", str(args.staging_min_mb)] if getattr(args, "staging_min_mb", None) is not None else []))
+                        + (["--staging-min-mb", str(args.staging_min_mb)] if getattr(args, "staging_min_mb", None) is not None else [])
+                        + (["--schemas", args.schemas] if getattr(args, "schemas", None) else []))      # a schema of one track only: use --tracks
     try:
         return sp.run_chain(until=args.until, load_cmds=load, workers=args.workers, transport=args.transport,
                             tables=[t for t in (args.tables or "").split(",") if t.strip()] or None, dry_run=args.dry_run,
                             skip_models=args.skip_models, allow_ddl=args.allow_ddl, skip_objects=getattr(args, "skip_objects", False),
-                            staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None),
+                            staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None), schemas=args.schemas,
                             models_args={"models": [m for m in (args.models or "").split(",") if m.strip()] or None, "force": args.force_models,
                                          "workers": 1})
     except LayerError as e:
@@ -812,6 +814,7 @@ def main():
     p_prom.add_argument("--from", dest="from_layer", help="Source layer (the layer before --to)")
     p_prom.add_argument("--to", dest="to_layer", help="Target layer")
     p_prom.add_argument("--tables", help="Comma-separated tables (SCHEMA.TABLE or TABLE)")
+    p_prom.add_argument("--schemas", "--owners", "--schema", dest="schemas", help="Comma-separated schemas / owners: every table of these schemas (case-insensitive; combines with --tables)")
     p_prom.add_argument("--full", action="store_true", help="Copy the whole source table instead of the captured deltas (baseline / resync)")
     p_prom.add_argument("--dry-run", action="store_true", help="Show how many rows would be inserted, updated and skipped per table; write nothing")
     p_prom.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel tables inside one dependency level")
@@ -837,6 +840,7 @@ def main():
     p_chain.add_argument("--transport", choices=["auto", "program", "stream"], default=None)
     add_staging_args(p_chain)
     p_chain.add_argument("--tables", help="Comma-separated tables to promote")
+    p_chain.add_argument("--schemas", "--owners", "--schema", dest="schemas", help="Comma-separated schemas / owners: loads only these into bronze (pass --tracks when a schema belongs to one track) and promotes every table of these schemas")
     p_chain.add_argument("--models", help="Comma-separated data models to run in the models stage (default all)")
     p_chain.add_argument("--force-models", action="store_true", help="Run the selected models even when their inputs did not change")
     p_chain.add_argument("--dry-run", action="store_true", help="Dry-run the promote hops (the bronze load is skipped)")
