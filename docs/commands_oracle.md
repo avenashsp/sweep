@@ -21,6 +21,10 @@ python3 sweep.py check
 python3 sweep.py check --s3 s3://your-migration-bucket/oracle-migration-qa/
 ```
 
+Since 8.01 `check` also lists **every setting of the env file** in the same format as its other lines - `[+] NAME ---- value  (default | env file | shell)` - grouped by section (workers, timeouts / retries / stall watch, Oracle Step 06, layers / promote / models, VSAM, security), followed by any other variable of the env file in use. The PostgreSQL, AWS and bucket variables are not listed and a variable whose name contains PASSWORD, SECRET, TOKEN or CREDENTIAL is shown as `****`. **Precedence: command-line flag > shell (`export` / `VAR=x python3 ...`) > env file > built-in default.** A wrong value (`SWEEP_CHUNK_ROWS=lots`, `SWEEP_TRIGGER_MODE=bogus`) stops the run with a message that names the variable. The list lives in `ENV_REGISTRY` (`engine/core/sweep_common.py`); `tests/test_env_registry.py` keeps it, the code and `env/sweep.env.sample` in step.
+
+The Oracle dump is found the same way by Steps 01 and 04 and by `check`: `--file` if given, else `oracle_master_ddl.sql` in `track_oracle/inputs/`, else the first `*.sql` / `*.ddl` / `*.txt` file there (sorted by name).
+
 ### Live Process Status (`status`)
 Inspects active background daemons, start timestamps, PIDs, elapsed execution times, and exit statuses:
 
@@ -392,6 +396,8 @@ python3 sweep.py oracle load-data                           # default: rejected 
 python3 sweep.py oracle load-data --max-rejects 10          # fail and roll back a file that reaches 10 rejected rows
 python3 sweep.py oracle load-data --fast-bulk               # direct COPY (no temp staging) for bare tables (no key / FK / CHECK / index / trigger), empty or not; size order
 python3 sweep.py oracle load-data --chunk-rows 1000000      # chunk size for big staged files (default 1,000,000; 0 = never chunk)
+# The defaults of --max-rejects, --trigger-mode, --fast-bulk, --plain-insert, --chunk-rows and --chunk-min-mb can be set in the env file:
+# SWEEP_MAX_REJECTS, SWEEP_TRIGGER_MODE, SWEEP_FAST_BULK, SWEEP_PLAIN_INSERT, SWEEP_CHUNK_ROWS, SWEEP_CHUNK_MIN_MB (the flag wins)
 python3 sweep.py oracle load-data --file big.csv.gz --plain-insert                    # delta batches: INSERT ... ON CONFLICT DO NOTHING per batch
 python3 sweep.py oracle load-data --file big.csv.gz --stop-after-batches 3            # PARTIAL load: batches 1-3
 python3 sweep.py oracle load-data --file big.csv.gz --skip-batches 3                  # ... then the rest

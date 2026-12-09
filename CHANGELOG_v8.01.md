@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.01] - 2026-12-09
+
+The env file becomes the central control file; one Oracle dump finder; the VSAM key plan.
+
+### Added
+- **`ENV_REGISTRY`** (`engine/core/sweep_common.py`): one list of every setting of the env file (section, name, default, what it does). `python3 sweep.py check` lists each one in the format of its other lines - `[+] NAME ---- value  (default | env file | shell)` - followed by the other variables of the env file in use (PG*, AWS_* and the buckets stay hidden, PASSWORD / SECRET / TOKEN / CREDENTIAL values are `****`). `tests/test_env_registry.py` keeps the registry, the code (every `SWEEP_*` / `VSAM_*` / `ORACLE_*` name it reads) and `env/sweep.env.sample` in step, and checks the registry defaults against the code.
+- **Env defaults for the Oracle Step 06 flags:** `SWEEP_MAX_REJECTS`, `SWEEP_TRIGGER_MODE`, `SWEEP_FAST_BULK`, `SWEEP_PLAIN_INSERT`, `SWEEP_CHUNK_ROWS`, `SWEEP_CHUNK_MIN_MB`. Precedence: **flag > shell > env file > built-in default**; the `--help` text shows the value in force. A wrong value stops the run with a clear message (`SWEEP_TRIGGER_MODE must be one of auto, replica, disable (got 'bogus')`); `SWEEP_PSQL_TIMEOUT`, `SWEEP_CONNECT_RETRIES`, `SWEEP_LOAD_TIMEOUT` and `SWEEP_STALL_WARN_MIN` get the same message instead of a traceback.
+- **`find_oracle_dump()`**: the one finder of the Oracle SQL dump for Steps 01 and 04 and `check` - `--file`, else `oracle_master_ddl.sql` in `track_oracle/inputs/`, else the first `*.sql` / `*.ddl` / `*.txt` file there (sorted by name).
+- **VSAM Step 04 `gen_ddl/pk_plan.csv`** (`schema`, `table`, `key_columns` of every planned key); `all_pk.sql` stays.
+- **`vsam apply-obj --schema`** (alias of `--schemas` / `--owners`).
+- The env samples list every setting (commented, with its default); `env/sweep.bronze.env.sample` has the Step 06 flag defaults.
+
+### Verified, unchanged
+- Oracle `load-obj` keeps its `SWEEP_PSQL_TIMEOUT` (7200 s) - no change needed; `load-obj --tables / --exclude-tables` already exist.
+- VSAM `apply-obj` keeps sweep's behaviour: a key that cannot be applied is a warning (`PK_NOT_APPLIED`), the step exits 0 and `run-all` continues.
+- VSAM Step 02: a `pkey` column that is not in the file is reported in the inventory issues (`KEY_COLUMN_NOT_IN_FILE`); the key is not planned for that table (tested).
+- The retry pause keeps its sweep name `SWEEP_FILE_RETRY_PAUSE`; sweep's VSAM Step 07 does not count table rows, so there is no `SWEEP_VSAM_COUNT_ROWS`.
+
+---
+
 ## [8.00] - 2026-12-09
 
 Oracle Step 06 for very big keyed files (ported from fdicsweep 5.8.6 - 5.95 and fitted to sweep's `promote` flow).

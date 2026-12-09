@@ -163,6 +163,8 @@ def test_keys_come_only_from_the_pkey_column_never_from_the_data(repo):
     row = inv[inv["source_filename"] == "BCSXREF"].iloc[0]
     assert row["key_columns"] in ("", "b_korg")          # BCSXREF has a pkey (b_korg, bcsx_ref_id) but the file has no bcsx_ref_id column: never an auto-discovered key
     assert "candidate_key_columns" not in inv.columns and "KEY_CANDIDATE_NOT_APPLIED" not in row["issues"]
+    # 8.01 (verified): a pkey column that is not in the file: the key is not planned for that table and Step 02 reports KEY_COLUMN_NOT_IN_FILE in the inventory issues
+    assert "KEY_COLUMN_NOT_IN_FILE:" in row["issues"], row["issues"]
 
 
 def test_gzip_timestamped_file_names_are_accepted(repo):

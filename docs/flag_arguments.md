@@ -145,13 +145,13 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | `--min-size-mb MB`| float | none | Only load files with size >= MB | `--min-size-mb 1000` |
 | `--dry-run` | flag | false | List the files that would load without inserting to DB | `--dry-run` |
 | `--reload` | flag | false | Load files again even when their S3 LastModified / ETag / size are unchanged since the last load (upsert on the key, append when there is none) | `--reload` |
-| `--max-rejects` | int | 0 | Oracle Step 06: fail and roll back a file when this many rows are rejected (NOT NULL / CHECK / bad value / FK / alternate-key conflict). `0` (default) = rejected rows never fail a file | `--max-rejects 50` |
+| `--max-rejects` | int | 0 | Oracle Step 06: fail and roll back a file when this many rows are rejected (NOT NULL / CHECK / bad value / FK / alternate-key conflict). `0` (default) = rejected rows never fail a file (default from `SWEEP_MAX_REJECTS`) | `--max-rejects 50` |
 | `--fast-bulk` | flag | false | Oracle Step 06: direct COPY (no temp staging, no bad-row isolation: one bad row fails the file) into a BARE table - no key, foreign key, CHECK, index or user trigger, no FE column rules - empty or not (part files of one table); NOT NULL, identity BY DEFAULT and serial defaults are allowed. Registered as a full copy, the rows of the file come from the COPY itself (the target is never counted). Otherwise the staged path is used and the log names the object that forced it. Also loads smallest to largest instead of parent tables first | `--fast-bulk` |
-| `--chunk-rows` | int | 1000000 | Oracle Step 06: records per chunk when a big file is staged (one transaction, staging tables emptied after each chunk, one delta sequence per file; bounds memory and sort work, NOT the disk use of TEMP staging - see `--staging`); `0` = never chunk | `--chunk-rows 1000000` |
-| `--plain-insert` | flag | off | Oracle Step 06, delta batches (big keyed files): each batch is `INSERT ... ON CONFLICT DO NOTHING` sorted by partition key + primary key; only the clashing rows are probed and upserted | `--plain-insert` |
+| `--chunk-rows` | int | 1000000 | Oracle Step 06: records per chunk when a big file is staged (one transaction, staging tables emptied after each chunk, one delta sequence per file; bounds memory and sort work, NOT the disk use of TEMP staging - see `--staging`); `0` = never chunk (default from `SWEEP_CHUNK_ROWS`) | `--chunk-rows 1000000` |
+| `--plain-insert` | flag | off | Oracle Step 06, delta batches (big keyed files): each batch is `INSERT ... ON CONFLICT DO NOTHING` sorted by partition key + primary key; only the clashing rows are probed and upserted (default from `SWEEP_PLAIN_INSERT`) | `--plain-insert` |
 | `--skip-batches` | int | 0 | Oracle Step 06, delta batches: do not load the first N batches (committed by an earlier run); their rows are counted as `skipped` | `--skip-batches 3` |
 | `--stop-after-batches` | int | 0 | Oracle Step 06, delta batches: stop after batch N (PARTIAL load, logged); `0` = all batches | `--stop-after-batches 3` |
-| `--chunk-min-mb` | float | 256 | Oracle Step 06: only files at least this big (compressed size) are loaded in chunks | `--chunk-min-mb 100` |
+| `--chunk-min-mb` | float | 256 | Oracle Step 06: only files at least this big (compressed size) are loaded in chunks (default from `SWEEP_CHUNK_MIN_MB`) | `--chunk-min-mb 100` |
 | `--staging` | choice | auto | Oracle Step 06 / VSAM Step 07, `promote`, `chain`: where the big staging tables live: `temp` (TEMP tables, the instance's local disk), `cluster` (UNLOGGED tables in `sweep_stage`, the cluster volume) or `auto` (cluster for big work). Flag > env `SWEEP_STAGING` > default | `--staging cluster` |
 | `--staging-min-mb` | float | 256 | The `auto` threshold: compressed MB of an S3 file (load; VSAM: sum of the group's files) or uncompressed MB of the source delta / table (promote). Env `SWEEP_STAGING_MIN_MB` | `--staging-min-mb 100` |
 | `--agile-mode` | choice: `cpy`, `infer` | `cpy` (or `SWEEP_AGILE_MODE`) | VSAM Steps 02, 03, 04, `vsam run-all`, `run-all` - AGILETIC source company only. `cpy`: handled like every other company (columns, key, types from the copybook). `infer`: the copybook is ignored: columns = file headers, types inferred from the data, key = `korg_overrides` row or the unique column combination found in the data (applied as `AUTO_DISCOVERED(n)`; review it before Step 04). Steps 02-04 must use the same mode (Step 04 refuses a different one) | `python3 sweep.py vsam type-gate --agile-mode infer` |
@@ -319,6 +319,8 @@ Pre-flight host environment, AWS S3, and RDS Aurora diagnostic check. Exits non-
 | :--- | :--- | :--- | :--- | :--- |
 | `-h, --help` | flag | - | Show help message and exit | `python3 sweep.py check -h` |
 | `--s3 S3` | string | `ORACLE_S3_BUCKET`| Custom S3 bucket URI to test connectivity against | `python3 sweep.py check --s3 s3://my-bucket/` |
+
+Since 8.01 `check` lists every env-file setting as `[+] NAME ---- value  (default | env file | shell)`; precedence flag > shell > env file > default (see `docs/commands_oracle.md`).
 
 ---
 

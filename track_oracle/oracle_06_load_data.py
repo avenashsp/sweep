@@ -80,6 +80,9 @@ DEFAULT_CHUNK_ROWS = 1_000_000    # a staged load of a big file runs in chunks o
 DEFAULT_CHUNK_MIN_MB = 256         # files at least this big (compressed size) are loaded in chunks
 MAX_REJECT_ROWS_IN_REPORT = 10000   # rows shown in the Rejected_Rows sheet; all are in sweep_ctl.load_rejects
 FULL_LOAD = False              # --full: promote copies the whole table instead of a captured delta
+DEFAULT_TRIGGER_MODE = "auto"
+DEFAULT_FAST_BULK = False
+DEFAULT_PLAIN_INSERT = False
 DEFAULT_MAX_REJECTS = 0       # 0 = valid rows always load; the file fails only on technical errors (--max-rejects N to fail at N rejects)
 COL_CACHE = {}
 PK_CACHE = {}
@@ -842,26 +845,33 @@ if __name__ == "__main__":
     parser.add_argument("--reload", action="store_true", help="Force reloading/upserting files even if previously loaded")
     parser.add_argument("--full", action="store_true",
                         help="Do not capture the applied delta of this load: the promote hop copies the whole table instead")
-    parser.add_argument("--max-rejects", type=int, default=DEFAULT_MAX_REJECTS,
-                        help=f"Fail (and roll back) a file when this many rows are rejected (default {DEFAULT_MAX_REJECTS} = never; only technical errors fail a file)")
-    parser.add_argument("--fast-bulk", action="store_true",
+    # defaults of the flags: command line > shell > env file (SWEEP_MAX_REJECTS, SWEEP_CHUNK_ROWS, ...) > built-in; a wrong value is a clear message
+    d_rejects = sweep_common.env_int("SWEEP_MAX_REJECTS", DEFAULT_MAX_REJECTS)
+    d_chunk_rows = sweep_common.env_int("SWEEP_CHUNK_ROWS", DEFAULT_CHUNK_ROWS)
+    d_chunk_min = sweep_common.env_float("SWEEP_CHUNK_MIN_MB", DEFAULT_CHUNK_MIN_MB)
+    d_trigger = sweep_common.env_choice("SWEEP_TRIGGER_MODE", ("auto", "replica", "disable"), DEFAULT_TRIGGER_MODE)
+    d_fast = sweep_common.env_bool("SWEEP_FAST_BULK", DEFAULT_FAST_BULK)
+    d_plain = sweep_common.env_bool("SWEEP_PLAIN_INSERT", DEFAULT_PLAIN_INSERT)
+    parser.add_argument("--max-rejects", type=int, default=d_rejects,
+                        help=f"Fail (and roll back) a file when this many rows are rejected (default {d_rejects}; 0 = never, only technical errors fail a file; SWEEP_MAX_REJECTS)")
+    parser.add_argument("--fast-bulk", action="store_true", default=d_fast,
                         help="Direct COPY (no temp staging) into a BARE table - no key, foreign key, CHECK, index or trigger - empty or not (the part files of one "
                              "table); NOT NULL and identity columns are fine. Registered as a full copy. One bad row fails the file. Otherwise the staged "
                              "load is used and the log names the object that forced it")
-    parser.add_argument("--chunk-rows", type=int, default=DEFAULT_CHUNK_ROWS,
+    parser.add_argument("--chunk-rows", type=int, default=d_chunk_rows,
                         help=f"Staged loads of big files run in chunks of this many records inside the one transaction (bounds memory and sort work; "
-                             f"it does NOT bound the DISK of TEMP staging tables, see --staging). Default {DEFAULT_CHUNK_ROWS:,}; 0 = never chunk")
-    parser.add_argument("--chunk-min-mb", type=float, default=DEFAULT_CHUNK_MIN_MB,
-                        help=f"Only files at least this big (compressed size, MB) are loaded in chunks (default {DEFAULT_CHUNK_MIN_MB})")
+                             f"it does NOT bound the DISK of TEMP staging tables, see --staging). Default {d_chunk_rows:,}; 0 = never chunk (SWEEP_CHUNK_ROWS)")
+    parser.add_argument("--chunk-min-mb", type=float, default=d_chunk_min,
+                        help=f"Only files at least this big (compressed size, MB) are loaded in chunks (default {d_chunk_min:g}; SWEEP_CHUNK_MIN_MB)")
     add_staging_args(parser)
-    parser.add_argument("--plain-insert", action="store_true",
+    parser.add_argument("--plain-insert", action="store_true", default=d_plain,
                         help="Delta batches: INSERT ... ON CONFLICT DO NOTHING of the batch (sorted by partition key + primary key); only the rows that clash "
                              "are probed and upserted. Fastest for a first load / mostly new rows")
     parser.add_argument("--skip-batches", type=int, default=0, metavar="N",
                         help="Delta batches: do not load the first N batches (assumed committed by an earlier run of the same file)")
     parser.add_argument("--stop-after-batches", type=int, default=0, metavar="N",
                         help="Delta batches: stop after batch N (a PARTIAL load; load the rest later with --skip-batches N). 0 = all")
-    parser.add_argument("--trigger-mode", choices=["auto", "replica", "disable"], default="auto",
+    parser.add_argument("--trigger-mode", choices=["auto", "replica", "disable"], default=d_trigger,
                         help="How triggers are switched off during a load: session_replication_role=replica (no table lock), "
                              "or ALTER TABLE DISABLE TRIGGER (needs table ownership, locks the table). auto = replica if allowed")
     args = parser.parse_args()

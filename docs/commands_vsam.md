@@ -273,6 +273,7 @@ python3 -m track_vsam.vsam_03_type_gate --workers 4
 Generates consolidated and per-schema PostgreSQL DDL inside `track_vsam/outputs/gen_ddl/`:
 - `all_tables.sql`: `CREATE SCHEMA` and `CREATE TABLE` statements (including all **6 canonical audit columns** ([audit_columns.md](audit_columns.md)): `createddate`, `createdby`, `modifieddate`, `modifiedby`, `createddate_m`, `createdby_m`).
 - `all_pk.sql`: `ALTER TABLE ... ADD CONSTRAINT ... PRIMARY KEY` statements.
+- `pk_plan.csv` (8.01): the planned keys as a table - `schema`, `table`, `key_columns` - for a quick look; Step 06 creates them.
 - Per-schema files: `<schema>.sql` and `<schema>_pk.sql`.
 - Provisions the fallback **`bcs` schema** alongside all company-specific schemas.
 - **Duplicate Column Deduplication**: `build_table_ddl()` deduplicates columns (first occurrence wins). If a copybook defines the same field twice (e.g. `REDEFINES`), only the first occurrence is emitted and a WARNING is logged. Data columns matching any of the 6 native audit column names are automatically de-duplicated.
@@ -338,7 +339,7 @@ Nothing else is a key: the copybook `KEY` / `KEM` groups are no longer read and 
 Rules:
 * **Skip Step 06 and every table stays keyless** (`run-all --skip-apply-obj` does that in one command).
 * A key is **not applied** when the data cannot carry it: the S3 data holds duplicate or blank key values (Step 03 `PK_ERROR`), a key column is not in the file, or the table already holds such rows. The table stays keyless, the reason is logged as `PK_NOT_APPLIED` and in the report; it is a warning, not a failure, and the other tables continue.
-* `--tables a,b` creates the keys of those tables only; `--exclude t1,t2` (alias `--exclude-tables`) leaves those tables keyless. `--schemas`, `--dry-run` and `--layer` work as for every step.
+* `--tables a,b` creates the keys of those tables only; `--exclude t1,t2` (alias `--exclude-tables`) leaves those tables keyless. `--schemas` (alias `--schema`, `--owners`), `--dry-run` and `--layer` work as for every step.
 * Idempotent: a table that already has the planned key is `EXISTS`; a table with a different key is reported `DIFFERENT_KEY` and left alone (exit 1).
 * Every key is recorded in `sweep_ctl.object_log` (`object_type = 'PK'`, track `vsam`, stage `pk`).
 

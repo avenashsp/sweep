@@ -213,7 +213,7 @@ class Selector:
 # -----------------------------------------------------------------------------
 # argparse helpers
 # -----------------------------------------------------------------------------
-def add_targeting_args(parser, *, tables=True, schemas="--schemas", exclude=True, file=False, company=False, copybook=False, dry_run=True):
+def add_targeting_args(parser, *, tables=True, schemas="--schemas", exclude=True, file=False, company=False, copybook=False, dry_run=True, schema_alias=False):
     """
     Adds the uniform targeting flags to `parser`. Flags a parser already defines are skipped, so a step can keep a
     specific help text. `schemas` is the primary flag name (None = no schema flag); the aliases are added for it.
@@ -231,6 +231,8 @@ def add_targeting_args(parser, *, tables=True, schemas="--schemas", exclude=True
     if schemas:
         aliases = {"--schemas": ["--schemas", "--owners"], "--owners": ["--owners", "--schemas"],
                    "--schema": ["--schema", "--schemas"]}.get(schemas, [schemas])
+        if schema_alias and "--schema" not in aliases:
+            aliases = aliases + ["--schema"]
         add(aliases, dest="schemas" if schemas != "--schema" else "schema",
             help="Comma-separated schemas / owners (case-insensitive)")
     if exclude:

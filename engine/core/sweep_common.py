@@ -21,7 +21,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.00"
+__version__ = "8.01"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -195,6 +195,151 @@ def parse_env_line(line):
     return (key, val) if key else None
 
 
+def find_oracle_dump(explicit=None):
+    """
+    The Oracle SQL dump (one finder for Oracle Steps 01, 04 and `check`): `explicit` (--file) if it exists, else oracle_master_ddl.sql directly in
+    track_oracle/inputs/, else the first *.sql / *.ddl / *.txt file there (sorted by name). Returns a Path or None.
+    """
+    if explicit and Path(explicit).exists():
+        return Path(explicit)
+    if not ORACLE_INPUTS_DIR.exists():
+        return None
+    files = sorted(f for ext in ("*.sql", "*.ddl", "*.txt") for f in ORACLE_INPUTS_DIR.glob(ext) if f.is_file())
+    for f in files:
+        if f.name.lower() == "oracle_master_ddl.sql":
+            return f
+    return files[0] if files else None
+
+
+# -----------------------------------------------------------------------------
+# The variables of the env file: ONE registry of every setting the code reads (the PostgreSQL / AWS / bucket ones are described in the env file
+# itself). `sweep.py check` lists every one of them with the value in force and where it comes from (default | env file | shell);
+# tests/test_env_registry.py keeps this list, the code and env/sweep.env.sample in step.
+# (section, name, default shown, what it does). Precedence: command-line flag > shell > env file > this default.
+# -----------------------------------------------------------------------------
+ENV_REGISTRY = [
+    ("Workers & tools", "ORACLE_WORKERS", "4", "Parallel workers of the Oracle track (also the default of --workers)"),
+    ("Workers & tools", "VSAM_WORKERS", "4", "Parallel workers of the VSAM track"),
+    ("Workers & tools", "PSQL", "psql", "psql binary used for every database call"),
+    ("Workers & tools", "SWEEP_HEAD_THREADS", "16", "Threads that read S3 object metadata (HEAD) in Step 02"),
+    ("Workers & tools", "NO_COLOR", "", "Set to any value to turn the colours of the dashboard off"),
+    ("Timeouts, retries & stall watch", "SWEEP_PSQL_TIMEOUT", "7200", "Seconds a single psql call may run (0 = no limit); Oracle load-obj statements are single calls"),
+    ("Timeouts, retries & stall watch", "SWEEP_LOAD_TIMEOUT", "0", "Seconds one file load may run (0 = no limit); a timeout kills the load and its S3 / gzip processes"),
+    ("Timeouts, retries & stall watch", "SWEEP_CONNECT_RETRIES", "3", "Retries of a psql call that could not connect (the statement never ran)"),
+    ("Timeouts, retries & stall watch", "SWEEP_FILE_RETRIES", "2", "Automatic restarts of a file load that fails on a transient network / server error (0 = none)"),
+    ("Timeouts, retries & stall watch", "SWEEP_FILE_RETRY_PAUSE", "30", "Seconds to wait before such a restart (doubled after every try)"),
+    ("Timeouts, retries & stall watch", "SWEEP_STALL_WARN_MIN", "20", "Minutes without progress before a warning that names the running query is logged (0 = off)"),
+    ("Timeouts, retries & stall watch", "SWEEP_MERGE_LOCK_TIMEOUT", "60", "Seconds to wait for the lock that serialises writes to shared output files"),
+    ("Timeouts, retries & stall watch", "SWEEP_MODEL_TIMEOUT", "21600", "Seconds a data model script may run"),
+    ("Oracle Step 06 - load behaviour", "SWEEP_MAX_REJECTS", "0", "Default of --max-rejects: fail a file at this many rejected rows (0 = never fail on rejects)"),
+    ("Oracle Step 06 - load behaviour", "SWEEP_TRIGGER_MODE", "auto", "Default of --trigger-mode: auto | replica | disable"),
+    ("Oracle Step 06 - load behaviour", "SWEEP_FAST_BULK", "0", "1 = default of --fast-bulk (direct COPY for bare tables)"),
+    ("Oracle Step 06 - load behaviour", "SWEEP_PLAIN_INSERT", "0", "1 = default of --plain-insert (batched loads insert first, only clashing rows are probed)"),
+    ("Oracle Step 06 - staging & batches", "SWEEP_STAGING", "auto", "Default of --staging: auto | cluster | temp"),
+    ("Oracle Step 06 - staging & batches", "SWEEP_STAGING_MIN_MB", "256", "Default of --staging-min-mb: auto staging uses the cluster volume for files of at least this many compressed MB"),
+    ("Oracle Step 06 - staging & batches", "SWEEP_CHUNK_ROWS", "1000000", "Default of --chunk-rows: rows per chunk of a big file (0 = never chunk)"),
+    ("Oracle Step 06 - staging & batches", "SWEEP_CHUNK_MIN_MB", "256", "Default of --chunk-min-mb: files of at least this many compressed MB are chunked"),
+    ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_BATCH_ROWS", "5000000", "Rows per committed batch of a big keyed file (0 = one transaction per file)"),
+    ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_WORK_MEM", "1GB", "work_mem of the batch transactions"),
+    ("Oracle Step 06 - staging & batches", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "100", "Cap in GB on temporary files while the alternate-key probes run (0 = no cap)"),
+    ("Layers, promote & models", "SWEEP_LAYER", "", "Layer the run works on (the --layer flag wins): bronze | silver | gold_backup | gold"),
+    ("Layers, promote & models", "SWEEP_LAYERS_FILE", "", "Path of the layer definitions (blank = sweep_layers.json in the repository folder)"),
+    ("Layers, promote & models", "SWEEP_PROMOTE_TRANSPORT", "auto", "How promote copies rows between layers: auto | stream | program"),
+    ("Layers, promote & models", "SWEEP_DELTA_RETENTION_DAYS", "14", "Days a captured delta is kept before `layers purge-deltas` may remove it"),
+    ("Layers, promote & models", "SWEEP_PROMOTE_DEBUG_DIR", "", "Folder where promote keeps every generated script and its output (troubleshooting)"),
+    ("Layers, promote & models", "SWEEP_MODELS_DIR", "", "Folder of the data model scripts (blank = data_models in the repository folder)"),
+    ("Layers, promote & models", "SWEEP_MODEL_PGUSER", "", "Database user of the data model scripts (blank = the connection user)"),
+    ("Layers, promote & models", "SWEEP_MODEL_PGPASSWORD", "", "Password of that user (shown as ****)"),
+    ("Layers, promote & models", "SWEEP_OBJECTS_DDL_DIR", "", "Folder of the Oracle object DDL (blank = track_oracle/outputs/objects)"),
+    ("Layers, promote & models", "SWEEP_FWD_DDL_DIR", "", "Folder of the forward DDL files (blank = fwd_ddl in the repository folder)"),
+    ("VSAM track", "SWEEP_AGILE_MODE", "cpy", "Default of --agile-mode: cpy (copybook) | infer (types, columns and keys from the data)"),
+    ("VSAM track", "VSAM_TBL_COL", "headers", "Table column names: headers (S3 file headers) | copybook"),
+    ("VSAM track", "VSAM_DELIM", "auto", "Delimiter of the S3 files (auto = detect)"),
+    ("VSAM track", "VSAM_QUOTE", "auto", "Quote character of the S3 files (auto = detect)"),
+    ("VSAM track", "VSAM_ENCODING", "UTF8", "Client encoding of the VSAM load"),
+    ("VSAM track", "VSAM_COMMON_SCHEMA_CASE", "lower", "Case of the schema names: lower | upper"),
+    ("VSAM track", "VSAM_MAP_ACCEPT", "0.70", "Column match score at or above which a header is ACCEPTED"),
+    ("VSAM track", "VSAM_MAP_MIN", "0.35", "Column match score at or above which a header is mapped for REVIEW (below: UNMAPPED)"),
+    ("VSAM track", "VSAM_S3_ASSUME_DEFAULTS", "0", "1 = assume the delimiter / header defaults for S3 files instead of reading them"),
+    ("VSAM track", "VSAM_FOLDERS", "", "Comma-separated S3 folders to scan (blank = discover them)"),
+    ("VSAM track", "VSAM_BASE", "", "Base folder of the VSAM data (blank = the repository folder)"),
+    ("VSAM track", "VSAM_COPYBOOK_DIR", "", "Folder of the copybooks (blank = track_vsam/inputs/copybooks)"),
+    ("VSAM track", "VSAM_MASTER_MAPPING", "", "Path of vsam_master_mapping.xlsx (blank = track_vsam/inputs/vsam_master_mapping.xlsx)"),
+    ("VSAM track", "VSAM_MASTER_OVERRIDES", "", "Path of vsam_master_overrides.xlsx (blank = track_vsam/inputs/vsam_master_overrides.xlsx)"),
+    ("Security", "SWEEP_ALLOW_NO_PASSWORD", "0", "1 = allow trust / peer authentication without a password"),
+]
+# names in the code that are not settings of the env file (set by SWEEP itself, aliases, internal markers, removed settings, or the PG / AWS / bucket ones)
+ENV_INTERNAL = {"SWEEP_DAEMON", "SWEEP_JOB_NAME", "SWEEP_LOG_FILE", "SWEEP_LOADER_TAG", "SWEEP_RUN_ID", "SWEEP_WORKERS", "SWEEP_S3_BUCKET",
+                "ORACLE_S3_BUCKET", "VSAM_S3_BUCKET", "VSAM_ANALYZE_MAX_ROWS", "SWEEP_TEST_ONLY_FILE", "SWEEP_TEST_VAR",
+                # set by SWEEP for the data model scripts it starts (see sweep_models.py) and names of other constants
+                "SWEEP_MODEL", "SWEEP_MODE", "SWEEP_MODEL_RESULT", "SWEEP_MODEL_WORKDIR", "SWEEP_MODEL_CONFIG", "SWEEP_INPUT_DELTAS", "SWEEP_",
+                "VSAM_GEN_DDL_DIR", "VSAM_PRE_LOAD_DIR", "VSAM_POST_LOAD_DIR"}
+
+
+def env_int(name, default):
+    """Integer setting from the environment (a clear message instead of a traceback when it is not a whole number)."""
+    raw = str(os.getenv(name, "") or "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw.replace("_", "").replace(",", ""))
+    except ValueError:
+        raise SystemExit(f"{name} must be a whole number (got {raw!r})") from None
+
+
+def env_float(name, default):
+    raw = str(os.getenv(name, "") or "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        raise SystemExit(f"{name} must be a number (got {raw!r})") from None
+
+
+def env_bool(name, default=False):
+    raw = str(os.getenv(name, "") or "").strip().lower()
+    if not raw:
+        return default
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    raise SystemExit(f"{name} must be 1 or 0 (got {raw!r})")
+
+
+def env_choice(name, choices, default):
+    raw = str(os.getenv(name, "") or "").strip().lower()
+    if not raw:
+        return default
+    if raw not in choices:
+        raise SystemExit(f"{name} must be one of {', '.join(choices)} (got {raw!r})")
+    return raw
+
+
+def env_registry_values(filepath=None):
+    """[(section, name, value in force, where it comes from: 'default' | 'env file' | 'shell', description)] for every ENV_REGISTRY variable."""
+    file_vals = {}
+    p = env_file_in_use(filepath)
+    if p is not None:
+        with open(p, "r", encoding="utf-8") as f:
+            for raw in f:
+                kv = parse_env_line(raw)
+                if kv:
+                    file_vals[kv[0]] = kv[1]
+    out = []
+    for section, name, default, desc in ENV_REGISTRY:
+        if name in os.environ:
+            now = os.environ[name]
+            src = "env file" if file_vals.get(name) == now else "shell"
+        else:
+            now, src = default, "default"
+        if any(w in name.upper() for w in ENV_SECRET_WORDS) and now:
+            now = "****"
+        out.append((section, name, now if now != "" else "(not set)", src, desc))
+    return out
+
+
 ENV_HIDDEN_PREFIXES = ("PG", "AWS_")                       # database and AWS settings are not listed by `sweep.py check`
 ENV_HIDDEN_NAMES = {"ORACLE_S3_BUCKET", "VSAM_S3_BUCKET", "S3_BUCKET"}
 ENV_SECRET_WORDS = ("PASSWORD", "SECRET", "TOKEN", "CREDENTIAL")
@@ -209,7 +354,7 @@ def env_file_in_use(filepath=None):
     return None
 
 
-def env_file_settings(filepath=None):
+def env_file_settings(filepath=None, skip_known=False):
     """
     (env file in use or None, [(name, value in the file, value in force, '(shell)' when the shell overrides it)]) for every variable of that file
     except the PostgreSQL (PG*) and AWS ones (AWS_*, the S3 buckets). A name that looks like a secret (PASSWORD / SECRET / TOKEN / CREDENTIAL) shows ****.
@@ -217,11 +362,12 @@ def env_file_settings(filepath=None):
     p = env_file_in_use(filepath)
     if p is None:
         return None, []
+    known = {r[1] for r in ENV_REGISTRY} if skip_known else set()      # skip_known: the registered variables are listed on their own
     out = []
     with open(p, "r", encoding="utf-8") as f:
         for raw in f:
             kv = parse_env_line(raw)
-            if not kv or kv[0].upper().startswith(ENV_HIDDEN_PREFIXES) or kv[0].upper() in ENV_HIDDEN_NAMES:
+            if not kv or kv[0].upper().startswith(ENV_HIDDEN_PREFIXES) or kv[0].upper() in ENV_HIDDEN_NAMES or kv[0] in known:
                 continue
             name, val = kv
             now = os.environ.get(name, val)
@@ -563,8 +709,8 @@ PSQL_APP_NAME = "sweep"
 BASE_PGOPTIONS = "-c standard_conforming_strings=on"
 LOADER_TAG = os.getenv("SWEEP_LOADER_TAG", "")            # set by a loader / promote / model process: every psql session then runs with `-c sweep.loader=<tag>` (sweep_audit)
 EXTRA_PGOPTIONS = ""        # set by sweep_layers.use_layer: the layer's lock_timeout / statement_timeout for every psql session
-DEFAULT_PSQL_TIMEOUT = int(os.getenv("SWEEP_PSQL_TIMEOUT", "7200"))
-CONNECT_RETRIES = int(os.getenv("SWEEP_CONNECT_RETRIES", "3"))
+DEFAULT_PSQL_TIMEOUT = env_int("SWEEP_PSQL_TIMEOUT", 7200)
+CONNECT_RETRIES = env_int("SWEEP_CONNECT_RETRIES", 3)
 
 # psql failures where the statement provably never ran, so retrying is always safe.
 _TRANSIENT_CONNECT_ERRORS = (
@@ -649,11 +795,11 @@ def run_subprocess_checked(args, *, input_text=None, env=None, capture=True, tim
         raise RuntimeError(f"{what} execution failed (code {res.returncode}): {err}")
 
 
-LOAD_TIMEOUT = int(os.getenv("SWEEP_LOAD_TIMEOUT", "0") or 0)  # seconds per file load; 0 = NO limit (default since 7.4.3): a file takes as long as it needs
+LOAD_TIMEOUT = env_int("SWEEP_LOAD_TIMEOUT", 0)  # seconds per file load; 0 = NO limit (default since 7.4.3): a file takes as long as it needs
 
 
 NOTICE_TAG = "@@SWEEP@@"        # a RAISE NOTICE of a load script that starts with this tag is a progress message for the log
-STALL_WARN_MIN = float(os.getenv("SWEEP_STALL_WARN_MIN", "20") or 0)     # minutes without progress before the live sessions are logged; 0 = off
+STALL_WARN_MIN = env_float("SWEEP_STALL_WARN_MIN", 20.0)     # minutes without progress before the live sessions are logged; 0 = off
 
 
 def stall_seconds():

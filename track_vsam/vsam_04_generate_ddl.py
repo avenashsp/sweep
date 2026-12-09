@@ -19,6 +19,7 @@ Generates inside outputs/vsam/gen_ddl/:
   - outputs/vsam/gen_ddl/all_tables.sql    (all tables combined)
   - outputs/vsam/gen_ddl/<schema>_pk.sql  (ALTER TABLE ADD PRIMARY KEY)
   - outputs/vsam/gen_ddl/all_pk.sql       (all pk constraints combined)
+  - outputs/vsam/gen_ddl/pk_plan.csv      (schema, table, key columns of every planned key; 8.01)
   - reports/vsam/<db>_vsam_04_generate_ddl_report_<ts>.xlsx
 =============================================================================
 """
@@ -366,6 +367,13 @@ def main():
         empty_note = "-- No primary keys: tables without a copybook / override key load keyless (snapshot replace).\n"
         write_text_file(all_post_file, empty_note)
         write_text_file(VSAM_GEN_DDL_DIR / "vsam_04_all_pk.sql", empty_note)
+
+    # 8.01: the planned keys as a table (schema, table, key_columns), for a quick look and for scripts; Step 06 apply-obj creates them
+    pk_re = re.compile(r'ALTER TABLE\s+"([^"]+)"\."([^"]+)"\s+ADD CONSTRAINT\s+"[^"]+"\s+PRIMARY KEY\s*\(([^)]*)\)')
+    plan = [{"schema": m.group(1), "table": m.group(2), "key_columns": ", ".join(c.strip().strip('"') for c in m.group(3).split(","))}
+            for text in all_post_sql for m in pk_re.finditer(text)]
+    write_text_file(VSAM_GEN_DDL_DIR / "pk_plan.csv",
+                    pd.DataFrame(sorted(plan, key=lambda r: (r["schema"], r["table"])), columns=["schema", "table", "key_columns"]).to_csv(index=False))
 
     ts = get_timestamp()
     report_file = VSAM_REPORTS_DIR / f"{get_db_name()}_vsam_04_generate_ddl_report_{ts}.xlsx"

@@ -368,6 +368,22 @@ def test_step_05_creates_tables_only_step_06_applies_the_pkey_and_step_07_only_l
     assert _db(env, "SELECT count(*) FROM sweep_ctl.object_log WHERE track = 'vsam' AND object_type = 'PK'") != "0"
 
 
+def test_step_04_writes_the_key_plan_and_apply_obj_takes_schema_as_an_alias_of_schemas(repo):
+    d, data, env = repo
+    _steps_to(d, env, 5)
+    plan = d / "track_vsam" / "outputs" / "gen_ddl" / "pk_plan.csv"
+    if not plan.exists():
+        plan = next((d / "track_vsam" / "outputs").rglob("pk_plan.csv"))
+    rows_ = rows(plan)
+    assert list(rows_[0]) == ["schema", "table", "key_columns"]
+    assert any(r["table"] == "stg_achfile_v" and r["key_columns"] for r in rows_) and not any(r["table"] == "stg_bcsxref_rec_v" for r in rows_)   # only planned keys
+    schema = next(r["schema"] for r in rows_ if r["table"] == "stg_achfile_v")
+    r = run(d, env, "vsam_06_apply_obj", "--schema", "no_such_schema_xyz", check=False)
+    assert _pks(env, "stg_achfile_v") == 0, r.stdout + r.stderr                                  # another schema selected: nothing is created
+    run(d, env, "vsam_06_apply_obj", "--schema", schema)
+    assert _pks(env, "stg_achfile_v") >= 1
+
+
 def test_step_07_never_creates_a_table(repo):
     d, data, env = repo
     _steps_to(d, env, 4)

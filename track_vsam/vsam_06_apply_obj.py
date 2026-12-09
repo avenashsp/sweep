@@ -47,7 +47,7 @@ def main():
     parser.add_argument("--exclude", "--exclude-tables", dest="exclude_tables", metavar="TABLES",
                         help="Comma-separated tables that stay keyless (same syntax as --tables; applied after --tables)")
     parser.add_argument("--bg", action="store_true", help="Run in background")
-    add_targeting_args(parser)
+    add_targeting_args(parser, schema_alias=True)
     add_layer_arg(parser)
     args = parser.parse_args()
     sel = selector_or_exit(args, logger)

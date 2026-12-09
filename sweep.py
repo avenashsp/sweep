@@ -167,12 +167,20 @@ def cmd_check(args):
         print(fmt_line("AWS CLI Check", "SKIPPED (No S3 bucket configured)"))
     print()
 
-    # 3b. Variables of the env file in use (the database and AWS ones are not listed)
-    from engine.core.sweep_common import env_file_settings
-    env_path, env_vars = env_file_settings()
-    print(fmt_line("Environment file", str(env_path) if env_path else "NOT FOUND (env/sweep.env)"))
-    for name, _file_val, now, flag in env_vars:
-        print(f"    {name}={now}" + (f"  {flag}" if flag else ""))
+    # 3b. Every variable of the env file registry (value in force and where it comes from) + the other variables of the file in use
+    from engine.core.sweep_common import env_file_settings, env_registry_values
+    env_path, env_extra = env_file_settings(skip_known=True)
+    print(fmt_line("Environment file", str(env_path) if env_path else "NOT FOUND (env/sweep.env; the built-in defaults are in force)"))
+    section = None
+    for sec, name, now, src, _desc in env_registry_values():
+        if sec != section:
+            print(f"\n  {sec}")
+            section = sec
+        print(fmt_line(name, f"{now}  ({src})"))
+    if env_extra:
+        print("\n  Other variables of the env file")
+        for name, _file_val, now, flag in env_extra:
+            print(fmt_line(name, f"{now}" + (f"  {flag}" if flag else "")))
     print()
 
     # 4. Folder Structure & Recursive Input File Checks
@@ -204,15 +212,9 @@ def cmd_check(args):
     oracle_items = []
     oracle_all_ok = True
 
-    p_ddl, ok_ddl = find_file_in_tree(ORACLE_INPUTS_DIR, "oracle_master_ddl.sql")
-    if not ok_ddl:
-        for ext in ("*.sql", "*.ddl"):
-            for f in ORACLE_INPUTS_DIR.rglob(ext):
-                if f.is_file():
-                    p_ddl, ok_ddl = f, True
-                    break
-            if ok_ddl:
-                break
+    from engine.core.sweep_common import find_oracle_dump
+    p_ddl = find_oracle_dump()
+    ok_ddl = p_ddl is not None
 
     if ok_ddl:
         oracle_items.append(f"    - {p_ddl.name}")
@@ -1043,7 +1045,7 @@ def main():
 
     v_aobj = v_sub.add_parser("apply-obj", aliases=["apply-pk"], help="Step 06: Apply the primary keys (copybook pkey column + overrides excel) to the tables")
     v_aobj.add_argument("--exclude", dest="exclude_tables", help="Alias of --exclude-tables: tables left keyless")
-    add_targeting_args(v_aobj)
+    add_targeting_args(v_aobj, schema_alias=True)
     add_layer_arg(v_aobj)
     v_aobj.add_argument("--bg", action="store_true", help="Run in background")
 

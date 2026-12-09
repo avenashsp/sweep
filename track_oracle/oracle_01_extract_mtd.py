@@ -23,7 +23,7 @@ from engine.core.sweep_merge import merge_csv
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
 from engine.core.sweep_common import (
     log_summary,
-    ORACLE_INPUTS_DIR, ORACLE_REPORTS_DIR,
+    ORACLE_INPUTS_DIR, ORACLE_REPORTS_DIR, find_oracle_dump,
     META_TABLES_CSV, META_CONSTRAINTS_CSV, META_INDEXES_CSV, META_PARTITIONS_CSV,
     META_TABLE_STATS_CSV, META_SEQUENCES_CSV, META_OBJECTS_CSV,
     get_logger, get_timestamp, get_db_name, generate_excel_report
@@ -598,19 +598,9 @@ def extract_metadata_from_master(sql_file_path=None, owners_filter=None, selecto
     def index_selected(idx):
         return sel.matches(idx.get("table_owner") or idx["owner"], idx.get("table_name", ""))
 
-    # Locate master SQL file: the dump file is directly in inputs/
-    master_files = []
-    if sql_file_path:
-        p = Path(sql_file_path)
-        if p.exists():
-            master_files = [p]
-    else:
-        # the dump is a file directly in track_oracle/inputs/ (added locally: the folder is not part of the repository)
-        if ORACLE_INPUTS_DIR.exists():
-            master_files = [f for f in (list(ORACLE_INPUTS_DIR.glob("*.sql")) +
-                                       list(ORACLE_INPUTS_DIR.glob("*.ddl")) +
-                                       list(ORACLE_INPUTS_DIR.glob("*.txt")))
-                            if f.is_file()]
+    # Locate the master SQL dump: --file, else oracle_master_ddl.sql, else the first *.sql / *.ddl / *.txt file of track_oracle/inputs/
+    dump = find_oracle_dump(sql_file_path)
+    master_files = [dump] if dump else []
 
     if not master_files:
         logger.error(f"No Oracle SQL dump file found in {ORACLE_INPUTS_DIR}!")

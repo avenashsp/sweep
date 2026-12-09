@@ -30,7 +30,7 @@ from collections import defaultdict
 import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_common import (
     log_summary,
-    ORACLE_INPUTS_DIR,
+    find_oracle_dump,
     ORACLE_PRE_LOAD_DIR,
     ORACLE_POST_LOAD_DIR,
     ORACLE_REPORTS_DIR,
@@ -200,18 +200,9 @@ def extract_views_and_triggers_from_dump(dump_file=None):
     Scans the master Oracle SQL dump file directly in inputs/ to extract full VIEW and TRIGGER DDL blocks.
     Returns: (dict_of_views_by_owner, dict_of_triggers_by_owner)
     """
-    if dump_file and Path(dump_file).exists():
-        target_sql = Path(dump_file)
-    else:
-        candidates = []
-        if ORACLE_INPUTS_DIR.exists():
-            candidates = [f for f in (list(ORACLE_INPUTS_DIR.glob("*.sql")) +
-                                     list(ORACLE_INPUTS_DIR.glob("*.ddl")) +
-                                     list(ORACLE_INPUTS_DIR.glob("*.txt")))
-                          if f.is_file()]
-        if not candidates:
-            return {}, {}
-        target_sql = candidates[0]
+    target_sql = find_oracle_dump(dump_file)
+    if target_sql is None:
+        return {}, {}
 
     views_by_owner = defaultdict(list)
     triggers_by_owner = defaultdict(list)
