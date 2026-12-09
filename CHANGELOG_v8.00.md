@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.00] - 2026-12-09
+
+Oracle Step 06 for very big keyed files (ported from fdicsweep 5.8.6 - 5.95 and fitted to sweep's `promote` flow).
+
+### Added
+- **Delta mode for big keyed files** (`track_oracle/oracle_06_delta.py`). A file that is chunked (>= `--chunk-min-mb`) and whose table has a primary / unique key is staged once in committed cluster tables, then loaded in **committed batches** of `SWEEP_DELTA_BATCH_ROWS` rows (default 5,000,000; `0` = the old single transaction; `SWEEP_DELTA_WORK_MEM`, default 1GB, per batch). The last version of a key wins across the whole file; no alternate-key pre-pass. Every batch logs a progress / time-left line. A failure in batch N keeps batches 1..N-1 (upserts are idempotent) and the file is not marked as loaded; load it again.
+- **Promote keeps working per batch:** every batch is its own transaction, takes its own delta sequence number, captures the rows it applied into `sweep_delta` and writes its own `delta_registry` row (message `delta batch i/N`), so nothing that is committed is missing from `promote` after a failure. The first batch into an empty table is a full copy. `load_history` / `load_log` rows and the identity / serial sequence move are written once, in the finishing transaction (the ledger check still balances).
+- **`--plain-insert`:** each batch is `INSERT ... ON CONFLICT DO NOTHING` (sorted by partition key + primary key); only the rows that clash are probed and upserted. Its inserts are captured for promote as well.
+- **`--skip-batches N` / `--stop-after-batches N`:** load a window of batches (a PARTIAL load is logged; skipped rows are counted as `skipped`; report columns `rows_in_skipped_batches` and `batch_modes`; summary line "in batches not loaded").
+- **Diagnostics of chunked / batched loads:** the duration of every step and the plan of every alternate-key probe are logged as they happen (`@@SWEEP@@` notices); the probe guard also turns `enable_seqscan` off; a stall watch logs the running query when a step shows no progress for `SWEEP_STALL_WARN_MIN` minutes (default 20, `0` = off). `load-obj` keeps its `SWEEP_PSQL_TIMEOUT` (7200 s).
+
+### Changed
+- The reject-limit check (`max_rejects_sql`) and the counters echo are shared helpers; staged loads of Step 06 behave as before when delta mode does not apply (small files, keyless tables, `--fast-bulk`, `SWEEP_DELTA_BATCH_ROWS=0`).
+
+---
+
 ## [7.60] - 2026-12-07
 
 Ports the eight changes made in the fdicsweep repository (Oracle DDL parser, key sources, `sweep_meta.sql`, `check`, inputs, VSAM Step 06).

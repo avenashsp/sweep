@@ -92,6 +92,8 @@ While Step 06 loads a file into bronze, the rows that were **really applied** (i
 
 If the target table was **empty** before the load (a Day-1 style load) or `--full` is given, no copy is stored: the registry row says `full_copy` and the promote hop copies the whole source table (no doubled storage). Keyless VSAM tables (snapshot replace) are always registered as full copies; keyed VSAM tables capture a delta per destination schema.
 
+**Delta batches (8.00).** A big keyed Oracle file is loaded in committed batches (`SWEEP_DELTA_BATCH_ROWS`). Each batch is its own transaction: it takes its own sequence number, captures the rows it applied and registers its own `delta_registry` row (`delta batch i/N`), so the batches that are committed are always in the registry - promote applies them in sequence order, one hop per batch, even when a later batch failed. The first batch into an empty table is a full copy. `load_history` / `load_log` and the sequence move are written once, in the finishing transaction.
+
 ## 4. `promote` - moving data one hop
 
 ```

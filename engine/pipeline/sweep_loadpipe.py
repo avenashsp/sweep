@@ -59,6 +59,14 @@ class StageNames:
     stg = property(lambda self: self._n("_stg"))
     existing = property(lambda self: self._n("_existing"))
     novel = property(lambda self: self._n("_novel"))
+    # delta (batched) loads only - committed tables that live across the batch transactions (cluster mode)
+    all = property(lambda self: self._n("_all"))            # every valid row of the file, typed, with its record number
+    cnt = property(lambda self: self._n("_cnt"))            # counters written by the committed phases / batches
+    rejp = property(lambda self: self._n("_rejp"))          # rejected rows of the committed phases / batches
+
+    def delta_names(self):
+        """Every cluster table of a delta load (dropped by oracle_06_delta.cleanup_sql)."""
+        return (self.raw, self.stg, self.existing, self.all, self.cnt, self.rejp)
 
     def _tracked(self, base):
         name = self._n(base)
@@ -263,7 +271,7 @@ def _cmp(expr, type_name):
 
 
 def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_stg", where="", sfx="", existing="_existing",
-                      keep_target=False, capture=None, no_update=(), audit=None, existing_head=None):
+                      keep_target=False, capture=None, no_update=(), audit=None, existing_head=None, plain_keys=None):
     """
     SQL statements that apply the staged rows `stg` to `tgt`:
       INSERT ... ON CONFLICT (key) DO UPDATE ... WHERE (target columns) IS DISTINCT FROM (file columns)
@@ -286,6 +294,11 @@ def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_
     unless `skip` is true (empty target / full copy: the next hop copies the whole table instead). An optional "row_base" (SQL
     expression) is added to the delta's _row_no: a chunked load applies the file in several statements, and promote reads the delta
     ORDER BY _row_no, so the numbers must keep increasing from chunk to chunk (a key in two chunks: the later row wins).
+
+    plain_keys (delta batches with --plain-insert): the key columns of the table. `arbiter` must be None. ONE statement: the staged rows with a
+    complete key go in with INSERT ... ON CONFLICT DO NOTHING (no conflict target: a clash on the primary key or on any alternate key skips that
+    row and the insert goes on); the rows that went in are deleted from `stg`, counter `plain<sfx>` = rows inserted (written to the delta too when
+    `capture` is given). What is left in `stg` (clashes, rows with a NULL key column) is applied by a normal call of this function afterwards.
     """
     out = []
     header_cols = list(header_cols)
@@ -309,6 +322,18 @@ def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_
     on_conflict = ""
     cap_cols = ", ".join(q(c) for c in header_cols)
     rown = f"row_number() OVER () + {capture['row_base']}" if capture and capture.get("row_base") else "row_number() OVER ()"
+    if plain_keys:
+        notnull = " AND ".join(f"s.{q(c)} IS NOT NULL" for c in plain_keys)
+        k_join = " AND ".join(f"x.{q(c)} = i.{q(c)}" for c in plain_keys)
+        k_list = ", ".join(q(c) for c in plain_keys)
+        delta_cte = ""
+        if capture:
+            delta_cte = (f", d AS (INSERT INTO {capture['delta']} ({cap_cols}, _seq, _op, _row_no) SELECT {cap_cols}, {capture['seq']}, 'I', "
+                         f"{rown} FROM ins WHERE NOT {capture['skip']} RETURNING 1)")
+        out.append(f"WITH ins AS ({ins_cols} {select} {'AND' if where else 'WHERE'} {notnull} ON CONFLICT DO NOTHING RETURNING {cap_cols if capture else k_list}), "
+                   f"g AS (DELETE FROM {stg} x USING ins i WHERE {k_join} RETURNING 1){delta_cte} "
+                   f"INSERT INTO _c SELECT 'plain{sfx}', count(*) FROM g;\n")
+        return out
     if arbiter:
         a_set = set(arbiter["cols"])
         skip = sweep_audit.AUDIT_SET if audit else ()

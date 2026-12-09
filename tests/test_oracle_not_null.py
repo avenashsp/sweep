@@ -220,7 +220,7 @@ def test_nulls_in_not_null_columns_are_rejected_not_fatal_and_a_row_counts_once(
 @pytest.mark.integration
 def test_chunked_load_rejects_nulls_in_not_null_columns_the_same_way(gz_file, _db):
     _t(DDL)
-    o = _load(gz_file, "a.csv.gz", BODY, chunk_rows=2, chunk_min_mb=0)
+    o = _load(gz_file, "a.csv.gz", BODY, chunk_rows=2, chunk_min_mb=0, delta_rows=0)
     assert (o.path, o.status, o.read, o.inserted, o.rejected) == ("staged, chunked", "SUCCESS", 5, 3, 2), o.error
     assert c.run_psql(f"SELECT count(*) || '/' || count(DISTINCT row_no) FROM {pl.REJECT_TABLE}", tuples_only=True) == "3/2"
 

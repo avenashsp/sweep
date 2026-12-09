@@ -21,7 +21,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "7.60"
+__version__ = "8.00"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -652,7 +652,75 @@ def run_subprocess_checked(args, *, input_text=None, env=None, capture=True, tim
 LOAD_TIMEOUT = int(os.getenv("SWEEP_LOAD_TIMEOUT", "0") or 0)  # seconds per file load; 0 = NO limit (default since 7.4.3): a file takes as long as it needs
 
 
-def run_psql_script(script_text, *, options=None, timeout=None, retries=CONNECT_RETRIES, dbname=None):
+NOTICE_TAG = "@@SWEEP@@"        # a RAISE NOTICE of a load script that starts with this tag is a progress message for the log
+STALL_WARN_MIN = float(os.getenv("SWEEP_STALL_WARN_MIN", "20") or 0)     # minutes without progress before the live sessions are logged; 0 = off
+
+
+def stall_seconds():
+    return STALL_WARN_MIN * 60 if STALL_WARN_MIN > 0 else None
+
+
+def stall_report():
+    """Lines describing every non-idle SWEEP session of the database (wait event, ages, blocker, statement start)."""
+    return query_db_rows(
+        "SELECT pid || ' | xact ' || coalesce(date_trunc('second', now() - xact_start)::text, '-') || ' | stmt ' || "
+        "coalesce(date_trunc('second', now() - query_start)::text, '-') || ' | ' || state || ' | wait ' || "
+        "coalesce(wait_event_type || ':' || wait_event, 'none (running on the CPU)') || ' | blocked by ' || "
+        "coalesce(nullif(pg_blocking_pids(pid)::text, '{}'), '-') || ' | ' || left(regexp_replace(query, '\\s+', ' ', 'g'), 160) "
+        f"FROM pg_stat_activity WHERE application_name = {lit(PSQL_APP_NAME)} AND pid <> pg_backend_pid() AND state <> 'idle' "
+        "ORDER BY xact_start")
+
+
+def log_stall(log, label, idle_seconds):
+    """Warning for a load step that has produced no progress for a long time, with what the database is doing right now."""
+    try:
+        lines = stall_report()
+    except Exception as e:  # noqa: BLE001 - diagnostics must never break a load
+        lines = [f"(could not read pg_stat_activity: {str(e).splitlines()[-1][:150] if str(e) else e})"]
+    log.warning(f"{label}: no progress for {idle_seconds / 60:.0f} min (SWEEP_STALL_WARN_MIN={STALL_WARN_MIN:g}). "
+                f"Live SWEEP sessions: " + (" || ".join(lines) if lines else "none active"))
+
+
+def _split_notices(text, on_notice):
+    """Removes the tagged NOTICE lines from psql's stderr text (passing each one to on_notice) and returns the rest."""
+    if NOTICE_TAG not in (text or ""):
+        return text
+    keep = []
+    for line in text.splitlines(keepends=True):
+        if NOTICE_TAG in line:
+            if on_notice:
+                try:
+                    on_notice(line.split(NOTICE_TAG, 1)[1].strip())
+                except Exception:  # noqa: BLE001 - a logging problem must not stop the load
+                    pass
+        else:
+            keep.append(line)
+    return "".join(keep)
+
+
+def _start_stall_watch(stall_after, on_stall, last):
+    """Daemon thread: calls on_stall(idle_seconds) every `stall_after` seconds without progress (last[0] = last progress time). Returns the stop Event."""
+    import threading
+    done = threading.Event()
+    if not stall_after or not on_stall:
+        return done
+
+    def watch():
+        reported = [0.0]
+        while not done.wait(min(15, max(1, stall_after / 4))):
+            now = time.time()
+            if now - max(last[0], reported[0]) >= stall_after:
+                reported[0] = now
+                try:
+                    on_stall(now - last[0])
+                except Exception:  # noqa: BLE001
+                    pass
+    threading.Thread(target=watch, daemon=True).start()
+    return done
+
+
+def run_psql_script(script_text, *, options=None, timeout=None, retries=CONNECT_RETRIES, dbname=None,
+                    on_notice=None, stall_after=None, on_stall=None):
     """
     Runs a multi-statement psql script from stdin (used for transactional file loads whose
     `\\copy ... FROM PROGRAM` spawns child processes). The psql process is started in its own
@@ -660,6 +728,8 @@ def run_psql_script(script_text, *, options=None, timeout=None, retries=CONNECT_
 
     Returns subprocess.CompletedProcess (stdout/stderr text). Never raises for a non-zero exit;
     raises RuntimeError only on timeout. Connection-establishment failures are retried.
+    `RAISE NOTICE '@@SWEEP@@ text'` lines of the script are passed to on_notice(text) (after the script ended) and removed from stderr;
+    on_stall(idle_seconds) is called every `stall_after` seconds the script runs (one script has no partial progress).
     """
     if not has_db_auth():
         raise RuntimeError(AUTH_HELP)
@@ -670,25 +740,32 @@ def run_psql_script(script_text, *, options=None, timeout=None, retries=CONNECT_
     while True:
         proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, env=env, **group_popen_kwargs())
+        watch = _start_stall_watch(stall_after, on_stall, [time.time()])
         try:
             out, err = proc.communicate(script_text, timeout=timeout or None)
         except subprocess.TimeoutExpired:
             kill_process_group(proc)
             proc.communicate()
             raise RuntimeError(f"psql load timed out after {timeout}s")
+        finally:
+            watch.set()
         if proc.returncode != 0 and attempt < retries and _is_transient_connect_error(err or out):
             time.sleep(min(2 ** attempt, 30))
             attempt += 1
             continue
-        return subprocess.CompletedProcess(args, proc.returncode, out, err)
+        return subprocess.CompletedProcess(args, proc.returncode, out, _split_notices(err, on_notice))
 
 
-def run_psql_script_stream(segments, *, options=None, timeout=None, dbname=None):
+def run_psql_script_stream(segments, *, options=None, timeout=None, dbname=None, on_notice=None, stall_after=None, on_stall=None):
     """
     Like run_psql_script, but the script is produced piece by piece by the iterable `segments` (str / bytes) while psql is already
     running. Used by chunked loads, which feed the data rows through the script itself (`\\copy ... FROM STDIN`): the pipe's back-pressure
     keeps memory at one piece and psql applies a chunk before the next one is read. If psql stops (error) or the iterable raises, the
     other side is stopped too and the transaction rolls back. Not retried (part of the stream has been consumed).
+
+    Progress: a `RAISE NOTICE '@@SWEEP@@ text'` of the script reaches `on_notice(text)` the moment psql prints it (and is removed from
+    stderr). When nothing has been fed, printed or noticed for `stall_after` seconds, `on_stall(idle_seconds)` is called (again after every
+    further `stall_after` seconds without progress).
 
     Returns subprocess.CompletedProcess (stdout / stderr text; stderr also names a feeder error). Raises RuntimeError only on timeout.
     """
@@ -700,15 +777,31 @@ def run_psql_script_stream(segments, *, options=None, timeout=None, dbname=None)
     proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             env=psql_env(options=options), **group_popen_kwargs())
     out_buf, err_buf, feed_error = [], [], []
+    last = [time.time()]                             # last progress: data fed, stdout printed, notice received
 
     def drain(stream, sink):
         for block in iter(lambda: stream.read(65536), b""):
             sink.append(block)
+            last[0] = time.time()
+
+    def drain_err(stream, sink):
+        for raw in iter(stream.readline, b""):
+            last[0] = time.time()
+            text = raw.decode("utf-8", "replace")
+            if NOTICE_TAG in text:
+                if on_notice:
+                    try:
+                        on_notice(text.split(NOTICE_TAG, 1)[1].strip())
+                    except Exception:  # noqa: BLE001 - a logging problem must not stop the load
+                        pass
+            else:
+                sink.append(raw)
 
     def feed():
         try:
             for seg in segments:
                 proc.stdin.write(seg.encode("utf-8") if isinstance(seg, str) else seg)
+                last[0] = time.time()
         except BrokenPipeError:
             pass                                          # psql stopped: its own error is in stderr
         except Exception as e:  # noqa: BLE001 - a failing feeder (broken S3 stream ...) must abort the transaction
@@ -724,16 +817,19 @@ def run_psql_script_stream(segments, *, options=None, timeout=None, dbname=None)
                 pass
 
     threads = [threading.Thread(target=drain, args=(proc.stdout, out_buf), daemon=True),
-               threading.Thread(target=drain, args=(proc.stderr, err_buf), daemon=True),
+               threading.Thread(target=drain_err, args=(proc.stderr, err_buf), daemon=True),
                threading.Thread(target=feed, daemon=True)]
     for t in threads:
         t.start()
+    watch = _start_stall_watch(stall_after, on_stall, last)
     try:
         proc.wait(timeout=timeout or None)
     except subprocess.TimeoutExpired:
         kill_process_group(proc)
         proc.wait()
         raise RuntimeError(f"psql load timed out after {timeout}s")
+    finally:
+        watch.set()
     for t in threads:
         t.join(timeout=30)
     out = b"".join(out_buf).decode("utf-8", "replace")

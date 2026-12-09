@@ -453,6 +453,9 @@ def handle_oracle(args):
         if getattr(args, "staging", None): c.extend(["--staging", args.staging])
         if getattr(args, "staging_min_mb", None) is not None: c.extend(["--staging-min-mb", str(args.staging_min_mb)])
         if getattr(args, "trigger_mode", None): c.extend(["--trigger-mode", args.trigger_mode])
+        if getattr(args, "plain_insert", False): c.append("--plain-insert")
+        if getattr(args, "skip_batches", 0): c.extend(["--skip-batches", str(args.skip_batches)])
+        if getattr(args, "stop_after_batches", 0): c.extend(["--stop-after-batches", str(args.stop_after_batches)])
         run_or_bg("oracle_06_load_data", c, getattr(args, "bg", False))
 
     elif cmd in ("load-obj", "post-load"):
@@ -966,6 +969,9 @@ def main():
     o_load.add_argument("--chunk-rows", type=int, default=None, help="Records per chunk for staged loads of big files (default 1,000,000; 0 = never chunk)")
     o_load.add_argument("--chunk-min-mb", type=float, default=None, help="Only files at least this big (compressed MB) are chunked (default 256)")
     add_staging_args(o_load)
+    o_load.add_argument("--plain-insert", action="store_true", help="Delta batches: INSERT ... ON CONFLICT DO NOTHING per batch (sorted by partition key + primary key); only clashing rows are probed and upserted")
+    o_load.add_argument("--skip-batches", type=int, default=0, metavar="N", help="Delta batches: do not load the first N batches (committed by an earlier run)")
+    o_load.add_argument("--stop-after-batches", type=int, default=0, metavar="N", help="Delta batches: stop after batch N (partial load; continue later with --skip-batches N)")
     o_load.add_argument("--full", action="store_true", help="Do not capture the applied delta: the promote hop copies the whole table")
     o_load.add_argument("--trigger-mode", choices=["auto", "replica", "disable"], default=None, help="How triggers are switched off while loading")
     add_targeting_args(o_load, schemas="--owners", file=True)

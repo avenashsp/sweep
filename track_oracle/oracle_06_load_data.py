@@ -46,6 +46,8 @@ from engine.core.sweep_common import (
     run_psql,
     run_psql_script,
     run_psql_script_stream,
+    log_stall,
+    stall_seconds,
     norm_col,
     q,
     LAYER,
@@ -59,6 +61,7 @@ from track_oracle.oracle_06_pipeline import (
     load_table_meta, parse_output, persist_failed_file_rejects, plan_load, probe_trigger_mode, staged_chunk, staged_epilogue,
     staged_prologue,
 )
+from track_oracle.oracle_06_delta import delta_applicable, delta_batch_rows, delta_names, ksum, run_delta_load
 from engine.pipeline.sweep_loadpipe import add_staging_args, choose_staging, chunked_script, require_stage_schema, staging_settings
 from engine.pipeline.sweep_s3meta import classify_loaded, head_many, head_object, make_meta, meta_from_row
 from track_oracle.oracle_06_order import plan_levels
@@ -231,13 +234,16 @@ class LoadOutcome(NamedTuple):
     path: str = ""            # how the file was loaded: fast bulk / staged / staged, chunked
     staging: str = ""         # where the big staging tables lived: temp / cluster ("" = fast bulk, no staging)
     attempts: int = 1         # how many tries the file needed (SWEEP_FILE_RETRIES, 7.4.4)
+    skipped: int = 0          # rows of batches not loaded (--skip-batches: assumed committed by an earlier run; --stop-after-batches: left for later)
+    batch_modes: str = ""     # delta loads: how the batches were loaded (plain insert / probe + upsert / skipped)
 
 
 def load_with_retry(job, worker_id, **kwargs):
     """load_single_file with the automatic retry of 7.4.4: a stream error or a lost connection reloads the file from the start (SWEEP_FILE_RETRIES)."""
     from engine.pipeline.sweep_loadpipe import retry_file_load
+    # a delta (batched) load retries its own steps (a failed batch is re-run alone): a failed delta load is not started again from scratch
     out, attempts = retry_file_load(lambda: load_single_file(job, worker_id, **kwargs), f"[Worker {worker_id}] {job['filename']}",
-                                    lambda o: o.error if o.status == "FAILED" else "", logger)
+                                    lambda o: o.error if o.status == "FAILED" and "delta" not in (o.path or "") else "", logger)
     return out._replace(attempts=attempts)
 
 
@@ -295,11 +301,14 @@ def plan_file(job, region):
 
 def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejects=DEFAULT_MAX_REJECTS,
                      fast_bulk=False, trigger_mode="replica", chunk_rows=DEFAULT_CHUNK_ROWS, chunk_min_mb=DEFAULT_CHUNK_MIN_MB,
-                     staging=None, staging_min_mb=None):
+                     staging=None, staging_min_mb=None, delta_rows=None, plain_insert=False, skip_batches=0, stop_after_batches=0):
     """
     Loads one S3 file in ONE database transaction (see oracle_06_pipeline for the steps).
     Bad rows are rejected and reported; the file fails (and rolls back completely) only when the number of
     rejected rows reaches `max_rejects` or the row-count check does not add up.
+    A big file whose table has a primary / unique key (the chunked path) is loaded in committed batches instead - see oracle_06_delta
+    (`delta_rows` rows per batch, default SWEEP_DELTA_BATCH_ROWS = 5,000,000, 0 = one transaction as before): it is then no longer
+    all-or-nothing, but every batch registers its own delta for promote.
     """
     uri = job["uri"]
     schema = job["target_schema"].lower()
@@ -351,6 +360,11 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
             if why:
                 logger.warning(f"[Worker {worker_id}] --fast-bulk skipped for {schema}.{table} - using the staged load: {'; '.join(why)}")
         chunked = (not use_fast) and chunk_rows > 0 and size_mb_val >= chunk_min_mb
+        delta_rows = delta_batch_rows() if delta_rows is None else delta_rows
+        delta = (not use_fast) and delta_applicable(plan, chunked, delta_rows)
+        if (plain_insert or skip_batches or stop_after_batches) and not delta:
+            logger.warning(f"[Worker {worker_id}] {job.get('filename', uri)}: --plain-insert / --skip-batches / --stop-after-batches only apply to batched loads "
+                           f"(a big file whose table has a primary / unique key); this file is loaded the normal way")
         if use_fast:
             path = "fast bulk"
             logger.info(f"[Worker {worker_id}] Started stream: {name} ({format_size_actual(size_mb_val)}) -> {schema}.{table} (fast bulk - direct COPY into a bare table, no staging)")
@@ -363,16 +377,21 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
                                               before_sql=fast_baseline_sql(schema, table)))
         else:
             how = f"upsert on {', '.join(plan['arbiter']['cols'])}" if plan["arbiter"] else "append - no key"
-            path = "staged, chunked" if chunked else "staged"
+            path = "staged, delta batches" if delta else "staged, chunked" if chunked else "staged"
             try:        # big staging tables: UNLOGGED in sweep_stage (cluster volume) or TEMP (local disk) - by the compressed size of the file
                 smode, smin = staging_settings(staging, staging_min_mb)
                 stage, stage_why = choose_staging(size_mb_val, smode, smin)
+                if delta:                                          # a delta load always stages in committed cluster tables (named after the file)
+                    stage, stage_why = delta_names(uri, schema, table), "staging: cluster (committed delta tables in sweep_stage)"
                 if stage.cluster:
                     require_stage_schema()
+                if delta:
+                    _c = lambda kind: ksum(stage, kind)            # the counters of a delta load are summed over its batches (staging.cnt)
             except (RuntimeError, ValueError) as e:
                 return _failed(str(e))
             logger.info(f"[Worker {worker_id}] Started stream: {name} ({format_size_actual(size_mb_val)}) -> {schema}.{table} "
-                        f"({path} load, {how}; triggers off via {trigger_mode}{f'; chunks of {chunk_rows:,} rows' if chunked else ''}; {stage_why})")
+                        f"({path} load, {how}; triggers off via {trigger_mode}{f'; chunks of {chunk_rows:,} rows' if chunked else ''}"
+                        f"{f'; batches of {delta_rows:,} rows, the last version of a key wins' if delta else ''}; {stage_why})")
             for skipped in plan["skipped_checks"]:
                 logger.warning(f"[Worker {worker_id}] CHECK {skipped} references columns that are not in the file; the table still enforces it")
             ensure_delta_table(schema, table)        # applied rows are captured for `promote` (unless the table is empty / --full)
@@ -387,25 +406,38 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         # High-performance bulk load options. psql runs in its own process group, with a hard
         # timeout (SWEEP_LOAD_TIMEOUT) that also kills the S3/gzip pipeline it spawned.
         load_options = "-c synchronous_commit=off -c statement_timeout=0 -c lock_timeout=0"
-        if chunked:
+        if delta:
+            # committed batches: every batch is its own transaction with its own delta registry row (see oracle_06_delta)
+            res = run_delta_load(uri=uri, schema=schema, table=table, raw_cols=file_cols, header_cols=header_cols, meta=meta, plan=plan,
+                                 trigger_mode=trigger_mode, max_rejects=max_rejects, log_sql=log_sql, argv=stream_argv(uri, region),
+                                 chunk_rows=chunk_rows, batch_rows=delta_rows, options=load_options, label=f"[Worker {worker_id}] {name}",
+                                 log=logger, names=stage, capture=capture, col_map=resolution.col_map, defaults=resolution.defaults,
+                                 post_sql=sequence_sql(schema, table, meta),
+                                 on_chunk=lambda ci, n: logger.info(f"[Worker {worker_id}] {name}: chunk {ci} staged ({n:,} rows)"),
+                                 plain_insert=plain_insert, skip_batches=skip_batches, stop_after_batches=stop_after_batches)
+        elif chunked:
             # still ONE transaction: the rows are staged chunk by chunk (bounds memory and sort work; a TEMP table's FILE is deleted only at COMMIT,
             # so for DISK space use cluster staging); the delta is
             # captured under one sequence number and registered once; the counters of all chunks are summed
             res = run_psql_script_stream(
-                chunked_script(staged_prologue(schema, table, file_cols, meta, trigger_mode, stage=stage), copy_from_stdin(file_cols, stage),
+                chunked_script(staged_prologue(schema, table, file_cols, meta, trigger_mode, stage=stage, diag=True), copy_from_stdin(file_cols, stage),
                                lambda ci: staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci, capture=capture,
-                                                       col_map=resolution.col_map, defaults=resolution.defaults, stage=stage),
+                                                       col_map=resolution.col_map, defaults=resolution.defaults, stage=stage, diag=True),
                                staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, capture=capture,
                                                post_sql=sequence_sql(schema, table, meta), stage=stage),
                                stream_argv(uri, region), chunk_rows,
                                on_chunk=lambda ci, n: logger.info(f"[Worker {worker_id}] {name}: chunk {ci} applied ({n:,} rows)")),
-                options=load_options)
+                options=load_options, on_notice=lambda t: logger.info(f"[Worker {worker_id}] {name}: {t}"),
+                stall_after=stall_seconds(), on_stall=lambda idle: log_stall(logger, f"[Worker {worker_id}] {name}", idle))
         else:
             res = run_psql_script(script, options=load_options)
         sec = round(time.time() - t0, 2)
         counts, summary, reject_rows = parse_output(res.stdout)
         extra = dict(rejected=counts.get("rejected", 0), duplicates=counts.get("dup", 0), read=counts.get("raw", 0),
                      reject_summary=tuple(summary), reject_rows=tuple(reject_rows), trigger_mode=trigger_mode, path=path, staging=stage.label() if path != "fast bulk" else "")
+        if delta:
+            extra.update(skipped=counts.get("skipped", 0),
+                         batch_modes=", ".join(f"{k} {v}" for k, v in (getattr(res, "batch_modes", None) or {}).items()))
 
         if res.returncode != 0:
             err = clip_error(res.stderr or res.stdout or "psql failed")
@@ -454,7 +486,8 @@ def _legacy_selector(tables_filter, exclude_tables, file_uri, filename, dry_run)
 
 def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=None, file_uri=None, filename=None, limit_files=None, max_size_mb=None, min_size_mb=None, dry_run=False, gate_pass=False, reload=False,
                     max_rejects=DEFAULT_MAX_REJECTS, fast_bulk=False, trigger_mode="auto", selector=None, layer=None,
-                    chunk_rows=DEFAULT_CHUNK_ROWS, chunk_min_mb=DEFAULT_CHUNK_MIN_MB, staging=None, staging_min_mb=None):
+                    chunk_rows=DEFAULT_CHUNK_ROWS, chunk_min_mb=DEFAULT_CHUNK_MIN_MB, staging=None, staging_min_mb=None,
+                    plain_insert=False, skip_batches=0, stop_after_batches=0):
     ts = get_timestamp()
     sel = selector or _legacy_selector(tables_filter, exclude_tables, file_uri, filename, dry_run)
     dry_run = dry_run or sel.dry_run
@@ -629,6 +662,13 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
             trigger_mode = probe_trigger_mode()
         logger.info(f"Staged loads of files >= {chunk_min_mb:g} MB run in chunks of {chunk_rows:,} rows" if chunk_rows > 0
                     else "Chunked staging is off (--chunk-rows 0)")
+        d_rows = delta_batch_rows()
+        logger.info(f"Delta mode: big files (>= {chunk_min_mb:g} MB, table with a primary / unique key) are loaded in committed batches of {d_rows:,} rows"
+                    f"{' (plain insert with ON CONFLICT DO NOTHING)' if plain_insert else ''}; every batch registers its own delta for promote"
+                    if d_rows > 0 and chunk_rows > 0 else "Delta mode is off (SWEEP_DELTA_BATCH_ROWS=0 or --chunk-rows 0): big files load in one transaction")
+        if skip_batches or stop_after_batches:
+            logger.warning(f"Batch window: --skip-batches {skip_batches}" + (f", --stop-after-batches {stop_after_batches}" if stop_after_batches else "")
+                           + " - applies to every batched file of this run; use --file for one file")
         logger.info(f"Triggers are switched off per load transaction via: {trigger_mode} "
                     f"({'session_replication_role = replica' if trigger_mode == 'replica' else 'ALTER TABLE ... DISABLE TRIGGER (table lock until commit)'})")
         logger.info(("A file fails when " + str(max_rejects) + " rejected rows are reached"
@@ -656,7 +696,8 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
                 worker_id = (idx % workers) + 1
                 f = executor.submit(load_with_retry, job, worker_id, dry_run=dry_run, max_rejects=max_rejects,
                                     fast_bulk=fast_bulk, trigger_mode=trigger_mode,
-                                    chunk_rows=chunk_rows, chunk_min_mb=chunk_min_mb, staging=staging, staging_min_mb=staging_min_mb)
+                                    chunk_rows=chunk_rows, chunk_min_mb=chunk_min_mb, staging=staging, staging_min_mb=staging_min_mb,
+                                    plain_insert=plain_insert, skip_batches=skip_batches, stop_after_batches=stop_after_batches)
                 futures[f] = job
 
             for future in as_completed(futures):
@@ -699,6 +740,8 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
                     "rows_unchanged": out.unchanged,
                     "rows_rejected": out.rejected,
                     "duplicates_dropped": out.duplicates,
+                    "rows_in_skipped_batches": out.skipped,
+                    "batch_modes": out.batch_modes,
                     "duration_seconds": sec,
                     "error_message": msg,
                     "uri": job["uri"]
@@ -777,6 +820,7 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
         ("unchanged (identical, not touched)", total_unchanged),
         ("rejected (see Rejected_Rows sheet)", total_rejected),
         ("duplicates dropped", total_dups),
+        ("in batches not loaded (--skip-batches / --stop-after-batches)", sum(r.get("rows_in_skipped_batches", 0) for r in results)),
         "Performance",
         ("volume loaded (GB)", round(total_loaded_bytes / (1024**3), 2)),
         ("elapsed (seconds)", total_time),
@@ -810,10 +854,19 @@ if __name__ == "__main__":
     parser.add_argument("--chunk-min-mb", type=float, default=DEFAULT_CHUNK_MIN_MB,
                         help=f"Only files at least this big (compressed size, MB) are loaded in chunks (default {DEFAULT_CHUNK_MIN_MB})")
     add_staging_args(parser)
+    parser.add_argument("--plain-insert", action="store_true",
+                        help="Delta batches: INSERT ... ON CONFLICT DO NOTHING of the batch (sorted by partition key + primary key); only the rows that clash "
+                             "are probed and upserted. Fastest for a first load / mostly new rows")
+    parser.add_argument("--skip-batches", type=int, default=0, metavar="N",
+                        help="Delta batches: do not load the first N batches (assumed committed by an earlier run of the same file)")
+    parser.add_argument("--stop-after-batches", type=int, default=0, metavar="N",
+                        help="Delta batches: stop after batch N (a PARTIAL load; load the rest later with --skip-batches N). 0 = all")
     parser.add_argument("--trigger-mode", choices=["auto", "replica", "disable"], default="auto",
                         help="How triggers are switched off during a load: session_replication_role=replica (no table lock), "
                              "or ALTER TABLE DISABLE TRIGGER (needs table ownership, locks the table). auto = replica if allowed")
     args = parser.parse_args()
+    if args.skip_batches < 0 or args.stop_after_batches < 0:
+        parser.error("--skip-batches and --stop-after-batches must be 0 or more")
 
     layer = ensure_layer(args, logger)
     sweep_common.set_loader_tag(sweep_common.TAG_LOADER)      # createdby_m = 'dcc_migration' for every row this run loads
@@ -833,6 +886,7 @@ if __name__ == "__main__":
         chunk_rows=args.chunk_rows,
         chunk_min_mb=args.chunk_min_mb,
         staging=args.staging, staging_min_mb=args.staging_min_mb,
+        plain_insert=args.plain_insert, skip_batches=args.skip_batches, stop_after_batches=args.stop_after_batches,
         selector=selector_or_exit(args, logger),
         layer=layer,
     )

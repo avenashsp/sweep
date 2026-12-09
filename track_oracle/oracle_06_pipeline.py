@@ -44,6 +44,7 @@ __all__ = [
     "MAX_DUP_ROWS_PRINTED", "MAX_REJECT_ROWS_PRINTED", "REJECT_TABLE", "REJECT_TABLE_DDL", "TEXT_TYPES", "_cmp",
     "ensure_reject_table", "load_table_meta", "parse_output", "persist_failed_file_rejects", "probe_trigger_mode", "upsert_statements",
     "build_fast_script", "build_staged_script", "fast_bulk_blockers", "fast_baseline_sql", "FAST_ROWS", "has_constraints", "staged_prologue", "staged_chunk", "staged_epilogue",
+    "staged_validate", "counts_echo", "rejects_echo", "max_rejects_sql", "mark_sql", "plan_notice_sql", "MARK_SQL", "probe_guard_begin_sql", "probe_guard_end_sql",
     "copy_from_stdin", "copy_from_program", "csum", "load_log_insert", "load_table_meta", "plan_load",
 ]
 
@@ -144,8 +145,36 @@ def build_fast_script(schema, table, header_cols, stream_cmd, meta, trigger_mode
         + sequence_sql(schema, table, meta) + on + log_sql + "\nCOMMIT;\n")
 
 
-COUNTS_ECHO = ("SELECT '@@COUNTS@@' || json_object_agg(kk, nn) FROM (SELECT split_part(k, '|', 1) AS kk, sum(n) AS nn "
-               "FROM _c WHERE split_part(k, '|', 1) <> 'lo' GROUP BY 1) x;\n")
+def counts_echo(counters="_c"):
+    """The @@COUNTS@@ line: every counter summed by name (the chunk suffix after `|` is dropped)."""
+    return ("SELECT '@@COUNTS@@' || json_object_agg(kk, nn) FROM (SELECT split_part(k, '|', 1) AS kk, sum(n) AS nn "
+            f"FROM {counters} WHERE split_part(k, '|', 1) <> 'lo' GROUP BY 1) x;\n")
+
+
+def rejects_echo(rej="_rej"):
+    """Reject summary and a sample of the rejected / duplicate rows, echoed to the client (even if the file then fails)."""
+    return ("SELECT '@@REJ_BEGIN@@';\n"
+            "SELECT '@@REJ_SUMMARY@@' || json_build_object('reason', reason, 'detail', detail, 'n', n) "
+            f"FROM (SELECT reason, detail, count(*) AS n FROM {rej} GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 200) g;\n"
+            "SELECT '@@REJ_ROW@@' || json_build_object('row_no', row_no, 'reason', reason, 'detail', detail, 'row', row_data) "
+            f"FROM (SELECT * FROM {rej} WHERE reason <> 'DUP_IN_FILE' ORDER BY row_no LIMIT {MAX_REJECT_ROWS_PRINTED}) a;\n"
+            "SELECT '@@REJ_ROW@@' || json_build_object('row_no', row_no, 'reason', reason, 'detail', detail, 'row', row_data) "
+            f"FROM (SELECT * FROM {rej} WHERE reason = 'DUP_IN_FILE' ORDER BY row_no LIMIT {MAX_DUP_ROWS_PRINTED}) a;\n")
+
+
+def max_rejects_sql(max_rejects, counters="_c", rej="_rej"):
+    """Fails the transaction when the rejected rows reach `max_rejects` (0 / None = never)."""
+    if not (max_rejects and max_rejects > 0):
+        return ""
+    return ("DO $$ DECLARE nrej bigint; msg text; BEGIN "
+            f"SELECT COALESCE(sum(c.n), 0) INTO nrej FROM {counters} c WHERE split_part(c.k, '|', 1) = 'rejected'; "
+            f"IF nrej >= {int(max_rejects)} THEN "
+            "SELECT string_agg('record ' || row_no || ' ' || reason || ' ' || coalesce(detail, ''), '; ') INTO msg "
+            f"FROM (SELECT * FROM {rej} WHERE reason <> 'DUP_IN_FILE' ORDER BY row_no LIMIT 5) f; "
+            f"RAISE EXCEPTION 'Too many rejected rows: % (limit {int(max_rejects)}). First: %', nrej, msg; END IF; END $$;\n")
+
+
+COUNTS_ECHO = counts_echo()
 
 
 def csum(kind):
@@ -153,12 +182,52 @@ def csum(kind):
     return f"(SELECT COALESCE(sum(n), 0) FROM _c WHERE split_part(k, '|', 1) = '{kind}')"
 
 
-def staged_prologue(schema, table, raw_cols, meta, trigger_mode, pre_sql="", stage=None):
+def probe_guard_begin_sql():
+    """The statements that make the key probes that follow use the target's index: hash / merge joins and sequential scans off (transaction-local;
+    a partition that looks empty or small to the planner must not be read in full for every staged row) and a cap on temporary files."""
+    return "SET LOCAL enable_hashjoin = off;\nSET LOCAL enable_mergejoin = off;\nSET LOCAL enable_seqscan = off;\n" + _temp_limit_sql(ALT_KEY_TEMP_LIMIT_GB)
+
+
+def probe_guard_end_sql():
+    """Restores what probe_guard_begin_sql changed."""
+    return "SET LOCAL enable_hashjoin TO DEFAULT;\nSET LOCAL enable_mergejoin TO DEFAULT;\nSET LOCAL enable_seqscan TO DEFAULT;\n" + _temp_limit_sql(0)
+
+
+# Progress messages of a chunked / batched load: each `RAISE NOTICE '@@SWEEP@@ ...'` reaches the loader's log the moment it is raised
+# (sweep_common.run_psql_script_stream), so a slow step shows which one it is and how long every step took.
+MARK_SQL = (
+    "CREATE FUNCTION pg_temp.sw_mark(label text) RETURNS void LANGUAGE plpgsql AS $f$ DECLARE t0 timestamptz := "
+    "nullif(current_setting('sweep.mark', true), '')::timestamptz; BEGIN RAISE NOTICE '@@SWEEP@@ % (+% s)', label, "
+    "round(extract(epoch FROM clock_timestamp() - coalesce(t0, clock_timestamp()))::numeric, 1); "
+    "PERFORM set_config('sweep.mark', clock_timestamp()::text, true); END $f$;\n"
+    "DO $$ BEGIN PERFORM set_config('sweep.mark', clock_timestamp()::text, true); END $$;\n")
+
+
+def mark_sql(label):
+    return f"DO $$ BEGIN PERFORM pg_temp.sw_mark({lit(label)}); END $$;\n"
+
+
+def plan_notice_sql(label, select_sql):
+    """A NOTICE with the plan summary (join method, index / seq scans) that the planner picks for `select_sql` in THIS transaction."""
+    return ("DO $$ DECLARE l text; j text := ''; ix int := 0; sq int := 0; bm int := 0; sqn text := ''; BEGIN "
+            f"FOR l IN EXECUTE 'EXPLAIN (COSTS OFF) ' || {lit(select_sql)} LOOP "
+            "IF j = '' AND l ~ '(Nested Loop|Hash Join|Merge Join)' THEN j := btrim(substring(l from '(Nested Loop|Hash Join|Merge Join)')); END IF; "
+            "IF l ~ 'Seq Scan' THEN sq := sq + 1; IF sq <= 3 THEN sqn := sqn || ' ' || coalesce(substring(l from 'on ([^ ]+)'), '?'); END IF; "
+            "ELSIF l ~ 'Index (Only )?Scan' THEN ix := ix + 1; "
+            "ELSIF l ~ 'Bitmap Heap Scan' THEN bm := bm + 1; END IF; "
+            "END LOOP; "
+            f"RAISE NOTICE '@@SWEEP@@ plan of %: join=%, index scans=%, bitmap scans=%, seq scans=% %', {lit(label)}, coalesce(nullif(j, ''), '?'), ix, bm, sq, "
+            "CASE WHEN sq > 0 THEN ' (' || btrim(sqn) || CASE WHEN sq > 3 THEN ' ...' ELSE '' END || ')' ELSE '' END; "
+            "END $$;\n")
+
+
+def staged_prologue(schema, table, raw_cols, meta, trigger_mode, pre_sql="", stage=None, diag=False):
     """BEGIN, lock / statement timeouts, triggers off, the staging tables (raw rows: TEMP or UNLOGGED in sweep_stage, see StageNames) and the TEMP counters / rejects."""
     S = stage or StageNames()
     off, _ = _trigger_off_on(schema, table, meta, trigger_mode)
     raw_defs = ", ".join(f"{q(c)} text" for c in raw_cols)
     return ("\\set ON_ERROR_STOP on\n\\pset tuples_only on\n\\pset format unaligned\nBEGIN;\n" + pre_sql + off +
+            (MARK_SQL if diag else "") +
             S.create_table(S.raw, f"_row_no bigint GENERATED ALWAYS AS IDENTITY, {raw_defs}") +
             "CREATE TEMP TABLE _c (k text PRIMARY KEY, n bigint NOT NULL DEFAULT 0) ON COMMIT DROP;\n"
             "CREATE TEMP TABLE _rej (row_no bigint, reason text, detail text, row_data jsonb) ON COMMIT DROP;\n")
@@ -175,31 +244,25 @@ def copy_from_stdin(raw_cols, stage=None):
     return f"\\copy {(stage or StageNames()).raw} ({col_list}) FROM STDIN WITH (FORMAT csv, HEADER false, ENCODING 'UTF8');\n"
 
 
-def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *, keep_target=False, capture=None, apply_pre_sql="",
-                 dry_run_sql=None, col_map=None, defaults=None, audit=sweep_audit.TAG_LOADER, plain_if_empty=False, stage=None):
+def staged_validate(schema, table, header_cols, meta, plan, ci=None, *, col_map=None, defaults=None, audit=sweep_audit.TAG_LOADER, stage=None,
+                    diag=False, label="chunk"):
     """
-    Everything that happens to the rows currently in _raw (the whole file, or one chunk of it): validation, typed staging, key / FK /
-    alternate-key handling, the upsert and - for the first chunk - the delta capture set-up. `ci` is the chunk number: counters get
-    the suffix `|ci` (`raw|3`, `inserted|3` ...) and are SUMMED by everything that reads them; _raw and _stg are emptied so the next
-    chunk starts clean. ci=None is the single pass (counters without suffix). header_cols are TABLE columns; col_map {table column:
-    file column} and defaults {table column: SQL expression} come from the FE rules (sweep_fwd_rules).
-    capture {run_id, layer, full, uris, downstream}: the applied rows go to the delta table - ONE registry entry and ONE sequence number
-    per file (set up in the first chunk, registered by the epilogue); `row_base` keeps the delta's _row_no increasing across chunks.
-    plain_if_empty (promote, FULL copy of a keyed table, single pass only): the target is locked and probed INSIDE the transaction; when it holds no
-    row the apply step is a plain `INSERT ... SELECT FROM _stg` (no ON CONFLICT, no _existing, no IS DISTINCT FROM, no per-key duplicate / alternate-key
-    work - a duplicate key then fails the INSERT and rolls everything back); otherwise the normal keyed path runs. Both variants are in the script,
-    chosen by psql (an if / else meta-command pair on the tgt_empty variable), like fast bulk does with was_empty. Every other caller keeps the script it always had.
+    First half of staged_chunk, shared with the delta (batched) load (oracle_06_delta): the rows currently in _raw are checked for malformed
+    values, copied into the typed staging table (_stg) and checked for NOT NULL / CHECK / foreign keys; every rejected row is removed from
+    _stg. The counters `raw|ci` (and `lo|ci`) are written first. `diag` adds the progress NOTICEs of a chunked load ("<label> <ci>: ...").
     """
     col_map, defaults = col_map or {}, defaults or {}
     S = stage or StageNames()
     RAW, STG = S.raw, S.stg
-    plain = bool(plain_if_empty and not ci and plan["arbiter"] and dry_run_sql is None)
     rawname = lambda c: col_map.get(c, c)
-    tgt = f"{q(schema)}.{q(table)}"
     cols = meta["columns"]
     sfx = f"|{ci}" if ci else ""
     s = []
     add = s.append
+
+    def mark(text):
+        if diag:
+            add(mark_sql(f"{label} {ci or 1}: {text}"))
     add(f"INSERT INTO _c SELECT 'raw{sfx}', count(*) FROM {RAW};\n")
     if ci:
         add(f"INSERT INTO _c SELECT 'lo{sfx}', coalesce(min(_row_no), 0) FROM {RAW};\n")
@@ -236,6 +299,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     add(f"{S.create_as(STG)} SELECT _row_no, {', '.join(sel)} FROM {RAW} r "
         f"WHERE NOT EXISTS (SELECT 1 FROM _rej b WHERE b.row_no = r._row_no);\nTRUNCATE {RAW};\n")
 
+    mark("read, validated and staged")
     # 3. NOT NULL + CHECK in one pass
     tests = [f"CASE WHEN {q(c)} IS NULL THEN {lit('NOT_NULL:' + c)} END" for c in plan["not_null"]
              if not (audit and audit != "copy" and c in sweep_audit.AUDIT_SET)]      # a NULL in a file-carried audit column is filled with the default (COALESCE in the INSERT)
@@ -256,9 +320,44 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
         add("INSERT INTO _rej SELECT s._row_no, 'FK_MISSING', "
             f"{lit(fk['name'] + ' -> ' + fk['parent'] + '(' + ','.join(fk['parent_cols']) + ')')}, to_jsonb(s) - '_row_no' "
             f"FROM {STG} s WHERE {child} AND NOT EXISTS (SELECT 1 FROM {fk['parent']} p WHERE {match}){extra};\n")
+    if plan["fks"]:
+        mark("foreign key probes")
 
     # drop everything rejected so far from the staging table
     add(f"DELETE FROM {STG} s WHERE EXISTS (SELECT 1 FROM _rej r WHERE r.row_no = s._row_no);\n")
+    return "".join(s)
+
+
+def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *, keep_target=False, capture=None, apply_pre_sql="",
+                 dry_run_sql=None, col_map=None, defaults=None, audit=sweep_audit.TAG_LOADER, plain_if_empty=False, stage=None, diag=False):
+    """
+    Everything that happens to the rows currently in _raw (the whole file, or one chunk of it): validation, typed staging, key / FK /
+    alternate-key handling, the upsert and - for the first chunk - the delta capture set-up. `ci` is the chunk number: counters get
+    the suffix `|ci` (`raw|3`, `inserted|3` ...) and are SUMMED by everything that reads them; _raw and _stg are emptied so the next
+    chunk starts clean. ci=None is the single pass (counters without suffix). header_cols are TABLE columns; col_map {table column:
+    file column} and defaults {table column: SQL expression} come from the FE rules (sweep_fwd_rules).
+    capture {run_id, layer, full, uris, downstream}: the applied rows go to the delta table - ONE registry entry and ONE sequence number
+    per file (set up in the first chunk, registered by the epilogue); `row_base` keeps the delta's _row_no increasing across chunks.
+    diag (chunked Step 06 loads): progress NOTICEs - the duration of every step and the plan of every alternate-key probe (see MARK_SQL).
+    plain_if_empty (promote, FULL copy of a keyed table, single pass only): the target is locked and probed INSIDE the transaction; when it holds no
+    row the apply step is a plain `INSERT ... SELECT FROM _stg` (no ON CONFLICT, no _existing, no IS DISTINCT FROM, no per-key duplicate / alternate-key
+    work - a duplicate key then fails the INSERT and rolls everything back); otherwise the normal keyed path runs. Both variants are in the script,
+    chosen by psql (an if / else meta-command pair on the tgt_empty variable), like fast bulk does with was_empty. Every other caller keeps the script it always had.
+    """
+    col_map, defaults = col_map or {}, defaults or {}
+    S = stage or StageNames()
+    STG = S.stg
+    plain = bool(plain_if_empty and not ci and plan["arbiter"] and dry_run_sql is None)
+    tgt = f"{q(schema)}.{q(table)}"
+    cols = meta["columns"]
+    sfx = f"|{ci}" if ci else ""
+    s = []
+    add = s.append
+    add(staged_validate(schema, table, header_cols, meta, plan, ci, col_map=col_map, defaults=defaults, audit=audit, stage=S, diag=diag))
+
+    def mark(text):
+        if diag:
+            add(mark_sql(f"chunk {ci or 1}: {text}"))
 
     if plain:                                          # decided inside the transaction: lock, probe (never count(*)), \gset
         add(f"LOCK TABLE {tgt} IN SHARE ROW EXCLUSIVE MODE;\n"
@@ -272,6 +371,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
             f"(PARTITION BY {kc} ORDER BY _row_no DESC) AS rn FROM {STG} WHERE {notnull}) w WHERE rn > 1) l "
             "WHERE s._row_no = l._row_no RETURNING s._row_no, to_jsonb(s) - '_row_no' AS js) "
             f"INSERT INTO _rej SELECT _row_no, 'DUP_IN_FILE', {lit('key ' + key['name'] + ' (' + ','.join(key['cols']) + ')')}, js FROM d;\n")
+    mark("duplicates inside the file")
 
     # 6. alternate keys already used by a DIFFERENT row of the table
     if plan["alt_keys"] and plan["arbiter"]:
@@ -280,16 +380,18 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
         # reads the WHOLE target (billions of rows on a big partitioned table), and the batches of that hash join fill the instance's local disk
         # (pgsql_tmp). So: statistics on the chunk, no hash / merge join for this one statement (the unique key of the constraint is an index; on a
         # partitioned target PostgreSQL prunes to the matching partition at run time), and a cap on temporary files so a bad plan fails fast.
-        add(f"ANALYZE {STG};\n"
-            "SET LOCAL enable_hashjoin = off;\nSET LOCAL enable_mergejoin = off;\n" + _temp_limit_sql(ALT_KEY_TEMP_LIMIT_GB))
+        add(f"ANALYZE {STG};\n" + probe_guard_begin_sql())
         for key in plan["alt_keys"]:
             join = " AND ".join(f"t.{q(c)} = s.{q(c)}" for c in key["cols"])
             diff = (f"({', '.join('t.' + q(c) for c in a_cols)}) IS DISTINCT FROM "
                     f"({', '.join('s.' + q(c) for c in a_cols)})")
+            if diag:
+                add(plan_notice_sql(f"alternate key {key['name']} (chunk {ci or 1})", f"SELECT 1 FROM {STG} s JOIN {tgt} t ON {join} WHERE {diff}"))
             add("INSERT INTO _rej SELECT s._row_no, 'ALT_KEY_CONFLICT', "
                 f"{lit('key ' + key['name'] + ' (' + ','.join(key['cols']) + ') is used by another row')}, to_jsonb(s) - '_row_no' "
                 f"FROM {STG} s JOIN {tgt} t ON {join} WHERE {diff};\n")
-        add("SET LOCAL enable_hashjoin TO DEFAULT;\nSET LOCAL enable_mergejoin TO DEFAULT;\n" + _temp_limit_sql(0))
+            mark(f"alternate key probe {key['name']}")
+        add(probe_guard_end_sql())
         add(f"DELETE FROM {STG} s WHERE EXISTS (SELECT 1 FROM _rej r WHERE r.row_no = s._row_no);\n")
 
     if plain:
@@ -300,20 +402,8 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     add(f"INSERT INTO _c SELECT 'rejected{sfx}', count(DISTINCT row_no) FROM _rej WHERE reason <> 'DUP_IN_FILE'{mine};\n"
         f"INSERT INTO _c SELECT 'dup{sfx}', count(DISTINCT row_no) FROM _rej WHERE reason = 'DUP_IN_FILE'{mine};\n"
         f"INSERT INTO _c SELECT 'staged{sfx}', count(*) FROM {STG};\n")
-    add(COUNTS_ECHO +
-        "SELECT '@@REJ_BEGIN@@';\n"
-        "SELECT '@@REJ_SUMMARY@@' || json_build_object('reason', reason, 'detail', detail, 'n', n) "
-        "FROM (SELECT reason, detail, count(*) AS n FROM _rej GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 200) g;\n"
-        "SELECT '@@REJ_ROW@@' || json_build_object('row_no', row_no, 'reason', reason, 'detail', detail, 'row', row_data) "
-        f"FROM (SELECT * FROM _rej WHERE reason <> 'DUP_IN_FILE' ORDER BY row_no LIMIT {MAX_REJECT_ROWS_PRINTED}) a;\n"
-        "SELECT '@@REJ_ROW@@' || json_build_object('row_no', row_no, 'reason', reason, 'detail', detail, 'row', row_data) "
-        f"FROM (SELECT * FROM _rej WHERE reason = 'DUP_IN_FILE' ORDER BY row_no LIMIT {MAX_DUP_ROWS_PRINTED}) a;\n")
-    if max_rejects and max_rejects > 0:
-        add(f"DO $$ DECLARE nrej bigint; msg text; BEGIN nrej := {csum('rejected')}; "
-            f"IF nrej >= {int(max_rejects)} THEN "
-            "SELECT string_agg('record ' || row_no || ' ' || reason || ' ' || coalesce(detail, ''), '; ') INTO msg "
-            "FROM (SELECT * FROM _rej WHERE reason <> 'DUP_IN_FILE' ORDER BY row_no LIMIT 5) f; "
-            f"RAISE EXCEPTION 'Too many rejected rows: % (limit {int(max_rejects)}). First: %', nrej, msg; END IF; END $$;\n")
+    add(counts_echo() + rejects_echo())
+    add(max_rejects_sql(max_rejects))
 
     if dry_run_sql is not None:                       # promote --dry-run: counts only, nothing is applied
         add(dry_run_sql)
@@ -342,6 +432,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
         add("\\endif\n")
     if ci:
         add(f"DROP TABLE {STG};\n")
+    mark("upsert")
     return "".join(s)
 
 
