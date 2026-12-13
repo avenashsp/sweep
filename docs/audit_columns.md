@@ -18,13 +18,13 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
 1. **`createdby` and `modifiedby` are always `SESSION_USER`** - never `CURRENT_USER`, never a literal.
 2. **Only `createdby_m` may hold a literal**, and only one of two values:
    * `'dcc_migration'` - rows written by the Oracle / VSAM loaders and by promote of the oracle / vsam tracks;
-   * `'fe_migration'` - rows written by the data models (DM01-DM06), FE-created data, promote of model outputs.
+   * `'fe_migration'` - rows written by the data models (DM01-DM11), FE-created data, promote of model outputs.
 3. **Only the two `_m` columns may be NULL.** A row inserted by a third party (an application, a DBA) has `createddate_m` and `createdby_m` NULL
    and `createdby` / `modifiedby` = that user. The four mandatory columns are never NULL.
 4. On the **first insert** `createddate = modifieddate` (one `now()`).
 5. An **update changes only `modifiedby` and `modifieddate`**. `createdby`, `createddate`, `createddate_m` and `createdby_m` of an existing row are
    never overwritten by a loader (the trigger keeps them; the loaders' `ON CONFLICT DO UPDATE` lists none of them and the `IS DISTINCT FROM`
-   guard excludes all six). Exception: DM03 flips `createdby_m` of a bank it enriched from `dcc_migration` to `fe_migration`; `createddate_m` stays.
+   guard excludes all six). Exception: DM02 flips `createdby_m` of a bank it enriched from `dcc_migration` to `fe_migration`; `createddate_m` stays.
 6. (7.2.0) The VSAM datatype standard (the `varchar` / `bytea` conversions of Step 06, the data-driven type decisions of Step 03 and the `type_overrides` sheet) **never touches the six audit column names**: they keep their canonical types and the audit rules below.
 6. (7.0.0, all tracks) A **source column that is named like one of the six** (an Oracle table with a `CREATEDBY` column) is kept as data but takes the standard type,
    NOT NULL (for the four) and default; NULLs in the file are filled with the defaults.
@@ -73,7 +73,7 @@ the models runner (every output table and every table a model created or altered
 | Loader UPDATE of an existing row | `modifiedby = SESSION_USER` | `modifieddate = now()` | unchanged | unchanged |
 | Promote | copies the six as data (never writes a literal into the four mandatory ones) | | copied | copied (`dcc_migration` / `fe_migration` as loaded) |
 | Data model INSERT | `SESSION_USER` | one `now()` | `now()` | `'fe_migration'` |
-| Data model UPDATE | `modifiedby = SESSION_USER` | `modifieddate = now()` | unchanged | unchanged (DM03: `'fe_migration'`) |
+| Data model UPDATE | `modifiedby = SESSION_USER` | `modifieddate = now()` | unchanged | unchanged (DM02: `'fe_migration'`) |
 | Third-party insert | the user | `now()` | NULL | NULL |
 
 ## Checks

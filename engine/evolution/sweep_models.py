@@ -119,7 +119,7 @@ def _names(path, key, value):
 def model_from_dict(path, d, source="header"):
     path = Path(path)
     m = re.match(r"(?i)(dm)?(\d+)[_-](.+)$", path.stem)
-    if m and m.group(1):                       # DM03_bank: ordered by its number, named dm03_bank (the dm number stays in the name)
+    if m and m.group(1):                       # DM02_bank: ordered by its number, named dm02_bank (the dm number stays in the name)
         prefix, stem = int(m.group(2)), path.stem.lower()
     else:
         prefix, stem = (int(m.group(2)), m.group(3)) if m else (10 ** 6, path.stem)
@@ -437,7 +437,7 @@ def loaded_tables():
                         names.add((sch.strip(), r["t"]))
             except RuntimeError:
                 pass
-    try:                       # a table the silver manifest lists with track model_output is an explicit model output (DM03: bcs.bank is also an Oracle table)
+    try:                       # a table the silver manifest lists with track model_output is an explicit model output (DM02: bcs.bank is also an Oracle table)
         names -= {(r["schema"], r["table"]) for r in manifest_rows(get_layer(SILVER), include_disabled=True) if r["track"] == "model_output"}
     except LayerError:
         pass

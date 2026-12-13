@@ -98,8 +98,8 @@ def test_no_old_schema_and_no_backup_output_names_in_the_models_folder():
         assert not [i for i in m.inputs if "bss00099" in i]
 
 
-def test_the_shipped_dm02_header_declares_what_the_decisions_say():
-    m = {x.name: x for x in sm.discover(ROOT / "data_models")}["dm02_brokerglpair"]
+def test_the_shipped_dm10_header_declares_what_the_decisions_say():
+    m = {x.name: x for x in sm.discover(ROOT / "data_models")}["dm10_brokerglpair"]
     assert m.outputs == ["bcs.brokerglpair"] and m.delta_strategy == "insert_missing"
     assert m.update_key == ["hogan_product_code", "total_number"] and "bss00098.stg_genledgeinterface_v" in m.inputs
 

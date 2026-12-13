@@ -1,13 +1,13 @@
 """
-_dm_support.py - shared helpers of the real data models DM01-DM06 (a file starting with "_" is never a model: the runner skips it).
+_dm_support.py - shared helpers of the real data models DM01-DM11 (a file starting with "_" is never a model: the runner skips it).
 
-The models are standalone scripts (`python3 data_models/DM03_bank.py --execute`) that import this module from their own folder.
+The models are standalone scripts (`python3 data_models/DM02_bank.py --execute`) that import this module from their own folder.
 It keeps the audit-column handling of every model identical (docs/audit_columns.md):
 
   * the six canonical columns come from sweep_audit (the single source of truth of the repository),
   * the session is a model session: `sweep.loader = fe_migration` (PGOPTIONS), so a plain default fills createdby_m,
   * INSERT  : createdby = modifiedby = SESSION_USER, createddate = modifieddate = ONE now(), createddate_m = now(), createdby_m = 'fe_migration'
-  * UPDATE  : data columns + modifiedby = SESSION_USER + modifieddate = now(); nothing else (DM03 also flips createdby_m to 'fe_migration')
+  * UPDATE  : data columns + modifiedby = SESSION_USER + modifieddate = now(); nothing else (DM02 also flips createdby_m to 'fe_migration')
   * a legacy variant of an audit column (created_at, created_by, modified_date, ...) that a target table carries is filled with
     CURRENT_TIMESTAMP / SESSION_USER and never relabelled, renamed or dropped.
 """
@@ -62,7 +62,7 @@ def insert_audit(all_cols):
 
 
 def update_audit(all_cols, flip_created_by_m=False):
-    """[(column, SQL expression)] an UPDATE sets besides the data columns: modifiedby / modifieddate (+ createdby_m for DM03)."""
+    """[(column, SQL expression)] an UPDATE sets besides the data columns: modifiedby / modifieddate (+ createdby_m for DM02)."""
     out = [("modifiedby", "SESSION_USER"), ("modifieddate", "now()")]
     for name in ("modified_by", "modified_date", "modified_at", "updated_by", "updated_date", "updated_at"):
         if name in all_cols:

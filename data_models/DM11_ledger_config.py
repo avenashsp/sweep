@@ -38,10 +38,10 @@ Commands:
 """
 
 SWEEP_MODEL = {
-    "name": "dm06_ledger_config",
+    "name": "dm11_ledger_config",
     "inputs": ['bcs.stg_transcodedescptrec_v', 'bss01001.stg_transcodedescptrec_v', 'bss01104.stg_transcodedescptrec_v', 'bss01105.stg_transcodedescptrec_v', 'bss01108.stg_transcodedescptrec_v', 'bss01110.stg_transcodedescptrec_v', 'bss01112.stg_transcodedescptrec_v', 'bss01115.stg_transcodedescptrec_v', 'bss01116.stg_transcodedescptrec_v'],
     "outputs": ['bcs.ledger_config', 'bss01001.ledger_config', 'bss01104.ledger_config', 'bss01105.ledger_config', 'bss01108.ledger_config', 'bss01110.ledger_config', 'bss01112.ledger_config', 'bss01115.ledger_config', 'bss01116.ledger_config'],
-    "depends_on": [],
+    "depends_on": ["dm10_brokerglpair"],
     "delta_strategy": "insert_missing",
     "update_key": ["broker_id", "tran_code"],
     "timeout": 3600,
@@ -309,7 +309,7 @@ def main():
         if args.tgt_db == DEFAULT_TGT_DB:
             dst_db = args.db
 
-    base_out = args.out_dir or os.environ.get("SWEEP_MODEL_WORKDIR") or os.path.join(HERE, "work", "dm06_ledger_config", "manual")
+    base_out = args.out_dir or os.environ.get("SWEEP_MODEL_WORKDIR") or os.path.join(HERE, "work", "dm11_ledger_config", "manual")
     os.makedirs(base_out, exist_ok=True)
 
     # Resolve schema list
