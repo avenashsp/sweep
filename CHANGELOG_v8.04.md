@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.04] - 2026-12-15
+
+### Fixed
+- **Oracle XML files (`auditTemp.csv` type) are parsed correctly.** Oracle exports an `XMLTYPE` value as a quoted CSV field without doubling the quotes inside it, so PostgreSQL dropped them (`<?xml version=1.0?>`) and an `xml` column rejected the row. For every file whose table has a column named `xmlnode` or of type `xml`, the stream now runs through the new `engine/core/sweep_csvfix.py`, which doubles the unescaped inner quotes of that field only: the value is read up to the comma that really ends it (also across several lines), `""` pairs stay as they are, and every other file is streamed unchanged. It covers the fast bulk, staged, chunked and delta loads; no setting is needed. `stream_argv` / `stream_program_literal` take the XML positions.
+- Tests: `tests/test_xml_quotes.py` (the repair, a correct file left untouched, the exact file of the report loaded into an `xml` column through all four load paths, a `text` column named `xmlnode`).
+
+---
+
 ## [8.03] - 2026-12-13
 
 The final eleven data models (the project owner's `new_DM.zip`), run in numbered order.

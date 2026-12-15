@@ -128,7 +128,8 @@ sweep/
 │   │   ├── sweep_audit.py       #   the six canonical audit columns, trigger, loader session setting (single source of truth)
 │   │   ├── sweep_targeting.py   #   uniform selectors
 │   │   ├── sweep_merge.py / sweep_ddlfrag.py   # merge-safe outputs, per-table DDL fragments
-│   │   └── sweep_streaming.py   #   safe S3 -> stdout helpers (argument lists, shlex quoting, stderr/exit checks)
+│   │   ├── sweep_streaming.py   #   safe S3 -> stdout helpers (argument lists, shlex quoting, stderr/exit checks)
+│   │   └── sweep_csvfix.py      #   doubles the unescaped inner quotes of an XML field in the CSV stream (8.04)
 │   ├── pipeline/                # layers and loading
 │   │   ├── sweep_layers.py      #   layer profiles, --layer guard, manifests (sweep_layers.json stays in the root)
 │   │   ├── sweep_layer_cmds.py  #   layers init-manifests / scan-models / sync-manifests / schema-obj
@@ -211,7 +212,7 @@ sweep/
 │   ├── fwd_ddl.md               # FE SQL files: fwd-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.03.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v8.04.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`
