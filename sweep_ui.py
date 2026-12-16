@@ -14,6 +14,8 @@ Reads: the sweep_ctl tables of each layer (read-only) and the job registry. Acti
 """
 import argparse
 import ast
+import csv
+import io
 import json
 import math
 import os
@@ -21,6 +23,7 @@ import random
 import re
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,14 +31,17 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent
+DB_LOCK = threading.Lock()        # use_layer() switches process-wide connection settings, so every database read is serialised
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
-    from engine.core.sweep_common import BASE_DIR, query_db_dicts, CTL_SCHEMA
+    from engine.core.sweep_common import (BASE_DIR, query_db_dicts, CTL_SCHEMA, psql_base_args, psql_env, run_subprocess_checked,
+                                          has_db_auth, AUTH_HELP)
     from engine.pipeline.sweep_layers import load_layers, use_layer, manifest_rows
 except ImportError:                      # --demo works even when only this file is present
     BASE_DIR, CTL_SCHEMA = ROOT, "sweep_ctl"
-    query_db_dicts = load_layers = use_layer = manifest_rows = None
+    query_db_dicts = load_layers = use_layer = manifest_rows = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = None
+    AUTH_HELP = "engine not found"
 
 
 
@@ -74,6 +80,21 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}.n{text-align:right;font-
 .log{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow:auto;max-height:520px}
 input,select{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px}
 label.f{display:inline-flex;gap:6px;align-items:center;margin:2px 10px 2px 0}.form{display:grid;grid-template-columns:140px 1fr;gap:10px;align-items:center}
+/* switches: every checkbox is a sliding switch; green when on, amber/red for risky flags */
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:99px;background:var(--line);border:1px solid var(--mut);position:relative;cursor:pointer;flex:none;padding:0;transition:background .15s,border-color .15s;vertical-align:middle}
+input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--fg);transition:transform .15s}
+input[type=checkbox]:checked{background:var(--ok);border-color:var(--ok)}
+input[type=checkbox]:checked::after{transform:translateX(16px);background:#fff}
+input[type=checkbox]:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+input[type=checkbox][data-flag="--force-truncate"]:checked,input[type=checkbox][data-flag="--allow-ddl"]:checked{background:var(--err);border-color:var(--err)}
+input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag="--reload"]:checked,input[type=checkbox][data-flag="--fast-bulk"]:checked,input[type=checkbox]#dm-full:checked{background:var(--warn);border-color:var(--warn)}
+label.f:has(input[data-flag="--force-truncate"]:checked),label.f:has(input[data-flag="--allow-ddl"]:checked){color:var(--err)}
+label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--reload"]:checked),label.f:has(input[data-flag="--fast-bulk"]:checked),label.f:has(#dm-full:checked){color:var(--warn)}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}.pager .mut{margin-right:auto}
+.hbar{display:flex;gap:10px;align-items:center;margin:4px 0}.hbar .lbl{width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.hbar .track{flex:1;background:var(--card2);border-radius:4px;height:12px;overflow:hidden}.hbar .track b{display:block;height:100%;background:var(--run)}
+.btn[disabled]{opacity:.45;cursor:default}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}.tabs div{padding:8px 14px;color:var(--mut);border-bottom:2px solid transparent;cursor:pointer}.tabs .on{color:var(--fg);border-color:var(--run)}
 .steps{display:flex;gap:8px;flex-wrap:wrap}.step{flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:12px;cursor:pointer}.step.on{border-color:var(--run)}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
@@ -95,6 +116,7 @@ let ME = { role: "viewer" }, timer = null;
 
 const NAV = [["overview", "◈", "Command Center"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
   ["fwd", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["logs", "☰", "Logs & Jobs"], ["settings", "⚙", "Settings & Check"]];
+NAV.splice(4, 0, ["loads", "⏱", "Loads & Deltas"], ["data", "▦", "Data Overview"]);
 
 async function api(path, opts) {
   const o = Object.assign({ headers: { "X-Requested-With": "sweep-ui", "Content-Type": "application/json" } }, opts || {});
@@ -243,7 +265,7 @@ V.promote = async () => {
    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="ch-until">${["bronze", "silver", "models", "gold_backup", "gold"].map(x => `<option ${x === "gold_backup" ? "selected" : ""}>${x}</option>`).join("")}</select>
    <label class="f"><input type="checkbox" id="ch-sm"> --skip-models</label><label class="f"><input type="checkbox" id="ch-dry" checked> --dry-run</label><button class="btn" id="ch-run">▶ Run chain…</button></div>
    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${[["bronze", "silver"], ["silver", "gold_backup"], ["gold_backup", "gold"]].map(([f, t]) => `<button class="btn g" data-hop="${f}>${t}" data-dry="1">dry-run ${f} → ${t}</button><button class="btn ${t === "gold" ? "d" : ""}" data-hop="${f}>${t}">promote ${f} → ${t}</button>`).join("")}</div></div>
-  <div class="card"><h3>Delta × layer status matrix</h3>${Object.values(m.cells || {}).some(x => x && x.error) ? err(Object.values(m.cells).find(x => x.error)) : ""}
+  <div class="card" id="pm-wrap"><h3>Delta × layer status matrix<input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" style="float:right;width:200px;margin-top:-4px"></h3>${Object.values(m.cells || {}).some(x => x && x.error) ? err(Object.values(m.cells).find(x => x.error)) : ""}
    <table><tr><th>Delta seq</th>${(m.layers || []).map(l => `<th>${esc(l)}</th>`).join("")}</tr>${(m.seqs || []).map(s => `<tr><td class="mono">#${esc(s)}</td>${m.layers.map(l => `<td>${cell((m.cells[l] || {})[s])}</td>`).join("")}</tr>`).join("")}</table>
    ${fails.map(f => `<div class="err mono" style="margin-top:8px">${esc(f)}</div>`).join("")}</div>`;
 };
@@ -281,7 +303,7 @@ V.fwd = async () => {
   }, 0);
   const cnt = l => d.files.filter(f => f[l] === "PENDING").length;
   return `<div class="row">${d.layers.map(l => `<div class="card kpi"><h3>${esc(l)}</h3><div class="v">${d.files.filter(f => f[l] === "APPLIED").length} <span class="mut" style="font-size:14px">applied</span></div><div class="s">${cnt(l)} pending · ${d.files.filter(f => f[l] === "FAILED").length} failed</div></div>`).join("")}</div>
-  <div class="row"><div class="card" style="flex:1.5"><h3>Files × layers <span class="mut" style="text-transform:none">bronze never receives FE files</span></h3>
+  <div class="row"><div class="card" id="fe-wrap" style="flex:1.5"><h3>Files × layers <span class="mut" style="text-transform:none">bronze never receives FE files</span><input data-filter="#fe-wrap" placeholder="🔍 filter files…" style="float:right;width:200px;margin-top:-4px"></h3>
   <table><tr><th>File</th>${d.layers.map(l => `<th>${esc(l)}</th>`).join("")}</tr>${d.files.map(f => `<tr class="click" data-fe="${esc(f.file)}"><td class="mono">${esc(f.file)}</td>${d.layers.map(l => `<td><div class="cell ${({ APPLIED: "ok", FAILED: "err", error: "warn" })[f[l]] || ""}">${esc(f[l] === "APPLIED" ? "applied" : String(f[l]).toLowerCase())}</div></td>`).join("")}</tr>`).join("")}</table>
   <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn g" id="fe-check">Check pending (dry-run)</button><button class="btn" id="fe-apply">Apply to silver</button><button class="btn g" id="fe-p1">Promote → gold_backup</button><button class="btn d" id="fe-p2">Promote → gold</button></div></div>
   <div class="card" id="fe-sql"><span class="mut">Click a file to read its SQL.</span></div></div>`;
@@ -300,7 +322,7 @@ V.models = async () => {
   const svg = `<svg viewBox="0 0 740 ${H}" width="100%"><g stroke="var(--line)" stroke-width="1.5" fill="none">${M.map((m, i) => m.inputs.map(x => `<path d="M200,${y(ins, x) + 23} L270,${20 + i * rowH + 23}"/>`).join("") + m.outputs.map(x => `<path d="M460,${20 + i * rowH + 23} L530,${y(outs, x) + 23}"/>`).join("")).join("")}</g>
    ${ins.map(x => box(cols.in, y(ins, x), x, "input", "var(--s)")).join("")}${M.map((m, i) => box(cols.mod, 20 + i * rowH, m.name, m.last ? m.last.status + " · " + (m.last.at || "") : "never run", stc(m))).join("")}${outs.map(x => box(cols.out, y(outs, x), x, "output", "var(--gb)")).join("")}</svg>`;
   return `<div class="row"><div class="card" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">inputs → models → outputs (run in silver)</span></h3>${svg}</div>
-  <div class="card"><h3>Models</h3><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
+  <div class="card" id="md-wrap"><h3>Models<input data-filter="#md-wrap" placeholder="🔍 filter models…" style="float:right;width:200px;margin-top:-4px"></h3><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
   <div style="margin-top:14px"><label class="f"><input type="checkbox" id="dm-deps"> --with-deps</label><label class="f"><input type="checkbox" id="dm-full"> --full</label><label class="f"><input type="checkbox" id="dm-dry" checked> --dry-run</label></div>
   <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div></div>`;
 };
@@ -322,7 +344,7 @@ V.logs = async () => {
   const [js, lg] = await Promise.all([api("/api/jobs"), api("/api/logs" + (LG.file ? "?file=" + encodeURIComponent(LG.file) : ""))]);
   setTimeout(() => { document.querySelectorAll("[data-stop]").forEach(b => b.onclick = async () => { if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); render(); } catch (e) { toast(e.message, true); } });
     document.querySelectorAll("[data-log]").forEach(r => r.onclick = () => { LG.file = r.dataset.log; render(); }); }, 0);
-  return `<div class="card"><h3>Jobs</h3>${Array.isArray(js) ? js.length ? `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th><th></th></tr>${js.map(j => `<tr class="click" data-log="${esc(j.log_file)}"><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td><td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td></tr>`).join("")}</table>` : '<span class="mut">No jobs.</span>' : err(js)}</div>
+  return `<div class="card" id="jb-wrap"><h3>Jobs<input data-filter="#jb-wrap" placeholder="🔍 filter jobs…" style="float:right;width:200px;margin-top:-4px"></h3>${Array.isArray(js) ? js.length ? `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th><th></th></tr>${js.map(j => `<tr class="click" data-log="${esc(j.log_file)}"><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td><td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td></tr>`).join("")}</table>` : '<span class="mut">No jobs.</span>' : err(js)}</div>
   <div class="card"><h3>${esc(lg.file || "no log yet")}<span class="ok">● tailing</span></h3>${err(lg)}<div class="log">${(lg.lines || []).map(l => `<div class="${/ERROR|Traceback/.test(l) ? "err" : /WARN/.test(l) ? "warn" : ""}">${esc(l)}</div>`).join("")}</div></div>`;
 };
 
@@ -335,6 +357,147 @@ V.settings = async () => {
 };
 
 /* ---- shell ---- */
+/* ---- generic filterable, sortable, paged table (search, filters, date range, page size, CSV export) ---- */
+const TS = {}; let DSM = null;
+const dsMeta = async () => DSM || (DSM = await api("/api/datasets"));
+const dur = s => { s = Number(s); if (!isFinite(s)) return "—"; if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}m`; if (s >= 60) return `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, "0")}s`; return s.toFixed(1) + "s"; };
+function cell(v, kind) {
+  if (v === null || v === undefined || v === "") return '<span class="mut">—</span>';
+  switch (kind) {
+    case "int": return `<span class="n">${fmt(v)}</span>`;
+    case "bytes": return `<span class="n">${bytes(v)}</span>`;
+    case "secs": return `<span class="n">${dur(v)}</span>`;
+    case "ts": return `<span class="mono">${esc(String(v).slice(0, 19))}</span>`;
+    case "status": return pill(v, sc(v));
+    case "bool": return v === true || v === "t" || v === "true" ? '<span class="ok">✓</span>' : '<span class="mut">—</span>';
+    case "mono": return `<span class="mono">${esc(v)}</span>`;
+    case "long": return `<span class="mut" title="${esc(v)}">${esc(String(v).slice(0, 70))}${String(v).length > 70 ? "…" : ""}</span>`;
+    default: return esc(v);
+  }
+}
+async function mountTable(el, cfg) {
+  const S = TS[cfg.id] = TS[cfg.id] || { q: "", f: {}, from: "", to: "", sort: "", dir: "desc", page: 0, size: 50 };
+  const meta = (await dsMeta()).datasets[cfg.meta || cfg.ds];
+  const qs = (extra) => { const p = new URLSearchParams(Object.assign({ layer: cfg.layer ? cfg.layer() : "bronze", q: S.q, from: S.from, to: S.to, sort: S.sort, dir: S.dir, page: S.page, size: S.size }, cfg.params ? cfg.params() : {}, extra || {})); Object.entries(S.f).forEach(([k, v]) => { if (v) p.set("f_" + k, v); }); return p; };
+  const filt = meta.filters.map(f => f.options
+    ? `<select data-f="${f.k}" title="${esc(f.label)}"><option value="">${esc(f.label)}: any</option>${f.options.map(o => `<option ${S.f[f.k] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
+    : `<input data-f="${f.k}" placeholder="${esc(f.label)}…" value="${esc(S.f[f.k] || "")}" style="width:130px">`).join("");
+  el.innerHTML = `<div class="toolbar"><input data-q placeholder="🔍 search…" value="${esc(S.q)}" style="min-width:200px;flex:1">${filt}
+    ${meta.date ? `<span class="mut">from</span><input type="date" data-from value="${esc(S.from)}"><span class="mut">to</span><input type="date" data-to value="${esc(S.to)}">` : ""}
+    <select data-size>${[25, 50, 100, 200, 500].map(n => `<option ${n === S.size ? "selected" : ""}>${n}</option>`).join("")}</select>
+    <button class="btn g" data-clear>Clear</button><a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
+  const body = el.querySelector(".dt-body");
+  const draw = async () => {
+    el.querySelector("[data-export]").href = "/api/export?" + qs({ ds: cfg.exportKey || cfg.ds, page: 0 });
+    let d; try { d = await api(cfg.endpoint + "?" + qs({ ds: cfg.ds })); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
+    if (d.error) { body.innerHTML = `<div class="err">⚠ ${esc(d.error)}</div>`; return; }
+    if (cfg.extra) el.querySelector(".dt-extra").innerHTML = cfg.extra(d);
+    const arrow = k => S.sort === k ? (S.dir === "asc" ? " ▲" : " ▼") : "";
+    body.innerHTML = `<table><tr>${d.cols.map(c => `<th class="sortable ${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}" data-sort="${c.k}">${esc(c.label)}${arrow(c.k)}</th>`).join("")}</tr>
+      ${d.rows.map((r, i) => `<tr class="${cfg.onRow ? "click" : ""}" data-i="${i}">${d.cols.map(c => `<td class="${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}">${cell(r[c.k], c.kind)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${d.cols.length}" class="mut">No rows match.</td></tr>`}</table>
+      <div class="pager"><span class="mut">${d.rows.length} row(s) · page ${d.page + 1}</span><button class="btn g" data-prev ${d.page ? "" : "disabled"}>‹ Prev</button><button class="btn g" data-next ${d.has_more ? "" : "disabled"}>Next ›</button></div>`;
+    body.querySelectorAll("[data-sort]").forEach(th => th.onclick = () => { const k = th.dataset.sort; S.dir = S.sort === k && S.dir === "desc" ? "asc" : "desc"; S.sort = k; S.page = 0; draw(); });
+    body.querySelector("[data-prev]").onclick = () => { S.page = Math.max(0, S.page - 1); draw(); };
+    body.querySelector("[data-next]").onclick = () => { S.page++; draw(); };
+    if (cfg.onRow) body.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => cfg.onRow(d.rows[+tr.dataset.i]));
+  };
+  let t = null; const later = () => { clearTimeout(t); t = setTimeout(() => { S.page = 0; draw(); }, 350); };
+  el.querySelector("[data-q]").oninput = e => { S.q = e.target.value; later(); };
+  el.querySelectorAll("[data-f]").forEach(x => { x.onchange = x.oninput = e => { S.f[x.dataset.f] = e.target.value; later(); }; });
+  const fr = el.querySelector("[data-from]"), to = el.querySelector("[data-to]");
+  if (fr) { fr.onchange = e => { S.from = e.target.value; later(); }; to.onchange = e => { S.to = e.target.value; later(); }; }
+  el.querySelector("[data-size]").onchange = e => { S.size = +e.target.value; S.page = 0; draw(); };
+  el.querySelector("[data-clear]").onclick = () => { Object.assign(S, { q: "", f: {}, from: "", to: "", sort: "", dir: "desc", page: 0 }); mountTable(el, cfg); };
+  draw();
+}
+const layerSel = (id, cur) => `<span class="mut">Layer</span><select id="${id}">${LAYERS.map(l => `<option ${l === cur ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+const segBtn = (items, cur, attr) => `<div style="display:inline-flex;gap:0">${items.map(([k, t]) => `<button class="btn ${k === cur ? "" : "g"}" style="border-radius:0" ${attr}="${k}">${t}</button>`).join("")}</div>`;
+
+/* ---- Loads & Deltas ---- */
+let LD = { tab: "log", layer: "bronze", src: "load_log", by: "table", rej: "rejects", sel: null };
+V.loads = async () => {
+  const tabs = [["log", "Load log"], ["time", "Load time"], ["deltas", "Delta registry"], ["runs", "Runs"], ["rejects", "Rejects"]];
+  setTimeout(() => {
+    document.querySelectorAll("[data-ldtab]").forEach(e => e.onclick = () => { LD.tab = e.dataset.ldtab; LD.sel = null; render(); });
+    $("#ld-layer").onchange = e => { LD.layer = e.target.value; LD.sel = null; render(); };
+    const body = $("#ld-body"), layer = () => LD.layer;
+    document.querySelectorAll("[data-src]").forEach(b => b.onclick = () => { LD.src = b.dataset.src; render(); });
+    document.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { LD.by = b.dataset.by; render(); });
+    document.querySelectorAll("[data-rej]").forEach(b => b.onclick = () => { LD.rej = b.dataset.rej; render(); });
+    const host = $("#ld-table");
+    if (LD.tab === "log") mountTable(host, { id: "ld-" + LD.src, ds: LD.src, endpoint: "/api/data", layer });
+    else if (LD.tab === "time") mountTable(host, { id: "ld-time-" + LD.by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by: LD.by }),
+      extra: d => { const t = d.totals || {}, mx = Math.max(1, ...(d.chart || []).map(c => +c.seconds));
+        return `<div class="row" style="margin-bottom:12px"><div class="card kpi"><h3>Files</h3><div class="v">${fmt(t.files)}</div></div><div class="card kpi"><h3>Rows</h3><div class="v">${big(t.rows)}</div></div>
+          <div class="card kpi"><h3>Total load time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div><div class="s">${bytes(t.size_bytes)} loaded</div></div></div>
+          <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(LD.by)}s (by total load time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
+    else if (LD.tab === "deltas") {
+      api("/api/delta_gaps?layer=" + LD.layer).then(g => { $("#ld-gaps").innerHTML = g.error ? `<span class="err">⚠ ${esc(g.error)}</span>` : g.length ? `<span class="err">⚠ ${g.length} table(s) with missing delta sequence numbers</span><table>${g.slice(0, 8).map(x => `<tr><td class="mono">${esc(x.schema)}.${esc(x.table)}</td><td>seq ${esc(x.first_seq)}–${esc(x.last_seq)}</td><td class="err">${esc(x.missing)} missing</td></tr>`).join("")}</table>` : '<span class="ok">✔ No gaps: every table\'s delta sequence is complete.</span>'; });
+      mountTable(host, { id: "ld-deltas", ds: "deltas", endpoint: "/api/data", layer, onRow: async r => {
+        const d = await api(`/api/delta_layers?schema=${encodeURIComponent(r.schema)}&table=${encodeURIComponent(r.table)}`);
+        $("#ld-detail").innerHTML = `<div class="card"><h3>Delta #${esc(r.seq)} · ${esc(r.schema)}.${esc(r.table)}</h3><div class="row"><div><table>${["run_id", "origin_layer", "status", "rows_inserted", "rows_updated", "rows_total", "full_copy", "purged", "delta_table", "created_at", "applied_at", "source_uris", "message"].map(k => `<tr><td class="mut">${k}</td><td class="mono">${esc(r[k] ?? "")}</td></tr>`).join("")}</table></div>
+          <div><h3>Same table in each layer</h3><table><tr><th>Layer</th><th class="n">Deltas</th><th class="n">Last seq</th><th>Last applied</th></tr>${LAYERS.map(l => `<tr><td>${l}</td><td class="n">${esc((d[l] || {}).deltas ?? "—")}</td><td class="n">${esc((d[l] || {}).max_seq ?? "—")}</td><td class="mono">${esc((d[l] || {}).last_applied || (d[l] || {}).error || "")}</td></tr>`).join("")}</table></div></div></div>`; } });
+    } else if (LD.tab === "runs") mountTable(host, { id: "ld-runs", ds: "runs", endpoint: "/api/data", layer });
+    else mountTable(host, { id: "ld-" + LD.rej, ds: LD.rej, endpoint: "/api/data", layer });
+  }, 0);
+  const sub = LD.tab === "log" ? segBtn([["load_log", "Files (load logs)"], ["attempts", "All attempts (history)"]], LD.src, "data-src")
+    : LD.tab === "time" ? `<span class="mut">Group by</span>${segBtn([["file", "File"], ["table", "Table"], ["schema", "Schema"]], LD.by, "data-by")}`
+    : LD.tab === "rejects" ? segBtn([["rejects", "Rejected rows"], ["reject_summary", "Summary by reason"]], LD.rej, "data-rej") : "";
+  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === LD.tab ? "on" : ""}" data-ldtab="${k}">${t}</div>`).join("")}</div>
+  <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">${layerSel("ld-layer", LD.layer)}${sub}<span class="mut" style="font-size:12px">Logs live in each layer's own database. Rejected rows are listed without their row values.</span></div>
+  ${LD.tab === "deltas" ? '<div class="card" id="ld-gaps"><span class="mut">Checking sequences…</span></div>' : ""}
+  <div class="card"><div id="ld-table"></div></div><div id="ld-detail"></div>`;
+};
+
+/* ---- Data Overview ---- */
+let OVS = { tab: "tables", ctl: "promote_log", layer: "bronze", q: "", schema: "", presence: "", sort: "name", page: 0, size: 50, sel: null }, OVD = null;
+V.data = async () => {
+  const tabs = [["tables", "Tables in all layers"], ["ctl", "Control tables"]];
+  let tableHtml = "";
+  if (OVS.tab === "tables") {
+    if (!OVD) OVD = await api("/api/overview_tables");
+    const d = OVD, L = d.layers, schemas = [...new Set(d.tables.map(t => t.schema))].sort();
+    let rows = d.tables.filter(t => (!OVS.q || (t.schema + "." + t.table).toLowerCase().includes(OVS.q.toLowerCase())) && (!OVS.schema || t.schema === OVS.schema)
+      && (!OVS.presence || (OVS.presence === "all" ? L.every(l => t[l]) : OVS.presence === "any_missing" ? L.some(l => !t[l]) : !t[OVS.presence])));
+    rows.sort((a, b) => OVS.sort === "rows" ? ((b.bronze || {}).rows || 0) - ((a.bronze || {}).rows || 0) : OVS.sort === "size" ? ((b.bronze || {}).size || 0) - ((a.bronze || {}).size || 0) : (a.schema + a.table).localeCompare(b.schema + b.table));
+    const pages = rows.slice(OVS.page * OVS.size, OVS.page * OVS.size + OVS.size), cellL = (t, l) => t[l] ? `<span class="n">${t[l].rows === null ? '<span class="mut" title="not analysed yet">?</span>' : "~" + fmt(t[l].rows)}</span> <span class="mut" style="font-size:11px">${bytes(t[l].size)}</span>` : '<span class="err">missing</span>';
+    tableHtml = `${Object.entries(d.errors || {}).map(([l, e]) => `<div class="err">⚠ ${esc(l)}: ${esc(e)}</div>`).join("")}<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(d.note)}</p>
+    <div class="toolbar"><input id="ov-q" placeholder="🔍 search schema.table…" value="${esc(OVS.q)}" style="flex:1;min-width:200px"><select id="ov-s"><option value="">schema: any</option>${schemas.map(s => `<option ${s === OVS.schema ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
+    <select id="ov-p"><option value="">presence: any</option><option value="all" ${OVS.presence === "all" ? "selected" : ""}>in all layers</option><option value="any_missing" ${OVS.presence === "any_missing" ? "selected" : ""}>missing somewhere</option>${L.map(l => `<option value="${l}" ${OVS.presence === l ? "selected" : ""}>missing in ${l}</option>`).join("")}</select>
+    <select id="ov-o"><option value="name">sort: name</option><option value="rows" ${OVS.sort === "rows" ? "selected" : ""}>sort: bronze rows</option><option value="size" ${OVS.sort === "size" ? "selected" : ""}>sort: bronze size</option></select><button class="btn g" id="ov-r">↻ Refresh</button></div>
+    <table><tr><th>Table</th>${L.map(l => `<th style="color:var(${LCOL[l]})">${esc(l)}</th>`).join("")}</tr>${pages.map(t => `<tr class="click" data-t="${esc(t.schema)}.${esc(t.table)}"><td class="mono">${esc(t.schema)}.${esc(t.table)}${t.kind === "p" ? ' <span class="pill">partitioned</span>' : ""}</td>${L.map(l => `<td>${cellL(t, l)}</td>`).join("")}</tr>`).join("") || '<tr><td class="mut">No tables match.</td></tr>'}</table>
+    <div class="pager"><span class="mut">${rows.length} table(s) · page ${OVS.page + 1}</span><button class="btn g" id="ov-prev" ${OVS.page ? "" : "disabled"}>‹ Prev</button><button class="btn g" id="ov-next" ${(OVS.page + 1) * OVS.size < rows.length ? "" : "disabled"}>Next ›</button></div>`;
+  } else {
+    const m = (await dsMeta()).ctl;
+    tableHtml = `<div class="toolbar">${layerSel("ov-layer", OVS.layer)}<select id="ov-ds">${m.map(k => `<option value="${k}" ${k === OVS.ctl ? "selected" : ""}>${k}</option>`).join("")}</select><span class="mut" style="font-size:12px">Read-only view of the sweep_ctl tables of the chosen layer.</span></div><div id="ov-ctl"></div>`;
+  }
+  setTimeout(() => {
+    document.querySelectorAll("[data-ovtab]").forEach(e => e.onclick = () => { OVS.tab = e.dataset.ovtab; render(); });
+    if (OVS.tab === "ctl") { $("#ov-layer").onchange = e => { OVS.layer = e.target.value; render(); }; $("#ov-ds").onchange = e => { OVS.ctl = e.target.value; render(); };
+      mountTable($("#ov-ctl"), { id: "ov-" + OVS.ctl, ds: OVS.ctl, endpoint: "/api/data", layer: () => OVS.layer }); return; }
+    const re = () => render(), set = (k, v) => { OVS[k] = v; OVS.page = 0; re(); };
+    $("#ov-q").onchange = e => set("q", e.target.value); $("#ov-s").onchange = e => set("schema", e.target.value); $("#ov-p").onchange = e => set("presence", e.target.value); $("#ov-o").onchange = e => set("sort", e.target.value);
+    $("#ov-r").onclick = () => { OVD = null; re(); }; $("#ov-prev").onclick = () => { OVS.page--; re(); }; $("#ov-next").onclick = () => { OVS.page++; re(); };
+    document.querySelectorAll("[data-t]").forEach(r => r.onclick = async () => {
+      const [s, t] = r.dataset.t.split("."); OVS.sel = r.dataset.t;
+      const L = OVD.layers, ly = L.find(l => (OVD.tables.find(x => x.schema === s && x.table === t) || {})[l]) || "bronze";
+      const det = await api(`/api/tables/detail?layer=${ly}&schema=${s}&table=${t}`);
+      $("#ov-detail").innerHTML = `<div class="card"><h3>${esc(r.dataset.t)} <span class="mut" style="text-transform:none">columns from ${esc(ly)}</span></h3><div class="row"><div><table><tr><th>Column</th><th>Type</th><th>Null</th></tr>${(Array.isArray(det.columns) ? det.columns : []).map(c => `<tr><td class="mono">${esc(c.name)}${(det.pk || []).includes(c.name) ? ' <span class="pill ok">PK</span>' : ""}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table></div>
+        <div><h3>Exact row count</h3>${L.map(l => `<div style="margin:6px 0"><span style="color:var(${LCOL[l]});display:inline-block;width:110px">${l}</span><button class="btn g" data-cnt="${l}">Count</button> <span id="cnt-${l}" class="mono"></span></div>`).join("")}<p class="mut" style="font-size:12px">A count scans the table and can take a while on big tables (2 minute limit).</p></div></div></div>`;
+      document.querySelectorAll("[data-cnt]").forEach(b => b.onclick = async () => { const o = $("#cnt-" + b.dataset.cnt); o.textContent = "counting…"; try { const c = await api(`/api/count?layer=${b.dataset.cnt}&schema=${s}&table=${t}`); o.textContent = c.error ? c.error : `${fmt(c.count)} rows (${c.seconds}s)`; } catch (e) { o.textContent = e.message; } });
+    });
+  }, 0);
+  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === OVS.tab ? "on" : ""}" data-ovtab="${k}">${t}</div>`).join("")}</div><div class="card">${tableHtml}</div><div id="ov-detail"></div>`;
+};
+
+/* live text filter for plain tables: <input data-filter="#wrapper"> hides rows of the tables inside #wrapper that do not contain the text (kept across refreshes) */
+const FILT = {};
+function applyFilter(t) {
+  const q = t.value.toLowerCase();
+  document.querySelectorAll(t.dataset.filter + " tr").forEach(tr => { if (tr.querySelector("th")) return; tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none"; });
+}
+document.addEventListener("input", e => { const t = e.target; if (t.dataset && t.dataset.filter) { FILT[t.dataset.filter] = t.value; applyFilter(t); } });
+
 async function render(quiet) {
   if (quiet && (document.querySelector(".modal") || ["INPUT", "SELECT"].includes((document.activeElement || {}).tagName))) return;
   if (timer) { clearInterval(timer); timer = null; }
@@ -344,6 +507,7 @@ async function render(quiet) {
   try {
     $("#view").innerHTML = await V[nav[0]]();
     $("#view").querySelectorAll("[data-stop]").forEach(b => { if (!b.onclick) b.onclick = async () => { if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); render(); } catch (e) { toast(e.message, true); } }; });
+    document.querySelectorAll("[data-filter]").forEach(i => { if (FILT[i.dataset.filter]) { i.value = FILT[i.dataset.filter]; applyFilter(i); } });
   } catch (e) { $("#view").innerHTML = `<div class="card err">⚠ ${esc(e.message)}</div>`; }
 }
 function applyTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem("sweep-theme", t); }
@@ -626,7 +790,7 @@ def _find_layer(name):
 
 def q(layer_name, sql):
     ly = _find_layer(layer_name)
-    with use_layer(ly):
+    with DB_LOCK, use_layer(ly):
         return query_db_dicts(sql, dbname=ly.database)
 
 
@@ -683,7 +847,8 @@ def monitor():
     js = jobs()
 
     def track(name):
-        m = _safe(get_track_metrics, name, js)
+        with DB_LOCK:
+            m = _safe(get_track_metrics, name, js)
         if "error" in m:
             return m
         return {"pct": m.get("pct", 0), "done": m.get("files_loaded", 0), "total": m.get("files_planned", 0), "status": m.get("status"),
@@ -767,10 +932,12 @@ def table_detail(layer, schema, table):
     hist = q(layer, "SELECT id, track, source, uri, status, rows_read, rows_inserted, rows_updated, rows_rejected, left(message,300) AS message, "
                     f"finished_at::timestamp(0) AS at FROM {CTL_SCHEMA}.load_history WHERE target_schema={_lit(schema)} AND target_table={_lit(table)} "
                     "ORDER BY id DESC LIMIT 30")
-    rej = _safe(q, layer, "SELECT * FROM sweep_ctl.load_rejects WHERE target_schema=" + _lit(schema) + " AND target_table=" + _lit(table) + " LIMIT 50")
+    rej = _safe(q, layer, "SELECT id, run_id, source_row, reason, rejected_at FROM sweep_ctl.load_rejects WHERE target_schema=" + _lit(schema) + " AND target_table=" + _lit(table) + " LIMIT 50")   # never row_data: it holds source values
+    pk = _safe(q, layer, "SELECT a.attname AS name FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) "
+                         f"WHERE i.indisprimary AND i.indrelid = '{schema}.{table}'::regclass")
     cols = _safe(q, layer, "SELECT column_name AS name, data_type AS type, is_nullable AS nullable FROM information_schema.columns "
                            f"WHERE table_schema={_lit(schema)} AND table_name={_lit(table)} ORDER BY ordinal_position")
-    return {"history": hist, "rejects": rej, "columns": cols}
+    return {"history": hist, "rejects": rej, "columns": cols, "pk": [x["name"] for x in pk] if isinstance(pk, list) else []}
 
 
 # ---------------------------------------------------------------- FE files
@@ -847,9 +1014,474 @@ def settings():
     return {"layers": prof, "env": env}
 
 
+# ---------------------------------------------------------------- read-only paged queries: load logs, load time, deltas, control tables
+PAGE_SIZES = (25, 50, 100, 200, 500)
+EXPORT_MAX = 50000
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _ro(layer_name, sql, ms=30000):
+    """Runs a SELECT in a READ ONLY session with a statement timeout; returns a list of dicts (text values)."""
+    ly = _find_layer(layer_name)
+    with DB_LOCK, use_layer(ly):
+        if not has_db_auth():
+            raise RuntimeError(AUTH_HELP)
+        copy_sql = "COPY (\n" + sql.strip().rstrip(";") + "\n) TO STDOUT WITH (FORMAT csv, HEADER true)"
+        env = psql_env(extra_env={"PGOPTIONS": f"-c statement_timeout={int(ms)} -c default_transaction_read_only=on"})
+        res = run_subprocess_checked(psql_base_args(ly.database) + ["-v", "ON_ERROR_STOP=1", "-c", copy_sql], env=env, what="psql query",
+                                     timeout=ms / 1000 + 15)
+        return list(csv.DictReader(io.StringIO(res.stdout, newline="")))
+
+
+def _c(k, label, kind="text"):
+    return {"k": k, "label": label, "kind": kind}
+
+
+_LOAD_LOG = ("(SELECT 'oracle' AS track, uri, target_schema AS schema, target_table AS \"table\", size_bytes, loaded_rows AS rows, seconds::numeric AS seconds, "
+             "rows_per_sec, worker_id, status, loaded_at, left(message,300) AS message FROM sweep_ctl.oracle_load_log UNION ALL "
+             "SELECT 'vsam', uri, target_schema, target_table, size_bytes, loaded_rows, seconds::numeric, rows_per_sec, worker_id, status, loaded_at, "
+             "left(message,300) FROM sweep_ctl.vsam_load_log) x")
+_STATUS = ["SUCCESS", "FAILED"]
+DATASETS = {
+    "load_log": {"title": "Load log (files)", "sql": _LOAD_LOG, "date": "loaded_at", "order": '"loaded_at" DESC',
+                 "cols": [_c("track", "Track"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("uri", "File", "mono"), _c("size_bytes", "Size", "bytes"),
+                          _c("rows", "Rows", "int"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Rows/s", "int"), _c("worker_id", "Worker", "int"),
+                          _c("status", "Status", "status"), _c("loaded_at", "Loaded at", "ts"), _c("message", "Message", "long")],
+                 "search": ["uri", "schema", "table", "message"],
+                 "filters": {"track": ("eq", ["oracle", "vsam"]), "schema": ("like", None), "table": ("like", None), "uri": ("like", None), "status": ("eq", _STATUS + ["ERROR"])}},
+    "attempts": {"title": "All load attempts (history)", "date": "finished_at", "order": '"finished_at" DESC',
+                 "sql": ("(SELECT id, run_id, track, layer, source, uri, target_schema AS schema, target_table AS \"table\", status, rows_read, rows_inserted, rows_updated, "
+                         "rows_unchanged, rows_rejected, rows_duplicates, round(extract(epoch FROM (finished_at - started_at))::numeric, 1) AS seconds, started_at, "
+                         "finished_at, left(message,300) AS message FROM sweep_ctl.load_history) x"),
+                 "cols": [_c("id", "#", "int"), _c("track", "Track"), _c("source", "Source"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("uri", "File", "mono"),
+                          _c("status", "Status", "status"), _c("rows_read", "Read", "int"), _c("rows_inserted", "Inserted", "int"), _c("rows_updated", "Updated", "int"),
+                          _c("rows_rejected", "Rejected", "int"), _c("seconds", "Time", "secs"), _c("finished_at", "Finished", "ts"), _c("message", "Message", "long")],
+                 "search": ["uri", "schema", "table", "message", "run_id"],
+                 "filters": {"track": ("eq", ["oracle", "vsam"]), "source": ("eq", ["s3", "promote"]), "schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS)}},
+    "deltas": {"title": "Delta registry", "date": "applied_at", "order": '"applied_at" DESC',
+               "sql": ("(SELECT delta_id, seq, run_id, target_schema AS schema, target_table AS \"table\", origin_layer, rows_inserted, rows_updated, rows_total, full_copy, "
+                       "delta_table, (purged_at IS NOT NULL) AS purged, status, created_at, applied_at, left(source_uris,400) AS source_uris, left(message,300) AS message "
+                       "FROM sweep_ctl.delta_registry) x"),
+               "cols": [_c("seq", "Seq", "int"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("origin_layer", "Origin"), _c("rows_inserted", "Inserted", "int"),
+                        _c("rows_updated", "Updated", "int"), _c("rows_total", "Total", "int"), _c("full_copy", "Full copy", "bool"), _c("purged", "Purged", "bool"),
+                        _c("status", "Status", "status"), _c("run_id", "Run", "mono"), _c("applied_at", "Applied", "ts")],
+               "search": ["schema", "table", "run_id", "source_uris", "message"],
+               "filters": {"schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS), "origin_layer": ("eq", ["bronze", "silver", "gold_backup", "gold"]),
+                           "full_copy": ("eq", ["true", "false"]), "purged": ("eq", ["true", "false"])}},
+    "runs": {"title": "Pipeline runs", "date": "started_at", "order": '"id" DESC',
+             "sql": "(SELECT id, track, run_id, step_name, status, total_files, total_rows, total_bytes, duration_sec, left(message,300) AS message, started_at, completed_at FROM sweep_ctl.load_audit) x",
+             "cols": [_c("id", "#", "int"), _c("track", "Track"), _c("step_name", "Step"), _c("status", "Status", "status"), _c("total_files", "Files", "int"), _c("total_rows", "Rows", "int"),
+                      _c("total_bytes", "Bytes", "bytes"), _c("duration_sec", "Duration", "secs"), _c("run_id", "Run", "mono"), _c("started_at", "Started", "ts"), _c("message", "Message", "long")],
+             "search": ["step_name", "run_id", "message"], "filters": {"track": ("eq", ["oracle", "vsam"]), "step_name": ("like", None), "status": ("eq", _STATUS)}},
+    "rejects": {"title": "Rejected rows (no row values are shown)", "date": "rejected_at", "order": '"id" DESC',
+                "sql": "(SELECT id, track, target_schema AS schema, target_table AS \"table\", uri, row_no, reason, left(detail,300) AS detail, file_status, rejected_at FROM sweep_ctl.load_rejects) x",
+                "cols": [_c("id", "#", "int"), _c("track", "Track"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("uri", "File", "mono"), _c("row_no", "Row", "int"),
+                         _c("reason", "Reason"), _c("detail", "Detail", "long"), _c("rejected_at", "When", "ts")],
+                "search": ["uri", "schema", "table", "reason", "detail"], "filters": {"track": ("eq", ["oracle", "vsam"]), "schema": ("like", None), "table": ("like", None), "reason": ("like", None)}},
+    "reject_summary": {"title": "Rejects by reason", "date": None, "order": '"rows" DESC',
+                       "sql": "(SELECT track, target_schema AS schema, target_table AS \"table\", reason, count(*) AS rows FROM sweep_ctl.load_rejects GROUP BY 1, 2, 3, 4) x",
+                       "cols": [_c("track", "Track"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("reason", "Reason"), _c("rows", "Rejected rows", "int")],
+                       "search": ["schema", "table", "reason"], "filters": {"track": ("eq", ["oracle", "vsam"]), "schema": ("like", None), "table": ("like", None), "reason": ("like", None)}},
+    "promote_log": {"title": "Promote log", "date": "started_at", "order": '"id" DESC',
+                    "sql": "(SELECT id, run_id, source_layer, target_layer, target_schema AS schema, target_table AS \"table\", track, seq, mode, inserted, updated, unchanged, rejected, status, left(message,300) AS message, started_at, finished_at FROM sweep_ctl.promote_log) x",
+                    "cols": [_c("id", "#", "int"), _c("source_layer", "From"), _c("target_layer", "To"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("seq", "Seq", "int"),
+                             _c("mode", "Mode"), _c("inserted", "Inserted", "int"), _c("updated", "Updated", "int"), _c("status", "Status", "status"), _c("started_at", "Started", "ts"), _c("message", "Message", "long")],
+                    "search": ["schema", "table", "run_id", "message"],
+                    "filters": {"target_layer": ("eq", ["silver", "gold_backup", "gold"]), "schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS)}},
+    "ddl_history": {"title": "DDL history", "date": "action_time", "order": '"id" DESC',
+                    "sql": "(SELECT id, username, client_ip::text AS client_ip, action_time, command_tag, object_type, object_identity, left(query_text,400) AS query_text FROM sweep_ctl.ddl_history) x",
+                    "cols": [_c("id", "#", "int"), _c("action_time", "When", "ts"), _c("username", "User"), _c("client_ip", "Client"), _c("command_tag", "Command"), _c("object_type", "Type"),
+                             _c("object_identity", "Object", "mono"), _c("query_text", "SQL", "long")],
+                    "search": ["object_identity", "query_text", "username"], "filters": {"command_tag": ("like", None), "object_type": ("like", None), "username": ("like", None)}},
+    "fwd_ddl_log": {"title": "FE files applied", "date": "applied_at", "order": '"order_no" DESC',
+                    "sql": "(SELECT file_name, order_no, status, applied_by, applied_at, duration_sec, left(message,300) AS message FROM sweep_ctl.fwd_ddl_log) x",
+                    "cols": [_c("order_no", "#", "int"), _c("file_name", "File", "mono"), _c("status", "Status", "status"), _c("applied_by", "By"), _c("applied_at", "Applied", "ts"),
+                             _c("duration_sec", "Duration", "secs"), _c("message", "Message", "long")],
+                    "search": ["file_name", "message"], "filters": {"status": ("eq", ["APPLIED", "FAILED"])}},
+    "model_run_log": {"title": "Data-model runs", "date": "started_at", "order": '"id" DESC',
+                      "sql": "(SELECT id, run_id, model, status, mode, started_at, ended_at, exit_code, left(message,300) AS message FROM sweep_ctl.model_run_log) x",
+                      "cols": [_c("id", "#", "int"), _c("model", "Model", "mono"), _c("status", "Status", "status"), _c("mode", "Mode"), _c("started_at", "Started", "ts"),
+                               _c("ended_at", "Ended", "ts"), _c("exit_code", "Exit", "int"), _c("run_id", "Run", "mono"), _c("message", "Message", "long")],
+                      "search": ["model", "run_id", "message"], "filters": {"model": ("like", None), "status": ("eq", ["SUCCESS", "FAILED", "SKIPPED"])}},
+    "object_log": {"title": "Objects (views, functions ...)", "date": "applied_at", "order": '"id" DESC',
+                   "sql": "(SELECT id, layer, object_type, schema_name, name, status, track, left(message,300) AS message, applied_at FROM sweep_ctl.object_log) x",
+                   "cols": [_c("id", "#", "int"), _c("layer", "Layer"), _c("object_type", "Type"), _c("schema_name", "Schema"), _c("name", "Name", "mono"), _c("status", "Status", "status"),
+                            _c("applied_at", "Applied", "ts"), _c("message", "Message", "long")],
+                   "search": ["schema_name", "name", "message"], "filters": {"object_type": ("like", None), "schema_name": ("like", None), "status": ("eq", ["APPLIED", "FAILED"])}},
+    "schema_version": {"title": "Control-schema migrations", "date": "applied_at", "order": '"version" DESC',
+                       "sql": "(SELECT version, name, applied_at, applied_by FROM sweep_ctl.schema_version) x",
+                       "cols": [_c("version", "Version", "int"), _c("name", "Name"), _c("applied_at", "Applied", "ts"), _c("applied_by", "By")], "search": ["name"], "filters": {}},
+}
+CTL_DATASETS = ["promote_log", "ddl_history", "fwd_ddl_log", "model_run_log", "object_log", "schema_version", "load_log", "attempts", "runs", "rejects", "deltas"]
+LOADTIME_BY = {"file": ["track", "uri", "schema", "table"], "table": ["schema", "table"], "schema": ["schema"]}
+_LABELS = {"track": "Track", "uri": "File", "schema": "Schema", "table": "Table"}
+
+
+def datasets_meta():
+    out = {}
+    for key, ds in DATASETS.items():
+        lab = {c["k"]: c["label"] for c in ds["cols"]}
+        out[key] = {"title": ds["title"], "cols": ds["cols"], "date": ds["date"],
+                    "filters": [{"k": k, "label": lab.get(k, k), "type": t, "options": o} for k, (t, o) in ds["filters"].items()]}
+    out["load_log"]["ctl"] = False
+    return {"datasets": out, "ctl": CTL_DATASETS}
+
+
+def _clean(v, n=80):
+    return str(v).replace("\x00", "").strip()[:n]
+
+
+def build_where(ds, p):
+    """WHERE clause of a dataset from the request parameters (search, f_<filter>, from, to). Only whitelisted columns are ever named."""
+    w = []
+    s = _clean(p.get("q", ""))
+    if s:
+        w.append("(" + " OR ".join(f'"{c}"::text ILIKE {_lit("%" + s + "%")}' for c in ds["search"]) + ")")
+    for k, (kind, _opts) in ds["filters"].items():
+        v = _clean(p.get("f_" + k, ""))
+        if v:
+            w.append(f'"{k}"::text ILIKE {_lit("%" + v + "%")}' if kind == "like" else f'"{k}"::text = {_lit(v)}')
+    if ds.get("date"):
+        if _DATE.match(p.get("from", "")):
+            w.append(f'"{ds["date"]}" >= {_lit(p["from"])}::date')
+        if _DATE.match(p.get("to", "")):
+            w.append(f'"{ds["date"]}" < ({_lit(p["to"])}::date + 1)')
+    return ("WHERE " + " AND ".join(w)) if w else ""
+
+
+def _page(p, export=False):
+    try:
+        size = int(p.get("size", 50))
+    except ValueError:
+        size = 50
+    size = EXPORT_MAX if export else (size if size in PAGE_SIZES else 50)
+    try:
+        page = max(0, min(int(p.get("page", 0)), 100000))
+    except ValueError:
+        page = 0
+    return size, page
+
+
+def _order(ds_cols, p, default):
+    keys = {c["k"] for c in ds_cols}
+    k = p.get("sort", "")
+    if k in keys:
+        return f'ORDER BY "{k}" {"ASC" if p.get("dir") == "asc" else "DESC"} NULLS LAST'
+    return "ORDER BY " + default
+
+
+def build_select(ds, p, export=False):
+    size, page = _page(p, export)
+    cols = ", ".join(f'"{c["k"]}"' for c in ds["cols"])
+    return (f"SELECT {cols} FROM {ds['sql']} {build_where(ds, p)} {_order(ds['cols'], p, ds['order'])} LIMIT {size + 1} OFFSET {page * size}"), size, page
+
+
+def data_page(p, export=False):
+    ds = DATASETS.get(p.get("ds", ""))
+    if not ds:
+        return {"error": "unknown dataset"}
+    layer = p.get("layer", "bronze")
+    if layer not in LAYERS:
+        return {"error": "bad layer"}
+    sql, size, page = build_select(ds, p, export)
+    rows = _ro(layer, sql)
+    return {"cols": ds["cols"], "rows": rows[:size], "has_more": len(rows) > size, "page": page, "size": size}
+
+
+def _loadtime_sql(p, export=False):
+    ds = DATASETS["load_log"]
+    by = p.get("by", "table")
+    if by not in LOADTIME_BY:
+        raise ValueError("by: file|table|schema")
+    keys = LOADTIME_BY[by]
+    grp = ", ".join(f'"{k}"' for k in keys)
+    cols = [_c(k, _LABELS[k], "mono" if k in ("uri", "table") else "text") for k in keys] + [
+        _c("files", "Files", "int"), _c("rows", "Rows", "int"), _c("size_bytes", "Size", "bytes"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Avg rows/s", "int"),
+        _c("max_seconds", "Slowest file", "secs"), _c("failed", "Failed", "int"), _c("last_load", "Last load", "ts")]
+    inner = (f"SELECT {grp}, count(*) AS files, COALESCE(sum(rows),0) AS rows, COALESCE(sum(size_bytes),0) AS size_bytes, COALESCE(sum(seconds),0) AS seconds, "
+             f"CASE WHEN sum(seconds) > 0 THEN round(sum(rows) / sum(seconds)) END AS rows_per_sec, max(seconds) AS max_seconds, "
+             f"count(*) FILTER (WHERE status <> 'SUCCESS') AS failed, max(loaded_at) AS last_load FROM {ds['sql']} {build_where(ds, p)} GROUP BY {grp}")
+    size, page = _page(p, export)
+    order = _order(cols, p, '"seconds" DESC')
+    return cols, inner, f"SELECT * FROM ({inner}) g {order} LIMIT {size + 1} OFFSET {page * size}", size, page
+
+
+def loadtime(p, export=False):
+    layer = p.get("layer", "bronze")
+    if layer not in LAYERS:
+        return {"error": "bad layer"}
+    cols, inner, sql, size, page = _loadtime_sql(p, export)
+    rows = _ro(layer, sql)
+    keys = LOADTIME_BY[p.get("by", "table")]
+    chart = _ro(layer, f"SELECT * FROM ({inner}) g ORDER BY \"seconds\" DESC LIMIT 10") if not export else []
+    tot = _ro(layer, "SELECT count(*) AS files, COALESCE(sum(rows),0) AS rows, COALESCE(sum(seconds),0) AS seconds, COALESCE(sum(size_bytes),0) AS size_bytes, "
+                     f"CASE WHEN sum(seconds) > 0 THEN round(sum(rows)/sum(seconds)) END AS rows_per_sec FROM {DATASETS['load_log']['sql']} {build_where(DATASETS['load_log'], p)}")
+    return {"cols": cols, "rows": rows[:size], "has_more": len(rows) > size, "page": page, "size": size, "totals": tot[0] if tot else {},
+            "chart": [{"label": " . ".join(str(r[k]) for k in keys if k != "track").replace("None", ""), "seconds": r["seconds"], "rows": r["rows"]} for r in chart]}
+
+
+def export_csv(p):
+    """(filename, csv text) of the current filter, up to EXPORT_MAX rows."""
+    d = loadtime(p, export=True) if p.get("ds") == "loadtime" else data_page(p, export=True)
+    if d.get("error"):
+        raise ValueError(d["error"])
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow([c["label"] for c in d["cols"]])
+    for r in d["rows"]:
+        w.writerow([r.get(c["k"], "") for c in d["cols"]])
+    return f"sweep_{p.get('ds', 'data')}_{datetime.now():%Y%m%d_%H%M}.csv", out.getvalue()
+
+
+# ---------------------------------------------------------------- data overview (metadata only: counts, sizes, columns, keys)
+_OV_SQL = ("SELECT n.nspname AS schema, c.relname AS \"table\", c.relkind AS kind, "
+           "CASE WHEN c.relkind = 'p' THEN (SELECT NULLIF(sum(GREATEST(ch.reltuples, 0)), 0)::bigint FROM pg_inherits i JOIN pg_class ch ON ch.oid = i.inhrelid WHERE i.inhparent = c.oid) "
+           "WHEN c.reltuples < 0 THEN NULL ELSE c.reltuples::bigint END AS est_rows, "
+           "CASE WHEN c.relkind = 'p' THEN (SELECT sum(pg_total_relation_size(ch.oid)) FROM pg_inherits i JOIN pg_class ch ON ch.oid = i.inhrelid WHERE i.inhparent = c.oid) "
+           "ELSE pg_total_relation_size(c.oid) END AS size_bytes "
+           "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p') AND NOT c.relispartition "
+           "AND n.nspname !~ '^(pg_|information_schema$|sweep_)' ORDER BY 1, 2 LIMIT 20000")
+
+
+def overview_tables(p=None):
+    """Schema.table with estimated rows and size in every layer database, side by side."""
+    tabs, errors = {}, {}
+    for ly in _layers():
+        try:
+            for r in _ro(ly.name, _OV_SQL, 60000):
+                t = tabs.setdefault((r["schema"], r["table"]), {"schema": r["schema"], "table": r["table"], "kind": r["kind"]})
+                t[ly.name] = {"rows": None if r["est_rows"] == "" else _int(r["est_rows"]), "size": _int(r["size_bytes"])}
+        except Exception as e:      # noqa: BLE001
+            errors[ly.name] = str(e)[:300]
+    return {"layers": [ly.name for ly in _layers()], "tables": list(tabs.values()), "errors": errors,
+            "note": "Row counts are estimates from the PostgreSQL statistics (updated by ANALYZE); use Exact count for one table."}
+
+
+def table_count(p):
+    layer, schema, table = p.get("layer", ""), p.get("schema", ""), p.get("table", "")
+    if layer not in LAYERS or not (_IDENT.match(schema) and _IDENT.match(table)):
+        return {"error": "bad name"}
+    t0 = time.time()
+    r = _ro(layer, f"SELECT count(*) AS n FROM \"{schema}\".\"{table}\"", 120000)
+    return {"count": _int(r[0]["n"]), "seconds": round(time.time() - t0, 1)}
+
+
+def delta_gaps(p):
+    layer = p.get("layer", "bronze")
+    if layer not in LAYERS:
+        return {"error": "bad layer"}
+    return _ro(layer, "SELECT target_schema AS schema, target_table AS \"table\", min(seq) AS first_seq, max(seq) AS last_seq, count(*) AS deltas, "
+                      f"max(seq) - min(seq) + 1 - count(*) AS missing FROM {CTL_SCHEMA}.delta_registry GROUP BY 1, 2 "
+                      "HAVING max(seq) - min(seq) + 1 <> count(*) ORDER BY 6 DESC LIMIT 200")
+
+
+def delta_layers(p):
+    schema, table = p.get("schema", ""), p.get("table", "")
+    if not (_IDENT.match(schema) and _IDENT.match(table)):
+        return {"error": "bad name"}
+    out = {}
+    for ly in _layers():
+        r = _safe(_ro, ly.name, f"SELECT count(*) AS deltas, max(seq) AS max_seq, max(applied_at)::timestamp(0) AS last_applied FROM {CTL_SCHEMA}.delta_registry "
+                                f"WHERE target_schema = {_lit(schema)} AND target_table = {_lit(table)}")
+        out[ly.name] = r if isinstance(r, dict) else (r[0] if r else {})
+    return out
+
+
 # =====================================================================================================================
 # Demo data (--demo): same shapes as the live data
 # =====================================================================================================================
+
+
+# ---- demo data for Loads & Deltas and Data Overview (same shapes as the live functions)
+def _demo_tables():
+    return [("bss01001", "customer"), ("bss01001", "account"), ("bss01001", "event"), ("bss01104", "ledger_entry"), ("bss01104", "ledger"), ("bss01112", "txn"),
+            ("bss01112", "broker"), ("bss00098", "stg_genledger"), ("bcs", "bank"), ("bcs", "customer_xref"), ("bcs", "cusip"), ("bcs", "program")]
+
+
+def _demo_rows(ds):
+    rnd = random.Random(sum(map(ord, ds)) + 7)
+    T = _demo_tables()
+    rows = []
+    if ds in ("load_log", "attempts"):
+        for i in range(160):
+            s, t = T[i % len(T)]
+            tr = "vsam" if s in ("bcs", "bss00098", "bss01112") else "oracle"
+            n = rnd.randint(10_000, 90_000_000)
+            sec = round(n / rnd.randint(60_000, 220_000) + rnd.random() * 3, 1)
+            st = "FAILED" if i % 37 == 5 else "SUCCESS"
+            r = {"track": tr, "schema": s, "table": t, "uri": f"s3://migration/{tr}/{s}/{t}_p{i // len(T)}.csv.gz", "size_bytes": n * 90, "rows": n, "seconds": sec,
+                 "rows_per_sec": round(n / sec), "worker_id": 1 + i % 8, "status": st, "loaded_at": f"2026-12-{10 + i // 40:02d} {6 + i % 12:02d}:{(i * 7) % 60:02d}:00",
+                 "message": "count mismatch" if st == "FAILED" else ""}
+            if ds == "attempts":
+                r.update({"id": i + 1, "source": "s3" if i % 9 else "promote", "rows_read": n, "rows_inserted": n if st == "SUCCESS" else 0, "rows_updated": 0, "rows_unchanged": 0,
+                          "rows_rejected": rnd.choice([0, 0, 0, 12, 310]), "rows_duplicates": 0, "finished_at": r["loaded_at"], "run_id": "20261215-0742"})
+            rows.append(r)
+    elif ds == "deltas":
+        for i in range(90):
+            s, t = T[i % len(T)]
+            seq = i // len(T) + 1
+            if (s, t) == ("bss01104", "ledger") and seq == 3:
+                continue                                              # a gap on purpose
+            n = rnd.randint(100, 400_000)
+            rows.append({"seq": seq, "schema": s, "table": t, "origin_layer": "bronze", "rows_inserted": n, "rows_updated": rnd.randint(0, n // 5), "rows_total": n, "full_copy": "true" if seq == 1 else "false",
+                         "purged": "true" if seq == 1 and i % 2 else "false", "status": "SUCCESS", "run_id": f"2026121{seq}-0610", "applied_at": f"2026-12-1{seq} 06:{10 + i % 40}:00",
+                         "delta_id": i + 1, "delta_table": f"sweep_delta.{s}__{t}", "source_uris": f"s3://migration/{s}/{t}_p{seq}.csv.gz", "message": ""})
+    elif ds == "runs":
+        for i in range(24):
+            rows.append({"id": i + 1, "track": "oracle" if i % 2 else "vsam", "step_name": ["inventory", "gate", "gen-ddl", "apply-ddl", "load-data", "validate"][i % 6], "status": "FAILED" if i == 17 else "SUCCESS",
+                         "total_files": rnd.randint(1, 4000), "total_rows": rnd.randint(1000, 900_000_000), "total_bytes": rnd.randint(10**6, 10**12), "duration_sec": rnd.randint(20, 9000),
+                         "run_id": f"2026121{i % 6}-0700", "started_at": f"2026-12-1{i % 6} 0{i % 9}:10:00", "message": ""})
+    elif ds == "rejects":
+        for i in range(60):
+            s, t = T[i % len(T)]
+            rows.append({"id": i + 1, "track": "vsam" if i % 3 else "oracle", "schema": s, "table": t, "uri": f"s3://migration/{s}/{t}_p0.csv.gz", "row_no": rnd.randint(1, 10**7),
+                         "reason": rnd.choice(["BAD_VALUE", "NOT_NULL", "PK_BLANK", "ALL_NULL"]), "detail": "column trade_dt: invalid date", "file_status": "LOADED", "rejected_at": f"2026-12-15 0{i % 9}:31:00"})
+    elif ds == "reject_summary":
+        agg = {}
+        for r in _demo_rows("rejects"):
+            k = (r["track"], r["schema"], r["table"], r["reason"])
+            agg[k] = agg.get(k, 0) + rnd.randint(1, 900)
+        rows = [{"track": a, "schema": b, "table": c, "reason": d, "rows": n} for (a, b, c, d), n in agg.items()]
+    elif ds == "promote_log":
+        for i in range(40):
+            s, t = T[i % len(T)]
+            rows.append({"id": i + 1, "source_layer": "bronze" if i % 3 else "silver", "target_layer": "silver" if i % 3 else "gold_backup", "schema": s, "table": t, "seq": i // len(T) + 1, "mode": "delta",
+                         "inserted": rnd.randint(0, 90000), "updated": rnd.randint(0, 5000), "status": "FAILED" if i == 11 else "SUCCESS", "started_at": f"2026-12-1{i % 6} 07:{i % 60:02d}:00", "message": ""})
+    elif ds == "ddl_history":
+        for i in range(30):
+            rows.append({"id": i + 1, "action_time": f"2026-12-1{i % 6} 05:{i % 60:02d}:00", "username": "qardsuser", "client_ip": "10.19.176.174", "command_tag": rnd.choice(["CREATE TABLE", "ALTER TABLE", "CREATE INDEX"]),
+                         "object_type": "table", "object_identity": ".".join(T[i % len(T)]), "query_text": "ALTER TABLE ... ADD COLUMN region varchar(8)"})
+    elif ds == "fwd_ddl_log":
+        for i in range(8):
+            rows.append({"order_no": i + 1, "file_name": f"FE{i + 1}_demo_change.sql", "status": "FAILED" if i == 6 else "APPLIED", "applied_by": "qardsuser", "applied_at": f"2026-12-1{i} 04:10:00", "duration_sec": rnd.randint(1, 90), "message": ""})
+    elif ds == "model_run_log":
+        for i in range(22):
+            rows.append({"id": i + 1, "model": f"dm{i % 11 + 1:02d}", "status": "FAILED" if i == 9 else "SUCCESS", "mode": "delta", "started_at": f"2026-12-1{i % 6} 04:1{i % 9}:00", "ended_at": f"2026-12-1{i % 6} 04:2{i % 9}:00",
+                         "exit_code": 0, "run_id": f"2026121{i % 6}-0400", "message": ""})
+    elif ds == "object_log":
+        for i in range(14):
+            rows.append({"id": i + 1, "layer": "silver", "object_type": rnd.choice(["view", "function"]), "schema_name": "bcs", "name": f"v_demo_{i}", "status": "APPLIED", "applied_at": "2026-12-14 08:00:00", "message": ""})
+    elif ds == "schema_version":
+        rows = [{"version": i, "name": f"migration_{i}", "applied_at": "2026-12-01 09:00:00", "applied_by": "qardsuser"} for i in range(1, 8)]
+    return rows
+
+
+def _demo_match(ds_key, rows, p):
+    meta = datasets_meta_demo()[ds_key]
+    s = p.get("q", "").strip().lower()
+    out = []
+    for r in rows:
+        if s and not any(s in str(r.get(c, "")).lower() for c in meta["search"]):
+            continue
+        ok = True
+        for f in meta["filters"]:
+            v = p.get("f_" + f["k"], "").strip().lower()
+            if v and not ((v == str(r.get(f["k"], "")).lower()) if f["type"] == "eq" else (v in str(r.get(f["k"], "")).lower())):
+                ok = False
+        d = meta.get("date")
+        if d and ok:
+            day = str(r.get(d, ""))[:10]
+            if p.get("from") and day < p["from"] or p.get("to") and day > p["to"]:
+                ok = False
+        if ok:
+            out.append(r)
+    return out
+
+
+def datasets_meta_demo():
+    return {k: dict(v, search=DATASETS[k]["search"]) for k, v in datasets_meta()["datasets"].items()}
+
+
+def _sort_rows(rows, cols, p, default):
+    keys = {c["k"] for c in cols}
+    k = p.get("sort") or default[0]
+    if k not in keys:
+        return rows
+    asc = (p.get("dir") == "asc") if p.get("sort") else default[1]
+
+    def key(r):
+        v = r.get(k)
+        try:
+            return (0, float(v))
+        except (TypeError, ValueError):
+            return (1, str(v))
+    return sorted(rows, key=key, reverse=not asc)
+
+
+def _demo_paginate(rows, p):
+    size, page = _page(p, bool(p.get("_export")))
+    return rows[page * size: page * size + size], len(rows) > page * size + size, page, size
+
+
+def demo_data_page(p):
+    ds = p.get("ds", "")
+    if ds not in DATASETS:
+        return {"error": "unknown dataset"}
+    rows = _sort_rows(_demo_match(ds, _demo_rows(ds), p), DATASETS[ds]["cols"], p, (DATASETS[ds]["order"].split('"')[1], False))
+    page_rows, more, page, size = _demo_paginate(rows, p)
+    return {"cols": DATASETS[ds]["cols"], "rows": page_rows, "has_more": more, "page": page, "size": size}
+
+
+def demo_loadtime(p):
+    rows = _demo_match("load_log", _demo_rows("load_log"), p)
+    keys = LOADTIME_BY.get(p.get("by", "table"), LOADTIME_BY["table"])
+    agg = {}
+    for r in rows:
+        a = agg.setdefault(tuple(r[k] for k in keys), {k: r[k] for k in keys} | {"files": 0, "rows": 0, "size_bytes": 0, "seconds": 0.0, "max_seconds": 0.0, "failed": 0, "last_load": ""})
+        a["files"] += 1
+        a["rows"] += r["rows"]
+        a["size_bytes"] += r["size_bytes"]
+        a["seconds"] = round(a["seconds"] + r["seconds"], 1)
+        a["max_seconds"] = max(a["max_seconds"], r["seconds"])
+        a["failed"] += r["status"] != "SUCCESS"
+        a["last_load"] = max(a["last_load"], r["loaded_at"])
+    out = list(agg.values())
+    for a in out:
+        a["rows_per_sec"] = round(a["rows"] / a["seconds"]) if a["seconds"] else 0
+    cols = [_c(k, _LABELS[k], "mono" if k in ("uri", "table") else "text") for k in keys] + [
+        _c("files", "Files", "int"), _c("rows", "Rows", "int"), _c("size_bytes", "Size", "bytes"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Avg rows/s", "int"),
+        _c("max_seconds", "Slowest file", "secs"), _c("failed", "Failed", "int"), _c("last_load", "Last load", "ts")]
+    out = _sort_rows(out, cols, p, ("seconds", False))
+    top = sorted(out, key=lambda a: -a["seconds"])[:10]
+    page_rows, more, page, size = _demo_paginate(out, p)
+    tot_s = sum(r["seconds"] for r in rows)
+    return {"cols": cols, "rows": page_rows, "has_more": more, "page": page, "size": size,
+            "totals": {"files": len(rows), "rows": sum(r["rows"] for r in rows), "seconds": round(tot_s, 1), "size_bytes": sum(r["size_bytes"] for r in rows),
+                       "rows_per_sec": round(sum(r["rows"] for r in rows) / tot_s) if tot_s else 0},
+            "chart": [{"label": " . ".join(str(a[k]) for k in keys if k != "track"), "seconds": a["seconds"], "rows": a["rows"]} for a in top]}
+
+
+def demo_overview_tables(p=None):
+    rnd = random.Random(5)
+    tabs = []
+    for s, t in _demo_tables() + [("bcs", f"ref_{i}") for i in range(30)]:
+        n = rnd.randint(1_000, 900_000_000)
+        row = {"schema": s, "table": t, "kind": "p" if t in ("event", "ledger_entry") else "r"}
+        for i, ly in enumerate(("bronze", "silver", "gold_backup", "gold")):
+            if i == 3 and t in ("customer_xref", "program"):
+                continue                                            # missing in gold on purpose
+            row[ly] = {"rows": None if (t == "cusip" and i == 1) else int(n * (1 - 0.001 * i)), "size": n * 90}
+        tabs.append(row)
+    return {"layers": ["bronze", "silver", "gold_backup", "gold"], "tables": tabs, "errors": {}, "note": "Demo data. Row counts are estimates; use Exact count for one table."}
+
+
+def demo_table_count(p):
+    return {"count": random.Random(p.get("table", "x")).randint(1000, 10**8), "seconds": 3.4}
+
+
+def demo_delta_gaps(p):
+    return [{"schema": "bss01104", "table": "ledger", "first_seq": "1", "last_seq": "4", "deltas": "3", "missing": "1"}]
+
+
+def demo_delta_layers(p):
+    return {"bronze": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 06:30:00"}, "silver": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 07:00:00"},
+            "gold_backup": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 22:00:00"}, "gold": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 23:00:00"}}
+
+
+def demo_datasets_meta():
+    return datasets_meta()
+
+
 def demo_layers():
     L = [("bronze", "SWEEPB", True, None, 5120, 2_840_000_000, "OK", "07:12"), ("silver", "SWEEPS", True, "bronze", 4980, 2_790_000_000, "RUNNING", "07:24"),
          ("gold_backup", "SWEEPGB", False, "silver", 4975, 2_710_000_000, "OK", "Dec 14"), ("gold", "SWEEPG", False, "gold_backup", 4975, 2_710_000_000, "OK", "Dec 14")]
@@ -984,6 +1616,12 @@ def api_get(path, q, who):
         return _read("tables") if STATE["demo"] else _read("tables", layer, one("q"), one("status"))
     if path == "/api/tables/detail":
         return _read("table_detail", _qlayer(q), one("schema"), one("table"))
+    if path == "/api/datasets":
+        return _read("datasets_meta")
+    for route, fn in (("/api/data", "data_page"), ("/api/loadtime", "loadtime"), ("/api/overview_tables", "overview_tables"), ("/api/count", "table_count"),
+                      ("/api/delta_gaps", "delta_gaps"), ("/api/delta_layers", "delta_layers")):
+        if path == route:
+            return _read(fn, q)
     if path == "/api/fwd/sql":
         return _read("fwd_sql", one("name"))
     if path == "/api/logs":
@@ -1069,6 +1707,23 @@ class Handler(BaseHTTPRequestHandler):
         if origin and host and origin.split("://", 1)[-1] != host:
             raise HttpError(403, "cross-origin request refused")
 
+    def _export(self, q):
+        if STATE["demo"]:
+            q = dict(q, _export="1")
+            d = demo_loadtime(q) if q.get("ds") == "loadtime" else demo_data_page(q)
+            out = io.StringIO()
+            w = csv.writer(out)
+            w.writerow([c["label"] for c in d["cols"]])
+            for r in d["rows"]:
+                w.writerow([r.get(c["k"], "") for c in d["cols"]])
+            name, text = f"sweep_{q.get('ds', 'data')}_demo.csv", out.getvalue()
+        else:
+            try:
+                name, text = export_csv(q)
+            except Exception as e:      # noqa: BLE001
+                raise HttpError(400, str(e)[:300])
+        self._send(200, text.encode("utf-8-sig"), "text/csv; charset=utf-8", {"Content-Disposition": f'attachment; filename="{name}"'})
+
     def _handle(self, method):
         who = self.client_address[0]
         try:
@@ -1086,6 +1741,8 @@ class Handler(BaseHTTPRequestHandler):
                         raise HttpError(404, "report not found")
                     return self._send(200, p.read_bytes(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                       {"Content-Disposition": f'attachment; filename="{p.name}"'})
+                if u.path == "/api/export":
+                    return self._export(q)
                 r = api_get(u.path, q, who)
             else:
                 self._csrf()

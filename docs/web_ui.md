@@ -26,3 +26,23 @@ Data Models (dependency graph), Validate & Reconcile, Logs & Jobs, Settings & Ch
 The flags per step live in `FLAG_SPEC` inside `sweep_ui.py`; `tests/test_ui.py` checks every flag (and choice list) against the real `sweep.py` parsers, so a renamed flag fails the test.
 
 Tests: `python3 -m pytest tests/test_ui.py`.
+
+## Loads & Deltas, Data Overview, switches and filters
+
+**Loads & Deltas** (sidebar) reads the `sweep_ctl` logs of the chosen layer (default bronze):
+
+| Tab | Shows |
+|---|---|
+| Load log | one row per loaded file (`oracle_load_log` + `vsam_load_log`) or, with the toggle, every attempt (`load_history`) |
+| Load time | load time grouped **by file, by table or by schema**, with totals (files, rows, time, rows/s) and a chart of the 10 slowest |
+| Delta registry | `delta_registry`; a card warns about gaps in a table's delta sequence; click a row to compare that table across the four layers |
+| Runs | `load_audit` |
+| Rejects | rejected rows (reason, source row number, table; **never the row values**) and a summary by reason |
+
+**Data Overview** has two tabs. *Tables in all layers* lists every `schema.table` with estimated rows and size in bronze, silver, gold_backup and gold side by side, filter *missing in a layer*, and a click shows the columns/keys plus an **Exact count** button per layer (estimates come from PostgreSQL statistics and may be stale until ANALYZE). *Control tables* browses `promote_log`, `ddl_history`, `fwd_ddl_log`, `model_run_log`, `object_log`, `schema_version` and the load tables. It is metadata only: there is no preview of table data.
+
+Every table has search, dropdown filters, a date range, click-to-sort headers, a page-size selector and **CSV export** (up to 50,000 rows, the current filter). The Promote matrix, FE Files, Data Models and Jobs tables have a quick text filter. Timestamps are shown as stored (no time-zone conversion).
+
+All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s statement timeout (Exact count: 120 s); filter and sort values are validated against a whitelist and quoted. Database reads are serialised by a lock because the engine switches layers through process-wide settings.
+
+**Switches.** Every on/off option is a sliding switch (Tab to focus, Space to toggle). Green = on. Risky flags change colour when on: `--force-truncate` and `--allow-ddl` red, `--full`, `--reload`, `--fast-bulk` amber. `--dry-run` is on by default and shows green.

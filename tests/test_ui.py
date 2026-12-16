@@ -146,3 +146,52 @@ def test_static_assets_and_traversal(base):
 def test_log_and_report_paths_are_confined():
     assert ui.log_tail("/etc/passwd") == {"error": "log file not allowed"}
     assert ui.report_path("../../etc/passwd") is None
+
+
+# ---------------------------------------------------------------- loads, deltas, data overview
+def get(base, path):
+    return call(base, path, H)
+
+
+def test_data_paging_filter_sort(base):
+    d = get(base, "/api/data?ds=load_log&layer=bronze&size=25").json()
+    assert len(d["rows"]) == 25 and d["has_more"] and d["page"] == 0
+    p2 = get(base, "/api/data?ds=load_log&size=25&page=1").json()
+    assert p2["rows"] and p2["rows"][0] != d["rows"][0]
+    s = get(base, "/api/data?ds=load_log&size=100&sort=seconds&dir=asc").json()["rows"]
+    secs = [float(r["seconds"]) for r in s]
+    assert secs == sorted(secs)
+    q = get(base, "/api/data?ds=load_log&size=500&q=cusip").json()["rows"]
+    assert q and all("cusip" in json.dumps(r).lower() for r in q)
+    assert get(base, "/api/data?ds=nope").json().get("error")
+
+
+def test_loadtime_groups(base):
+    for by, keys in (("file", {"uri"}), ("table", {"schema", "table"}), ("schema", {"schema"})):
+        d = get(base, f"/api/loadtime?by={by}&size=500").json()
+        assert keys <= {c["k"] for c in d["cols"]} and d["rows"]
+        assert d["totals"] and len(d["chart"]) <= 10
+    assert "uri" not in {c["k"] for c in get(base, "/api/loadtime?by=schema").json()["cols"]}
+
+
+def test_overview_deltas_and_export(base):
+    o = get(base, "/api/overview_tables").json()
+    assert o["layers"] == list(ui.LAYERS) and any(t.get("gold") is None for t in o["tables"])
+    assert get(base, "/api/delta_gaps").json()[0]["missing"]
+    assert set(get(base, "/api/delta_layers?schema=bss01104&table=ledger").json()) == set(ui.LAYERS)
+    assert get(base, "/api/count?layer=bronze&schema=bcs&table=bank").json()["count"] > 0
+    r = call(base, "/api/export?ds=load_log", H)
+    assert r.status_code == 200 and r.raw.decode("utf-8-sig").splitlines()[0].startswith("Track")
+    assert get(base, "/api/datasets").json()["ctl"]
+
+
+def test_sql_builder_is_safe():
+    ds = ui.DATASETS["load_log"]
+    sql, size, _ = ui.build_select(ds, {"q": "o'brien'; DROP TABLE x;--", "sort": "seconds; DROP", "schema": "a'b"})
+    assert "o''brien''" in sql and "DROP TABLE x;--" not in sql.replace("o''brien''; DROP TABLE x;--", "") and "seconds; DROP" not in sql
+    assert size == 50
+    assert ui.table_count({"layer": "bronze", "schema": "a;b", "table": "t"}) == {"error": "bad name"}
+    for key, d in ui.DATASETS.items():          # source row values must never be exposed
+        assert "row_data" not in json.dumps(d), key
+    import inspect
+    assert "row_data" not in inspect.getsource(ui.table_detail).split("# never row_data")[0].split("rej = ")[1]
