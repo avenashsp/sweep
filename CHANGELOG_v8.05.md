@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.05] - 2026-12-16
+
+### Added
+- **Web UI (`sweep_ui.py`)**: one file, Python standard library only, no login. Run `python3 sweep_ui.py` (or `--demo` for sample data without a database); see `docs/web_ui.md`.
+  - Command Center, Pipelines (only the flags each step accepts; the rest under Advanced), Live Monitor, Promote & Chain, Table Explorer, FE Files, Data Models, Validate & Reconcile, Logs & Jobs, Settings & Check.
+  - **Loads & Deltas**: load log, load time by file / table / schema, delta registry with gap check and per-layer compare, runs, rejects (never the row values).
+  - **Data Overview**: schema.table with estimated rows and size in all four layers side by side, exact count on demand, and a browser for the control tables. Metadata only.
+  - Search, filters, date range, sort, paging and CSV export (up to 50,000 rows) on the data tabs; quick filters on the Promote matrix, FE Files, Data Models and Jobs.
+  - Green sliding switches instead of checkboxes; risky flags are amber / red when on.
+  - Safeguards kept: typed `PROMOTE GOLD` confirmation for non-dry-run actions on gold, whitelisted commands (never a shell), CSRF header, audit log `logs/ui_audit.jsonl`, read-only SELECTs with a statement timeout.
+
 ## [8.04] - 2026-12-15
 
 ### Fixed
