@@ -1,6 +1,6 @@
 # SWEEP UI
 
-A web UI over `sweep.py`: FastAPI backend (`ui/server.py`) + plain-HTML frontend (`ui/static/`, no build step, dark and light theme).
+A web UI over `sweep.py`: a backend that needs **no pip install** (`ui/server.py`, Python 3.9+ standard library only) + plain-HTML frontend (`ui/static/`, no build step, dark and light theme).
 It adds nothing to the engine: reads come from `sweep_ctl.*` of each layer database (read-only) and the job registry; every action is a
 **whitelisted** `python3 sweep.py ...` command started as a background job (`ui/actions.py`), so the Live Monitor and `sweep.py status` see it too.
 
@@ -10,10 +10,13 @@ Data Models (dependency graph), Validate & Reconcile, Logs & Jobs, Settings & Ch
 ## Run
 
 ```bash
-pip install -r ui/requirements-ui.txt
-SWEEP_UI_DEMO=1 SWEEP_UI_AUTH_MODE=dev python3 -m ui.server      # sample data, nothing is run, http://127.0.0.1:8765
-python3 -m ui.server --port 8765                                  # real: reads env/sweep.<layer>.env like the CLI
+SWEEP_UI_DEMO=1 SWEEP_UI_AUTH_MODE=dev python3 -m ui.server --port 8000   # sample data, nothing is run, http://127.0.0.1:8000
+python3 -m ui.server --port 8000                                           # real: reads env/sweep.<layer>.env like the CLI
 ```
+
+No SSO proxy and no inbound access except one port? Keep the default 127.0.0.1 bind and reach it through a tunnel
+(`aws ssm start-session --document-name AWS-StartPortForwardingSession --parameters portNumber=8000,localPortNumber=8000`, or `ssh -L 8000:127.0.0.1:8000 host`),
+with `SWEEP_UI_AUTH_MODE=dev SWEEP_UI_DEV_ROLE=operator` (access is then controlled by SSM / SSH).
 
 ## Security model (EC2 host with SSO)
 

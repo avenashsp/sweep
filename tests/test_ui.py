@@ -1,59 +1,89 @@
 """UI backend: action whitelist, roles, gold confirmation, CSRF header (demo data, no database)."""
+import json
 import os
+import threading
+import urllib.error
+import urllib.request
+
 import pytest
 
-pytest.importorskip("fastapi")
 os.environ["SWEEP_UI_DEMO"] = "1"
 os.environ["SWEEP_UI_AUTH_MODE"] = "header"
 os.environ["SWEEP_UI_ADMIN_GROUPS"] = "sweep-admins"
 os.environ["SWEEP_UI_OPERATOR_GROUPS"] = "sweep-ops"
 
-from fastapi.testclient import TestClient  # noqa: E402
 from ui import actions  # noqa: E402
-from ui.server import app  # noqa: E402
+from ui.server import make_server  # noqa: E402
 
-C = TestClient(app)
 H = {"x-requested-with": "sweep-ui"}
+
+
+@pytest.fixture(scope="module")
+def base():
+    srv = make_server("127.0.0.1", 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+    srv.server_close()
+
+
+class Resp:
+    def __init__(self, status, raw):
+        self.status_code = status
+        self.raw = raw
+
+    def json(self):
+        return json.loads(self.raw)
+
+
+def call(base, path, headers=None, data=None):
+    req = urllib.request.Request(base + path, headers=headers or {}, data=None if data is None else json.dumps(data).encode(),
+                                 method="POST" if data is not None else "GET")
+    try:
+        with urllib.request.urlopen(req) as r:
+            return Resp(r.status, r.read())
+    except urllib.error.HTTPError as e:
+        return Resp(e.code, e.read())
 
 
 def hdr(user, groups=""):
     return {**H, "x-auth-request-email": user, "x-auth-request-groups": groups}
 
 
-def post(user, groups, kind, params, **extra):
-    return C.post("/api/action", json={"kind": kind, "params": params, **extra}, headers=hdr(user, groups))
+def post(base, user, groups, kind, params, **extra):
+    return call(base, "/api/action", hdr(user, groups), {"kind": kind, "params": params, **extra})
 
 
-def test_no_identity_is_401():
-    assert C.get("/api/me").status_code == 401
+def test_no_identity_is_401(base):
+    assert call(base, "/api/me").status_code == 401
 
 
-def test_roles_from_groups():
-    assert C.get("/api/me", headers=hdr("a@x", "sweep-admins")).json()["role"] == "admin"
-    assert C.get("/api/me", headers=hdr("o@x", "sweep-ops")).json()["role"] == "operator"
-    assert C.get("/api/me", headers=hdr("v@x")).json()["role"] == "viewer"
+def test_roles_from_groups(base):
+    assert call(base, "/api/me", hdr("a@x", "sweep-admins")).json()["role"] == "admin"
+    assert call(base, "/api/me", hdr("o@x", "sweep-ops")).json()["role"] == "operator"
+    assert call(base, "/api/me", hdr("v@x")).json()["role"] == "viewer"
 
 
-def test_viewer_cannot_run_but_can_read():
-    assert C.get("/api/overview", headers=hdr("v@x")).status_code == 200
-    assert post("v@x", "", "promote", {"from": "bronze", "to": "silver"}).status_code == 403
+def test_viewer_cannot_run_but_can_read(base):
+    assert call(base, "/api/overview", hdr("v@x")).status_code == 200
+    assert post(base, "v@x", "", "promote", {"from": "bronze", "to": "silver"}).status_code == 403
 
 
-def test_operator_runs_below_gold_and_needs_admin_for_gold():
-    assert post("o@x", "sweep-ops", "promote", {"from": "bronze", "to": "silver"}).status_code == 200
-    assert post("o@x", "sweep-ops", "promote", {"from": "gold_backup", "to": "gold"}, confirm=actions.GOLD_PHRASE).status_code == 403
+def test_operator_runs_below_gold_and_needs_admin_for_gold(base):
+    assert post(base, "o@x", "sweep-ops", "promote", {"from": "bronze", "to": "silver"}).status_code == 200
+    assert post(base, "o@x", "sweep-ops", "promote", {"from": "gold_backup", "to": "gold"}, confirm=actions.GOLD_PHRASE).status_code == 403
 
 
-def test_gold_needs_typed_confirmation():
+def test_gold_needs_typed_confirmation(base):
     p = {"from": "gold_backup", "to": "gold"}
-    assert post("a@x", "sweep-admins", "promote", p).status_code == 412
-    assert post("a@x", "sweep-admins", "promote", p, confirm="yes").status_code == 412
-    assert post("a@x", "sweep-admins", "promote", p, confirm=actions.GOLD_PHRASE).status_code == 200
-    assert post("a@x", "sweep-admins", "promote", {**p, "dry_run": True}).status_code == 200   # dry run writes nothing
+    assert post(base, "a@x", "sweep-admins", "promote", p).status_code == 412
+    assert post(base, "a@x", "sweep-admins", "promote", p, confirm="yes").status_code == 412
+    assert post(base, "a@x", "sweep-admins", "promote", p, confirm=actions.GOLD_PHRASE).status_code == 200
+    assert post(base, "a@x", "sweep-admins", "promote", {**p, "dry_run": True}).status_code == 200   # dry run writes nothing
 
 
-def test_csrf_header_required():
-    r = C.post("/api/action", json={"kind": "check"}, headers={"x-auth-request-email": "a@x"})
+def test_csrf_header_required(base):
+    r = call(base, "/api/action", {"x-auth-request-email": "a@x"}, {"kind": "check"})
     assert r.status_code == 403
 
 
@@ -74,3 +104,11 @@ def test_log_and_report_paths_are_confined():
     from ui import data
     assert data.log_tail("/etc/passwd") == {"error": "log file not allowed"}
     assert data.report_path("../../etc/passwd") is None
+
+
+def test_static_and_traversal(base):
+    assert call(base, "/").status_code == 200
+    assert call(base, "/static/app.js").status_code == 200
+    assert call(base, "/static/../server.py").status_code == 404
+    assert call(base, "/static/%2e%2e/server.py").status_code == 404
+    assert call(base, "/api/nope", hdr("v@x")).status_code == 404
