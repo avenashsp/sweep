@@ -46,3 +46,15 @@ Every table has search, dropdown filters, a date range, click-to-sort headers, a
 All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s statement timeout (Exact count: 120 s); filter and sort values are validated against a whitelist and quoted. Database reads are serialised by a lock because the engine switches layers through process-wide settings.
 
 **Switches.** Every on/off option is a sliding switch (Tab to focus, Space to toggle). Green = on. Risky flags change colour when on: `--force-truncate` and `--allow-ddl` red, `--full`, `--reload`, `--fast-bulk` amber. `--dry-run` is on by default and shows green.
+
+## Settings & Check
+
+**Run check** shows the pre-flight result as ticks and lights instead of terminal text: a green tick for SUCCESS / OK / AVAILABLE, amber for warnings and not-configured items, red for failures, grey for information, with totals on top. The environment listing is collapsed. Nothing is printed raw.
+
+**Environment file editor.** Pick the file first (`sweep.env` or one of the `sweep.<layer>.env` files; a file that does not exist yet is created from its `.sample`), then click **✎ Edit**: until then every value is read-only. Every setting of the engine's `ENV_REGISTRY` plus the database and AWS/S3 settings has its own field (switch, drop-down, number or text, with its description and default), and any other variable already in the file is listed under *Other variables in this file*. Changed rows are highlighted, **Save** lists the changes for confirmation, **↺ unset** comments a line out (the default applies again).
+
+- Passwords and tokens are never sent to the browser; leave the field empty to keep the stored value.
+- Values are validated (numbers, choices, `s3://` buckets, port range); a value mixing quote characters is refused.
+- A timestamped backup `<file>.bak.<time>` is written before every save (the newest 30 are kept); the file is replaced atomically and keeps its permissions (new files: 600). A file changed by someone else since you opened it is refused (409).
+- Saving `sweep.env` also updates the UI process, because jobs the UI starts inherit its environment; jobs already running keep their old values. Layer files are read by a job when it runs with that layer.
+- The audit log records the file and the variable **names**, never the values. As the UI has no login, anyone who can reach the port can edit these files.

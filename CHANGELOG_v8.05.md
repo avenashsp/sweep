@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [8.05] - 2026-12-16
 
 ### Added
+- **Settings & Check in the web UI**: the pre-flight check is drawn as ticks / lights (no terminal text), and every variable of the env files can be edited after choosing the file and clicking Edit (validated, secrets masked, timestamped backup, atomic write, audit of names only).
 - **Web UI (`sweep_ui.py`)**: one file, Python standard library only, no login. Run `python3 sweep_ui.py` (or `--demo` for sample data without a database); see `docs/web_ui.md`.
   - Command Center, Pipelines (only the flags each step accepts; the rest under Advanced), Live Monitor, Promote & Chain, Table Explorer, FE Files, Data Models, Validate & Reconcile, Logs & Jobs, Settings & Check.
   - **Loads & Deltas**: load log, load time by file / table / schema, delta registry with gap check and per-layer compare, runs, rejects (never the row values).

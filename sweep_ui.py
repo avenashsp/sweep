@@ -21,6 +21,7 @@ import math
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -36,11 +37,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
     from engine.core.sweep_common import (BASE_DIR, query_db_dicts, CTL_SCHEMA, psql_base_args, psql_env, run_subprocess_checked,
-                                          has_db_auth, AUTH_HELP)
+                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, parse_env_line, resolve_env_file, refresh_db_settings)
     from engine.pipeline.sweep_layers import load_layers, use_layer, manifest_rows
 except ImportError:                      # --demo works even when only this file is present
     BASE_DIR, CTL_SCHEMA = ROOT, "sweep_ctl"
-    query_db_dicts = load_layers = use_layer = manifest_rows = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = None
+    query_db_dicts = load_layers = use_layer = manifest_rows = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = refresh_db_settings = resolve_env_file = parse_env_line = None
+    ENV_REGISTRY = []
     AUTH_HELP = "engine not found"
 
 
@@ -95,6 +97,14 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}.pager .mut{margin-right:auto}
 .hbar{display:flex;gap:10px;align-items:center;margin:4px 0}.hbar .lbl{width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.hbar .track{flex:1;background:var(--card2);border-radius:4px;height:12px;overflow:hidden}.hbar .track b{display:block;height:100%;background:var(--run)}
 .btn[disabled]{opacity:.45;cursor:default}
+
+.ck{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:13px;font-weight:700;color:#fff;flex:none}
+.ck.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.ck.err{background:var(--err);box-shadow:0 0 8px var(--err)}.ck.warn{background:var(--warn)}.ck.skip,.ck.info{background:var(--line);color:var(--mut)}
+.ck-sum{display:flex;gap:8px;margin-bottom:12px}.ck-g{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px 12px;background:var(--card2)}.ck-h,.ck-g summary{display:flex;gap:8px;align-items:center;margin-bottom:4px;cursor:default}.ck-g summary{cursor:pointer}
+.ck-row{display:grid;grid-template-columns:30px 220px 1fr;gap:6px;align-items:center;padding:3px 0;border-top:1px solid var(--line);font-size:13px}.ck-row.sub{padding-left:28px}.ck-d{color:var(--mut);overflow-wrap:anywhere}
+.ck-run{display:flex;gap:10px;align-items:center;color:var(--mut)}.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--run);border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.env-s{margin:16px 0 4px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.6px}.env-info{margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.env-row{display:grid;grid-template-columns:minmax(220px,1fr) 1.2fr 90px;gap:12px;align-items:center;padding:7px 4px;border-top:1px solid var(--line)}.env-row.dirty{background:var(--warnbg);border-radius:6px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}.tabs div{padding:8px 14px;color:var(--mut);border-bottom:2px solid transparent;cursor:pointer}.tabs .on{color:var(--fg);border-color:var(--run)}
 .steps{display:flex;gap:8px;flex-wrap:wrap}.step{flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:12px;cursor:pointer}.step.on{border-color:var(--run)}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
@@ -348,13 +358,85 @@ V.logs = async () => {
   <div class="card"><h3>${esc(lg.file || "no log yet")}<span class="ok">● tailing</span></h3>${err(lg)}<div class="log">${(lg.lines || []).map(l => `<div class="${/ERROR|Traceback/.test(l) ? "err" : /WARN/.test(l) ? "warn" : ""}">${esc(l)}</div>`).join("")}</div></div>`;
 };
 
+/* ---- Settings & Check: graphical pre-flight check + env file editor (read-only until Edit is clicked) ---- */
+const CKI = { ok: "✓", err: "✕", warn: "!", skip: "–", info: "i" };
+const ck = (st, n) => `<span class="ck ${st}" title="${st}">${CKI[st] || "i"}</span>`;
+function drawCheck(r) {
+  const c = r.counts || {};
+  return `<div class="ck-sum">${pill("✓ " + (c.ok || 0) + " passed", "ok")} ${pill("! " + (c.warn || 0) + " warnings", c.warn ? "warn" : "")} ${pill("✕ " + (c.err || 0) + " failed", c.err ? "err" : "")}</div>` +
+    r.groups.map(g => {
+      const rows = g.items.map(i => `<div class="ck-row"><span class="ck-ic">${ck(i.state)}</span><span class="ck-l">${esc(i.label)}</span><span class="ck-d mono">${esc(i.detail || "")}</span></div>` +
+        (i.children || []).map(k => `<div class="ck-row sub"><span class="ck-ic">${ck(k.state)}</span><span class="ck-l">${esc(k.label)}</span><span class="ck-d">${esc(k.detail || "")}</span></div>`).join("")).join("");
+      const bad = g.items.some(i => i.state === "err" || i.state === "warn" || (i.children || []).some(k => k.state === "err"));
+      const st = g.items.some(i => i.state === "err" || (i.children || []).some(k => k.state === "err")) ? "err" : g.items.some(i => i.state === "warn") ? "warn" : "ok";
+      return g.title === "Environment" ? `<details class="ck-g"><summary>${ck(st)} <b>${esc(g.title)}</b> <span class="mut">${g.items.length} entries</span></summary>${rows}</details>`
+        : `<div class="ck-g"><div class="ck-h">${ck(bad ? st : "ok")} <b>${esc(g.title)}</b></div>${rows}</div>`;
+    }).join("");
+}
+const EV = { file: "sweep.env", edit: false, d: null, q: "" };
+function envField(v, ro) {
+  const val = v.value, id = `ev-${v.name}`;
+  if (v.kind === "switch") return `<label class="f"><input type="checkbox" data-env="${v.name}" data-orig="${esc(val)}" ${val === "1" ? "checked" : ""} ${ro ? "disabled" : ""}> <span class="mono">${val === "1" ? "on" : val === "0" ? "off" : "default (" + esc(v.default || "0") + ")"}</span></label>`;
+  if (ro) return v.kind === "secret" ? (v.set ? '<span class="mono mut">•••••••• (set)</span>' : '<span class="mut">not set</span>') : val ? `<span class="mono">${esc(val)}</span>` : `<span class="mut">${v.default ? "default: " + esc(v.default) : "not set"}</span>`;
+  if (v.kind === "secret") return `<input type="password" autocomplete="new-password" data-env="${v.name}" data-orig="" placeholder="${v.set ? "•••••••• (unchanged)" : "not set"}" style="width:100%">`;
+  if (v.kind === "choice") return `<select data-env="${v.name}" data-orig="${esc(val)}"><option value="">(not set${v.default ? " — default " + esc(v.default) : ""})</option>${v.choices.filter(c => c !== "").map(c => `<option ${c === val ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+  return `<input data-env="${v.name}" data-orig="${esc(val)}" value="${esc(val)}" placeholder="${v.default ? esc(v.default) + " (default)" : v.example ? "e.g. " + esc(v.example) : ""}" style="width:100%" ${v.kind === "int" || v.kind === "float" ? 'inputmode="decimal"' : ""}>`;
+}
+function drawEnv() {
+  const d = EV.d, box = $("#env-body"), q = EV.q.toLowerCase();
+  const vars = d.vars.filter(v => !q || (v.name + " " + v.desc + " " + v.section).toLowerCase().includes(q));
+  const secs = [...new Set(vars.map(v => v.section))];
+  box.innerHTML = `<div class="env-info">${d.exists ? "" : pill("file does not exist yet — it is created from the sample when you save", "warn") + " "}<span class="mono mut">${esc(d.files.find(f => f.name === d.file).path)}</span>
+    ${EV.edit ? pill("EDITING", "warn") : pill("read-only", "")} <span class="mut">${d.backups} backup(s) kept</span></div>` +
+    secs.map(s => `<h4 class="env-s">${esc(s)}</h4>` + vars.filter(v => v.section === s).map(v => `<div class="env-row" data-row="${v.name}">
+      <div><span class="mono"><b>${esc(v.name)}</b></span> ${v.state === "file" ? "" : v.state === "commented" ? '<span class="pill">commented out</span>' : '<span class="pill">default</span>'}${v.in_force ? ` <span class="pill warn" title="the running UI process / shell has a different value">in force: ${esc(v.in_force)}</span>` : ""}<div class="mut" style="font-size:12px">${esc(v.desc)}</div></div>
+      <div>${envField(v, !EV.edit)}</div><div>${EV.edit && v.state === "file" ? `<button class="btn g" data-unset="${v.name}" title="comment this line out (use the default)">↺ unset</button>` : ""}</div></div>`).join("")).join("") || '<span class="mut">No variables match.</span>';
+  if (EV.edit) {
+    const mark = e => { if (e && e.target && e.target.type === "checkbox") e.target.dataset.touched = "1"; document.querySelectorAll("[data-row]").forEach(r => { const i = r.querySelector("[data-env]"); r.classList.toggle("dirty", !!i && envChanged(i) !== undefined); });
+      const n = Object.keys(envChanges()).length; $("#env-save").disabled = !n; $("#env-save").textContent = n ? `Save ${n} change(s)` : "Save"; };
+    box.oninput = box.onchange = mark;
+    box.querySelectorAll("[data-unset]").forEach(b => b.onclick = () => { const r = b.closest("[data-row]"), i = r.querySelector("[data-env]"); i.dataset.unset = "1"; if (i.type === "checkbox") i.checked = false; else i.value = ""; r.classList.add("dirty"); b.disabled = true; mark(); });
+    mark();
+  }
+}
+function envChanged(i) {
+  if (i.dataset.unset) return null;
+  const v = i.type === "checkbox" ? (i.checked ? "1" : "0") : i.value.trim();
+  if (i.type === "password") return v === "" ? undefined : v;
+  if (i.type === "checkbox" && !i.dataset.touched) return undefined;
+  return v === i.dataset.orig ? undefined : v;
+}
+function envChanges() { const c = {}; document.querySelectorAll("#env-body [data-env]").forEach(i => { const v = envChanged(i); if (v !== undefined) c[i.dataset.env] = v; }); return c; }
+async function loadEnv(file) { EV.file = file; EV.edit = false; EV.d = await api("/api/env?file=" + encodeURIComponent(file)); drawEnv(); drawEnvBar(); }
+function drawEnvBar() {
+  $("#env-edit").style.display = EV.edit ? "none" : ""; $("#env-save").style.display = $("#env-cancel").style.display = EV.edit ? "" : "none"; $("#env-file").disabled = EV.edit;
+}
 V.settings = async () => {
-  const d = await api("/api/settings");
-  setTimeout(() => $("#pf").onclick = async () => { $("#pf-out").textContent = "running…"; try { const r = await post("/api/preflight"); $("#pf-out").textContent = r.output; } catch (e) { $("#pf-out").textContent = e.message; } }, 0);
-  return `<div class="row"><div class="card"><h3>Pre-flight check</h3><button class="btn" id="pf">↻ Run sweep.py check</button><div class="log" id="pf-out" style="margin-top:12px">Not run yet.</div></div>
-  <div class="card"><h3>Layer profiles <span class="mut" style="text-transform:none">sweep_layers.json · no secrets</span></h3>${err(d)}<table><tr><th>Layer</th><th>DB</th><th>DDL</th><th>Lock</th><th>Stmt timeout</th></tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${esc(l.database)}</td><td>${pill(l.allow_ddl ? "allowed" : "refused", l.allow_ddl ? "ok" : "err")}</td><td class="mono">${esc(l.lock_timeout)}</td><td class="mono">${esc(l.statement_timeout)}</td></tr>`).join("")}</table>
-  <h3 style="margin-top:18px">Environment (secrets masked)</h3><table>${Object.entries(d.env || {}).map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(v)}</td></tr>`).join("")}</table></div></div>`;
+  const d = await api("/api/settings"), ef = await api("/api/env?file=" + encodeURIComponent(EV.file)).catch(e => ({ error: e.message }));
+  setTimeout(() => {
+    $("#pf").onclick = async () => { const b = $("#pf"); b.disabled = true; $("#pf-out").innerHTML = '<div class="ck-run"><span class="spin"></span> Checking the host, database and S3 …</div>';
+      try { $("#pf-out").innerHTML = drawCheck(await post("/api/preflight")); } catch (e) { $("#pf-out").innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } b.disabled = false; };
+    if (ef.error) return;
+    EV.d = ef; EV.edit = false; drawEnv(); drawEnvBar();
+    $("#env-file").onchange = e => loadEnv(e.target.value).catch(x => toast(x.message, true));
+    $("#env-q").oninput = e => { EV.q = e.target.value; if (!EV.edit) drawEnv(); else { const keep = envChanges(); drawEnv(); Object.entries(keep).forEach(([k, v]) => { const i = document.querySelector(`[data-env="${k}"]`); if (i) { if (i.type === "checkbox") i.checked = v === "1"; else i.value = v || ""; i.dispatchEvent(new Event("input", { bubbles: true })); } }); } };
+    $("#env-edit").onclick = () => { EV.edit = true; drawEnv(); drawEnvBar(); };
+    $("#env-cancel").onclick = () => { if (Object.keys(envChanges()).length && !confirm("Discard your changes?")) return; EV.edit = false; drawEnv(); drawEnvBar(); };
+    $("#env-save").onclick = async () => {
+      const ch = envChanges(), names = Object.keys(ch); if (!names.length) return;
+      if (!confirm(`Save ${names.length} change(s) to ${EV.d.files.find(f => f.name === EV.file).path}?\n\n${names.join(", ")}\n\nA backup of the file is made first. Jobs that are already running keep their old values.`)) return;
+      try { const r = await post("/api/env/save", { file: EV.file, mtime: EV.d.mtime, changes: ch }); toast("Saved " + r.saved.length + " change(s)" + (r.backup ? " · backup " + r.backup : "")); await loadEnv(EV.file); }
+      catch (e) { toast(e.message, true); }
+    };
+  }, 0);
+  return `<div class="card"><h3>Pre-flight check</h3><button class="btn" id="pf">▶ Run check</button><div id="pf-out" style="margin-top:14px"><span class="mut">Not run yet. Checks Python modules, psql, the database connection, S3 access and the input files.</span></div></div>
+  <div class="card"><h3>Layer profiles <span class="mut" style="text-transform:none">sweep_layers.json · no secrets</span></h3>${err(d)}<table><tr><th>Layer</th><th>DB</th><th>DDL</th><th>Lock</th><th>Stmt timeout</th></tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${esc(l.database)}</td><td>${pill(l.allow_ddl ? "allowed" : "refused", l.allow_ddl ? "ok" : "err")}</td><td class="mono">${esc(l.lock_timeout)}</td><td class="mono">${esc(l.statement_timeout)}</td></tr>`).join("")}</table></div>
+  <div class="card"><h3>Environment file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><span class="mut">File</span><select id="env-file">${ef.files.map(f => `<option value="${f.name}" ${f.name === EV.file ? "selected" : ""}>${esc(f.name)}${f.exists ? "" : " (not created yet)"}</option>`).join("")}</select>
+    <input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" style="flex:1;min-width:180px">
+    <button class="btn g" id="env-edit" title="Unlock the fields to change them">✎ Edit</button><button class="btn" id="env-save" style="display:none">Save</button><button class="btn g" id="env-cancel" style="display:none">Cancel</button></div>
+    <p class="mut" style="font-size:12px;margin:0 0 10px">Read-only until you click Edit. Pick the file first. Saving makes a timestamped backup, never shows passwords, and applies to jobs started afterwards.</p><div id="env-body"></div>`}</div>`;
 };
+
 
 /* ---- shell ---- */
 /* ---- generic filterable, sortable, paged table (search, filters, date range, page size, CSV export) ---- */
@@ -1287,6 +1369,336 @@ def delta_layers(p):
     return out
 
 
+# ---------------------------------------------------------------- pre-flight check as structured results
+_CK_LINE = re.compile(r"^\[\+\] (.+?) -+ (.*)$")
+_CK_LINE2 = re.compile(r"^\[\+\] (.+?)  (.*)$")
+_CK_GROUPS = [("Python & modules", ("Framework Version", "Python Version", "Module ")), ("Database", ("PSQL CLI", "Host & Port", "Username", "Target Database", "Connection", "PostgreSQL version")),
+              ("AWS & S3", ("Region", "Oracle S3", "VSAM S3", "Boto3", "AWS CLI")), ("Environment", ("Environment file",)),
+              ("Input files & folders", ("Workstation Dirs", "sweep_meta.sql", "track_oracle/inputs", "track_vsam/inputs"))]
+
+
+def _ck_state(value):
+    """(state, the status word(s) at the start of the value)."""
+    v = value.strip()
+    for words, st in ((("SUCCESS", "AVAILABLE", "OK", "PASSED"), "ok"), (("FAILED", "MISSING", "ERROR"), "err"), (("WARNING", "NOT CONFIGURED", "NOT FOUND"), "warn"), (("SKIPPED",), "skip")):
+        for w in words:
+            if v.upper().startswith(w):
+                return st, w
+    return "info", ""
+
+
+def _ck_detail(rest):
+    rest = rest.strip()
+    return rest[1:-1].replace(") (", " · ") if rest.startswith("(") and rest.endswith(")") else rest
+
+
+def parse_check(text):
+    """Turns the text of `sweep.py check` into groups of {label, state: ok|warn|err|skip|info, detail} (the UI draws ticks and lights, not text)."""
+    groups, cur, sub_of, section = {}, "Python & modules", None, None
+    order = []
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        m = _CK_LINE.match(line) or _CK_LINE2.match(line)
+        if m:
+            label, value = m.group(1).strip(), m.group(2).strip()
+            for g, prefixes in _CK_GROUPS:
+                if label.startswith(prefixes):
+                    cur = g
+                    break
+            else:
+                if cur != "Environment":
+                    cur = "Input files & folders"
+            st, word = _ck_state(value) if cur != "Environment" or label == "Environment file" else ("info", "")
+            item = {"label": label, "state": st, "detail": _ck_detail(value[len(word):]) if word else value, "section": section if cur == "Environment" else None}
+            if cur not in groups:
+                groups[cur] = []
+                order.append(cur)
+            groups[cur].append(item)
+            sub_of = item
+        elif line.startswith("    - ") and sub_of is not None:
+            t = line[6:]
+            bad = " - MISSING" in t
+            sub_of.setdefault("children", []).append({"label": t.split(" - MISSING")[0], "state": "err" if bad else "ok", "detail": t.split(" - MISSING", 1)[1].strip(" ()") if bad else ""})
+        elif line.startswith("  ") and line.strip() and not line.startswith("    "):
+            section = line.strip()
+    out = [{"title": g, "items": groups[g]} for g in order]
+    count = {"ok": 0, "warn": 0, "err": 0}
+    for g in out:
+        for it in g["items"]:
+            if it["state"] in count:
+                count[it["state"]] += 1
+            for c in it.get("children", []):
+                if c["state"] == "err":
+                    count["err"] += 1
+    return {"groups": out, "counts": count}
+
+
+def run_check():
+    try:
+        r = subprocess.run(argv(["check"]), cwd=ROOT, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return {"groups": [{"title": "Pre-flight", "items": [{"label": "Pre-flight check", "state": "err", "detail": "timed out after 120 s"}]}], "counts": {"ok": 0, "warn": 0, "err": 1}}
+    rep = parse_check(r.stdout)
+    if not rep["groups"]:
+        rep = {"groups": [{"title": "Pre-flight", "items": [{"label": "Pre-flight check", "state": "err", "detail": ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1][:300]}]}],
+               "counts": {"ok": 0, "warn": 0, "err": 1}}
+    return rep
+
+
+def demo_check():
+    txt = """[+] Framework Version ------- SWEEP v8.05
+[+] Python Version --------- 3.9.18 on linux
+[+] Module openpyxl -------- AVAILABLE
+[+] Module pandas ---------- AVAILABLE
+[+] Module boto3 ----------- AVAILABLE
+[+] Module dateutil -------- AVAILABLE
+[+] Module sqlparse -------- MISSING (pip install sqlparse)
+[+] PSQL CLI check --------- SUCCESS (/usr/bin/psql)
+[+] Host & Port ------------ SUCCESS (aurora-demo.us-east-2.rds.amazonaws.com:5432)
+[+] Username --------------- SUCCESS (sweep)
+[+] Target Database -------- SUCCESS (SWEEPB) (SSL: prefer)
+[+] Connection ------------- SUCCESS
+[+] PostgreSQL version ----- SUCCESS (PostgreSQL 16.4; 16 or later required)
+[+] Region ----------------- us-east-2
+[+] Oracle S3 Bucket ------- SUCCESS (s3://demo-bucket/oracle/)
+[+] VSAM S3 Bucket --------- NOT CONFIGURED (VSAM_S3_BUCKET not set in env/sweep.env)
+[+] Boto3 SDK Check -------- SUCCESS
+[+] AWS CLI Check ---------- WARNING (aws not found)
+[+] Environment file ------- env/sweep.env
+  Workers & tools
+[+] ORACLE_WORKERS --------- 4  (env file)
+[+] PSQL ------------------- psql  (default)
+[+] Workstation Dirs ------- /opt/sweep
+[+] sweep_meta.sql --------- AVAILABLE (/opt/sweep/sweep_meta.sql)
+[+] track_oracle/inputs ---- AVAILABLE
+    - oracle_master_ddl.sql
+[+] track_vsam/inputs ------ MISSING
+    - vsam_master_mapping.xlsx
+    - copybooks (0) - MISSING (no copybook files found)
+"""
+    return parse_check(txt)
+
+
+# ---------------------------------------------------------------- env file editor (Settings page)
+ENV_SWITCHES = {"SWEEP_FAST_BULK", "SWEEP_PLAIN_INSERT", "VSAM_S3_ASSUME_DEFAULTS", "SWEEP_ALLOW_NO_PASSWORD"}
+ENV_CHOICES = {"SWEEP_TRIGGER_MODE": ["auto", "replica", "disable"], "SWEEP_STAGING": ["auto", "cluster", "temp"], "SWEEP_PROMOTE_TRANSPORT": ["auto", "stream", "program"],
+               "SWEEP_AGILE_MODE": ["cpy", "infer"], "VSAM_TBL_COL": ["headers", "copybook"], "VSAM_COMMON_SCHEMA_CASE": ["lower", "upper"],
+               "SWEEP_LAYER": list(LAYERS), "PGSSLMODE": ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]}
+_ENV_CORE = [("Database connection", "PGHOST", "localhost", "Aurora / PostgreSQL host name"), ("Database connection", "PGPORT", "5432", "Database port"),
+             ("Database connection", "PGDATABASE", "sweep", "Database to connect to (the layer profiles set it per layer)"), ("Database connection", "PGUSER", "postgres", "Database user"),
+             ("Database connection", "PGPASSWORD", "", "Database password (never shown; leave empty to keep it)"), ("Database connection", "PGSSLMODE", "prefer", "SSL mode of the connection"),
+             ("AWS & S3", "AWS_DEFAULT_REGION", "", "AWS region used by the AWS CLI"), ("AWS & S3", "AWS_REGION", "", "AWS region used by boto3"),
+             ("AWS & S3", "ORACLE_S3_BUCKET", "", "S3 location of the Oracle files, e.g. s3://bucket/oracle/"), ("AWS & S3", "VSAM_S3_BUCKET", "", "S3 location of the VSAM files, e.g. s3://bucket/vsam/")]
+_ENV_DENY = re.compile(r"^(LD_|DYLD_|PYTHON|PATH$|HOME$|SHELL$|BASH_|IFS$|PS[0-9]$)")
+_ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+ENV_BACKUPS_KEEP = 30
+ENV_LOCK = threading.Lock()
+
+
+def env_catalog():
+    cat = {}
+    for sec, name, default, desc in _ENV_CORE + [(s, n, d, t) for s, n, d, t in ENV_REGISTRY]:
+        if name in cat:
+            continue
+        secret = any(w in name.upper() for w in ("PASSWORD", "SECRET", "TOKEN", "CREDENTIAL"))
+        kind = "secret" if secret else "switch" if name in ENV_SWITCHES else "choice" if name in ENV_CHOICES else "int" if re.fullmatch(r"\d+", default or "x") else "float" if re.fullmatch(r"\d+\.\d+", default or "x") else "text"
+        if name in ("PGHOST", "PGDATABASE", "PGUSER"):
+            kind = "text"
+        cat[name] = {"name": name, "section": sec, "default": default, "desc": desc, "kind": kind, "choices": ENV_CHOICES.get(name)}
+    return cat
+
+
+def env_files():
+    names = ["sweep.env"] + [f"sweep.{ly}.env" for ly in LAYERS]
+    out = []
+    for n in names:
+        if STATE["demo"]:
+            out.append({"name": n, "path": f"env/{n}", "exists": True})
+        else:
+            p = resolve_env_file(n)
+            out.append({"name": n, "path": str(p.relative_to(ROOT)) if str(p).startswith(str(ROOT)) else str(p), "exists": p.exists()})
+    return out
+
+
+def _env_check_name(name):
+    if name not in {f["name"] for f in env_files()}:
+        raise ValueError("unknown env file")
+    return name
+
+
+def _env_read(name):
+    """(lines, mtime token, exists). A file that does not exist yet starts from its .sample."""
+    _env_check_name(name)
+    if STATE["demo"]:
+        store = STATE.setdefault("demo_env", {})
+        if name not in store:
+            sample = ROOT / "env" / (name + ".sample")
+            store[name] = {"lines": sample.read_text(encoding="utf-8").splitlines() if sample.exists() else [], "mtime": 1}
+        return list(store[name]["lines"]), str(store[name]["mtime"]), True
+    p = resolve_env_file(name)
+    if p.exists():
+        return p.read_text(encoding="utf-8").splitlines(), str(p.stat().st_mtime_ns), True
+    sample = p.with_name(name + ".sample")
+    return (sample.read_text(encoding="utf-8").splitlines() if sample.exists() else []), "0", False
+
+
+_ACTIVE = lambda n: re.compile(r"^\s*(?:export\s+)?" + re.escape(n) + r"\s*=")                    # noqa: E731
+_COMMENTED = lambda n: re.compile(r"^\s*#\s*(?:export\s+)?" + re.escape(n) + r"\s*=")             # noqa: E731
+
+
+def env_parse(lines):
+    """{name: {'value': str, 'state': 'file' | 'commented'}} - the loader keeps the FIRST active line of a name."""
+    out = {}
+    for ln in lines:
+        kv = parse_env_line(ln)
+        if kv and kv[0] not in out:
+            out[kv[0]] = {"value": kv[1], "state": "file"}
+    for ln in lines:
+        m = re.match(r"^\s*#\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=(.*)$", ln)
+        if m and m.group(1) not in out:
+            out[m.group(1)] = {"value": re.split(r"\s+#", m.group(2).strip())[0].strip("'\""), "state": "commented"}
+    return out
+
+
+def env_view(name):
+    cat = env_catalog()
+    with ENV_LOCK:
+        lines, mtime, exists = _env_read(name)
+    cur = env_parse(lines)
+    vars_ = []
+    for n, c in cat.items():
+        v = dict(c)
+        e = cur.get(n)
+        v["state"] = e["state"] if e else "default"
+        secret = c["kind"] == "secret"
+        v["set"] = bool(e and e["state"] == "file" and e["value"])
+        v["value"] = "" if (secret or not e or e["state"] != "file") else e["value"]
+        v["example"] = "" if (secret or not e or e["state"] == "file") else e["value"]
+        if not secret and not STATE["demo"] and e and e["state"] == "file" and name == "sweep.env" and os.environ.get(n) not in (None, e["value"]):
+            v["in_force"] = os.environ.get(n)
+        vars_.append(v)
+    for n, e in cur.items():
+        if n not in cat and e["state"] == "file" and not _ENV_DENY.match(n):
+            secret = any(w in n.upper() for w in ("PASSWORD", "SECRET", "TOKEN", "CREDENTIAL"))
+            vars_.append({"name": n, "section": "Other variables in this file", "default": "", "desc": "", "kind": "secret" if secret else "text", "choices": None, "state": "file",
+                          "set": bool(e["value"]), "value": "" if secret else e["value"], "example": ""})
+    return {"file": name, "files": env_files(), "exists": exists, "mtime": mtime, "vars": vars_, "demo": STATE["demo"],
+            "backups": 0 if STATE["demo"] else len(list(resolve_env_file(name).parent.glob(name + ".bak.*")))}
+
+
+def _env_quote(v):
+    if re.fullmatch(r"[A-Za-z0-9_./:@%+=,~-]*", v):
+        return v
+    if not re.search(r'["$`\\]', v):
+        return '"' + v + '"'
+    if "'" not in v:
+        return "'" + v + "'"
+    raise ValueError("this value mixes quote characters that cannot be stored safely in the env file")
+
+
+def env_validate(name, value, entry):
+    if not isinstance(value, str) or len(value) > 1000 or re.search(r"[\x00-\x1f]", value):
+        raise ValueError(f"{name}: invalid value")
+    kind = entry["kind"] if entry else "text"
+    if value == "":
+        return
+    if kind == "int" and not re.fullmatch(r"\d{1,12}", value):
+        raise ValueError(f"{name} must be a whole number")
+    if kind == "float" and not re.fullmatch(r"\d+(\.\d+)?", value):
+        raise ValueError(f"{name} must be a number")
+    if kind == "switch" and value not in ("0", "1"):
+        raise ValueError(f"{name} must be on or off")
+    if kind == "choice" and value not in entry["choices"]:
+        raise ValueError(f"{name} must be one of {', '.join(entry['choices'])}")
+    if name == "PGPORT" and not (value.isdigit() and 1 <= int(value) <= 65535):
+        raise ValueError("PGPORT must be 1-65535")
+    if name in ("ORACLE_S3_BUCKET", "VSAM_S3_BUCKET") and not value.startswith("s3://"):
+        raise ValueError(f"{name} must start with s3://")
+
+
+def env_apply(lines, changes):
+    """New file lines: a changed name replaces its first active line (else uncomments its example line, else is appended); None / '' comments it out."""
+    lines = list(lines)
+    appended = []
+    for name, value in changes.items():
+        act, com = _ACTIVE(name), _COMMENTED(name)
+        idx = [i for i, ln in enumerate(lines) if act.match(ln) and not ln.lstrip().startswith("#")]
+        if not value:
+            for i in idx:
+                lines[i] = "# " + lines[i].lstrip()
+            continue
+        new = f"export {name}={_env_quote(value)}"
+        if idx:
+            lines[idx[0]] = new
+            for i in idx[1:]:
+                lines[i] = "# " + lines[i].lstrip()
+            continue
+        cidx = next((i for i, ln in enumerate(lines) if com.match(ln)), None)
+        if cidx is not None:
+            lines[cidx] = new
+        else:
+            appended.append(new)
+    if appended:
+        lines += ["", f"# added by SWEEP UI {datetime.now():%Y-%m-%d %H:%M}"] + appended
+    return lines
+
+
+def env_save(name, mtime, changes, who):
+    if not isinstance(changes, dict) or not changes:
+        raise ValueError("nothing to save")
+    cat = env_catalog()
+    with ENV_LOCK:
+        lines, cur_mtime, exists = _env_read(name)
+        if str(mtime) != cur_mtime:
+            raise PermissionError("the file changed since you opened it; reload and try again")
+        present = {n for n, e in env_parse(lines).items() if e["state"] == "file"}
+        clean = {}
+        for n, v in changes.items():
+            if not _ENV_NAME.match(str(n)) or _ENV_DENY.match(n) or not (n in cat or n in present):
+                raise ValueError(f"{n}: not an editable variable")
+            if v is not None:
+                env_validate(n, v, cat.get(n))
+            clean[n] = v
+        new = env_apply(lines, clean)
+        backup = None
+        if STATE["demo"]:
+            st = STATE["demo_env"][name]
+            st["lines"], st["mtime"] = new, st["mtime"] + 1
+            token = str(st["mtime"])
+        else:
+            p = resolve_env_file(name)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            if exists:
+                backup = p.with_name(f"{name}.bak.{datetime.now():%Y%m%d_%H%M%S}")
+                n_ = 0
+                while backup.exists():
+                    n_ += 1
+                    backup = p.with_name(f"{name}.bak.{datetime.now():%Y%m%d_%H%M%S}_{n_}")
+                shutil.copy2(p, backup)
+                mode = p.stat().st_mode & 0o777
+            else:
+                mode = 0o600
+            tmp = p.with_name(f".{name}.tmp{os.getpid()}")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write("\n".join(new) + "\n")
+            os.replace(tmp, p)
+            token = str(p.stat().st_mtime_ns)
+            old = sorted(p.parent.glob(name + ".bak.*"))
+            for o in old[:-ENV_BACKUPS_KEEP]:
+                o.unlink()
+            if name == "sweep.env":           # jobs the UI starts inherit this process's environment, which wins over the file
+                for n, v in clean.items():
+                    if v:
+                        os.environ[n] = v
+                    else:
+                        os.environ.pop(n, None)
+                if refresh_db_settings:
+                    refresh_db_settings()
+    audit(who, "env_edit", file=name, names=sorted(clean), backup=backup.name if backup else None)       # names only, never values
+    return {"saved": sorted(clean), "backup": backup.name if backup else None, "mtime": token}
+
+
 # =====================================================================================================================
 # Demo data (--demo): same shapes as the live data
 # =====================================================================================================================
@@ -1616,6 +2028,11 @@ def api_get(path, q, who):
         return _read("tables") if STATE["demo"] else _read("tables", layer, one("q"), one("status"))
     if path == "/api/tables/detail":
         return _read("table_detail", _qlayer(q), one("schema"), one("table"))
+    if path == "/api/env":
+        try:
+            return env_view(one("file", "sweep.env"))
+        except ValueError as e:
+            raise HttpError(400, str(e))
     if path == "/api/datasets":
         return _read("datasets_meta")
     for route, fn in (("/api/data", "data_page"), ("/api/loadtime", "loadtime"), ("/api/overview_tables", "overview_tables"), ("/api/count", "table_count"),
@@ -1636,13 +2053,14 @@ def api_get(path, q, who):
 def api_post(path, body, who):
     if path == "/api/preflight":
         audit(who, "preflight")
-        if STATE["demo"]:
-            return {"rc": 0, "output": "[+] Python ... AVAILABLE\n[+] psql ... SUCCESS\n[+] Connection ... SUCCESS (demo)"}
+        return demo_check() if STATE["demo"] else run_check()
+    if path == "/api/env/save":
         try:
-            r = subprocess.run(argv(["check"]), cwd=ROOT, capture_output=True, text=True, timeout=90)
-            return {"rc": r.returncode, "output": (r.stdout + r.stderr)[-20000:]}
-        except subprocess.TimeoutExpired:
-            return {"rc": 124, "output": "pre-flight check timed out after 90 s"}
+            return env_save(str(body.get("file", "")), body.get("mtime", ""), body.get("changes"), who)
+        except PermissionError as e:
+            raise HttpError(409, str(e))
+        except (ValueError, OSError) as e:
+            raise HttpError(400, str(e))
     if path == "/api/action":
         try:
             after, gold, mutating, label = build(body.get("kind"), body.get("params"))

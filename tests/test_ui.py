@@ -195,3 +195,43 @@ def test_sql_builder_is_safe():
         assert "row_data" not in json.dumps(d), key
     import inspect
     assert "row_data" not in inspect.getsource(ui.table_detail).split("# never row_data")[0].split("rej = ")[1]
+
+
+# ---------------------------------------------------------------- Settings & Check: graphical check, env file editor
+def post_json(base, path, data):
+    return call(base, path, H, data)
+
+
+def test_check_is_structured(base):
+    r = post_json(base, "/api/preflight", {}).json()
+    assert set(r["counts"]) == {"ok", "warn", "err"} and r["groups"]
+    states = {i["state"] for g in r["groups"] for i in g["items"]}
+    assert {"ok", "warn", "err"} <= states and "output" not in r
+    p = ui.parse_check("[+] Module pandas ---------- AVAILABLE\n[+] Connection ------------- FAILED (no credentials)\n[+] VSAM S3 Bucket --------- NOT CONFIGURED (x)\n")
+    st = {i["label"]: (i["state"], i["detail"]) for g in p["groups"] for i in g["items"]}
+    assert st["Module pandas"][0] == "ok" and st["Connection"] == ("err", "no credentials") and st["VSAM S3 Bucket"] == ("warn", "x")
+
+
+def test_env_edit_roundtrip_and_validation(base):
+    v = get(base, "/api/env?file=sweep.silver.env").json()
+    assert v["file"] == "sweep.silver.env" and any(x["kind"] == "secret" and x["value"] == "" for x in v["vars"])      # secrets never sent
+    assert not any("your-db-password" in json.dumps(x) for x in v["vars"])
+    bad = [{"PGPORT": "70000"}, {"SWEEP_STAGING": "nope"}, {"ORACLE_S3_BUCKET": "bucket"}, {"LD_PRELOAD": "/x"}, {"ORACLE_WORKERS": "four"}, {"PGPASSWORD": "a\"b'c"}, {"NOT_A_VAR": "1"}]
+    for ch in bad:
+        assert post_json(base, "/api/env/save", {"file": "sweep.silver.env", "mtime": v["mtime"], "changes": ch}).status_code == 400, ch
+    assert post_json(base, "/api/env/save", {"file": "../../etc/passwd", "mtime": "1", "changes": {"PGHOST": "x"}}).status_code == 400
+    ok = post_json(base, "/api/env/save", {"file": "sweep.silver.env", "mtime": v["mtime"], "changes": {"PGHOST": "db.example.com", "SWEEP_STAGING": "cluster"}})
+    assert ok.status_code == 200
+    assert post_json(base, "/api/env/save", {"file": "sweep.silver.env", "mtime": v["mtime"], "changes": {"PGHOST": "again"}}).status_code == 409       # stale view
+    v2 = get(base, "/api/env?file=sweep.silver.env").json()
+    by = {x["name"]: x for x in v2["vars"]}
+    assert by["PGHOST"]["value"] == "db.example.com" and by["SWEEP_STAGING"]["state"] == "file"
+    assert get(base, "/api/env?file=nope.env").status_code == 400
+
+
+def test_env_apply_lines():
+    lines = ["export A=1", "# export B=2", "# note", "export A=9"]
+    out = ui.env_apply(lines, {"A": "x y", "B": "3", "C": "4", "D": None})
+    assert out[0] == 'export A="x y"' and out[3].startswith("# export A=9") and out[1] == "export B=3" and "export C=4" in out
+    assert ui.env_apply(["export A=1"], {"A": ""}) == ["# export A=1"]
+    assert ui.env_parse(["# export SWEEP_X=5   # comment"])["SWEEP_X"]["value"] == "5"
