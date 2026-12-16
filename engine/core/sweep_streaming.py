@@ -8,7 +8,9 @@ is unavoidable (psql `\\copy ... FROM PROGRAM '<cmd>'`) goes through shlex.quote
 """
 import shlex
 import subprocess
+import sys
 import tempfile
+from pathlib import Path
 import threading
 
 from engine.core.sweep_common import STREAM_SCRIPT, AWS_REGION
@@ -27,18 +29,28 @@ def validate_uri(uri):
     return s
 
 
-def stream_argv(uri, region=AWS_REGION):
-    """Argument list that streams `uri` (decompressed) to stdout."""
-    return ["bash", str(STREAM_SCRIPT), validate_uri(uri), str(region)]
+CSVFIX_SCRIPT = Path(__file__).resolve().parent / "sweep_csvfix.py"
 
 
-def stream_program_literal(uri, region=AWS_REGION):
+def stream_argv(uri, region=AWS_REGION, xml_cols=None, ncols=None):
+    """
+    Argument list that streams `uri` (decompressed) to stdout. With `xml_cols` (0-based positions of the XML fields of the file, `ncols` =
+    fields per record) the stream runs through sweep_csvfix, which doubles the unescaped inner quotes of those fields (8.04); without them
+    it is the plain stream, byte for byte as before.
+    """
+    base = ["bash", str(STREAM_SCRIPT), validate_uri(uri), str(region)]
+    if xml_cols:
+        return [sys.executable, str(CSVFIX_SCRIPT), "--xml-cols", ",".join(str(i) for i in xml_cols), "--ncols", str(int(ncols)), "--", *base]
+    return base
+
+
+def stream_program_literal(uri, region=AWS_REGION, xml_cols=None, ncols=None):
     """
     Shell command string for psql `\\copy ... FROM PROGRAM '<this>'`, already quoted for the shell
     (shlex.quote) and with single quotes doubled for psql's own quoting. The text still contains
     `sweep_stream.sh`, which the dashboard uses to recognise worker streams.
     """
-    cmd = shlex.join(stream_argv(uri, region))
+    cmd = shlex.join(stream_argv(uri, region, xml_cols, ncols))
     return cmd.replace("'", "''")
 
 

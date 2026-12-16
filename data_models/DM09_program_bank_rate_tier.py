@@ -33,10 +33,10 @@ Commands:
 """
 
 SWEEP_MODEL = {
-    "name": "dm05_program_bank_rate_tier",
+    "name": "dm09_program_bank_rate_tier",
     "inputs": ['bcs.program_bank_rate', 'bcs.cusip', 'bcs.cusipcusipgroup', 'bcs.rate', 'bcs.ratetier', 'bcs.flattier', 'bcs.indexedtier'],
     "outputs": ['bcs.program_bank_rate_tier'],
-    "depends_on": ['dm04_program_bank_rate'],
+    "depends_on": ["dm08_program_bank_rate"],
     "delta_strategy": "update_in_place",
     "update_key": ['program_bank_rate_id', 'tier_type'],
     "timeout": 3600,
@@ -63,7 +63,7 @@ DEFAULT_SRC_DB = _dm.libpq_defaults()["db"]        # source database ($PGDATABAS
 DEFAULT_TGT_DB = _dm.libpq_defaults()["db"]        # target database ($PGDATABASE)
 DEFAULT_TARGET_TABLE = "bcs.program_bank_rate_tier"
 DEFAULT_SRC_SCHEMA = "bcs"
-DEFAULT_PBR_TABLE  = "auto"        # "auto" = bcs.program_bank_rate (the output of DM04)
+DEFAULT_PBR_TABLE  = "auto"        # "auto" = bcs.program_bank_rate (the output of DM08)
 
 SRC_BASE_TABLES = ["cusip", "cusipcusipgroup", "rate", "ratetier", "flattier", "indexedtier"]
 
@@ -362,7 +362,7 @@ def main():
         if args.tgt_db == DEFAULT_TGT_DB:
             dst_db = args.db
 
-    base_out = args.out_dir or os.environ.get("SWEEP_MODEL_WORKDIR") or os.path.join(HERE, "work", "dm05_program_bank_rate_tier", "manual")
+    base_out = args.out_dir or os.environ.get("SWEEP_MODEL_WORKDIR") or os.path.join(HERE, "work", "dm09_program_bank_rate_tier", "manual")
     os.makedirs(base_out, exist_ok=True)
 
     print("=" * 80)

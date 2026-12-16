@@ -36,10 +36,10 @@ Commands:
 """
 
 SWEEP_MODEL = {
-    "name": "dm01_program_bank_capacity",
+    "name": "dm07_program_bank_capacity",
     "inputs": ['bcs.capacityplan', 'bcs.cusipcusipgroup', 'bcs.cusip', 'bcs.bank'],
     "outputs": ['bcs.program_bank_capacity'],
-    "depends_on": [],
+    "depends_on": ["dm06_waterfall_customer_opt_out_bank"],
     "delta_strategy": "update_in_place",
     "update_key": ['broker_id', 'bank_id'],
     "timeout": 3600,
@@ -339,7 +339,7 @@ def main():
             dst_db = args.db
 
     # Setup output artifact directory
-    base_out = args.out_dir or os.environ.get("SWEEP_MODEL_WORKDIR") or os.path.join(HERE, "work", "dm01_program_bank_capacity", "manual")
+    base_out = args.out_dir or os.environ.get("SWEEP_MODEL_WORKDIR") or os.path.join(HERE, "work", "dm07_program_bank_capacity", "manual")
     os.makedirs(base_out, exist_ok=True)
 
     print("=" * 80)

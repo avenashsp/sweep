@@ -1,6 +1,6 @@
 # SWEEP Unified Data Migration Framework (v7.4.4)
 
-> **7.2.0 - the VSAM datatype standard, the `type_overrides` sheet and `--agile-mode cpy|infer`.** 7.1.0 - staging of big files and big promotes in UNLOGGED cluster-volume tables (`--staging`, `sweep_stage`, `layers cleanup-stage`). 7.0.0 - repository layout (engine/, track_oracle/, track_vsam/), partition and object manifests, validators that count them, plain-INSERT promote, FE file names and audit columns.** FE SQL files are named `FE<number>_<description>.sql`; every table carries the six canonical audit columns (`docs/audit_columns.md`); the real data models DM01-DM06 run in silver and their DDL is replayed to gold backup / gold (`docs/data_models.md`).
+> **7.2.0 - the VSAM datatype standard, the `type_overrides` sheet and `--agile-mode cpy|infer`.** 7.1.0 - staging of big files and big promotes in UNLOGGED cluster-volume tables (`--staging`, `sweep_stage`, `layers cleanup-stage`). 7.0.0 - repository layout (engine/, track_oracle/, track_vsam/), partition and object manifests, validators that count them, plain-INSERT promote, FE file names and audit columns.** FE SQL files are named `FE<number>_<description>.sql`; every table carries the six canonical audit columns (`docs/audit_columns.md`); the real data models DM01-DM11 run in silver and their DDL is replayed to gold backup / gold (`docs/data_models.md`).
 >
 > **6.1.0 - FE SQL files, validation and data models.** `sweep.py fwd-ddl` applies the forward-engineering SQL files of `fwd_ddl/` in silver and moves them on to gold_backup and gold - never in bronze, the raw source mirror (immutable, one transaction per file, pragmas the loaders obey); every load attempt is a row of `sweep_ctl.load_history` and the ledger check compares each table with it; `sweep.py validate --layer L` gives one report and a verdict per layer; the data models are scripts of `data_models/` that `sweep.py models run` runs in silver (only silver credentials, delta mode, update in place) between the silver and gold_backup promotes. See `fwd_ddl.md` and `data_models.md`.
 
@@ -128,7 +128,8 @@ sweep/
 │   │   ├── sweep_audit.py       #   the six canonical audit columns, trigger, loader session setting (single source of truth)
 │   │   ├── sweep_targeting.py   #   uniform selectors
 │   │   ├── sweep_merge.py / sweep_ddlfrag.py   # merge-safe outputs, per-table DDL fragments
-│   │   └── sweep_streaming.py   #   safe S3 -> stdout helpers (argument lists, shlex quoting, stderr/exit checks)
+│   │   ├── sweep_streaming.py   #   safe S3 -> stdout helpers (argument lists, shlex quoting, stderr/exit checks)
+│   │   └── sweep_csvfix.py      #   doubles the unescaped inner quotes of an XML field in the CSV stream (8.04)
 │   ├── pipeline/                # layers and loading
 │   │   ├── sweep_layers.py      #   layer profiles, --layer guard, manifests (sweep_layers.json stays in the root)
 │   │   ├── sweep_layer_cmds.py  #   layers init-manifests / scan-models / sync-manifests / schema-obj
@@ -196,7 +197,7 @@ sweep/
 │   └── logs/                    # Timestamped execution logs (git-ignored)
 │
 ├── fwd_ddl/                     # FE SQL files FE<n>_<description>.sql (applied by `sweep.py fwd-ddl`)
-├── data_models/                 # data models (DM01-DM06 + _dm_support.py), config/ (edited by people), work/ + logs/ (git-ignored)
+├── data_models/                 # data models (DM01-DM11 + _dm_support.py), config/ (edited by people), work/ + logs/ (git-ignored)
 ├── layers/                      # layer manifests <layer>_tables.csv, drafts
 ├── tests/                       # pytest suite (unit + PostgreSQL integration tests)
 ├── .github/workflows/ci.yml     # CI: compile, pyflakes, pytest against PostgreSQL 16
@@ -209,9 +210,9 @@ sweep/
 │   ├── layers_and_promote.md    # Layers, manifests, delta capture, promote, chain, migrate, reconcile, validate
 │   ├── targeting_and_outputs.md # Uniform targeting flags, merge-safe outputs, log tables
 │   ├── fwd_ddl.md               # FE SQL files: fwd-ddl, pragmas, compatibility check
-│   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM06, DDL capture and replay
+│   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.02.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v8.04.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

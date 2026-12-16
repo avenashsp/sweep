@@ -1,4 +1,4 @@
-"""DM01-DM06: the six real data models - header, discovery, cleanups, dry run default, six audit columns, DM03 flip (needs PostgreSQL)."""
+"""DM01-DM11: the eleven real data models - header, numbered order, cleanups, dry run default, six audit columns, DM02 flip (needs PostgreSQL)."""
 import json
 import os
 import re
@@ -14,7 +14,8 @@ import engine.evolution.sweep_models as sm
 
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "data_models"
-NAMES = ["DM01_program_bank_capacity", "DM02_brokerglpair", "DM03_bank", "DM04_program_bank_rate", "DM05_program_bank_rate_tier", "DM06_ledger_config"]
+NAMES = ["DM01_cusip", "DM02_bank", "DM03_waterfall", "DM04_waterfall_program_bank", "DM05_waterfall_customer", "DM06_waterfall_customer_opt_out_bank",
+         "DM07_program_bank_capacity", "DM08_program_bank_rate", "DM09_program_bank_rate_tier", "DM10_brokerglpair", "DM11_ledger_config"]
 SIX = au.AUDIT_NAMES
 
 
@@ -27,12 +28,12 @@ def test_every_model_has_a_script_a_note_and_a_runner_header(name):
     assert set(h) <= set(sm.HEADER_KEYS)
 
 
-def test_discovery_orders_by_dm_number_and_dm05_runs_after_dm04():
+def test_discovery_orders_by_dm_number_and_dm09_runs_after_dm08():
     found = sm.discover(MODELS)
     assert [m.name for m in found] == [n.lower() for n in NAMES]                    # numeric order, dm number kept in the name
     order = [m.name for m in sm.order_models(found)]
-    assert order.index("dm04_program_bank_rate") < order.index("dm05_program_bank_rate_tier")
-    assert "dm04_program_bank_rate" in {m.name: m for m in found}["dm05_program_bank_rate_tier"].depends_on
+    assert order.index("dm08_program_bank_rate") < order.index("dm09_program_bank_rate_tier")
+    assert "dm08_program_bank_rate" in {m.name: m for m in found}["dm09_program_bank_rate_tier"].depends_on
     assert not any(m.file.name.startswith("_") for m in found)                      # _dm_support.py is not a model
 
 
@@ -117,7 +118,7 @@ def world(pg_db, tmp_path, monkeypatch):
     def run(name, *args, env=None):
         e = {k: v for k, v in os.environ.items() if not k.startswith(("PG", "SWEEP_"))}
         e.update(PGHOST=str(c.PGHOST), PGPORT=str(c.PGPORT), PGUSER=str(c.PGUSER), PGPASSWORD=str(c.PGPASSWORD), PGDATABASE=str(c.PGDATABASE),
-                 SWEEP_MODEL_WORKDIR=str(tmp_path / name), SWEEP_MODEL_CONFIG=str(ROOT / "data_models" / "config" / "dm02_brokerglpair"))
+                 SWEEP_MODEL_WORKDIR=str(tmp_path / name), SWEEP_MODEL_CONFIG=str(ROOT / "data_models" / "config" / "dm10_brokerglpair"))
         e.update(env or {})
         return subprocess.run([sys.executable, str(MODELS / f"{name}.py"), *args], capture_output=True, text=True, env=e, cwd=str(ROOT))
     return run
@@ -137,8 +138,8 @@ def audit_ok(table, where="true"):
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("name,table", [("DM01_program_bank_capacity", "bcs.program_bank_capacity"), ("DM04_program_bank_rate", "bcs.program_bank_rate"),
-                                        ("DM06_ledger_config", "bcs.ledger_config"), ("DM02_brokerglpair", "bcs.brokerglpair")])
+@pytest.mark.parametrize("name,table", [("DM07_program_bank_capacity", "bcs.program_bank_capacity"), ("DM08_program_bank_rate", "bcs.program_bank_rate"),
+                                        ("DM11_ledger_config", "bcs.ledger_config"), ("DM10_brokerglpair", "bcs.brokerglpair")])
 def test_dry_run_is_the_default_and_changes_nothing(world, name, table):
     cols = q(f"SELECT count(*) FROM information_schema.columns WHERE table_schema || '.' || table_name = '{table}'")
     r = world(name)
@@ -149,15 +150,15 @@ def test_dry_run_is_the_default_and_changes_nothing(world, name, table):
 
 
 @pytest.mark.integration
-def test_dm01_execute_writes_the_six_columns_and_updates_only_modified(world):
-    r = world("DM01_program_bank_capacity", "--execute")
+def test_dm07_execute_writes_the_six_columns_and_updates_only_modified(world):
+    r = world("DM07_program_bank_capacity", "--execute")
     assert r.returncode == 0, r.stdout[-1200:] + r.stderr[-800:]
     audit_ok("bcs.program_bank_capacity")
     assert q("SELECT count(*) FROM bcs.program_bank_capacity") == "2"
     assert q("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'bcs.program_bank_capacity'::regclass AND tgname = 'trg_sweep_audit'") == "1"
     before = q("SELECT createdby || createddate::text || createddate_m::text || createdby_m FROM bcs.program_bank_capacity ORDER BY bank_id LIMIT 1")
     c.run_psql("UPDATE bcs.capacityplan SET bankcapacity = 9999 WHERE cusipgroupid = 1000")
-    r = world("DM01_program_bank_capacity", "--execute")
+    r = world("DM07_program_bank_capacity", "--execute")
     assert r.returncode == 0, r.stdout[-1200:] + r.stderr[-800:]
     assert q("SELECT bank_capacity FROM bcs.program_bank_capacity WHERE bank_id = 1") == "9999.0000"
     assert q("SELECT createdby || createddate::text || createddate_m::text || createdby_m FROM bcs.program_bank_capacity ORDER BY bank_id LIMIT 1") == before
@@ -166,53 +167,53 @@ def test_dm01_execute_writes_the_six_columns_and_updates_only_modified(world):
 
 
 @pytest.mark.integration
-def test_dm04_then_dm05_write_the_six_columns(world):
-    r = world("DM04_program_bank_rate", "--execute")
+def test_dm08_then_dm09_write_the_six_columns(world):
+    r = world("DM08_program_bank_rate", "--execute")
     assert r.returncode == 0, r.stdout[-1200:] + r.stderr[-800:]
     audit_ok("bcs.program_bank_rate")
-    r = world("DM05_program_bank_rate_tier", "--execute")
+    r = world("DM09_program_bank_rate_tier", "--execute")
     assert r.returncode == 0, r.stdout[-1200:] + r.stderr[-800:]
     audit_ok("bcs.program_bank_rate_tier")
     assert q("SELECT count(*) FROM bcs.program_bank_rate_tier") == q("SELECT count(*) FROM bcs.program_bank_rate")
 
 
 @pytest.mark.integration
-def test_dm02_inserts_with_the_map_file_and_never_without_it(world, tmp_path):
-    r = world("DM02_brokerglpair", "--execute")
+def test_dm10_inserts_with_the_map_file_and_never_without_it(world, tmp_path):
+    r = world("DM10_brokerglpair", "--execute")
     assert r.returncode == 0, r.stdout[-1200:] + r.stderr[-800:]
     audit_ok("bcs.brokerglpair")
-    again = world("DM02_brokerglpair", "--execute")
+    again = world("DM10_brokerglpair", "--execute")
     assert again.returncode == 0 and q("SELECT count(*) FROM bcs.brokerglpair") == "1"          # insert-if-missing: a re-run inserts nothing
     c.run_psql("TRUNCATE bcs.brokerglpair")
-    missing = world("DM02_brokerglpair", "--execute", "--map", str(tmp_path / "no_such_map.csv"))
+    missing = world("DM10_brokerglpair", "--execute", "--map", str(tmp_path / "no_such_map.csv"))
     assert missing.returncode != 0 and "hogan_broker_map.csv" in (missing.stdout + missing.stderr) or "not found" in (missing.stdout + missing.stderr)
     assert q("SELECT count(*) FROM bcs.brokerglpair") == "0"                                    # nothing inserted without the map
 
 
 @pytest.mark.integration
-def test_dm06_inserts_per_schema_and_replace_deletes_only_own_rows(world):
-    r = world("DM06_ledger_config", "--execute", "--schemas", "bcs,bss01001")
+def test_dm11_inserts_per_schema_and_replace_deletes_only_own_rows(world):
+    r = world("DM11_ledger_config", "--execute", "--schemas", "bcs,bss01001")
     assert r.returncode == 0, r.stdout[-1200:] + r.stderr[-800:]
     audit_ok("bcs.ledger_config")
     audit_ok("bss01001.ledger_config")
     assert q("SELECT count(*) FROM bcs.ledger_config") == "2"
     c.run_psql("INSERT INTO bcs.ledger_config (broker_id, tran_code, trans_description, gl_trans_code, is_active) VALUES (99, 'APP', 'application', '1', true)")
     assert q("SELECT createdby_m IS NULL FROM bcs.ledger_config WHERE tran_code = 'APP'") == "t"      # a third party row
-    r = world("DM06_ledger_config", "--execute", "--replace", "--schemas", "bcs,bss01001")
+    r = world("DM11_ledger_config", "--execute", "--replace", "--schemas", "bcs,bss01001")
     assert r.returncode == 0, r.stdout[-1200:] + r.stderr[-800:]
     assert q("SELECT count(*) FROM bcs.ledger_config WHERE tran_code = 'APP'") == "1"             # not the model's row: kept
     assert q("SELECT count(*) FROM bcs.ledger_config WHERE createdby_m = 'fe_migration'") == "2"
 
 
 @pytest.mark.integration
-def test_dm03_alter_update_flip_and_overrides(world):
+def test_dm02_alter_update_flip_and_overrides(world):
     # bcs.bank was loaded by the Oracle loader: createdby_m = dcc_migration
     c.run_psql(au.add_columns_sql("bcs", "bank") + au.trigger_sql("bcs", "bank"))
     c.run_psql("UPDATE bcs.bank SET createdby_m = 'dcc_migration', createddate_m = '2020-01-01 00:00:00'",
                extra_env={"PGOPTIONS": au.session_options(au.TAG_LOADER)})          # only a loader / model session may set the _m columns of an existing row
-    r = world("DM03_bank")                                                                    # dry run
+    r = world("DM02_bank")                                                                    # dry run
     assert r.returncode == 0 and q("SELECT count(*) FROM information_schema.columns WHERE table_name = 'bank' AND column_name LIKE 'bank_statem%nemonic'") == "0"
-    r = world("DM03_bank", "--execute")
+    r = world("DM02_bank", "--execute")
     assert r.returncode == 0, r.stdout[-1200:] + r.stderr[-800:]
     assert q("SELECT bank_statement_mnemonic FROM bcs.bank WHERE bankid = 1") == "FRSTBKTR"      # manual override
     assert q("SELECT bank_statement_mnemonic FROM bcs.bank WHERE bankid = 2") == "OTHER"         # from the staging table
@@ -222,7 +223,7 @@ def test_dm03_alter_update_flip_and_overrides(world):
 
 
 def test_model_result_line_is_parseable(world):
-    r = world("DM01_program_bank_capacity")
+    r = world("DM07_program_bank_capacity")
     assert r.returncode == 0 or True
     res = sm.parse_result(r.stdout)
     assert res is None or isinstance(res, dict)

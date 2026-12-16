@@ -65,6 +65,7 @@ from track_oracle.oracle_06_delta import delta_applicable, delta_batch_rows, del
 from engine.pipeline.sweep_loadpipe import add_staging_args, choose_staging, chunked_script, require_stage_schema, staging_settings
 from engine.pipeline.sweep_s3meta import classify_loaded, head_many, head_object, make_meta, meta_from_row
 from track_oracle.oracle_06_order import plan_levels
+from engine.core.sweep_csvfix import xml_field_positions
 from engine.core.sweep_streaming import read_stream_head, stream_argv, stream_program_literal
 from engine.core.sweep_platform import atomic_write_json
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
@@ -302,6 +303,10 @@ def plan_file(job, region):
     return "", file_cols, meta, res, plan, problem
 
 
+def name_of(job, uri):
+    return job.get("filename", Path(uri).name)
+
+
 def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejects=DEFAULT_MAX_REJECTS,
                      fast_bulk=False, trigger_mode="replica", chunk_rows=DEFAULT_CHUNK_ROWS, chunk_min_mb=DEFAULT_CHUNK_MIN_MB,
                      staging=None, staging_min_mb=None, delta_rows=None, plain_insert=False, skip_batches=0, stop_after_batches=0):
@@ -350,7 +355,13 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         # Re-check the object right before loading: the load_log row stores exactly what was loaded, so a stale
         # file map cannot cause a skipped or mis-recorded reload.
         s3_meta = head_object(uri, region)
-        stream_cmd = stream_program_literal(uri, region)
+        # a column named xmlnode / of type xml: Oracle does not double the quotes inside the XML value, so that field is repaired in the stream
+        # (sweep_csvfix); any other file is streamed as it is
+        xml_cols = xml_field_positions(file_cols, meta["columns"], resolution.col_map)
+        if xml_cols:
+            logger.info(f"[Worker {worker_id}] {name_of(job, uri)}: XML field(s) at position {', '.join(str(i + 1) for i in xml_cols)} - unescaped inner quotes are repaired in the stream")
+        stream_cmd = stream_program_literal(uri, region, xml_cols, len(file_cols))
+        stream_args = stream_argv(uri, region, xml_cols, len(file_cols))
         log_sql = load_log_insert(uri, schema, table, size_bytes, file_format, worker_id, s3_meta)
         _c = csum                                  # counters are summed over all chunks (a single pass has one)
         hist = lambda **kw: history_insert_sql("oracle", LAYER or "bronze", "s3", current_run_id(), uri, schema, table, s3_meta=s3_meta, **kw)
@@ -412,7 +423,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         if delta:
             # committed batches: every batch is its own transaction with its own delta registry row (see oracle_06_delta)
             res = run_delta_load(uri=uri, schema=schema, table=table, raw_cols=file_cols, header_cols=header_cols, meta=meta, plan=plan,
-                                 trigger_mode=trigger_mode, max_rejects=max_rejects, log_sql=log_sql, argv=stream_argv(uri, region),
+                                 trigger_mode=trigger_mode, max_rejects=max_rejects, log_sql=log_sql, argv=stream_args,
                                  chunk_rows=chunk_rows, batch_rows=delta_rows, options=load_options, label=f"[Worker {worker_id}] {name}",
                                  log=logger, names=stage, capture=capture, col_map=resolution.col_map, defaults=resolution.defaults,
                                  post_sql=sequence_sql(schema, table, meta),
@@ -428,7 +439,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
                                                        col_map=resolution.col_map, defaults=resolution.defaults, stage=stage, diag=True),
                                staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, capture=capture,
                                                post_sql=sequence_sql(schema, table, meta), stage=stage),
-                               stream_argv(uri, region), chunk_rows,
+                               stream_args, chunk_rows,
                                on_chunk=lambda ci, n: logger.info(f"[Worker {worker_id}] {name}: chunk {ci} applied ({n:,} rows)")),
                 options=load_options, on_notice=lambda t: logger.info(f"[Worker {worker_id}] {name}: {t}"),
                 stall_after=stall_seconds(), on_stall=lambda idle: log_stall(logger, f"[Worker {worker_id}] {name}", idle))

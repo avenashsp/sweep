@@ -342,7 +342,7 @@ def accept_drafts(layers=None, dry_run=False):
     """
     Accepts the drafts of `layers scan-models` into the manifests (a .bak of every manifest is kept): enabled=true for the rows of
     silver_vsam_tables.draft.csv (silver only) and model_output_tables.draft.csv (every layer), the missing rows are appended, and a model output whose
-    table is also an Oracle row of the SILVER manifest turns THAT row into track model_output (DM03 writes bcs.bank, which is also an Oracle table).
+    table is also an Oracle row of the SILVER manifest turns THAT row into track model_output (DM02 writes bcs.bank, which is also an Oracle table).
     Returns {layer: [(action, "schema.table")]}.
     """
     from engine.pipeline.sweep_layers import KINDS

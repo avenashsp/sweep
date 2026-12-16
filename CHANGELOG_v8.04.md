@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.04] - 2026-12-15
+
+### Fixed
+- **Oracle XML files (`auditTemp.csv` type) are parsed correctly.** Oracle exports an `XMLTYPE` value as a quoted CSV field without doubling the quotes inside it, so PostgreSQL dropped them (`<?xml version=1.0?>`) and an `xml` column rejected the row. For every file whose table has a column named `xmlnode` or of type `xml`, the stream now runs through the new `engine/core/sweep_csvfix.py`, which doubles the unescaped inner quotes of that field only: the value is read up to the comma that really ends it (also across several lines), `""` pairs stay as they are, and every other file is streamed unchanged. It covers the fast bulk, staged, chunked and delta loads; no setting is needed. `stream_argv` / `stream_program_literal` take the XML positions.
+- Tests: `tests/test_xml_quotes.py` (the repair, a correct file left untouched, the exact file of the report loaded into an `xml` column through all four load paths, a `text` column named `xmlnode`).
+
+---
+
+## [8.03] - 2026-12-13
+
+The final eleven data models (the project owner's `new_DM.zip`), run in numbered order.
+
+### Added
+- **`DM01_cusip`, `DM03_waterfall`, `DM04_waterfall_program_bank`, `DM05_waterfall_customer`, `DM06_waterfall_customer_opt_out_bank`** in `data_models/`, adapted to the runner contract (rules R1-R13): `SWEEP_MODEL` header, libpq connection (silver is source and target), `--mode full|delta`, generated files in `SWEEP_MODEL_WORKDIR`, `SWEEP_MODEL_RESULT` line, the six canonical audit columns (`_dm_support`), no `_backup` / `_bkp3` names. Core model logic unchanged. Analysis note per model in `data_models/analysis/`.
+- `tests/test_dm_models_waterfall.py` (DM03-DM06 chain, dry run, audit columns, idempotent re-run, `--replace` / `--truncate`) and `tests/test_dm_models_cusip.py` (Phases A, B, C, changed band).
+
+### Changed
+- **Numbered order DM01 ... DM11.** The six existing models are renumbered to the new set: capacity DM01 -> DM07, brokerglpair DM02 -> DM10, bank DM03 -> DM02, rate DM04 -> DM08, rate tier DM05 -> DM09, ledger config DM06 -> DM11 (script, analysis note, `SWEEP_MODEL` name, config folder `data_models/config/dm10_brokerglpair`). Every header declares `depends_on` = the model before it, so the order also holds with `models run --workers N`. The names in `sweep_ctl.model_run_log` change with the numbers (a run history of the old names no longer matches).
+- **Rule R12** now allows a model to delete, truncate or drop where its own logic needs it (DM01 drops its temporary columns; DM03-DM06 keep `--replace` = delete the model's own rows, and `--truncate`). The runner never passes these flags.
+- `DM09_program_bank_rate_tier` keeps the repository version (delta detection + upsert), not the older insert-only script of the zip.
+- `tests/test_dm_models.py` covers all eleven models; `docs/data_models.md` section 10 lists them.
+
+### Notes
+- The output tables of DM01 and DM03-DM06 are created by FE files; the runner requires each to exist with a primary key (natural keys in the analysis notes).
+- `stg_mxsopt_wrk_v` is optional for DM05 and therefore not a listed input.
+
+---
+
 ## [8.02] - 2026-12-09
 
 ### Added

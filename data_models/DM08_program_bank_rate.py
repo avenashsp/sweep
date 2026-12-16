@@ -31,10 +31,10 @@ Commands:
 """
 
 SWEEP_MODEL = {
-    "name": "dm04_program_bank_rate",
+    "name": "dm08_program_bank_rate",
     "inputs": ['bcs.rate', 'bcs.cusipcusipgroup', 'bcs.cusip', 'bcs.bank', 'bcs.daysinyear', 'bcs.ratetier'],
     "outputs": ['bcs.program_bank_rate'],
-    "depends_on": [],
+    "depends_on": ["dm07_program_bank_capacity"],
     "delta_strategy": "update_in_place",
     "update_key": ['bank_id', 'cusip_id'],
     "timeout": 3600,
@@ -336,7 +336,7 @@ def main():
         if args.tgt_db == DEFAULT_TGT_DB:
             dst_db = args.db
 
-    base_out = args.out_dir or os.environ.get("SWEEP_MODEL_WORKDIR") or os.path.join(HERE, "work", "dm04_program_bank_rate", "manual")
+    base_out = args.out_dir or os.environ.get("SWEEP_MODEL_WORKDIR") or os.path.join(HERE, "work", "dm08_program_bank_rate", "manual")
     os.makedirs(base_out, exist_ok=True)
 
     print("=" * 80)

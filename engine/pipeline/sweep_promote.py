@@ -250,7 +250,7 @@ def model_ddl_replay_sql(src, schema, table, target_columns):
     """
     Idempotent statements that make schema.table of the target look like the source after a data model changed it: the table when it
     is missing, the columns the target lacks (NOT NULL only with a default), primary / unique / check constraints and plain indexes by
-    name (IF NOT EXISTS / existence checks), then the audit trigger. Generated from the SOURCE catalog, so a column a model added (DM03's
+    name (IF NOT EXISTS / existence checks), then the audit trigger. Generated from the SOURCE catalog, so a column a model added (DM02's
     bank_statement_mnemonic) or a table it created arrives before the rows are copied. Never drops anything.
     """
     tgt = f"{q(schema)}.{q(table)}"

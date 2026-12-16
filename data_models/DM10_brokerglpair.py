@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""DM02_brokerglpair.py - BrokerGLPair migration: STG_GENLEDGEINTERFACE_V -> BCS.BROKERGLPAIR_BACKUP.
+r"""DM10_brokerglpair.py - BrokerGLPair migration: STG_GENLEDGEINTERFACE_V -> BCS.BROKERGLPAIR_BACKUP.
 DRY RUN unless --execute.
 
 Target & Source:
@@ -26,10 +26,10 @@ Self-Verifying Execution:
 """
 
 SWEEP_MODEL = {
-    "name": "dm02_brokerglpair",
+    "name": "dm10_brokerglpair",
     "inputs": ["bss00098.stg_genledgeinterface_v", "bcs.broker"],
     "outputs": ["bcs.brokerglpair"],
-    "depends_on": [],
+    "depends_on": ["dm09_program_bank_rate_tier"],
     "delta_strategy": "insert_missing",
     "update_key": ["hogan_product_code", "total_number"],
     "timeout": 3600,
@@ -311,8 +311,8 @@ def main():
     print(f" Upsert Mode    : {'DELETE & REPLACE' if a.replace else 'IDEMPOTENT UPSERT (Composite Key: hogan_product_code, total_number)'}")
     print("-" * 80)
 
-    od = os.environ.get("SWEEP_MODEL_WORKDIR") or os.path.join(HERE, "work", "dm02_brokerglpair", "manual")      # generated files
-    cfg = os.environ.get("SWEEP_MODEL_CONFIG") or os.path.join(HERE, "config", "dm02_brokerglpair")           # files people edit
+    od = os.environ.get("SWEEP_MODEL_WORKDIR") or os.path.join(HERE, "work", "dm10_brokerglpair", "manual")      # generated files
+    cfg = os.environ.get("SWEEP_MODEL_CONFIG") or os.path.join(HERE, "config", "dm10_brokerglpair")           # files people edit
     os.makedirs(od, exist_ok=True)
     product_codes = [c.strip() for c in a.product_codes.split(",") if c.strip()]
     tsch, ttab = a.target.split(".", 1)
@@ -380,7 +380,7 @@ def main():
     mp = a.map or os.path.join(cfg, "hogan_broker_map.csv")
     if not os.path.exists(mp):
         sys.exit(f"hogan_broker_map.csv not found at {mp}: the Hogan product code -> broker name map is a maintained file "
-                 f"(data_models/config/dm02_brokerglpair/hogan_broker_map.csv, or --map); nothing is inserted without it "
+                 f"(data_models/config/dm10_brokerglpair/hogan_broker_map.csv, or --map); nothing is inserted without it "
                  f"(broker names as in {od}/broker_list.csv)")
 
     cmap = {}
