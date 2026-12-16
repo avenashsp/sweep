@@ -11,7 +11,7 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 
 Open `http://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
 
-Screens: Command Center, Pipelines (Oracle / VSAM steps), Live Monitor, Promote & Chain (delta x layer matrix), Table Explorer, FE Files,
+Screens: Command Center, Pipelines (Oracle / VSAM steps; each step shows only the flags it accepts: common ones up front, the rest under "Advanced", with a live command preview), Live Monitor, Promote & Chain (delta x layer matrix), Table Explorer, FE Files,
 Data Models (dependency graph), Validate & Reconcile, Logs & Jobs, Settings & Check. Dark and light theme (toggle, remembered).
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, credentials from `env/sweep.<layer>.env` like the CLI) and the job registry.
@@ -22,5 +22,7 @@ Data Models (dependency graph), Validate & Reconcile, Logs & Jobs, Settings & Ch
   Kept: the typed confirmation `PROMOTE GOLD` (enforced by the server, HTTP 412 otherwise) for anything that writes to gold; validated arguments (no shell,
   no free text); a CSRF header; log / report paths confined to the logs / reports folders; an audit log of every action with the client IP in
   `logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
+
+The flags per step live in `FLAG_SPEC` inside `sweep_ui.py`; `tests/test_ui.py` checks every flag (and choice list) against the real `sweep.py` parsers, so a renamed flag fails the test.
 
 Tests: `python3 -m pytest tests/test_ui.py`.

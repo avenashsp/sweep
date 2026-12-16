@@ -1,5 +1,6 @@
 """sweep_ui.py (single-file UI, no login): action whitelist, gold confirmation, CSRF header, static assets, path confinement. Demo data, no database."""
 import json
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -51,6 +52,7 @@ def test_no_login_needed(base):
 
 def test_anyone_can_run_and_stop(base):
     assert post(base, "promote", {"from": "bronze", "to": "silver"}).status_code == 200
+    assert post(base, "step", {"track": "oracle", "step": "load-data", "values": {"--layer": "bronze", "--dry-run": True}}).status_code == 200
     assert call(base, "/api/stop", H, {"name": "some_job"}).status_code == 200
 
 
@@ -67,17 +69,71 @@ def test_csrf_header_required(base):
     assert call(base, "/api/action", {}, {"kind": "check"}).status_code == 403
 
 
+def step(track, name, **values):
+    return ui.build("step", {"track": track, "step": name, "values": values})
+
+
 def test_actions_are_whitelisted_and_validated():
     with pytest.raises(ui.ActionError):
-        ui.build("step", {"track": "oracle", "step": "rm -rf", "layer": "bronze"})
+        step("oracle", "rm -rf", **{"--layer": "bronze"})
     with pytest.raises(ui.ActionError):
-        ui.build("promote", {"from": "bronze", "to": "gold_backup"})              # skips a hop
+        ui.build("promote", {"from": "bronze", "to": "gold_backup"})                      # skips a hop
     with pytest.raises(ui.ActionError):
-        ui.build("step", {"track": "oracle", "step": "load-data", "layer": "bronze", "tables": "a;rm -rf /"})
-    after, gold, mut, _ = ui.build("step", {"track": "vsam", "step": "load-data", "layer": "bronze", "workers": "4", "dry_run": True})
-    assert after[:4] == ["vsam", "load-data", "--layer", "bronze"] and "--dry-run" in after and not mut and not gold
-    after, *_ = ui.build("step", {"track": "oracle", "step": "load-data", "layer": "bronze", "force_truncate": True})
-    assert "--force-truncate" not in after                                         # VSAM-only flag
+        step("oracle", "load-data", **{"--layer": "bronze", "--tables": "a;rm -rf /"})
+    with pytest.raises(ui.ActionError):
+        step("oracle", "load-data", **{"--layer": "bronze", "--tables": "-x"})            # looks like an option
+    with pytest.raises(ui.ActionError):
+        step("oracle", "load-data", **{"--layer": "bronze", "--workers": "99"})
+    with pytest.raises(ui.ActionError):
+        step("oracle", "load-data", **{"--layer": "bronze", "--staging": "disk"})
+    after, gold, mut, _ = step("vsam", "load-data", **{"--layer": "bronze", "--workers": "4", "--dry-run": True, "--company": "AGILETIC, FDIC"})
+    assert after[:2] == ["vsam", "load-data"] and "--dry-run" in after and not mut and not gold
+    assert after[after.index("--company") + 1] == "AGILETIC,FDIC"
+    assert step("vsam", "load-data", **{"--layer": "gold"})[1] is True
+
+
+def test_only_relevant_flags_per_track_and_step():
+    for bad, track, name in (("--force-truncate", "oracle", "load-data"), ("--fast-bulk", "vsam", "load-data"), ("--company", "oracle", "load-data"),
+                             ("--layer", "oracle", "gate"), ("--layer", "vsam", "extract"), ("--workers", "oracle", "gen-ddl")):
+        with pytest.raises(ui.ActionError):
+            step(track, name, **{bad: "1" if bad != "--layer" else "bronze"})
+    assert step("oracle", "load-data", **{"--layer": "bronze", "--fast-bulk": True})
+    assert step("vsam", "apply-obj", **{"--layer": "bronze", "--exclude": "s.t"})
+    assert step("oracle", "gate", **{"--rows": "500"}) and step("vsam", "type-gate", **{"--rows": "all"})
+    with pytest.raises(ui.ActionError):
+        step("oracle", "load-data")                                                         # layer is required
+    flags = {f["flag"] for f in ui.FLAG_SPEC["fields"]["vsam load-data"]}
+    assert "--force-truncate" in flags and "--fast-bulk" not in flags and "--bg" not in flags
+
+
+def test_every_spec_flag_exists_in_the_real_parser():
+    import argparse
+    import sweep
+    cap = {}
+
+    def grab(self, *a, **k):
+        cap["p"] = self
+        raise SystemExit(0)
+    orig, argv = argparse.ArgumentParser.parse_args, sys.argv
+    argparse.ArgumentParser.parse_args, sys.argv = grab, ["sweep"]
+    try:
+        sweep.main()
+    except SystemExit:
+        pass
+    finally:
+        argparse.ArgumentParser.parse_args, sys.argv = orig, argv
+
+    def subs(p):
+        return next(a.choices for a in p._actions if isinstance(a, argparse._SubParsersAction))
+    top = subs(cap["p"])
+    for key, fields in ui.FLAG_SPEC["fields"].items():
+        parser = top["run-all"] if key.startswith("run-all") else subs(top[key.split()[0]])[key.split()[1]]
+        have = {o for a in parser._actions for o in a.option_strings}
+        for f in fields:
+            assert f["flag"] in have, f"{key}: {f['flag']} is not a flag of the real parser"
+            real = next(a for a in parser._actions if f["flag"] in a.option_strings)
+            if f["kind"] == "choice" and real.choices:
+                assert list(real.choices) == f["choices"], f"{key}: {f['flag']} choices differ"
 
 
 def test_static_assets_and_traversal(base):
