@@ -74,6 +74,7 @@ header h1{font-size:18px}.sp{flex:1}.content{padding:20px 24px;display:flex;flex
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}.tw{overflow-x:auto;max-width:100%}th{white-space:nowrap}td.cut{cursor:zoom-in}
 .cellpop{position:fixed;z-index:70;max-width:min(640px,80vw);max-height:40vh;overflow:auto;background:var(--card);border:1px solid var(--run);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.3);padding:10px 12px;font-size:13px}.cellpop pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace}.cellpop .btn{margin-top:8px;padding:3px 12px}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 16px;margin-top:14px}.mk{font-size:13px}.mk .mut{font-size:11px;text-transform:uppercase;letter-spacing:.5px}
 .newjob td{background:color-mix(in srgb,var(--ok) 18%,transparent)}.n{text-align:right;font-variant-numeric:tabular-nums}tr.click{cursor:pointer}tr.click:hover{background:var(--hov)}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar>b{display:block;height:100%;background:var(--run)}.bar.ok>b{background:var(--ok)}
@@ -267,8 +268,10 @@ function jobsTab(tabs, js) {
     $("#jb-prev").onclick = () => { if (JP.page > 1) { JP.page--; jobsDraw(); } }; $("#jb-next").onclick = () => { JP.page++; jobsDraw(); };
     jobsDraw(); vClear(); VT.push(setInterval(jobsRefresh, 4000));
   }, 0);
-  return tabs + `<div class="card"><h3>Jobs <span class="mut" style="text-transform:none">newest first · click a job to open its log</span><input id="jb-q" placeholder="🔍 filter jobs…" value="${esc(JP.q)}" style="float:right;width:200px;margin-top:-4px"></h3><div id="jb-body"></div>
-  <div class="toolbar" style="margin-top:10px"><span class="mut">Rows</span><select id="jb-size">${[10, 20, 50, 100].map(n => `<option ${n === JP.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="jb-prev">‹ Prev</button><span class="mut" id="jb-info"></span><button class="btn g" id="jb-next">Next ›</button></div></div>`;
+  return tabs + `<div class="card"><h3>Jobs <span class="mut" style="text-transform:none">newest first · click a job to open its log</span></h3>
+  <div class="toolbar"><input id="jb-q" placeholder="🔍 search jobs by name or status…" value="${esc(JP.q)}" style="flex:1;min-width:320px;font-size:14px;padding:9px 12px"><span style="flex:0"></span>
+    <span class="mut">Rows</span><select id="jb-size">${[10, 20, 50, 100].map(n => `<option ${n === JP.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="jb-prev">‹ Prev</button><span class="mut" id="jb-info" style="white-space:nowrap"></span><button class="btn g" id="jb-next">Next ›</button></div>
+  <div id="jb-body"></div></div>`;
 }
 document.addEventListener("jobstarted", () => { if ((location.hash || "").startsWith("#pipeline")) { PL.track = "jobs"; JP.page = 1; JP.hlUntil = Date.now() + 20000; setTimeout(render, 1200); } });
 
@@ -283,8 +286,7 @@ V.files = async () => {
     $("#fs-t").onchange = e => go("track", e.target.value); $("#fs-l").onchange = e => go("layer", e.target.value);
     let tm; $("#fs-q").oninput = e => { clearTimeout(tm); tm = setTimeout(async () => { FS.q = e.target.value; FS.page = 1; await render(); const i = $("#fs-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 400); };
     $("#fs-prev").onclick = () => { if (FS.page > 1) { FS.page--; render(); } }; $("#fs-next").onclick = () => { if (FS.page < pages) { FS.page++; render(); } };
-    document.querySelectorAll("[data-fid]").forEach(r => r.onclick = () => { FS.sel = d.rows.find(x => x.id === r.dataset.fid); FS.sheet = ""; FS.off = 0; render(); });
-    if (FS.sel) openFile();
+    document.querySelectorAll("[data-fid]").forEach(r => r.onclick = () => { FS.sel = d.rows.find(x => x.id === r.dataset.fid); FS.sheet = ""; FS.off = 0; openFile(); });
   }, 0);
   const chip = (k, t, n) => `<button class="btn ${FS.group === k ? "" : "g"}" data-fg="${k}">${t}${n === undefined ? "" : ` <span class="mut">${fmt(n)}</span>`}</button>`;
   return `<div class="card"><h3>Reports &amp; generated DDL <span class="mut" style="text-transform:none">read-only · pre-load and post-load DDL per layer, reports, forward DDL</span></h3>
@@ -294,21 +296,27 @@ V.files = async () => {
   <input id="fs-q" placeholder="🔍 file name…" value="${esc(FS.q)}" style="width:220px"></div>
   ${d.rows.length ? `<table><tr><th>File</th><th>Type</th><th>Track</th><th>Layer</th><th class="n">Size</th><th>Modified</th></tr>${d.rows.map(r => `<tr class="click ${FS.sel && FS.sel.id === r.id ? "sel" : ""}" data-fid="${esc(r.id)}"><td class="mono">${esc(r.name)}</td><td>${esc(({ report: "report", pre: "pre-load", post: "post-load", fwd: "forward" })[r.group])}</td><td>${esc(r.track)}</td><td>${esc(r.layer || "—")}</td><td class="n">${bytes(r.size)}</td><td class="mono">${esc(new Date(r.mtime * 1000).toISOString().replace("T", " ").slice(0, 16))}</td></tr>`).join("")}</table>` : '<span class="mut">No files here yet. Reports appear after validate / reconcile, DDL after gen-ddl.</span>'}
   <div class="toolbar" style="margin-top:10px"><button class="btn g" id="fs-prev">‹ Prev</button><span class="mut">page ${d.page} of ${pages} · ${fmt(d.total)} file(s)</span><button class="btn g" id="fs-next">Next ›</button></div></div>
-  <div class="card" id="fs-view" style="display:${FS.sel ? "" : "none"}"></div>`;
+`;
 };
 async function openFile() {
-  const f = FS.sel, box = $("#fs-view"); if (!f || !box) return;
-  box.innerHTML = `<h3>${esc(f.name)} <span class="mut" style="text-transform:none">${bytes(f.size)}</span></h3><div id="fs-body"></div>`;
-  const body = $("#fs-body");
-  if (f.kind !== "sheet") { mountViewer(body, { api: "/api/file", dl: "/api/files/download", q: { id: f.id }, follow: false }); return; }
+  const f = FS.sel; if (!f) return;
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="card wide" style="width:min(1150px,95vw)"><h3><span>${esc(f.name)} <span class="mut" style="text-transform:none">${esc(f.track)} · ${esc(f.layer || "—")} · ${bytes(f.size)}</span></span><span class="acts"><button class="btn g" id="fv-x">✕ Close</button></span></h3><div id="fs-body"></div></div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); document.removeEventListener("keydown", k); }, k = e => { if (e.key === "Escape" && !CP) close(); };
+  document.addEventListener("keydown", k); $("#fv-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
+  const body = $("#fs-body", m);
+  if (f.kind !== "sheet") { mountViewer(body, { api: "/api/file", dl: "/api/files/download", q: { id: f.id }, follow: false, tall: "62vh" }); return; }
   const load = async () => {
     const r = await api("/api/sheet?" + new URLSearchParams({ id: f.id, sheet: FS.sheet, offset: FS.off, limit: 500 }));
     if (r.error) { body.innerHTML = `<div class="err">⚠ ${esc(r.error)}</div>`; return; }
     FS.sheet = r.sheet; const rows = r.rows;
-    body.innerHTML = `<div class="toolbar">${r.sheets.map(n => `<button class="btn ${n === r.sheet ? "" : "g"}" data-sh="${esc(n)}">${esc(n)}</button>`).join("")}<a href="/api/files/download?id=${encodeURIComponent(f.id)}" style="color:var(--run)">⬇ download</a><span class="mut">rows ${fmt(r.offset + 1)}–${fmt(r.offset + rows.length)} of ${fmt(r.total)}</span><button class="btn g" id="sh-p">‹</button><button class="btn g" id="sh-n">›</button></div>
-      <div style="overflow:auto;max-height:60vh"><table>${rows.map((row, i) => `<tr>${row.map(c => i === 0 && !r.offset ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+    body.innerHTML = `<div class="toolbar">${r.sheets.map(n => `<button class="btn ${n === r.sheet ? "" : "g"}" data-sh="${esc(n)}">${esc(n)}</button>`).join("")}<span style="flex:1"></span><span class="mut">rows ${fmt(r.offset + 1)}–${fmt(r.offset + rows.length)} of ${fmt(r.total)}</span><button class="btn g" id="sh-p">‹</button><button class="btn g" id="sh-n">›</button></div>
+      <div style="overflow:auto;max-height:62vh"><table>${rows.map((row, i) => `<tr>${row.map(c => i === 0 && !r.offset ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>
+      <div style="text-align:center;margin-top:14px"><button class="btn" id="sh-dl">⬇ Download</button></div>`;
     body.querySelectorAll("[data-sh]").forEach(b => b.onclick = () => { FS.sheet = b.dataset.sh; FS.off = 0; load(); });
-    $("#sh-p").onclick = () => { FS.off = Math.max(0, FS.off - 500); load(); }; $("#sh-n").onclick = () => { if (FS.off + 500 < r.total) { FS.off += 500; load(); } };
+    $("#sh-dl", body).onclick = () => { location.href = "/api/files/download?id=" + encodeURIComponent(f.id); };
+    $("#sh-p", body).onclick = () => { FS.off = Math.max(0, FS.off - 500); load(); }; $("#sh-n", body).onclick = () => { if (FS.off + 500 < r.total) { FS.off += 500; load(); } };
   };
   load();
 }
@@ -385,16 +393,22 @@ V.pipeline = async () => {
 
 V.monitor = async () => {
   timer = setInterval(() => render(true), 3000);
-  const d = await api("/api/monitor"), t = x => x && !x.error ? x : { pct: 0, done: 0, total: 0 };
-  const o = t(d.oracle), v = t(d.vsam), W = Array.isArray(d.workers) ? d.workers : [], T = Array.isArray(d.top) ? d.top : [];
-  const rate = d.rate || [], mx = Math.max(1, ...rate), pts = rate.map((r, i) => `${i ? "L" : "M"}${20 + i * 12.2},${170 - r / mx * 140}`).join(" ");
+  const d = await api("/api/monitor"), t = x => x && !x.error ? x : null;
+  const W = Array.isArray(d.workers) ? d.workers : [], T = Array.isArray(d.top) ? d.top : [], rate = d.rate || [];
   const pct = x => x.pct ?? (x.total ? Math.round(100 * x.done / x.total) : 0);
-  return `<div class="row"><div class="card kpi"><h3>Oracle track</h3><div class="v">${pct(o)}%</div>${bar(pct(o))}<div class="s">${fmt(o.done)} / ${fmt(o.total)} tables</div></div>
-  <div class="card kpi"><h3>VSAM track</h3><div class="v">${pct(v)}%</div>${bar(pct(v), "ok")}<div class="s">${fmt(v.done)} / ${fmt(v.total)} tables</div></div></div>
-  ${err(d.oracle)}${err(d.vsam)}
-  <div class="row"><div class="card" style="flex:1.5"><h3>Rows per second <span class="ok">● live 3 s</span></h3>${rate.length ? `<svg viewBox="0 0 616 190" width="100%"><path d="${pts} L${20 + (rate.length - 1) * 12.2},170 L20,170Z" fill="var(--run)" opacity=".2"/><path d="${pts}" fill="none" stroke="var(--run)" stroke-width="2.5"/></svg>` : '<span class="mut">No rate history yet.</span>'}</div>
-  <div class="card"><h3>Active workers</h3>${W.length ? `<table>${W.map(w => `<tr><td>${esc(w.id)}</td><td class="mono">${esc(w.table)}</td><td>${esc(w.unit)}</td><td class="n">${fmt(w.rate)}/s</td><td style="width:90px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div></div>
-  <div class="card"><h3>Recently completed</h3>${T.length ? `<table><tr><th>Table</th><th class="n">Rows</th><th class="n">Duration</th></tr>${T.map(x => `<tr><td class="mono">${esc(x.table || x.name)}</td><td class="n">${big(x.rows)}</td><td class="n">${esc(x.dur || x.duration || "")}</td></tr>`).join("")}</table>` : '<span class="mut">Nothing completed yet.</span>'}</div>`;
+  const gb = n => n === undefined || n === null ? "—" : Number(n) >= 1000 ? (Number(n) / 1000).toFixed(2) + " TB" : Number(n).toFixed(1) + " GB";
+  const kv = (k, v) => `<div class="mk"><div class="mut">${k}</div><div class="mono">${v}</div></div>`;
+  const card = (name, x, cls) => { const m = t(x); if (!m) return `<div class="card kpi"><h3>${name}</h3>${err(x)}</div>`;
+    return `<div class="card kpi"><h3>${name} <span style="float:right">${pill(m.status || (m.alive ? "RUNNING" : "IDLE"), sc(m.status || (m.alive ? "RUNNING" : "")))}</span></h3><div class="v">${pct(m)}%</div>${bar(pct(m), cls)}
+      <div class="mgrid">${kv("Files loaded", fmt(m.done) + " / " + fmt(m.total))}${kv("Rows committed", fmt(m.rows_loaded))}${kv("Volume", gb(m.gb_loaded) + " / " + gb(m.gb_planned))}${kv("Average speed", fmt(m.speed) + " rows/s")}
+      ${kv("Runtime", esc(m.runtime || "—"))}${kv("Estimated time left", m.eta ? esc(m.eta) + ' <span class="mut">(estimate)</span>' : '<span class="mut">needs a few minutes of data</span>')}${kv("Daemon", esc(m.daemon || "—") + (m.pid ? " · PID " + esc(m.pid) : ""))}</div></div>`; };
+  const mx = Math.max(1, ...rate), n = Math.max(2, rate.length), X = i => 50 + i * (1130 / (n - 1)), Y = r => 170 - r / mx * 140, pts = rate.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r).toFixed(1)}`).join(" ");
+  const cur = rate.length ? rate[rate.length - 1] : 0, avg = rate.length ? Math.round(rate.reduce((a, b) => a + b, 0) / rate.length) : 0;
+  return `<div class="mut" style="margin-bottom:10px;font-size:12px">Server time <b class="mono">${esc((d.now || "").replace("T", " "))}</b> · page refreshed <b class="mono">${new Date().toLocaleTimeString()}</b> · live, every 3 s</div>
+  <div class="row">${card("Oracle track", d.oracle)}${card("VSAM track", d.vsam, "ok")}</div>
+  <div class="card"><h3>Recently completed <span class="mut" style="text-transform:none">the 10 newest loads of both tracks</span></h3>${T.length ? `<table><tr><th>Track</th><th>Table</th><th class="n">Rows</th><th class="n">Duration</th><th class="n">Rows / s</th></tr>${T.slice(0, 10).map(x => `<tr><td>${esc(x.track || "")}</td><td class="mono">${esc(x.table || x.name)}</td><td class="n">${fmt(x.rows)}</td><td class="n">${esc(x.dur || x.duration || "")}</td><td class="n">${fmt(x.rate)}</td></tr>`).join("")}</table>` : '<span class="mut">Nothing completed yet.</span>'}</div>
+  <div class="card"><h3>Rows per second <span class="ok">● live 3 s</span> <span class="mut" style="text-transform:none">committed rows of both tracks · last ${rate.length} samples (kept while the UI runs)</span></h3>${rate.length > 1 ? `<div class="mut" style="font-size:12px;margin-bottom:4px">now <b>${fmt(cur)}</b> rows/s · average <b>${fmt(avg)}</b> · peak <b>${fmt(Math.max(...rate))}</b></div><svg viewBox="0 0 1200 190" width="100%"><text x="4" y="34" font-size="10" style="fill:var(--mut)">${fmt(mx)}</text><text x="4" y="172" font-size="10" style="fill:var(--mut)">0</text><line x1="50" y1="170" x2="1180" y2="170" stroke="var(--line)"/><path d="${pts} L${X(rate.length - 1).toFixed(1)},170 L50,170Z" fill="var(--run)" opacity=".2"/><path d="${pts}" fill="none" stroke="var(--run)" stroke-width="2.5"/></svg>` : '<span class="mut">Collecting samples… the graph fills while this page is open (a point every 3 s).</span>'}</div>
+  <div class="card"><h3>Active workers <span class="mut" style="text-transform:none">${W.length} running</span></h3>${W.length ? `<table><tr><th>Track</th><th>PID</th><th>Table / file</th><th class="n">Volume</th><th class="n">Rows</th><th class="n">Seconds</th><th class="n">Rows / s</th><th>Progress</th></tr>${W.map(w => `<tr><td>${esc(w.track || w.id || "")}</td><td class="mono">${esc(w.pid ?? "")}</td><td class="mono">${esc(w.table)}</td><td class="n">${esc(w.unit || "")}</td><td class="n">${fmt(w.rows)}</td><td class="n">${fmt(w.seconds)}</td><td class="n">${fmt(w.rate)}</td><td style="width:110px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div>`;
 };
 
 V.promote = async () => {
@@ -643,12 +657,13 @@ V.models = async () => {
 V.validate = async () => {
   const rep = await api("/api/reports");
   setTimeout(() => {
+    document.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => { location.href = b.dataset.dl; });
     document.querySelectorAll("[data-val]").forEach(b => b.onclick = () => runAction("validate", { layer: b.dataset.val, exact: $("#v-exact").checked }, "validate " + b.dataset.val, { readonly: true }));
     $("#rc-run").onclick = () => { const [f, t] = $("#rc-hop").value.split(">"); runAction("reconcile", { from: f, to: t, exact: $("#v-exact").checked }, `reconcile ${f} → ${t}`, { readonly: true }); };
   }, 0);
   return `<div class="row">${LAYERS.map(l => `<div class="card kpi" style="border-top:3px solid var(${LCOL[l]})"><h3>${esc(l)}</h3><button class="btn g" data-val="${l}">Run validate</button></div>`).join("")}</div>
   <div class="card"><h3>Reconcile (counts + key hash)</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="rc-hop"><option>bronze>silver</option><option>silver>gold_backup</option><option>gold_backup>gold</option></select><label class="f"><input type="checkbox" id="v-exact"> --exact (default: 1% key sample)</label><button class="btn" id="rc-run">Run reconcile</button></div></div>
-  <div class="card"><h3>Excel reports</h3>${err(rep)}${Array.isArray(rep) && rep.length ? `<table>${rep.map(r => `<tr><td class="mono">${esc(r.name)}</td><td class="n">${bytes(r.size)}</td><td class="n"><a href="/api/reports/download?name=${encodeURIComponent(r.name)}" style="color:var(--run)">⬇ download</a></td></tr>`).join("")}</table>` : '<span class="mut">No reports yet. Run validate or reconcile; the verdict is in the job log and the Excel report.</span>'}</div>`;
+  <div class="card"><h3>Excel reports</h3>${err(rep)}${Array.isArray(rep) && rep.length ? `<table>${rep.map(r => `<tr><td class="mono">${esc(r.name)}</td><td class="n">${bytes(r.size)}</td><td class="n"><button class="btn" data-dl="/api/reports/download?name=${encodeURIComponent(r.name)}">⬇ Download</button></td></tr>`).join("")}</table>` : '<span class="mut">No reports yet. Run validate or reconcile; the verdict is in the job log and the Excel report.</span>'}</div>`;
 };
 
 /* ---- Settings & Check: graphical pre-flight check + env file editor (read-only until Edit is clicked) ---- */
@@ -1534,8 +1549,50 @@ def demo_sheet_view(q):
 
 
 # ---------------------------------------------------------------- monitor
+MON = {"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}}      # samples taken while the Live Monitor page is open (kept in memory, ~10 minutes)
+MON_LOCK = threading.Lock()
+MON_KEEP = 200
+
+
+def _dur(sec):
+    sec = int(max(0, sec or 0))
+    d, r = divmod(sec, 86400)
+    h, r = divmod(r, 3600)
+    m, sc = divmod(r, 60)
+    return (f"{d}d {h}h" if d else f"{h}h {m:02d}m" if h else f"{m}m {sc:02d}s" if m else f"{sc}s")
+
+
+def _mon_sample(tracks, now=None):
+    """Rows per second from the change of committed rows between two page refreshes, and an ETA (estimate) from the volume loaded in the window."""
+    now = now or time.time()
+    rows = sum(_int(t.get("rows_loaded")) for t in tracks.values() if "error" not in t)
+    with MON_LOCK:
+        last = MON["last"]
+        if last is None:
+            MON["last"] = (now, rows)
+        elif now - last[0] >= 1:
+            MON["rate"].append(round(max(0, rows - last[1]) / (now - last[0])))
+            del MON["rate"][:-MON_KEEP]
+            MON["last"] = (now, rows)
+        for name, t in tracks.items():
+            if "error" in t:
+                continue
+            g = MON["gb"][name]
+            if not g or now - g[-1][0] >= 1:
+                g.append((now, float(t.get("gb_loaded") or 0)))
+                del g[:-MON_KEEP]
+            first = next((x for x in g if x[1] < float(t.get("gb_loaded") or 0)), None)
+            eta = None
+            if first and now - first[0] >= 60 and float(t.get("gb_planned") or 0) > float(t.get("gb_loaded") or 0):
+                per_s = (float(t["gb_loaded"]) - first[1]) / (now - first[0])
+                if per_s > 0:
+                    eta = _dur((float(t["gb_planned"]) - float(t["gb_loaded"])) / per_s)
+            t["eta"] = eta
+        return list(MON["rate"])
+
+
 def monitor():
-    """Track progress, active workers and the last completed loads, normalised to the shape the UI draws."""
+    """Track progress, volume, speed, runtime, active workers and the last completed loads, normalised to the shape the UI draws."""
     from engine.monitor.sweep_metrics import get_track_metrics, get_active_workers, get_top_completed
     js = jobs()
 
@@ -1545,15 +1602,18 @@ def monitor():
         if "error" in m:
             return m
         return {"pct": m.get("pct", 0), "done": m.get("files_loaded", 0), "total": m.get("files_planned", 0), "status": m.get("status"),
-                "rows_loaded": m.get("rows_loaded", 0), "speed": m.get("speed", 0)}
+                "rows_loaded": m.get("rows_loaded", 0), "speed": m.get("speed", 0), "runtime": m.get("runtime"), "daemon": m.get("daemon"), "pid": m.get("pid"),
+                "alive": bool(m.get("is_alive")), "gb_loaded": m.get("gb_loaded", 0), "gb_planned": m.get("gb_planned", 0)}
 
+    tr = {"oracle": track("oracle"), "vsam": track("vsam")}
+    rate = _mon_sample(tr)
     w = _safe(get_active_workers)
-    t = _safe(get_top_completed, 8)
+    t = _safe(get_top_completed, 10)
     workers = w if isinstance(w, dict) else [
-        {"id": f"{str(x.get('track', ''))[:1]}{x.get('pid', '')}", "table": x.get("table", ""), "unit": f"{x.get('mb', 0):.0f} MB",
-         "rate": round(x.get("rows", 0) / x["seconds"]) if x.get("seconds") else 0, "pct": 0} for x in w]
-    top = t if isinstance(t, dict) else [{"table": x.get("filename"), "rows": x.get("rows"), "dur": f"{x.get('time', 0):.0f}s", "rate": x.get("speed")} for x in t]
-    return {"oracle": track("oracle"), "vsam": track("vsam"), "workers": workers, "top": top, "rate": []}
+        {"id": f"{str(x.get('track', ''))[:1]}{x.get('pid', '')}", "track": x.get("track", ""), "pid": x.get("pid", ""), "table": x.get("table", ""), "unit": f"{x.get('mb', 0):.0f} MB",
+         "mb": x.get("mb", 0), "rows": x.get("rows", 0), "seconds": x.get("seconds", 0), "rate": round(x.get("rows", 0) / x["seconds"]) if x.get("seconds") else 0, "pct": 0} for x in w]
+    top = t if isinstance(t, dict) else [{"table": x.get("filename"), "track": x.get("track"), "rows": x.get("rows"), "dur": _dur(x.get("time", 0)), "rate": x.get("speed")} for x in t]
+    return {"oracle": tr["oracle"], "vsam": tr["vsam"], "workers": workers, "top": top, "rate": rate, "now": datetime.now().isoformat(timespec="seconds")}
 
 
 # ---------------------------------------------------------------- overview
@@ -2298,7 +2358,7 @@ def run_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.09
+    txt = """[+] Framework Version ------- SWEEP v8.10
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -2769,13 +2829,21 @@ def demo_jobs():
 
 def demo_monitor():
     random.seed(3)
-    rate = [round(41000 + 9000 * math.sin(i / 3) + random.random() * 3000) for i in range(48)]
-    return {"oracle": {"pct": 78, "done": 3112, "total": 3990}, "vsam": {"pct": 91, "done": 984, "total": 1080}, "rate": rate,
-            "workers": [{"id": f"W{i}", "table": t, "unit": u, "rate": r, "pct": p} for i, (t, u, r, p) in enumerate(
-                [("bss01001.account_hist", "part 2024_Q3", 6210, 71), ("bss01104.ledger_entry", "part 2025_Q1", 5880, 44), ("bss01112.txn", "file 7/9", 7030, 83),
-                 ("bss01001.event", "part 2023_Q4", 4310, 29), ("bss00098.stg_genledger", "file 2/2", 8940, 96), ("bcs.customer_xref", "file 1/1", 3100, 12)], 1)],
-            "top": [{"table": "bss01001.account", "rows": 412_800_000, "dur": "38m 12s", "rate": 180000}, {"table": "bss01112.txn", "rows": 301_200_000, "dur": "29m 40s", "rate": 169000},
-                    {"table": "bss01104.ledger", "rows": 88_400_000, "dur": "7m 21s", "rate": 200000}]}
+    rate = [round(41000 + 9000 * math.sin(i / 3) + random.random() * 3000) for i in range(200)]
+    tops = [("ORACLE", "bss01001.account", 412_800_000, 2292, 180000), ("VSAM", "bss01112.txn", 301_200_000, 1780, 169000), ("ORACLE", "bss01104.ledger", 88_400_000, 441, 200000),
+            ("ORACLE", "bss01104.ledger_entry", 77_038_143, 415, 185768), ("VSAM", "bcs.customer_xref", 54_707_483, 334, 163844), ("VSAM", "bcs.program", 67_789_180, 470, 144171),
+            ("ORACLE", "bss01001.event", 49_739_942, 454, 109608), ("VSAM", "bss00098.stg_genledger", 26_341_595, 237, 111240), ("ORACLE", "bss01001.customer", 13_109_970, 147, 89488),
+            ("VSAM", "bcs.cusip", 21_298_929, 106, 200744), ("ORACLE", "bss01105.account_hist", 9_842_404, 89, 110341)]
+    return {"oracle": {"pct": 78, "done": 3112, "total": 3990, "status": "RUNNING", "rows_loaded": 6_214_882_104, "speed": 128400, "runtime": "14h 22m", "daemon": "oracle_06_load_data", "pid": 48211,
+                       "alive": True, "gb_loaded": 5120.4, "gb_planned": 6561.9, "eta": "3h 41m"},
+            "vsam": {"pct": 91, "done": 984, "total": 1080, "status": "RUNNING", "rows_loaded": 1_902_113_870, "speed": 143900, "runtime": "9h 05m", "daemon": "vsam_07_load_data", "pid": 48230,
+                     "alive": True, "gb_loaded": 1480.2, "gb_planned": 1626.6, "eta": "52m 10s"}, "rate": rate,
+            "now": datetime.now().isoformat(timespec="seconds"),
+            "workers": [{"id": f"W{i}", "track": "ORACLE" if i % 2 else "VSAM", "pid": 48300 + i, "table": t, "unit": u, "mb": mb, "rows": r * 60, "seconds": 60 + i * 11, "rate": r, "pct": p}
+                        for i, (t, u, r, p, mb) in enumerate(
+                [("bss01001.account_hist", "part 2024_Q3", 6210, 71, 812), ("bss01104.ledger_entry", "part 2025_Q1", 5880, 44, 540), ("bss01112.txn", "file 7/9", 7030, 83, 1310),
+                 ("bss01001.event", "part 2023_Q4", 4310, 29, 207), ("bss00098.stg_genledger", "file 2/2", 8940, 96, 1760), ("bcs.customer_xref", "file 1/1", 3100, 12, 95)], 1)],
+            "top": [{"track": tk, "table": tb, "rows": rw, "dur": _dur(sc), "rate": rt} for tk, tb, rw, sc, rt in tops[:10]]}
 
 
 def demo_promote_matrix():

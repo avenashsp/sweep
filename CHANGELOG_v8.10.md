@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.10] - 2026-12-17
+
+### Changed (web UI)
+- **Live Monitor**: new order (track cards, 10 recently completed, rows-per-second graph, active workers) and all monitor metrics are shown (status, progress, files, rows committed, volume, average speed, runtime, estimated time left, daemon / PID, server time); the rows-per-second graph is now filled from samples taken by the UI.
+- **Pipelines → JOBS & LOGS**: large search box at the top left; rows, page number and page buttons at the top right.
+- **Reports & DDL**: files open in a pop-up card; download buttons (here and in Validate & Reconcile) are real buttons.
+
 ## [8.09] - 2026-12-17
 
 ### Changed (web UI)

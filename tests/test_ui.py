@@ -416,3 +416,23 @@ def test_edited_command_on_gold_needs_the_phrase(base):
     assert call(base, "/api/action", H, body).status_code == 412
     ok = call(base, "/api/action", H, {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer silver --dry-run"}})
     assert ok.status_code == 200
+
+
+def test_monitor_rate_and_eta_samples():
+    ui.MON.update({"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}})
+    t = lambda rows, gb: {"oracle": {"rows_loaded": rows, "gb_loaded": gb, "gb_planned": 100.0}, "vsam": {"error": "x"}}      # noqa: E731
+    ui._mon_sample(t(1000, 10.0), now=1000.0)
+    r = ui._mon_sample(t(4000, 10.0), now=1003.0)
+    assert r == [1000]                                       # 3000 rows in 3 s
+    tr = t(9000, 20.0)
+    r = ui._mon_sample(tr, now=1100.0)
+    assert tr["oracle"]["eta"] is not None                   # 10 GB in ~100 s -> 80 GB left -> an estimate exists
+    assert ui._dur(59) == "59s" and ui._dur(125) == "2m 05s" and ui._dur(3 * 3600 + 7 * 60) == "3h 07m" and ui._dur(90000) == "1d 1h"
+    ui.MON.update({"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}})
+
+
+def test_monitor_demo_has_all_metrics(base):
+    d = get(base, "/api/monitor").json()
+    for k in ("status", "runtime", "rows_loaded", "gb_loaded", "gb_planned", "speed", "eta", "daemon", "pid", "done", "total", "pct"):
+        assert k in d["oracle"], k
+    assert len(d["top"]) == 10 and len(d["rate"]) > 100 and d["now"] and {"track", "pid", "table", "rows", "seconds"} <= set(d["workers"][0])
