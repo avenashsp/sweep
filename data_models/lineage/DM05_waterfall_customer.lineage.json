@@ -1,0 +1,56 @@
+{
+ "model": "dm05_waterfall_customer",
+ "note": "One row per investor account and waterfall (SF8888629): opted_out is TRUE when the account matches the opt-out staging view (bss01104: two fixed account numbers), FALSE otherwise.",
+ "documented_from": "DM05_waterfall_customer.py",
+ "also_reads": [
+  "<schema>.stg_mxsopt_wrk_v.original_brk_cusip",
+  "bcs.waterfall.waterfall_code"
+ ],
+ "audit_for": [
+  "<schema>.waterfall_customer"
+ ],
+ "columns": [
+  {
+   "target": "<schema>.waterfall_customer.waterfall_id",
+   "type": "key",
+   "sources": [
+    "bcs.waterfall.waterfall_id"
+   ],
+   "expr": "w.waterfall_id (matching rows: waterfall_code = original_brk_cusip; the others: SF8888629)"
+  },
+  {
+   "target": "<schema>.waterfall_customer.investor_account_id",
+   "type": "key",
+   "sources": [
+    "<schema>.investoraccount.investoraccountid"
+   ],
+   "expr": "ia.investoraccountid"
+  },
+  {
+   "target": "<schema>.waterfall_customer.enrolled_date",
+   "type": "constant",
+   "sources": [],
+   "expr": "CURRENT_DATE"
+  },
+  {
+   "target": "<schema>.waterfall_customer.opted_out",
+   "type": "derived",
+   "sources": [
+    "<schema>.stg_mxsopt_wrk_v.broker_account",
+    "<schema>.investoraccount.accountnumber"
+   ],
+   "expr": "TRUE when trim(accountnumber) = trim(broker_account) in the opt-out staging view (bss01104: accountnumber in 1581761, 1587633), else FALSE; FALSE for all when the view is missing or empty"
+  },
+  {
+   "target": "<schema>.waterfall_customer.secondary_primary_bank_id",
+   "type": "derived",
+   "sources": [
+    "bcs.waterfall.waterfall_code"
+   ],
+   "expr": "NULL on insert; post-load UPDATE sets 111 where the waterfall_code is SF0000111 (bss01104)"
+  }
+ ],
+ "optional_inputs": [
+  "<schema>.stg_mxsopt_wrk_v"
+ ]
+}

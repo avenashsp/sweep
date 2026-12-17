@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings & Check**: the pre-flight check opens in a pop-up (with Re-run and Close).
 - **Data Models**: the dependency graph is interactive (hover highlights everything related, click focuses on one table or model like an ERD, with its columns below) and a new **Lineage** tab shows source → S3 → bronze → silver → model → output → gold backup → gold with row counts.
 
+### Added (web UI)
+- **Column lineage** (Data Models → *Column lineage*): pick a table, a direction (upstream / downstream / both) and optionally a column name; an interactive graph (hover highlights, click focuses) and a mapping table show, for each column, its type (key / copy / derived / constant / audit), the source columns and the rule. *Check against database* flags mapped columns that do not exist in silver. From the table lineage, *Show column lineage* jumps to the selected table. The mapping is documented from the model scripts in `data_models/lineage/<model>.lineage.json` (one file per model; a test checks them against each model's declared inputs and outputs). Nothing changes in the models themselves.
+- **Name suggestions**: typing in any table / schema field (Pipelines `--tables`, `--exclude-tables`, `--schemas`, Loads & Deltas and Data Overview filters, Table Explorer and Data Overview search, column-lineage schema) shows matching names with an Oracle / VSAM badge (inactive VSAM schemas greyed); names come from the Oracle SQL dump and the VSAM mapping sheet (`/api/names`, read with the standard library, cached by file time, *refresh* button).
+
 ## [8.05] - 2026-12-16
 
 ### Added

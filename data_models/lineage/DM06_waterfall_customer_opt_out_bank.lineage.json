@@ -1,0 +1,46 @@
+{
+ "model": "dm06_waterfall_customer_opt_out_bank",
+ "note": "For every opted-out customer: the banks of the original waterfall that are NOT in the destination product (EXCEPT), mapped to their waterfall_program_bank id.",
+ "documented_from": "DM06_waterfall_customer_opt_out_bank.py",
+ "also_reads": [
+  "bcs.waterfall.waterfall_code",
+  "<schema>.cusip.agileticsfundnumber",
+  "<schema>.stg_product_info_rec_type4_v.prdct_cusip"
+ ],
+ "audit_for": [
+  "<schema>.waterfall_customer_opt_out_bank"
+ ],
+ "columns": [
+  {
+   "target": "<schema>.waterfall_customer_opt_out_bank.wcust_id",
+   "type": "key",
+   "sources": [
+    "<schema>.waterfall_customer.wcust_id",
+    "<schema>.waterfall_customer.opted_out",
+    "<schema>.investoraccount.accountnumber",
+    "<schema>.stg_mxsopt_wrk_v.broker_account"
+   ],
+   "expr": "wcust_id of the opted-out customers (opted_out = TRUE) that match the staging broker accounts"
+  },
+  {
+   "target": "<schema>.waterfall_customer_opt_out_bank.wpb_id",
+   "type": "key",
+   "sources": [
+    "bcs.waterfall_program_bank.wpb_id",
+    "bcs.waterfall_program_bank.bank_id",
+    "bcs.waterfall.waterfall_id",
+    "<schema>.stg_mxsopt_wrk_v.original_brk_cusip",
+    "<schema>.stg_mxsopt_wrk_v.to_product_cusip",
+    "<schema>.stg_product_info_rec_type4_v.prdct_agile_prod_no{1-30}",
+    "<schema>.cusip.bankid"
+   ],
+   "expr": "ORIGINAL_BANKS (banks of the waterfall with waterfall_code = original_brk_cusip) EXCEPT TO_PRODUCT_BANKS (banks of to_product_cusip via the 30 agile product numbers), then wpb_id by bank_id"
+  },
+  {
+   "target": "<schema>.waterfall_customer_opt_out_bank.opt_out_date",
+   "type": "constant",
+   "sources": [],
+   "expr": "CURRENT_DATE"
+  }
+ ]
+}

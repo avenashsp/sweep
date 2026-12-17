@@ -1,0 +1,69 @@
+{
+ "model": "dm03_waterfall",
+ "note": "Inserts one (waterfall_code, broker_id) pair per fixed CUSIP (SF8888629, SF0000111, FT8888629, FT8888108, FT8888110, FT8888115, FT8888116) from the product-info staging views of 7 schemas.",
+ "documented_from": "DM03_waterfall.py",
+ "also_reads": [],
+ "audit_for": [
+  "bcs.waterfall"
+ ],
+ "columns": [
+  {
+   "target": "bcs.waterfall.waterfall_code",
+   "type": "copy",
+   "sources": [
+    "<schema>.stg_product_info_rec_type4_v.prdct_cusip"
+   ],
+   "expr": "s.prdct_cusip"
+  },
+  {
+   "target": "bcs.waterfall.broker_id",
+   "type": "derived",
+   "sources": [
+    "bcs.broker.brokerid",
+    "bcs.broker.brokername",
+    "<schema>.stg_product_info_rec_type4_v.prdct_cusip"
+   ],
+   "expr": "CASE on the cusip: SF8888629 / SF0000111 -> UMB Corporate Trust, FT8888629 -> Empower, FT8888108 -> Edelman, FT8888110 -> Brex, FT8888115 -> LPL, FT8888116 -> Access Alternative Investments; the value is brokerid looked up in bcs.broker by brokername"
+  },
+  {
+   "target": "bcs.waterfall.product_id",
+   "type": "constant",
+   "sources": [],
+   "expr": "2"
+  },
+  {
+   "target": "bcs.waterfall.description",
+   "type": "copy",
+   "sources": [
+    "<schema>.stg_product_info_rec_type4_v.prgbnk_processor_no1"
+   ],
+   "expr": "s.prgbnk_processor_no1"
+  },
+  {
+   "target": "bcs.waterfall.static_waterfall",
+   "type": "derived",
+   "sources": [
+    "<schema>.stg_product_info_rec_type4_v.prdct_overall_priority_ind"
+   ],
+   "expr": "CASE prdct_overall_priority_ind: 'Y' -> 'N', 'N' -> 'Y', else NULL"
+  },
+  {
+   "target": "bcs.waterfall.withdrawal_logic",
+   "type": "constant",
+   "sources": [],
+   "expr": "'FILO'"
+  },
+  {
+   "target": "bcs.waterfall.is_active",
+   "type": "constant",
+   "sources": [],
+   "expr": "'TRUE'"
+  },
+  {
+   "target": "bcs.waterfall.secondary_broker_id",
+   "type": "constant",
+   "sources": [],
+   "expr": "NULL on insert; post-load UPDATE sets 111 for waterfall_code SF0000111 and SF8888629"
+  }
+ ]
+}

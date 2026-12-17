@@ -92,6 +92,7 @@ input[type=checkbox][data-flag="--force-truncate"]:checked,input[type=checkbox][
 input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag="--reload"]:checked,input[type=checkbox][data-flag="--fast-bulk"]:checked,input[type=checkbox]#dm-full:checked{background:var(--warn);border-color:var(--warn)}
 label.f:has(input[data-flag="--force-truncate"]:checked),label.f:has(input[data-flag="--allow-ddl"]:checked){color:var(--err)}
 label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--reload"]:checked),label.f:has(input[data-flag="--fast-bulk"]:checked),label.f:has(#dm-full:checked){color:var(--warn)}
+.sgbox{position:fixed;z-index:60;display:none;max-height:340px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}.sgi{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;cursor:pointer}.sgi.on,.sgi:hover{background:var(--line)}.sgi.off{opacity:.5}.sgn,.sgf{padding:6px 10px;color:var(--mut);font-size:12px}.sgf{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.sgf a{cursor:pointer;color:var(--run);white-space:nowrap}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}.pager .mut{margin-right:auto}
@@ -416,6 +417,78 @@ function drawGraph(el, g, opts = {}) {
   };
   render();
 }
+
+/* ---- column-level lineage (curated mappings from data_models/lineage/*.lineage.json) ---- */
+let CLS = { data: null, table: "", dir: "both", q: "", schema: "", stale: null };
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const tMatch = (pat, name) => pat === name || (pat.includes("<schema>") && new RegExp("^" + reEsc(pat).replace("<schema>", "[a-z0-9_]+") + "$", "i").test(name));
+const tOf = id => id.slice(0, id.lastIndexOf(".")), cOf = id => id.slice(id.lastIndexOf(".") + 1);
+const CL_COL = { key: "var(--run)", copy: "var(--s)", derived: "var(--gb)", constant: "var(--mut)", audit: "var(--mut)", source: "var(--b)" };
+function colModel(d) {
+  const ent = {}, edges = [], nodes = {};
+  d.models.forEach(m => m.columns.forEach(c => {
+    ent[c.target] = Object.assign({ model: m.file }, c);
+    nodes[c.target] = 1;
+    c.sources.forEach(sr => { nodes[sr] = 1; edges.push([sr, c.target]); });
+  }));
+  const depth = {}, seen = {}, dep = id => { if (depth[id] !== undefined) return depth[id]; if (seen[id]) return 0; seen[id] = 1; let m = 0; edges.forEach(e => { if (e[1] === id) m = Math.max(m, dep(e[0]) + 1); }); return (depth[id] = (m === 0 && ent[id]) ? 1 : m); };
+  Object.keys(nodes).forEach(dep);
+  return { ent, edges, ids: Object.keys(nodes), depth };
+}
+function colGraph(cm, table, dir, qs) {
+  const q = qs.trim().toLowerCase();
+  const seeds = cm.ids.filter(id => (!table || tOf(id) === table) && (!q || cOf(id).toLowerCase().includes(q) || (!table && id.toLowerCase().includes(q))));
+  const keep = new Set(seeds), walk = (a, b) => { const st = seeds.slice(); while (st.length) { const x = st.pop(); cm.edges.forEach(e => { if (e[a] === x && !keep.has(e[b])) { keep.add(e[b]); st.push(e[b]); } }); } };
+  if (dir !== "down") walk(1, 0); if (dir !== "up") walk(0, 1);
+  const nodes = {}, bad = CLS.stale || {};
+  [...keep].forEach(id => { const e = cm.ent[id], st = bad[id];
+    nodes[id] = { id, label: cOf(id), sub: tOf(id), col: cm.depth[id] || 0, c: st === "missing" ? "var(--err)" : CL_COL[e ? e.type : "source"], kind: "col", ent: e || null, ref: id, stale: st }; });
+  const edges = cm.edges.filter(e => keep.has(e[0]) && keep.has(e[1]));
+  return { nodes, edges, label: c => (c === 0 ? "Source columns" : "Level " + c), seeds };
+}
+async function colView() {
+  const host = $("#cl-g"); if (!host) return;
+  if (!CLS.data) { host.innerHTML = '<span class="mut">Loading…</span>'; try { CLS.data = await api("/api/lineage"); } catch (e) { host.innerHTML = `<span class="err">⚠ ${esc(e.message)}</span>`; return; } if (CLS.data.error) { host.innerHTML = `<span class="err">⚠ ${esc(CLS.data.error)}</span>`; return; } render(); return; }
+  const cm = colModel(CLS.data), g = colGraph(cm, CLS.table, CLS.dir, CLS.q), info = $("#dm-info");
+  const show = n => { if (!info) return; if (!n) { info.innerHTML = ""; return; } const e = n.ent;
+    info.innerHTML = `<div class="card"><h3>${esc(n.ref)}</h3>${e ? `<table><tr><td class="mut">Type</td><td><span class="pill">${esc(e.type)}</span></td></tr><tr><td class="mut">Model</td><td class="mono">${esc(e.model)}</td></tr><tr><td class="mut">Built from</td><td class="mono">${esc(e.sources.join(", ") || "— (no source column)")}</td></tr><tr><td class="mut">Rule</td><td>${esc(e.expr)}</td></tr></table>` : '<span class="mut">Source column — read by a model; it is not written by any model.</span>'}</div>`; };
+  if (!g.seeds.length) host.innerHTML = '<span class="mut">Choose a table (or type part of a column name) to see where its columns come from and what they feed.</span>';
+  else drawGraph(host, g, { onSelect: show });
+  const rows = Object.values(cm.ent).filter(e => (!CLS.table || tOf(e.target) === CLS.table) && (!CLS.q || cOf(e.target).toLowerCase().includes(CLS.q.toLowerCase())));
+  const mp = $("#cl-map"); if (mp) mp.innerHTML = rows.length ? `<table><tr><th>Column</th><th>Type</th><th>Built from</th><th>Rule</th><th>Model</th>${CLS.stale ? "<th>In database</th>" : ""}</tr>${rows.map(e => `<tr><td class="mono">${esc(tOf(e.target) === CLS.table ? cOf(e.target) : e.target)}</td><td><span class="pill">${esc(e.type)}</span></td><td class="mono" style="max-width:340px;overflow-wrap:anywhere">${esc(e.sources.join(", ") || "—")}</td><td style="max-width:420px;overflow-wrap:anywhere">${esc(e.expr)}</td><td class="mono mut">${esc(e.model)}</td>${CLS.stale ? `<td>${CLS.stale[e.target] === "missing" ? '<span class="pill err">missing</span>' : CLS.stale[e.target] === "skip" ? '<span class="mut">not checked</span>' : '<span class="pill ok">✓</span>'}</td>` : ""}</tr>`).join("")}</table>` : '<span class="mut">No mapped columns for this selection.</span>';
+}
+async function colCheck() {
+  const msg = $("#cl-msg"), cm = colModel(CLS.data), pick = CLS.table ? cm.ids.filter(id => tOf(id) === CLS.table) : cm.ids;
+  const conc = t => t.includes("<schema>") ? (CLS.schema ? t.replace("<schema>", CLS.schema.trim().toLowerCase()) : null) : t, tabs = new Set(), map = {};
+  pick.forEach(id => { const t = conc(tOf(id)); if (t && !/[{(]/.test(cOf(id))) { tabs.add(t); map[id] = t; } });
+  if (!tabs.size) { msg.textContent = "Nothing to check: tables with <schema> need a schema typed in the Schema box."; return; }
+  msg.textContent = "Checking silver…";
+  const r = await api(`/api/columns?layer=silver&tables=${encodeURIComponent([...tabs].slice(0, 200).join(","))}`);
+  if (r.error) { msg.textContent = "⚠ " + r.error; return; }
+  const st = {}; let bad = 0;
+  pick.forEach(id => { const t = map[id]; if (!t) { st[id] = "skip"; return; } const have = r.tables[t]; if (!have || !have.length) { st[id] = "missing"; bad++; } else st[id] = have.includes(cOf(id).toLowerCase()) ? "ok" : (bad++, "missing"); });
+  CLS.stale = st; msg.innerHTML = bad ? `<span class="warn">⚠ ${bad} mapped column(s) not found in silver — the mapping may be out of date.</span>` : '<span class="ok">✓ every checked column exists in silver.</span>';
+  colView();
+}
+function colTab() {
+  if (CLS.data) { const cm = colModel(CLS.data); var tabs = [...new Set(Object.values(cm.ent).map(e => tOf(e.target)).concat(cm.ids.map(tOf)))].sort(); } else tabs = [];
+  const miss = CLS.data && CLS.data.missing.length ? `<p class="mut" style="margin-top:8px">No column mapping yet for: ${esc(CLS.data.missing.join(", "))}</p>` : "";
+  setTimeout(() => {
+    const on = (id, ev, fn) => { const e = $(id); if (e) e[ev] = fn; };
+    on("#cl-t", "onchange", e => { CLS.table = e.target.value; CLS.stale = null; colView(); });
+    on("#cl-d", "onchange", e => { CLS.dir = e.target.value; colView(); });
+    on("#cl-q", "oninput", e => { CLS.q = e.target.value; colView(); });
+    on("#cl-s", "oninput", e => { CLS.schema = e.target.value; });
+    on("#cl-chk", "onclick", colCheck);
+    colView();
+  }, 0);
+  return `<div class="card"><h3>Column lineage <span class="mut" style="text-transform:none">documented mapping read from the model scripts (data_models/lineage) · hover to highlight, click to focus</span></h3>
+  <div class="toolbar"><select id="cl-t" style="min-width:300px"><option value="">— choose a table —</option>${tabs.map(t => `<option ${t === CLS.table ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+  <select id="cl-d"><option value="both" ${CLS.dir === "both" ? "selected" : ""}>upstream + downstream</option><option value="up" ${CLS.dir === "up" ? "selected" : ""}>upstream only (where it comes from)</option><option value="down" ${CLS.dir === "down" ? "selected" : ""}>downstream only (what it feeds)</option></select>
+  <input id="cl-q" placeholder="🔍 column name…" value="${esc(CLS.q)}" style="width:170px"><input id="cl-s" data-suggest="schema" placeholder="Schema (for &lt;schema&gt; tables)" value="${esc(CLS.schema)}" style="width:210px"><button class="btn g" id="cl-chk" style="width:auto">Check against database</button><span id="cl-msg" class="mut"></span></div>
+  <div id="cl-g"></div><div class="mut" style="font-size:12px;margin-top:8px">Colour: <span style="color:var(--run)">■</span> key · <span style="color:var(--s)">■</span> copied · <span style="color:var(--gb)">■</span> derived · <span style="color:var(--mut)">■</span> constant / audit · <span style="color:var(--b)">■</span> source column · <span style="color:var(--err)">■</span> not found in silver</div>${miss}</div>
+  <div id="dm-info"></div><div class="card" id="cl-wrap"><h3>Mapping table<input data-filter="#cl-wrap" placeholder="🔍 filter rows…" style="float:right;width:200px;margin-top:-4px"></h3><div id="cl-map"></div></div>`;
+}
 let DMS = { tab: "graph" };
 V.models = async () => {
   const d = await api("/api/models"); if (d.error) return err(d);
@@ -427,7 +500,8 @@ V.models = async () => {
     const [s, t] = n.table.split("."); if (!t) { box.innerHTML = ""; return; }
     box.innerHTML = `<div class="card"><h3>${esc(n.table)} · ${esc(n.layer)}</h3><span class="mut">Loading columns…</span></div>`;
     try { const x = await api(`/api/tables/detail?layer=${n.layer}&schema=${encodeURIComponent(s)}&table=${encodeURIComponent(t)}`);
-      box.innerHTML = `<div class="card"><h3>${esc(n.table)} <span class="mut" style="text-transform:none">columns in ${esc(n.layer)} · ${esc(n.sub)}</span></h3>${Array.isArray(x.columns) && x.columns.length ? `<table><tr><th>Column</th><th>Type</th><th>Null</th></tr>${x.columns.map(c => `<tr><td class="mono">${esc(c.name)}${(x.pk || []).includes(c.name) ? ' <span class="pill ok">PK</span>' : ""}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table>` : `<span class="mut">${esc((x.columns && x.columns.error) || "No columns found in this layer.")}</span>`}</div>`;
+      box.innerHTML = `<div class="card"><h3>${esc(n.table)} <span class="mut" style="text-transform:none">columns in ${esc(n.layer)} · ${esc(n.sub)}</span> <button class="btn g" data-tocol style="float:right;margin-top:-4px">Show column lineage →</button></h3>${Array.isArray(x.columns) && x.columns.length ? `<table><tr><th>Column</th><th>Type</th><th>Null</th></tr>${x.columns.map(c => `<tr><td class="mono">${esc(c.name)}${(x.pk || []).includes(c.name) ? ' <span class="pill ok">PK</span>' : ""}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table>` : `<span class="mut">${esc((x.columns && x.columns.error) || "No columns found in this layer.")}</span>`}</div>`;
+      const tc = box.querySelector("[data-tocol]"); if (tc) tc.onclick = async () => { CLS.data = CLS.data || await api("/api/lineage"); const cm = colModel(CLS.data), all = [...new Set(cm.ids.map(tOf))]; const hit = all.find(t => tMatch(t, n.table)); CLS.table = hit || ""; CLS.q = ""; CLS.stale = null; if (hit && hit.includes("<schema>")) CLS.schema = n.table.split(".")[0]; DMS.tab = "columns"; render(); };
     } catch (e) { box.innerHTML = `<div class="card err">⚠ ${esc(e.message)}</div>`; }
   };
   setTimeout(async () => {
@@ -438,9 +512,9 @@ V.models = async () => {
     if (DMS.tab === "lineage") { host.innerHTML = '<span class="mut">Loading lineage…</span>'; try { OVD = OVD || await api("/api/overview_tables"); ov = { map: {} }; OVD.tables.forEach(t => { ov.map[t.schema + "." + t.table] = t; }); } catch (e) { ov = null; } }
     drawGraph(host, buildGraph(M, DMS.tab === "lineage" ? "lineage" : "deps", ov), { onSelect: info });
   }, 0);
-  const tabs = [["graph", "Models & dependency graph"], ["lineage", "Lineage"]];
+  const tabs = [["graph", "Models & dependency graph"], ["lineage", "Lineage"], ["columns", "Column lineage"]];
   const legend = '<div class="mut" style="font-size:12px;margin-top:8px">Border colour: <span style="color:var(--b)">■</span> bronze · <span style="color:var(--s)">■</span> silver · <span style="color:var(--gb)">■</span> gold backup · <span style="color:var(--g)">■</span> gold · <span style="color:var(--err)">■</span> missing in that layer · models: <span class="ok">■</span> ok <span class="err">■</span> failed <span class="run">■</span> running</div>';
-  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>` + (DMS.tab === "lineage"
+  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>` + (DMS.tab === "columns" ? colTab() : DMS.tab === "lineage"
     ? `<div class="card"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold backup → gold · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`
     : `<div class="row"><div class="card" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">tables → models → tables (run in silver)</span></h3><div id="dm-g"></div></div>
   <div class="card" id="md-wrap"><h3>Models<input data-filter="#md-wrap" placeholder="🔍 filter models…" style="float:right;width:200px;margin-top:-4px"></h3><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
@@ -699,6 +773,54 @@ function applyFilter(t) {
   const q = t.value.toLowerCase();
   document.querySelectorAll(t.dataset.filter + " tr").forEach(tr => { if (tr.querySelector("th")) return; tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none"; });
 }
+
+/* ---- name suggestions: tables / schemas parsed from the Oracle SQL dump and the VSAM mapping sheet ---- */
+let NAMES = null, SG = { el: null, box: null, items: [], i: -1 };
+const sgKind = el => {
+  if (!el || el.tagName !== "INPUT" || (el.type && el.type !== "text" && el.type !== "search")) return null;
+  const d = el.dataset || {};
+  if (d.suggest) return d.suggest;
+  if (el.id === "ov-q" || el.id === "tb-q") return "qname";
+  if (d.flag) return /^--(tables|exclude-tables|exclude)$/.test(d.flag) ? "tables" : /^--(schemas|schema|owners)$/.test(d.flag) ? "schemas" : null;
+  if (d.f) return d.f === "schema" ? "schema" : d.f === "table" ? "table" : null;
+  return null;
+};
+async function sgLoad(force) { if (force || !NAMES) { try { NAMES = await api("/api/names" + (force ? "?refresh=1" : "")); } catch (e) { NAMES = { schemas: [], tables: [], notes: [e.message], sources: {} }; } } return NAMES; }
+function sgClose() { if (SG.box) SG.box.style.display = "none"; SG.i = -1; SG.items = []; }
+function sgAccept(it) {
+  const el = SG.el, multi = /^(tables|schemas)$/.test(sgKind(el) || ""), v = el.value, k = multi ? v.lastIndexOf(",") : -1;
+  el.value = (k >= 0 ? v.slice(0, k + 1) + " " : "") + it.name + (multi ? ", " : "");
+  sgClose(); el.dispatchEvent(new Event("input", { bubbles: true })); el.focus();
+}
+async function sgShow(el) {
+  const kind = sgKind(el); if (!kind) return; SG.el = el;
+  const nm = await sgLoad(false), multi = /^(tables|schemas)$/.test(kind), v = el.value, tok = (multi ? v.slice(v.lastIndexOf(",") + 1) : v).trim().toLowerCase();
+  const list = /schema/.test(kind) ? nm.schemas : nm.tables;
+  const hit = list.filter(x => !tok || x.name.includes(tok)).sort((a, b) => (b.active - a.active) || ((b.name.startsWith(tok) ? 1 : 0) - (a.name.startsWith(tok) ? 1 : 0)) || a.name.localeCompare(b.name)).slice(0, 12);
+  if (!SG.box) { SG.box = document.createElement("div"); SG.box.className = "sgbox"; document.body.appendChild(SG.box); }
+  SG.items = hit; SG.i = hit.length ? 0 : -1;
+  const r = el.getBoundingClientRect(), b = SG.box;
+  b.style.cssText = `display:block;left:${Math.max(4, r.left)}px;top:${r.bottom + 2}px;min-width:${Math.max(260, r.width)}px`;
+  const src = Object.entries(nm.sources || {}).map(([k, f]) => k + ": " + f).join(" · ");
+  b.innerHTML = (hit.length ? hit.map((x, i) => `<div class="sgi${i === SG.i ? " on" : ""}${x.active ? "" : " off"}" data-i="${i}"><span class="mono">${esc(x.name)}</span><span class="pill">${esc(x.src)}${x.active ? "" : " · inactive"}</span></div>`).join("") : `<div class="sgn">${tok ? "No match for “" + esc(tok) + "”" : "No names available"}</div>`)
+    + `<div class="sgf">${esc((nm.notes || []).join(" · ") || src || "")}<a data-sgr>↻ refresh</a></div>`;
+}
+document.addEventListener("focusin", e => { if (sgKind(e.target)) sgShow(e.target); });
+document.addEventListener("input", e => { if (e.isTrusted && sgKind(e.target)) sgShow(e.target); });
+document.addEventListener("keydown", e => {
+  if (!SG.box || SG.box.style.display === "none" || e.target !== SG.el) return;
+  const mv = d => { SG.i = (SG.i + d + SG.items.length) % SG.items.length; SG.box.querySelectorAll(".sgi").forEach((x, i) => x.classList.toggle("on", i === SG.i)); const on = SG.box.querySelector(".sgi.on"); if (on) on.scrollIntoView({ block: "nearest" }); };
+  if (e.key === "Escape") { sgClose(); return; }
+  if (!SG.items.length) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); mv(1); } else if (e.key === "ArrowUp") { e.preventDefault(); mv(-1); }
+  else if (e.key === "Enter" || e.key === "Tab") { if (SG.i >= 0) { e.preventDefault(); sgAccept(SG.items[SG.i]); } }
+});
+document.addEventListener("mousedown", e => {
+  const t = e.target;
+  if (t.closest && t.closest(".sgbox")) { e.preventDefault(); const it = t.closest(".sgi"); if (it) sgAccept(SG.items[+it.dataset.i]); else if (t.matches("[data-sgr]")) sgLoad(true).then(() => sgShow(SG.el)); return; }
+  if (t !== SG.el) sgClose();
+});
+window.addEventListener("scroll", e => { if (!e.target.closest || !e.target.closest(".sgbox")) sgClose(); }, true);
 document.addEventListener("input", e => { const t = e.target; if (t.dataset && t.dataset.filter) { FILT[t.dataset.filter] = t.value; applyFilter(t); } });
 
 async function render(quiet) {
@@ -1192,6 +1314,247 @@ def models():
     for m in found:
         m["last"] = last.get(m["name"])
     return {"models": found, "runs_error": runs.get("error") if isinstance(runs, dict) else None}
+
+
+# ---------------------------------------------------------------- column lineage (curated mapping files) and name suggestions
+LINEAGE_DIR = BASE_DIR / "data_models" / "lineage"
+LINEAGE_TYPES = ("copy", "derived", "constant", "key", "audit")
+AUDIT_COLS = ("createdby", "createddate", "modifiedby", "modifieddate", "createddate_m", "createdby_m")
+_COLREF = re.compile(r"^[<>\w{}\-$()./]+$")
+
+
+def lineage_load():
+    """Reads data_models/lineage/*.lineage.json (documented column mappings, written from the model scripts)."""
+    out, problems = {}, []
+    for p in sorted(LINEAGE_DIR.glob("*.lineage.json")) if LINEAGE_DIR.is_dir() else []:
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+            cols = []
+            for c in d.get("columns", []):
+                if c.get("type") not in LINEAGE_TYPES or not c.get("target"):
+                    raise ValueError(f"bad column entry {c.get('target')!r}")
+                cols.append({"target": str(c["target"]), "type": c["type"], "sources": [str(x) for x in c.get("sources", [])], "expr": str(c.get("expr", ""))})
+            for t in d.get("audit_for", []):
+                for a in AUDIT_COLS:
+                    cols.append({"target": f"{t}.{a}", "type": "audit", "sources": [], "expr": "_dm_support / sweep_audit"})
+            out[p.name[:-len(".lineage.json")]] = {"model": d.get("model", ""), "note": d.get("note", ""), "also_reads": d.get("also_reads", []), "columns": cols}
+        except (OSError, ValueError) as e:
+            problems.append(f"{p.name}: {e}")
+    return out, problems
+
+
+def lineage():
+    maps, problems = lineage_load()
+    found = [m["file"][:-3] for m in models().get("models", [])] if not STATE["demo"] else sorted(maps)
+    return {"models": [{"file": k, **v} for k, v in maps.items()], "missing": [f for f in found if f not in maps], "problems": problems}
+
+
+def demo_lineage():
+    return lineage()
+
+
+_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,62}$")
+
+
+def columns_info(layer, tables):
+    """Real column names (information_schema) of schema.table pairs, to flag mapped columns that do not exist."""
+    pairs = []
+    for t in str(tables).split(",")[:200]:
+        sc, _, tb = t.strip().partition(".")
+        if _IDENT.match(sc) and _IDENT.match(tb):
+            pairs.append((sc.lower(), tb.lower()))
+    if not pairs:
+        return {"tables": {}}
+    cond = " OR ".join(f"(lower(table_schema)='{a}' AND lower(table_name)='{b}')" for a, b in pairs)
+    rows = _ro(layer, f"SELECT lower(table_schema) AS s, lower(table_name) AS t, lower(column_name) AS c FROM information_schema.columns WHERE {cond}")
+    out = {f"{a}.{b}": [] for a, b in pairs}
+    for r in rows:
+        out.setdefault(f"{r['s']}.{r['t']}", []).append(r["c"])
+    return {"tables": out}
+
+
+def demo_columns_info(layer, tables):
+    maps, _ = lineage_load()
+    out = {}
+    for m in maps.values():
+        for c in m["columns"]:
+            refs = [c["target"]] + c["sources"]
+            for r in refs:
+                r = r.replace("<schema>", "bss01104")
+                if "{" in r or "(" in r:
+                    continue
+                t, _, col = r.rpartition(".")
+                if t and col != "capacity_percent_high_limit":      # one deliberately missing column, to show the stale marker
+                    out.setdefault(t, []).append(col)
+    want = {x.strip().lower() for x in str(tables).split(",")}
+    return {"tables": {k: v for k, v in out.items() if k in want}}
+
+
+def _xlsx_rows(path, sheet):
+    """Minimal standard-library .xlsx reader: rows of one sheet as lists of strings."""
+    import zipfile
+    from xml.etree import ElementTree as ET
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    with zipfile.ZipFile(path) as z:
+        sst = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns):
+                sst.append("".join(t.text or "" for t in si.iter("{%s}t" % ns["m"])))
+        wb = ET.fromstring(z.read("xl/workbook.xml"))
+        rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+        target = None
+        for sh in wb.find("m:sheets", ns):
+            if sh.get("name", "").strip().lower() == sheet.lower():
+                target = rels.get(sh.get(rel))
+        if not target:
+            return []
+        target = target.lstrip("/")
+        target = target if target.startswith("xl/") else "xl/" + target
+        rows = []
+        for row in ET.fromstring(z.read(target)).iter("{%s}row" % ns["m"]):
+            cells = {}
+            for c in row.findall("m:c", ns):
+                ref = re.match(r"([A-Z]+)", c.get("r", "A"))
+                idx = 0
+                for ch in ref.group(1):
+                    idx = idx * 26 + ord(ch) - 64
+                v = c.find("m:v", ns)
+                if c.get("t") == "s" and v is not None:
+                    val = sst[int(v.text)]
+                elif c.get("t") == "inlineStr":
+                    val = "".join(t.text or "" for t in c.iter("{%s}t" % ns["m"]))
+                else:
+                    val = v.text if v is not None and v.text else ""
+                cells[idx - 1] = val.strip()
+            if cells:
+                rows.append([cells.get(i, "") for i in range(max(cells) + 1)])
+        return rows
+
+
+_NAMES_CACHE = {}
+_CT_RE = re.compile(r"CREATE\s+(?:GLOBAL\s+TEMPORARY\s+)?TABLE\s+(?:\"?(\w+)\"?\s*\.\s*)?\"?(\w+)\"?", re.I)
+_CONN_RE = re.compile(r"^\s*--\s*CONNECT\s+\"?(\w+)\"?", re.I | re.M)
+
+
+def _oracle_dump_path():
+    try:
+        from engine.core.sweep_common import find_oracle_dump
+        p = find_oracle_dump()
+        if p:
+            return Path(p)
+    except Exception:       # noqa: BLE001
+        pass
+    d = BASE_DIR / "track_oracle" / "inputs"
+    for pat in ("oracle_master_ddl.sql", "*.sql", "*.ddl", "*.txt"):
+        for f in sorted(d.glob(pat)) if d.is_dir() else []:
+            return f
+    return None
+
+
+def _vsam_sheet_path():
+    p = os.environ.get("VSAM_MASTER_MAPPING")
+    if p and Path(p).is_file():
+        return Path(p)
+    c = BASE_DIR / "track_vsam" / "inputs" / "vsam_master_mapping.xlsx"
+    if c.is_file():
+        return c
+    for f in BASE_DIR.rglob("vsam_master_mapping.xlsx"):
+        return f
+    return None
+
+
+def _cached(path, fn):
+    key = str(path)
+    mt = path.stat().st_mtime
+    hit = _NAMES_CACHE.get(key)
+    if hit and hit[0] == mt:
+        return hit[1]
+    val = fn(path)
+    _NAMES_CACHE[key] = (mt, val)
+    return val
+
+
+def _parse_dump(path):
+    text = path.read_text(encoding="utf-8", errors="replace")
+    pairs, owner = set(), ""
+    pos = [(m.start(), m.group(1)) for m in _CONN_RE.finditer(text)]
+    for m in _CT_RE.finditer(text):
+        owner = m.group(1) or next((o for st, o in reversed(pos) if st < m.start()), "")
+        pairs.add((owner.lower(), m.group(2).lower()))
+    return sorted(pairs)
+
+
+def _parse_sheet(path):
+    sch = []
+    rows = _xlsx_rows(path, "schema_mapping")
+    if rows:
+        h = [c.lower() for c in rows[0]]
+        i = h.index("schemaname") if "schemaname" in h else 0
+        st = h.index("status") if "status" in h else -1
+        for r in rows[1:]:
+            if len(r) > i and r[i]:
+                sch.append((r[i].lower(), not (st >= 0 and len(r) > st and r[st].strip().lower().startswith("inact"))))
+    tbl = []
+    rows = _xlsx_rows(path, "copybook_mapping")
+    if rows:
+        h = [c.lower() for c in rows[0]]
+        i = h.index("postgres_tablename") if "postgres_tablename" in h else -1
+        if i >= 0:
+            tbl = sorted({r[i].lower() for r in rows[1:] if len(r) > i and r[i]})
+    return sch, tbl
+
+
+def names(refresh=False):
+    """Schema and table names for the autocomplete fields, parsed from the Oracle SQL dump and the VSAM mapping sheet."""
+    if refresh:
+        _NAMES_CACHE.clear()
+    out = {"schemas": [], "tables": [], "notes": [], "sources": {}}
+    sc, tb = {}, {}
+    dump = _oracle_dump_path()
+    if dump and dump.is_file():
+        try:
+            pairs = _cached(dump, _parse_dump)
+            out["sources"]["oracle"] = dump.name
+            for o, t in pairs:
+                if o:
+                    sc.setdefault(o, {"name": o, "src": "Oracle", "active": True})
+                    tb.setdefault(f"{o}.{t}", {"name": f"{o}.{t}", "src": "Oracle", "active": True})
+                tb.setdefault(t, {"name": t, "src": "Oracle", "active": True})
+        except OSError as e:
+            out["notes"].append(f"Oracle dump unreadable: {e}")
+    else:
+        out["notes"].append("Oracle SQL dump not found (expected track_oracle/inputs/oracle_master_ddl.sql)")
+    sheet = _vsam_sheet_path()
+    if sheet:
+        try:
+            schemas, tables = _cached(sheet, _parse_sheet)
+            out["sources"]["vsam"] = sheet.name
+            for s, act in schemas:
+                sc.setdefault(s, {"name": s, "src": "VSAM", "active": act})
+            for t in tables:
+                tb.setdefault(t, {"name": t, "src": "VSAM", "active": True})
+                for s, act in schemas:
+                    tb.setdefault(f"{s}.{t}", {"name": f"{s}.{t}", "src": "VSAM", "active": act})
+        except Exception as e:      # noqa: BLE001 - a damaged sheet must not break the page
+            out["notes"].append(f"VSAM mapping sheet unreadable: {str(e)[:120]}")
+    else:
+        out["notes"].append("VSAM mapping sheet not found (expected track_vsam/inputs/vsam_master_mapping.xlsx)")
+    out["schemas"] = sorted(sc.values(), key=lambda x: x["name"])
+    out["tables"] = sorted(tb.values(), key=lambda x: x["name"])
+    return out
+
+
+def demo_names(refresh=False):
+    sc = [("bss01001", "Oracle", True), ("bss01104", "Oracle", True), ("bss01105", "Oracle", True), ("bss01108", "Oracle", True), ("bcs", "Oracle", True),
+          ("fintec", "VSAM", True), ("brokerx", "VSAM", True), ("legacyco", "VSAM", False)]
+    tb = ["cusip", "bank", "waterfall", "waterfall_customer", "investoraccount", "ledger_config", "program_bank_rate", "account_hist", "txn", "ledger_entry"]
+    vt = ["vs_master_account", "vs_txn_detail", "vs_balance_snap"]
+    t = [{"name": x, "src": "Oracle", "active": True} for x in tb] + [{"name": x, "src": "VSAM", "active": True} for x in vt]
+    for s, src, act in sc:
+        for x in (tb if src == "Oracle" else vt):
+            t.append({"name": f"{s}.{x}", "src": src, "active": act})
+    return {"schemas": [{"name": s, "src": src, "active": a} for s, src, a in sc], "tables": sorted(t, key=lambda x: x["name"]), "notes": [], "sources": {"oracle": "oracle_master_ddl.sql (demo)", "vsam": "vsam_master_mapping.xlsx (demo)"}}
 
 
 # ---------------------------------------------------------------- validate / reports
@@ -2159,6 +2522,12 @@ def api_get(path, q, who):
             return env_view(one("file", "sweep.env"))
         except ValueError as e:
             raise HttpError(400, str(e))
+    if path == "/api/lineage":
+        return _read("lineage")
+    if path == "/api/columns":
+        return _read("columns_info", _qlayer(q), one("tables"))
+    if path == "/api/names":
+        return _read("names", one("refresh") == "1")
     if path == "/api/datasets":
         return _read("datasets_meta")
     for route, fn in (("/api/data", "data_page"), ("/api/loadtime", "loadtime"), ("/api/overview_tables", "overview_tables"), ("/api/count", "table_count"),

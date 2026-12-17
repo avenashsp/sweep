@@ -244,3 +244,100 @@ def test_models_chain_for_lineage_and_owners_alias(base):
     assert any(f["flag"] == "--owners" for f in get(base, "/api/spec").json()["fields"]["oracle extract"])      # API still accepts the alias
     t = get(base, "/api/overview_tables").json()["tables"]
     assert {f"{x['schema']}.{x['table']}" for x in t} >= {i for m in M for i in m["inputs"] + m["outputs"]}
+
+
+# ---------------------------------------------------------------- column lineage + name suggestions
+def _model_headers():
+    import ast
+    out = {}
+    for p in sorted((ui.BASE_DIR / "data_models").glob("DM*.py")):
+        for n in ast.parse(p.read_text(encoding="utf-8")).body:
+            if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SWEEP_MODEL" for t in n.targets):
+                out[p.stem] = ast.literal_eval(n.value)
+    return out
+
+
+def _tmatch(pat, name):
+    import re
+    return pat == name or ("<schema>" in pat and re.fullmatch(re.escape(pat).replace("<schema>", "[a-z0-9_]+").replace("\\<schema\\>", "[a-z0-9_]+"), name) is not None)
+
+
+def test_lineage_files_are_valid_and_match_model_headers():
+    maps, problems = ui.lineage_load()
+    heads = _model_headers()
+    assert problems == [] and set(maps) == set(heads), "every model needs a lineage file"
+    for stem, m in maps.items():
+        assert m["columns"], stem
+        outs = heads[stem]["outputs"]
+        for c in m["columns"]:
+            assert c["type"] in ui.LINEAGE_TYPES
+            t = c["target"].rpartition(".")[0]
+            assert any(_tmatch(t, o) or t == o for o in outs), f"{stem}: {c['target']} is not a declared output"
+        raw = json.loads((ui.LINEAGE_DIR / f"{stem}.lineage.json").read_text(encoding="utf-8"))
+        ins = set(heads[stem]["inputs"]) | set(outs) | set(raw.get("optional_inputs", []))     # optional_inputs: read only when the view exists
+        for c in m["columns"]:
+            for src in c["sources"]:
+                t = src.rpartition(".")[0]
+                if t.startswith("hogan_broker_map"):
+                    continue
+                assert any(_tmatch(t, i) or t == i for i in ins), f"{stem}: source {src} is not a declared input"
+
+
+def test_lineage_and_names_endpoints(base):
+    d = get(base, "/api/lineage").json()
+    assert len(d["models"]) == 11 and d["problems"] == []
+    dm1 = next(m for m in d["models"] if m["file"] == "DM01_cusip")
+    assert {"createdby", "modifieddate"} <= {c["target"].rpartition(".")[2] for c in dm1["columns"] if c["type"] == "audit"}
+    n = get(base, "/api/names").json()
+    assert any(x["name"] == "bss01104.cusip" and x["src"] == "Oracle" for x in n["tables"])
+    assert any(not x["active"] for x in n["schemas"])
+    c = get(base, "/api/columns?layer=silver&tables=bcs.program_bank_capacity").json()
+    assert "bank_capacity" in c["tables"]["bcs.program_bank_capacity"]
+    assert call(base, "/api/columns?layer=nope&tables=x.y", H).status_code == 400
+
+
+def test_columns_info_rejects_unsafe_identifiers(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ui, "_ro", lambda layer, sql, ms=30000: seen.append(sql) or [])
+    ui.columns_info("silver", "bcs.bank,x'; drop table y;--.z,ok.tab")
+    assert len(seen) == 1 and "drop" not in seen[0] and "'bcs'" in seen[0] and "'ok'" in seen[0]
+
+
+def _xlsx(path, sheets):
+    import zipfile
+    sst, rels, wbs, files = [], [], [], {}
+    for i, (name, rows) in enumerate(sheets.items(), 1):
+        body = ""
+        for r, row in enumerate(rows, 1):
+            cells = ""
+            for c, v in enumerate(row):
+                sst.append(v)
+                cells += f'<c r="{chr(65 + c)}{r}" t="s"><v>{len(sst) - 1}</v></c>'
+            body += f'<row r="{r}">{cells}</row>'
+        files[f"xl/worksheets/sheet{i}.xml"] = f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{body}</sheetData></worksheet>'
+        wbs.append(f'<sheet name="{name}" sheetId="{i}" r:id="rId{i}"/>')
+        rels.append(f'<Relationship Id="rId{i}" Target="worksheets/sheet{i}.xml"/>')
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("xl/workbook.xml", '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + "".join(wbs) + "</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels", "<Relationships>" + "".join(rels) + "</Relationships>")
+        z.writestr("xl/sharedStrings.xml", '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + "".join(f"<si><t>{v}</t></si>" for v in sst) + "</sst>")
+        for k, v in files.items():
+            z.writestr(k, v)
+
+
+def test_name_parsers_dump_and_sheet(tmp_path, monkeypatch):
+    dump = tmp_path / "dump.sql"
+    dump.write_text('-- CONNECT "BSS01001"\nCREATE TABLE BSS01001.ACCOUNT_HIST (A NUMBER);\nCREATE TABLE "BCS"."BANK" (B NUMBER);\nCREATE TABLE LONELY (C NUMBER);\n', encoding="utf-8")
+    assert ui._parse_dump(dump) == [("bcs", "bank"), ("bss01001", "account_hist"), ("bss01001", "lonely")]
+    x = tmp_path / "m.xlsx"
+    _xlsx(x, {"schema_mapping": [["schemaname", "sourcecompany", "status"], ["FINTEC", "F", "active"], ["OLDCO", "O", "inactive"]],
+              "copybook_mapping": [["filename", "postgres_tablename"], ["f1", "VS_MASTER"], ["f2", "vs_txn"]]})
+    assert ui._parse_sheet(x) == ([("fintec", True), ("oldco", False)], ["vs_master", "vs_txn"])
+    monkeypatch.setattr(ui, "_oracle_dump_path", lambda: dump)
+    monkeypatch.setattr(ui, "_vsam_sheet_path", lambda: x)
+    n = ui.names(refresh=True)
+    names = {t["name"]: t for t in n["tables"]}
+    assert "bss01001.account_hist" in names and "account_hist" in names and names["oldco.vs_txn"]["active"] is False and names["fintec.vs_master"]["src"] == "VSAM"
+    monkeypatch.setattr(ui, "_oracle_dump_path", lambda: None)
+    monkeypatch.setattr(ui, "_vsam_sheet_path", lambda: None)
+    assert len(ui.names(refresh=True)["notes"]) == 2
