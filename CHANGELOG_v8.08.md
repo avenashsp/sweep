@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.08] - 2026-12-17
+
+### Added (web UI)
+- **Manifests**: a MANIFESTS tab on Pipelines for `layers init-manifests`, `scan-models`, `accept-drafts` and `sync-manifests`.
+- **Reports & DDL** page: reports (xlsx as sheets, text files) and the generated pre-load, post-load and forward DDL, with filters, a chunked viewer and download (read-only, confined to the output folders).
+- **Logs on the Pipelines page** with no line limit (chunked, earlier / whole file, follow, search, download); the Logs & Jobs page is removed.
+
+### Changed (web UI)
+- **Pipelines**: the command is shown at the top; text boxes on the left, switches on the right; layer, object stage, schemas, tables, workers, exclude tables, S3 file and S3 file name come first, the rest alphabetically.
+- **Settings & Check**: commented-out / unset variables are folded into *More options* per section.
+
 ## [8.07] - 2026-12-17
 
 ### Added (web UI)

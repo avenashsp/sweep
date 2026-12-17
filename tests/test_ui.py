@@ -144,7 +144,8 @@ def test_static_assets_and_traversal(base):
 
 
 def test_log_and_report_paths_are_confined():
-    assert ui.log_tail("/etc/passwd") == {"error": "log file not allowed"}
+    assert ui.log_range({"file": "/etc/passwd"})["error"] == "log file not allowed"
+    assert ui.file_path("pre-oracle:../../../etc/passwd") is None and ui.file_path("nope:x.sql") is None and ui.file_path("fwd:../sweep.py") is None
     assert ui.report_path("../../etc/passwd") is None
 
 
@@ -341,3 +342,56 @@ def test_name_parsers_dump_and_sheet(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "_oracle_dump_path", lambda: None)
     monkeypatch.setattr(ui, "_vsam_sheet_path", lambda: None)
     assert len(ui.names(refresh=True)["notes"]) == 2
+
+
+# ---------------------------------------------------------------- manifests, unlimited log / file viewing, reports & DDL page
+def test_manifest_steps_build_and_have_no_gold_phrase():
+    assert ui.FLAG_SPEC["steps"]["layers"] == ["init-manifests", "scan-models", "accept-drafts", "sync-manifests"]
+    a, gold, mut, _ = ui.build("step", {"track": "layers", "step": "init-manifests", "values": {"--force": True}})
+    assert a == ["layers", "init-manifests", "--force"] and not gold
+    a, gold, _, _ = ui.build("step", {"track": "layers", "step": "sync-manifests", "values": {"--layer": "gold"}})
+    assert a == ["layers", "sync-manifests", "--layer", "gold"] and not gold
+    with pytest.raises(ui.ActionError):
+        ui.build("step", {"track": "layers", "step": "init-manifests", "values": {"--bogus": True}})
+
+
+def test_slice_range_has_no_line_limit_and_stitches():
+    data = ("h\u00e9llo w\u00f6rld\n" * 50000).encode()          # 750 kB, 50 000 lines
+    rd = lambda o, n: data[o:o + n]
+    whole = ui._slice_range(rd, len(data), 0, None)
+    assert whole["text"] == data.decode() and whole["text"].count("\n") == 50000
+    parts, pos = [], 0
+    while pos < len(data):
+        r = ui._slice_range(rd, len(data), pos, pos + 1000, cap=1000, exact=True)
+        parts.append(r["text"])
+        pos = r["end"] if r["end"] > pos else pos + 1
+    assert "".join(parts) == data.decode()
+    back = ui._slice_range(rd, len(data), 100, 5000)            # an unaligned start moves to the next line start
+    assert back["text"].startswith("h") and back["start"] >= 100
+
+
+def test_log_and_file_endpoints_demo(base):
+    r = get(base, "/api/logs?tail=1").json()
+    assert r["end"] == r["size"] and r["text"].count("\n") >= 4000
+    r2 = get(base, "/api/logs?start=1000&end=5000").json()
+    assert r2["start"] >= 1000 and r2["end"] == 5000 and r2["text"].startswith("07:")
+    f = get(base, "/api/files?group=pre&layer=silver").json()
+    assert f["total"] >= 2 and all(x["group"] == "pre" and x["layer"] == "silver" for x in f["rows"]) and f["counts"]["post"] >= 1
+    assert get(base, "/api/files?q=bcs_").json()["total"] >= 1
+    s = get(base, "/api/sheet?id=x&offset=500&limit=100").json()
+    assert s["offset"] == 500 and len(s["rows"]) == 100 and s["total"] > 1000
+    assert call(base, "/api/logs/download").status_code == 200 and call(base, "/api/files/download?id=x").status_code == 200
+
+
+def test_real_files_listing_and_confinement(tmp_path, monkeypatch):
+    root = tmp_path / "pre"
+    (root / "silver").mkdir(parents=True)
+    (root / "silver" / "a.sql").write_text("CREATE TABLE x.y ();\n" * 3)
+    (root / "secret.bin").write_bytes(b"\x00")
+    monkeypatch.setattr(ui, "_file_roots", lambda: {"pre-oracle": ("pre", "oracle", root)})
+    rows = ui.files_list({})["rows"]
+    assert [r["name"] for r in rows] == ["silver/a.sql"] and rows[0]["layer"] == "silver"
+    assert ui.file_path("pre-oracle:silver/a.sql") is not None
+    assert ui.file_path("pre-oracle:secret.bin") is None and ui.file_path("pre-oracle:../x.sql") is None
+    v = ui.file_view({"id": "pre-oracle:silver/a.sql", "tail": "1"})
+    assert v["text"].count("CREATE TABLE") == 3 and v["end"] == v["size"]
