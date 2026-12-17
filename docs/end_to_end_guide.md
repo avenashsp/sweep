@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.04)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.10)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -21,6 +21,7 @@ Contents
 14. Flag cheat sheet
 15. One-page checklists
 16. Where things are (folders, tables)
+17. The web UI (optional)
 
 ---
 
@@ -805,3 +806,31 @@ Control tables (in every layer's database):
 | `sweep_ctl.object_log` | every object (key, index, view...) a run looked at, with the outcome |
 | `sweep_delta."<schema>__<table>"` | the stored delta rows (removed by `promote --purge`) |
 | `sweep_stage` | big temporary staging tables (normally empty; `layers cleanup-stage` removes leftovers) |
+
+---
+
+## 17. The web UI (optional)
+
+Everything in this guide can also be started from a browser. The UI is one file, standard library only, nothing to install:
+
+```bash
+python3 sweep_ui.py                  # http://<host-ip>:8000 (listens on 0.0.0.0)
+python3 sweep_ui.py --host 127.0.0.1 # this host only (then use an SSH / SSM tunnel)
+python3 sweep_ui.py --demo           # sample data, no database, nothing is run
+```
+
+| Screen | Use it to |
+|---|---|
+| Command Center | see the state of all layers at a glance |
+| Pipelines | run Oracle / VSAM steps (forms show only the flags each step accepts, the command is shown and can be edited), the MANIFESTS tab, JOBS & LOGS with live logs |
+| Live Monitor | progress, speed, estimated time left, workers |
+| Promote & Chain | the delta x layer matrix; dry-run buttons on the left, buttons that write on the right |
+| Table Explorer / Data Overview | tables in all four layers side by side, row estimates, exact counts |
+| FE Files, Data Models | FE status per layer; model dependency graph and column lineage |
+| Validate & Reconcile, Reports & DDL | verdicts, Excel reports, generated and forward DDL |
+| Settings & Check | the pre-flight check as ticks and lights; editor for the env files |
+
+Rules: every button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job (so `status` and `monitor` see it); dry run is on by
+default; anything that writes to gold needs the typed confirmation `PROMOTE GOLD`; there is no login, so the network (security group) is the access
+control. Details: `docs/web_ui.md`.
+
