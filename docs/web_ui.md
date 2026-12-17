@@ -58,3 +58,11 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 - A timestamped backup `<file>.bak.<time>` is written before every save (the newest 30 are kept); the file is replaced atomically and keeps its permissions (new files: 600). A file changed by someone else since you opened it is refused (409).
 - Saving `sweep.env` also updates the UI process, because jobs the UI starts inherit its environment; jobs already running keep their old values. Layer files are read by a job when it runs with that layer.
 - The audit log records the file and the variable **names**, never the values. As the UI has no login, anyone who can reach the port can edit these files.
+
+## Layout, Pipelines, Promote, pre-flight pop-up and lineage
+
+- **☰** (top left) collapses the sidebar to icons and back; the choice is remembered. On a narrow window the menu slides in over the page.
+- **Pipelines** opens on step 1 of the chosen track. Run step / Run all steps are at the top right of the options card. Options are split in two columns: *Switches* and *Values*; the flag is printed under the topic. `--owners` is an alias of `--schemas` and is not shown.
+- **Promote & Chain**: the left panel holds the dry-run buttons, the right panel the buttons that write. Gold needs the typed confirmation as before.
+- **Settings & Check**: *Run check* opens a pop-up with the ticks and lights (Esc or Close to leave, Re-run to repeat).
+- **Data Models**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). The **Lineage** tab adds source, S3, bronze, silver, model output, gold backup and gold for every table the models use, with estimated row counts; a red border means the table is missing in that layer.

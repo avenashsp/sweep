@@ -58,7 +58,7 @@ STYLE_CSS = r'''
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:14px/1.45 Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;min-height:100vh}
 aside{width:220px;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;flex:none;position:sticky;top:0;height:100vh;overflow:auto}
-.logo{font-weight:800;font-size:18px;padding:4px 10px 16px}.logo span{color:var(--gb)}
+.logo{font-weight:800;font-size:18px;padding:4px 10px 16px}.logo .d{color:var(--gb)}
 .nav{display:flex;gap:10px;padding:9px 12px;border-radius:8px;color:var(--mut);margin-bottom:2px;cursor:pointer;text-decoration:none}
 .nav:hover{background:var(--hov)}.nav.on{background:var(--hov);color:var(--fg);font-weight:600}.nav i{font-style:normal;width:16px;text-align:center}
 main{flex:1;min-width:0}header{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:12px;position:sticky;top:0;background:var(--bg);z-index:5}
@@ -67,7 +67,7 @@ header h1{font-size:18px}.sp{flex:1}.content{padding:20px 24px;display:flex;flex
 .ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.run{color:var(--run)}.mut{color:var(--mut)}
 .pill.ok{background:var(--okbg)}.pill.err{background:var(--errbg)}.pill.warn{background:var(--warnbg)}.pill.run{background:var(--runbg)}
 .btn{padding:7px 14px;border-radius:7px;background:var(--btn);color:#fff;font-weight:600;border:0;cursor:pointer;font-size:13px}.btn.g{background:var(--card);color:var(--fg);border:1px solid var(--line)}.btn.d{background:#b62324}.btn:disabled{opacity:.45;cursor:not-allowed}
-.fgrid{display:grid;gap:10px}.frow{display:grid;grid-template-columns:210px 1fr;gap:12px;align-items:start;padding:6px 0;border-bottom:1px solid var(--line)}
+.fgrid{display:grid;gap:10px}
 .row{display:flex;gap:16px;flex-wrap:wrap}.row>*{flex:1;min-width:260px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
 .card h3{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin-bottom:12px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
 .kpi .v{font-size:28px;font-weight:700}.kpi .s{color:var(--mut);font-size:12px}
@@ -105,6 +105,19 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 .ck-run{display:flex;gap:10px;align-items:center;color:var(--mut)}.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--run);border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 .env-s{margin:16px 0 4px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.6px}.env-info{margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .env-row{display:grid;grid-template-columns:minmax(220px,1fr) 1.2fr 90px;gap:12px;align-items:center;padding:7px 4px;border-top:1px solid var(--line)}.env-row.dirty{background:var(--warnbg);border-radius:6px}
+
+aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf,body.mini #who{display:none}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
+#burger{padding:5px 11px;font-size:16px}
+@media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%);transition:transform .15s}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #who{display:revert}}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}@media(max-width:900px){.cols2{grid-template-columns:1fr}}
+.fh{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0 0 4px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.frow{display:flex;padding:9px 0;border-bottom:1px solid var(--line)}.frow.sw{gap:12px;align-items:flex-start}.frow.sw input{margin-top:2px}.frow.vl{flex-direction:column;gap:5px}.frow.vl input,.frow.vl select{width:100%}
+.card h3 .btn{text-transform:none;letter-spacing:0}.acts{display:flex;gap:8px}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.prow:last-child{border-bottom:0}
+.pcol{flex:1;min-width:280px;border:1px solid var(--line);border-radius:10px;padding:4px 16px 8px;background:var(--card2)}.pcol h4{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);padding:10px 0 4px;margin:0}.pcol .btn{min-width:90px}
+.modal .card.wide{width:780px;max-height:86vh;overflow:auto}
+.gn{cursor:pointer;transition:opacity .15s}.gn.dim{opacity:.18}.gn:hover rect{stroke-width:3}.ge{transition:opacity .15s}.ge.dim{opacity:.07}.ge.hl{stroke:var(--run);stroke-width:2.6}
+.gscroll{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card2)}.gbar{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap;min-height:30px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}.tabs div{padding:8px 14px;color:var(--mut);border-bottom:2px solid transparent;cursor:pointer}.tabs .on{color:var(--fg);border-color:var(--run)}
 .steps{display:flex;gap:8px;flex-wrap:wrap}.step{flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:12px;cursor:pointer}.step.on{border-color:var(--run)}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
@@ -190,21 +203,26 @@ function jobsTable(js, stop) {
   return `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th>${stop ? "<th></th>" : ""}</tr>${js.map(j => `<tr><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td>${stop ? `<td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td>` : ""}</tr>`).join("")}</table>`;
 }
 
-let PL = { track: "oracle", step: "load-data", vals: {}, spec: null, adv: false };
+let PL = { track: "oracle", step: "", vals: {}, spec: null, adv: false };
 V.pipeline = async () => {
   if (!PL.spec) PL.spec = await api("/api/spec");
-  const sp = PL.spec, steps = sp.steps[PL.track], key = `${PL.track} ${PL.step}`, fields = sp.fields[key] || [];
+  const sp = PL.spec, steps = sp.steps[PL.track];
+  if (!steps.includes(PL.step)) PL.step = steps[0];
+  const key = `${PL.track} ${PL.step}`, fields = (sp.fields[key] || []).filter(f => f.flag !== "--owners");     // --owners is an alias of --schemas
   const vals = PL.vals[key] = PL.vals[key] || { "--layer": "bronze", "--dry-run": true };
   const show = f => !f.when || f.when.includes(vals["--layer"]);
   const field = f => {
-    const v = vals[f.flag], id = "ff" + f.flag.replace(/-/g, "_");
+    const v = vals[f.flag], w = f.when ? f.when.join(",") : "", sty = show(f) ? "" : "display:none";
+    const head = `<b>${esc(f.label)}</b><div class="mono mut" style="font-size:11px">${esc(f.flag)}</div>`, hint = `<div class="mut" style="font-size:11px">${esc(f.hint)}</div>`;
+    if (f.kind === "flag") return `<div class="frow sw" data-when="${w}" style="${sty}"><input type="checkbox" data-flag="${f.flag}" ${v ? "checked" : ""} aria-label="${esc(f.label)}"><div>${head}${hint}</div></div>`;
     let inp;
-    if (f.kind === "flag") inp = `<label class="f"><input type="checkbox" data-flag="${f.flag}" ${v ? "checked" : ""}> <span class="mono">${esc(f.flag)}</span></label>`;
-    else if (f.kind === "choice") inp = `<select data-flag="${f.flag}">${f.flag === "--layer" ? "" : '<option value="">(default)</option>'}${f.choices.map(c => `<option ${c === v ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
-    else if (f.kind === "int" || f.kind === "float") inp = `<input type="number" min="0" ${f.kind === "float" ? 'step="any"' : ""} data-flag="${f.flag}" value="${esc(v ?? "")}" placeholder="${f.default !== undefined ? esc(f.default) + " (default)" : ""}" style="width:150px">`;
-    else inp = `<input data-flag="${f.flag}" value="${esc(v ?? "")}" placeholder="${f.kind === "rows" ? "number or all" : f.flag === "--tables" || f.flag === "--exclude-tables" ? "schema.table, schema.table" : ""}" style="width:100%">`;
-    return `<div class="frow" data-when="${f.when ? f.when.join(",") : ""}" style="${show(f) ? "" : "display:none"}"><div><b>${esc(f.label)}</b><div class="mono mut">${f.kind === "flag" ? "" : esc(f.flag)}</div></div><div>${inp}<div class="mut" style="font-size:11px;margin-top:2px">${esc(f.hint)}</div></div></div>`;
+    if (f.kind === "choice") inp = `<select data-flag="${f.flag}">${f.flag === "--layer" ? "" : '<option value="">(default)</option>'}${f.choices.map(c => `<option ${c === v ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+    else if (f.kind === "int" || f.kind === "float") inp = `<input type="number" min="0" ${f.kind === "float" ? 'step="any"' : ""} data-flag="${f.flag}" value="${esc(v ?? "")}" placeholder="${f.default !== undefined ? esc(f.default) + " (default)" : ""}">`;
+    else inp = `<input data-flag="${f.flag}" value="${esc(v ?? "")}" placeholder="${f.kind === "rows" ? "number or all" : f.flag === "--tables" || f.flag === "--exclude-tables" ? "schema.table, schema.table" : ""}">`;
+    return `<div class="frow vl" data-when="${w}" style="${sty}"><div>${head}</div>${inp}${hint}</div>`;
   };
+  const two = list => `<div class="cols2"><div><div class="fh">Switches</div>${list.filter(f => f.kind === "flag").map(field).join("") || '<div class="mut" style="padding:9px 0">none</div>'}</div>
+    <div><div class="fh">Values</div>${list.filter(f => f.kind !== "flag").map(field).join("") || '<div class="mut" style="padding:9px 0">none</div>'}</div></div>`;
   const common = fields.filter(f => !f.adv), adv = fields.filter(f => f.adv);
   const collect = () => {
     const o = {}; document.querySelectorAll("[data-flag]").forEach(el => {
@@ -220,7 +238,7 @@ V.pipeline = async () => {
     const el = $("#pl-prev"); if (el) el.textContent = parts.join(" ");
   };
   setTimeout(() => {
-    document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; PL.step = "load-data"; render(); });
+    document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; PL.step = ""; render(); });
     document.querySelectorAll("[data-step]").forEach(e => e.onclick = () => { PL.step = e.dataset.step; render(); });
     const form = $("#pl-form");
     const sync = () => {
@@ -240,11 +258,10 @@ V.pipeline = async () => {
   }, 0);
   return `<div class="tabs">${["oracle", "vsam"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t.toUpperCase()} track</div>`).join("")}</div>
   <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">run-all stops at the first failing step</span></h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b></div>`).join("")}</div></div>
-  <div class="card"><h3>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></h3>
-  <div id="pl-form"><div class="fgrid">${common.map(field).join("")}</div>
-  ${adv.length ? `<details id="pl-adv" ${PL.adv ? "open" : ""} style="margin-top:12px"><summary style="cursor:pointer;color:var(--run);font-weight:600">Advanced options (${adv.length})</summary><div class="fgrid" style="margin-top:10px">${adv.map(field).join("")}</div></details>` : '<details id="pl-adv" style="display:none"></details>'}</div>
+  <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts"><button class="btn" id="pl-run">▶ Run step</button><button class="btn g" id="pl-all">Run all steps…</button></span></h3>
+  <div id="pl-form">${two(common)}
+  ${adv.length ? `<details id="pl-adv" ${PL.adv ? "open" : ""} style="margin-top:12px"><summary style="cursor:pointer;color:var(--run);font-weight:600">Advanced options (${adv.length})</summary><div style="margin-top:10px">${two(adv)}</div></details>` : '<details id="pl-adv" style="display:none"></details>'}</div>
   <h3 style="margin-top:16px">Command</h3><div class="log" id="pl-prev" style="max-height:none"></div>
-  <div style="margin-top:14px;display:flex;gap:8px"><button class="btn" id="pl-run">▶ Run step</button><button class="btn g" id="pl-all">Run all steps…</button></div>
   <p class="mut" style="margin-top:10px;font-size:12px">Dry run is on by default. Jobs run in the background (see Logs &amp; Jobs). A step on gold asks for the typed confirmation.</p></div>`;
 };
 
@@ -265,16 +282,19 @@ V.monitor = async () => {
 V.promote = async () => {
   const m = await api("/api/promote/matrix");
   setTimeout(() => {
-    $("#ch-run").onclick = () => runAction("chain", { until: $("#ch-until").value, skip_models: $("#ch-sm").checked, dry_run: $("#ch-dry").checked }, "chain");
+    document.querySelectorAll("[data-chain]").forEach(b => b.onclick = () => runAction("chain", { until: $("#ch-until").value, skip_models: $("#ch-sm").checked, dry_run: b.dataset.dry === "1" }, `chain until ${$("#ch-until").value}`));
     document.querySelectorAll("[data-hop]").forEach(b => b.onclick = () => { const [f, t] = b.dataset.hop.split(">"); runAction("promote", { from: f, to: t, dry_run: b.dataset.dry === "1" }, `promote ${f} → ${t}`); });
   }, 0);
+  const HOPS = [["bronze", "silver", "Bronze → Silver"], ["silver", "gold_backup", "Silver → Gold backup"], ["gold_backup", "gold", "Gold backup → Gold"]];
+  const prow = dry => HOPS.map(([f, t, n]) => `<div class="prow"><span>${n}</span><button class="btn ${dry ? "g" : ""}" data-hop="${f}>${t}" ${dry ? 'data-dry="1"' : ""}>${dry ? "Dry-run" : "Promote"}</button></div>`).join("") +
+    `<div class="prow"><span>Chain</span><button class="btn ${dry ? "g" : ""}" data-chain="1" ${dry ? 'data-dry="1"' : ""}>${dry ? "Dry-run" : "Run"}</button></div>`;
   const cell = c => c ? `<div class="cell ${c.status === "ok" ? "ok" : c.status === "failed" ? "err" : "run"}" title="${esc(c.error || c.at)}">${c.status === "ok" ? "applied" : c.status}</div>` : '<div class="cell">—</div>';
   const fails = [];
   (m.seqs || []).forEach(s => (m.layers || []).forEach(l => { const c = (m.cells[l] || {})[s]; if (c && c.status === "failed") fails.push(`#${s} → ${l}: ${c.error || ""}`); }));
   return `<div class="card"><h3>Chain <span class="mut" style="text-transform:none">strict sequence order · never deletes rows · gold only on an explicit hop</span></h3>
-   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="ch-until">${["bronze", "silver", "models", "gold_backup", "gold"].map(x => `<option ${x === "gold_backup" ? "selected" : ""}>${x}</option>`).join("")}</select>
-   <label class="f"><input type="checkbox" id="ch-sm"> --skip-models</label><label class="f"><input type="checkbox" id="ch-dry" checked> --dry-run</label><button class="btn" id="ch-run">▶ Run chain…</button></div>
-   <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${[["bronze", "silver"], ["silver", "gold_backup"], ["gold_backup", "gold"]].map(([f, t]) => `<button class="btn g" data-hop="${f}>${t}" data-dry="1">dry-run ${f} → ${t}</button><button class="btn ${t === "gold" ? "d" : ""}" data-hop="${f}>${t}">promote ${f} → ${t}</button>`).join("")}</div></div>
+   <div class="toolbar"><span class="mut">Chain until</span><select id="ch-until">${["bronze", "silver", "models", "gold_backup", "gold"].map(x => `<option ${x === "gold_backup" ? "selected" : ""}>${x}</option>`).join("")}</select>
+    <label class="f" style="margin-left:14px"><input type="checkbox" id="ch-sm" aria-label="Skip models"><span><b>Skip models</b><div class="mono mut" style="font-size:11px">--skip-models</div></span></label></div>
+   <div class="row"><div class="pcol"><h4>Dry-run <span class="mut" style="text-transform:none">· writes nothing</span></h4>${prow(true)}</div><div class="pcol"><h4>Promote <span class="mut" style="text-transform:none">· writes data</span></h4>${prow(false)}</div></div></div>
   <div class="card" id="pm-wrap"><h3>Delta × layer status matrix<input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" style="float:right;width:200px;margin-top:-4px"></h3>${Object.values(m.cells || {}).some(x => x && x.error) ? err(Object.values(m.cells).find(x => x.error)) : ""}
    <table><tr><th>Delta seq</th>${(m.layers || []).map(l => `<th>${esc(l)}</th>`).join("")}</tr>${(m.seqs || []).map(s => `<tr><td class="mono">#${esc(s)}</td>${m.layers.map(l => `<td>${cell((m.cells[l] || {})[s])}</td>`).join("")}</tr>`).join("")}</table>
    ${fails.map(f => `<div class="err mono" style="margin-top:8px">${esc(f)}</div>`).join("")}</div>`;
@@ -319,23 +339,115 @@ V.fwd = async () => {
   <div class="card" id="fe-sql"><span class="mut">Click a file to read its SQL.</span></div></div>`;
 };
 
+/* ---- interactive graph: dependency graph and lineage (hover = highlight related, click = focus like an ERD) ---- */
+function buildGraph(M, mode, ov) {
+  const lin = mode === "lineage", prod = {}, nodes = {}, edges = [], mcol = {}, seen = {}, base = lin ? 2 : 0;
+  M.forEach(m => m.outputs.forEach(t => { prod[t] = m.name; }));
+  const stc = m => m.last ? ({ SUCCESS: "var(--ok)", FAILED: "var(--err)", RUNNING: "var(--run)" })[m.last.status] || "var(--mut)" : "var(--mut)";
+  const cnt = (t, l) => { if (!ov || !ov.map) return l === "bronze" ? "bronze" : l; const e = ov.map[t] && ov.map[t][l]; return e ? (e.rows == null ? "rows ?" : "~" + big(e.rows) + " rows") : "missing"; };
+  const miss = (t, l) => !!(ov && ov.map && !(ov.map[t] && ov.map[t][l]));
+  const tcol = t => prod[t] ? mcolOf(prod[t]) + 1 : base;
+  const mcolOf = n => { if (mcol[n] !== undefined) return mcol[n]; if (seen[n]) return base + 1; seen[n] = 1; const m = M.find(x => x.name === n); let c = base; m.inputs.forEach(t => { c = Math.max(c, tcol(t)); }); return (mcol[n] = c + 1); };
+  M.forEach(m => mcolOf(m.name));
+  const maxc = Math.max(base, ...M.map(m => mcol[m.name] + 1)), tabs = [...new Set(M.flatMap(m => m.inputs.concat(m.outputs)))].sort();
+  const nid = t => (lin ? "silver:" : "t:") + t, add = (id, o) => { nodes[id] = Object.assign({ id }, o); };
+  tabs.forEach(t => {
+    if (!prod[t]) {
+      if (lin) {
+        add("src:" + t, { label: t, sub: "Oracle / VSAM → S3", col: 0, c: "var(--mut)", kind: "src", table: t, layer: "bronze" });
+        add("bronze:" + t, { label: t, sub: cnt(t, "bronze"), col: 1, c: miss(t, "bronze") ? "var(--err)" : "var(--b)", kind: "table", layer: "bronze", table: t });
+        add("silver:" + t, { label: t, sub: cnt(t, "silver"), col: 2, c: miss(t, "silver") ? "var(--err)" : "var(--s)", kind: "table", layer: "silver", table: t });
+        edges.push(["src:" + t, "bronze:" + t], ["bronze:" + t, "silver:" + t]);
+      } else add("t:" + t, { label: t, sub: "input table", col: 0, c: "var(--s)", kind: "table", layer: "silver", table: t });
+    } else {
+      add(nid(t), { label: t, sub: lin ? cnt(t, "silver") : "output table", col: mcol[prod[t]] + 1, c: lin && miss(t, "silver") ? "var(--err)" : "var(--s)", kind: "table", layer: "silver", table: t });
+      if (lin) {
+        add("gold_backup:" + t, { label: t, sub: cnt(t, "gold_backup"), col: maxc + 1, c: miss(t, "gold_backup") ? "var(--err)" : "var(--gb)", kind: "table", layer: "gold_backup", table: t });
+        add("gold:" + t, { label: t, sub: cnt(t, "gold"), col: maxc + 2, c: miss(t, "gold") ? "var(--err)" : "var(--g)", kind: "table", layer: "gold", table: t });
+        edges.push([nid(t), "gold_backup:" + t], ["gold_backup:" + t, "gold:" + t]);
+      }
+    }
+  });
+  M.forEach(m => {
+    add("m:" + m.name, { label: m.name, sub: m.last ? m.last.status + " · " + (m.last.at || "") : "never run", col: mcol[m.name], c: stc(m), kind: "model", model: m });
+    m.inputs.forEach(t => edges.push([nid(t), "m:" + m.name]));
+    m.outputs.forEach(t => edges.push(["m:" + m.name, nid(t)]));
+    (m.depends_on || []).forEach(dn => { if (M.some(x => x.name === dn) && !m.inputs.some(t => prod[t] === dn)) edges.push(["m:" + dn, "m:" + m.name]); });
+  });
+  const label = c => lin ? (c === 0 ? "Source / S3" : c === 1 ? "Bronze" : c === 2 ? "Silver" : c === maxc + 1 ? "Gold backup" : c === maxc + 2 ? "Gold" : (c - 3) % 2 === 0 ? "Model" : "Silver · model output") : (c % 2 === 0 ? "Tables" : "Models");
+  return { nodes, edges, label };
+}
+function graphClosure(g, id) {
+  const out = new Set([id]), walk = (from, to) => { const q = [id]; while (q.length) { const x = q.pop(); g.edges.forEach(e => { if (e[from] === x && !out.has(e[to])) { out.add(e[to]); q.push(e[to]); } }); } };
+  walk(0, 1); walk(1, 0); return out;
+}
+function graphLayout(g, keep) {
+  const ns = Object.values(g.nodes).filter(n => !keep || keep.has(n.id)), cols = [...new Set(ns.map(n => n.col))].sort((a, b) => a - b), rowH = 64, pos = {};
+  const by = {}; ns.forEach(n => (by[n.col] = by[n.col] || []).push(n));
+  const maxN = Math.max(1, ...cols.map(c => by[c].length));
+  cols.forEach((c, ci) => {
+    const list = by[c], bary = n => { const ys = g.edges.filter(e => e[1] === n.id && pos[e[0]]).map(e => pos[e[0]].y); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 1e9; };
+    list.sort((a, b) => (ci ? bary(a) - bary(b) : 0) || a.label.localeCompare(b.label));
+    const off = (maxN - list.length) * rowH / 2;
+    list.forEach((n, i) => { pos[n.id] = { x: 10 + ci * 250, y: 34 + off + i * rowH, col: c }; });
+  });
+  return { ns, pos, cols, w: 10 + cols.length * 250 - 40, h: 34 + maxN * rowH + 10 };
+}
+function drawGraph(el, g, opts = {}) {
+  const st = { pin: null };
+  const render = () => {
+    const keep = st.pin ? graphClosure(g, st.pin) : null, L = graphLayout(g, keep), W = 206, Hh = 48;
+    const es = g.edges.filter(e => L.pos[e[0]] && L.pos[e[1]]);
+    el.innerHTML = `<div class="gbar">${st.pin ? `<button class="btn g" data-all>← Show all</button><span class="mut">Focused on <b>${esc(g.nodes[st.pin].label)}</b> and everything upstream / downstream of it. Click it again to go back.</span>` : '<span class="mut">Hover a box to highlight what is related to it · click one to focus on it (ERD view)</span>'}</div>
+    <div class="gscroll"><svg width="${L.w + 40}" height="${L.h}" viewBox="0 0 ${L.w + 40} ${L.h}"><defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--mut)"/></marker></defs>
+    ${L.cols.map((c, ci) => `<text x="${10 + ci * 250}" y="18" font-size="11" font-weight="600" style="fill:var(--mut)">${esc(g.label(c).toUpperCase())}</text>`).join("")}
+    ${es.map(e => { const a = L.pos[e[0]], b = L.pos[e[1]], x1 = a.x + W, y1 = a.y + Hh / 2, x2 = b.x, y2 = b.y + Hh / 2, k = Math.max(30, (x2 - x1) / 2);
+      return `<path class="ge" data-a="${esc(e[0])}" data-b="${esc(e[1])}" d="M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2 - 3},${y2}" fill="none" stroke="var(--mut)" stroke-width="1.5" marker-end="url(#ar)"/>`; }).join("")}
+    ${L.ns.map(n => { const p = L.pos[n.id]; return `<g class="gn" data-id="${esc(n.id)}"><rect x="${p.x}" y="${p.y}" width="${W}" height="${Hh}" rx="8" fill="var(--card)" stroke="${n.c}" stroke-width="${st.pin === n.id ? 3.5 : 1.8}"/>
+      <text x="${p.x + 10}" y="${p.y + 20}" font-size="12" font-weight="600">${esc(n.label.length > 30 ? n.label.slice(0, 29) + "…" : n.label)}</text><text x="${p.x + 10}" y="${p.y + 37}" font-size="10" style="fill:var(--mut)">${esc(n.sub)}</text><title>${esc(n.label)} · ${esc(n.sub)}</title></g>`; }).join("")}</svg></div>`;
+    const hl = id => {
+      const cl = id ? graphClosure(g, id) : null;
+      el.querySelectorAll(".gn").forEach(x => x.classList.toggle("dim", !!cl && !cl.has(x.dataset.id)));
+      el.querySelectorAll(".ge").forEach(x => { const inn = !!cl && cl.has(x.dataset.a) && cl.has(x.dataset.b); x.classList.toggle("hl", inn); x.classList.toggle("dim", !!cl && !inn); });
+    };
+    el.querySelectorAll(".gn").forEach(x => { x.onmouseenter = () => hl(x.dataset.id); x.onmouseleave = () => hl(null);
+      x.onclick = () => { st.pin = st.pin === x.dataset.id ? null : x.dataset.id; render(); if (opts.onSelect) opts.onSelect(st.pin ? g.nodes[st.pin] : null); }; });
+    const all = el.querySelector("[data-all]"); if (all) all.onclick = () => { st.pin = null; render(); if (opts.onSelect) opts.onSelect(null); };
+  };
+  render();
+}
+let DMS = { tab: "graph" };
 V.models = async () => {
   const d = await api("/api/models"); if (d.error) return err(d);
-  setTimeout(() => {
-    $("#dm-run").onclick = () => runAction("models", { op: "run", with_deps: $("#dm-deps").checked, full: $("#dm-full").checked, dry_run: $("#dm-dry").checked }, "models run");
+  const M = d.models;
+  const info = async n => {
+    const box = $("#dm-info"); if (!box) return; if (!n) { box.innerHTML = ""; return; }
+    if (n.kind === "model") { const m = n.model; box.innerHTML = `<div class="card"><h3>Model · ${esc(m.name)}</h3><table><tr><td class="mut">File</td><td class="mono">${esc(m.file)}</td></tr><tr><td class="mut">Reads</td><td class="mono">${esc(m.inputs.join(", ") || "—")}</td></tr><tr><td class="mut">Writes</td><td class="mono">${esc(m.outputs.join(", ") || "—")}</td></tr><tr><td class="mut">Depends on</td><td class="mono">${esc((m.depends_on || []).join(", ") || "—")}</td></tr><tr><td class="mut">Last run</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) + " <span class='mut'>" + esc(m.last.mode || "") + " · " + esc(m.last.at || "") + "</span>" + (m.last.message ? `<div class="mono mut">${esc(m.last.message)}</div>` : "") : '<span class="mut">never</span>'}</td></tr></table></div>`; return; }
+    if (n.kind === "src") { box.innerHTML = `<div class="card"><h3>Source · ${esc(n.table)}</h3><span class="mut">Extracted from Oracle / VSAM, written to S3, then loaded into bronze.</span></div>`; return; }
+    const [s, t] = n.table.split("."); if (!t) { box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="card"><h3>${esc(n.table)} · ${esc(n.layer)}</h3><span class="mut">Loading columns…</span></div>`;
+    try { const x = await api(`/api/tables/detail?layer=${n.layer}&schema=${encodeURIComponent(s)}&table=${encodeURIComponent(t)}`);
+      box.innerHTML = `<div class="card"><h3>${esc(n.table)} <span class="mut" style="text-transform:none">columns in ${esc(n.layer)} · ${esc(n.sub)}</span></h3>${Array.isArray(x.columns) && x.columns.length ? `<table><tr><th>Column</th><th>Type</th><th>Null</th></tr>${x.columns.map(c => `<tr><td class="mono">${esc(c.name)}${(x.pk || []).includes(c.name) ? ' <span class="pill ok">PK</span>' : ""}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table>` : `<span class="mut">${esc((x.columns && x.columns.error) || "No columns found in this layer.")}</span>`}</div>`;
+    } catch (e) { box.innerHTML = `<div class="card err">⚠ ${esc(e.message)}</div>`; }
+  };
+  setTimeout(async () => {
+    document.querySelectorAll("[data-dmtab]").forEach(e => e.onclick = () => { DMS.tab = e.dataset.dmtab; render(); });
+    const run = $("#dm-run"); if (run) run.onclick = () => runAction("models", { op: "run", with_deps: $("#dm-deps").checked, full: $("#dm-full").checked, dry_run: $("#dm-dry").checked }, "models run");
+    const host = $("#dm-g"); if (!host) return;
+    let ov = null;
+    if (DMS.tab === "lineage") { host.innerHTML = '<span class="mut">Loading lineage…</span>'; try { OVD = OVD || await api("/api/overview_tables"); ov = { map: {} }; OVD.tables.forEach(t => { ov.map[t.schema + "." + t.table] = t; }); } catch (e) { ov = null; } }
+    drawGraph(host, buildGraph(M, DMS.tab === "lineage" ? "lineage" : "deps", ov), { onSelect: info });
   }, 0);
-  const M = d.models, rowH = 56, cols = { in: 10, mod: 270, out: 530 };
-  const ins = [...new Set(M.flatMap(m => m.inputs))], outs = [...new Set(M.flatMap(m => m.outputs))];
-  const y = (arr, x) => 20 + arr.indexOf(x) * rowH, H = Math.max(ins.length, M.length, outs.length) * rowH + 40;
-  const stc = m => m.last ? ({ SUCCESS: "var(--ok)", FAILED: "var(--err)", RUNNING: "var(--run)" })[m.last.status] || "var(--mut)" : "var(--mut)";
-  const box = (x, yy, t, s, c) => `<rect x="${x}" y="${yy}" width="190" height="46" rx="8" fill="var(--card2)" stroke="${c}" stroke-width="1.5"/><text x="${x + 10}" y="${yy + 20}" font-size="12" font-weight="600">${esc(t.slice(0, 26))}</text><text x="${x + 10}" y="${yy + 37}" font-size="10" fill="var(--mut)">${esc(s)}</text>`;
-  const svg = `<svg viewBox="0 0 740 ${H}" width="100%"><g stroke="var(--line)" stroke-width="1.5" fill="none">${M.map((m, i) => m.inputs.map(x => `<path d="M200,${y(ins, x) + 23} L270,${20 + i * rowH + 23}"/>`).join("") + m.outputs.map(x => `<path d="M460,${20 + i * rowH + 23} L530,${y(outs, x) + 23}"/>`).join("")).join("")}</g>
-   ${ins.map(x => box(cols.in, y(ins, x), x, "input", "var(--s)")).join("")}${M.map((m, i) => box(cols.mod, 20 + i * rowH, m.name, m.last ? m.last.status + " · " + (m.last.at || "") : "never run", stc(m))).join("")}${outs.map(x => box(cols.out, y(outs, x), x, "output", "var(--gb)")).join("")}</svg>`;
-  return `<div class="row"><div class="card" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">inputs → models → outputs (run in silver)</span></h3>${svg}</div>
+  const tabs = [["graph", "Models & dependency graph"], ["lineage", "Lineage"]];
+  const legend = '<div class="mut" style="font-size:12px;margin-top:8px">Border colour: <span style="color:var(--b)">■</span> bronze · <span style="color:var(--s)">■</span> silver · <span style="color:var(--gb)">■</span> gold backup · <span style="color:var(--g)">■</span> gold · <span style="color:var(--err)">■</span> missing in that layer · models: <span class="ok">■</span> ok <span class="err">■</span> failed <span class="run">■</span> running</div>';
+  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>` + (DMS.tab === "lineage"
+    ? `<div class="card"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold backup → gold · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`
+    : `<div class="row"><div class="card" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">tables → models → tables (run in silver)</span></h3><div id="dm-g"></div></div>
   <div class="card" id="md-wrap"><h3>Models<input data-filter="#md-wrap" placeholder="🔍 filter models…" style="float:right;width:200px;margin-top:-4px"></h3><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
   <div style="margin-top:14px"><label class="f"><input type="checkbox" id="dm-deps"> --with-deps</label><label class="f"><input type="checkbox" id="dm-full"> --full</label><label class="f"><input type="checkbox" id="dm-dry" checked> --dry-run</label></div>
-  <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div></div>`;
+  <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div></div><div id="dm-info"></div>`);
 };
+
 
 V.validate = async () => {
   const rep = await api("/api/reports");
@@ -411,11 +523,20 @@ async function loadEnv(file) { EV.file = file; EV.edit = false; EV.d = await api
 function drawEnvBar() {
   $("#env-edit").style.display = EV.edit ? "none" : ""; $("#env-save").style.display = $("#env-cancel").style.display = EV.edit ? "" : "none"; $("#env-file").disabled = EV.edit;
 }
+function openCheck() {
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = '<div class="card wide"><h3><span>Pre-flight check</span><span class="acts"><button class="btn g" id="ck-re">↻ Re-run</button><button class="btn g" id="ck-x">✕ Close</button></span></h3><div id="ck-body"></div></div>';
+  document.body.appendChild(m);
+  const body = $("#ck-body", m), re = $("#ck-re", m), close = () => { m.remove(); document.removeEventListener("keydown", esc_); }, esc_ = e => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", esc_); $("#ck-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
+  const run = async () => { re.disabled = true; body.innerHTML = '<div class="ck-run"><span class="spin"></span> Checking the host, database and S3 …</div>';
+    try { body.innerHTML = drawCheck(await post("/api/preflight")); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } re.disabled = false; };
+  re.onclick = run; run();
+}
 V.settings = async () => {
   const d = await api("/api/settings"), ef = await api("/api/env?file=" + encodeURIComponent(EV.file)).catch(e => ({ error: e.message }));
   setTimeout(() => {
-    $("#pf").onclick = async () => { const b = $("#pf"); b.disabled = true; $("#pf-out").innerHTML = '<div class="ck-run"><span class="spin"></span> Checking the host, database and S3 …</div>';
-      try { $("#pf-out").innerHTML = drawCheck(await post("/api/preflight")); } catch (e) { $("#pf-out").innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } b.disabled = false; };
+    $("#pf").onclick = openCheck;
     if (ef.error) return;
     EV.d = ef; EV.edit = false; drawEnv(); drawEnvBar();
     $("#env-file").onchange = e => loadEnv(e.target.value).catch(x => toast(x.message, true));
@@ -429,7 +550,7 @@ V.settings = async () => {
       catch (e) { toast(e.message, true); }
     };
   }, 0);
-  return `<div class="card"><h3>Pre-flight check</h3><button class="btn" id="pf">▶ Run check</button><div id="pf-out" style="margin-top:14px"><span class="mut">Not run yet. Checks Python modules, psql, the database connection, S3 access and the input files.</span></div></div>
+  return `<div class="card"><h3>Pre-flight check</h3><button class="btn" id="pf">▶ Run check</button><p class="mut" style="margin-top:12px;font-size:12px">Opens in a pop-up. Checks Python modules, psql, the database connection, S3 access and the input files.</p></div>
   <div class="card"><h3>Layer profiles <span class="mut" style="text-transform:none">sweep_layers.json · no secrets</span></h3>${err(d)}<table><tr><th>Layer</th><th>DB</th><th>DDL</th><th>Lock</th><th>Stmt timeout</th></tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${esc(l.database)}</td><td>${pill(l.allow_ddl ? "allowed" : "refused", l.allow_ddl ? "ok" : "err")}</td><td class="mono">${esc(l.lock_timeout)}</td><td class="mono">${esc(l.statement_timeout)}</td></tr>`).join("")}</table></div>
   <div class="card"><h3>Environment file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><span class="mut">File</span><select id="env-file">${ef.files.map(f => `<option value="${f.name}" ${f.name === EV.file ? "selected" : ""}>${esc(f.name)}${f.exists ? "" : " (not created yet)"}</option>`).join("")}</select>
     <input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" style="flex:1;min-width:180px">
@@ -584,7 +705,7 @@ async function render(quiet) {
   if (quiet && (document.querySelector(".modal") || ["INPUT", "SELECT"].includes((document.activeElement || {}).tagName))) return;
   if (timer) { clearInterval(timer); timer = null; }
   const key = (location.hash || "#overview").slice(1).split("?")[0], nav = NAV.find(n => n[0] === key) || NAV[0];
-  $("#nav").innerHTML = NAV.map(([k, ic, n]) => `<a class="nav ${k === nav[0] ? "on" : ""}" href="#${k}"><i>${ic}</i>${n}</a>`).join("");
+  $("#nav").innerHTML = NAV.map(([k, ic, n]) => `<a class="nav ${k === nav[0] ? "on" : ""}" href="#${k}" title="${n}"><i>${ic}</i><span class="nl">${n}</span></a>`).join("");
   $("#title").textContent = nav[2];
   try {
     $("#view").innerHTML = await V[nav[0]]();
@@ -595,7 +716,9 @@ async function render(quiet) {
 function applyTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem("sweep-theme", t); }
 applyTheme(localStorage.getItem("sweep-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
 $("#theme").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
-window.addEventListener("hashchange", () => render());
+window.addEventListener("hashchange", () => { document.body.classList.remove("navopen"); render(); });
+if (localStorage.getItem("sweep-mini") === "1") document.body.classList.add("mini");
+$("#burger").onclick = () => { if (matchMedia("(max-width:800px)").matches) document.body.classList.toggle("navopen"); else localStorage.setItem("sweep-mini", document.body.classList.toggle("mini") ? "1" : "0"); };
 (async () => {
   try { ME = await api("/api/me"); $("#who").innerHTML = `<b>${esc(ME.user)}</b><br><span class="pill ${ME.role === "admin" ? "err" : ME.role === "operator" ? "warn" : ""}">${esc(ME.role)}</span>`; $("#hdr").innerHTML = ME.demo ? pill("DEMO DATA", "warn") : ""; }
   catch (e) { $("#who").textContent = "not signed in"; }
@@ -606,9 +729,9 @@ window.addEventListener("hashchange", () => render());
 INDEX_HTML = """<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SWEEP UI</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><aside><div class="logo">SWEEP<span>·</span>UI</div><nav id="nav"></nav>
+<body><aside><div class="logo">S<span class="lf">WEEP</span><span class="d lf">·</span><span class="lf">UI</span></div><nav id="nav"></nav>
 <div class="card" style="margin:16px 4px 0;padding:10px;font-size:12px" id="who">…</div></aside>
-<main><header><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
+<main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
 <button class="btn g" id="theme" title="Toggle dark / light">☾ / ☀</button></header>
 <div class="content" id="view">Loading…</div></main>
 <script src="/static/app.js"></script></body></html>
@@ -1446,7 +1569,7 @@ def run_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.05
+    txt = """[+] Framework Version ------- SWEEP v8.06
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -1866,7 +1989,9 @@ def demo_loadtime(p):
 def demo_overview_tables(p=None):
     rnd = random.Random(5)
     tabs = []
-    for s, t in _demo_tables() + [("bcs", f"ref_{i}") for i in range(30)]:
+    model_tabs = sorted({tuple(x.split(".", 1)) for m in demo_models()["models"] for x in m["inputs"] + m["outputs"]})
+    seen_t = set(_demo_tables())
+    for s, t in _demo_tables() + [x for x in model_tabs if x not in seen_t] + [("bcs", f"ref_{i}") for i in range(30)]:
         n = rnd.randint(1_000, 900_000_000)
         row = {"schema": s, "table": t, "kind": "p" if t in ("event", "ledger_entry") else "r"}
         for i, ly in enumerate(("bronze", "silver", "gold_backup", "gold")):
@@ -1959,6 +2084,7 @@ def demo_fwd_sql(name):
 def demo_models():
     M = [("DM01_cusip", [], ["bcs.cusip"], "SUCCESS"), ("DM02_bank", ["bcs.bank_raw"], ["bcs.bank"], "SUCCESS"), ("DM03_waterfall", ["bcs.bank"], ["bcs.waterfall"], "SUCCESS"),
          ("DM04_waterfall_program_bank", ["bcs.waterfall"], ["bcs.waterfall_program_bank"], "FAILED"), ("DM05_waterfall_customer", ["bcs.waterfall"], ["bcs.waterfall_customer"], "SUCCESS"),
+         ("DM06_waterfall_customer_opt_out_bank", ["bcs.waterfall_customer", "bcs.bank"], ["bcs.waterfall_customer_opt_out_bank"], "SUCCESS"),
          ("DM11_ledger_config", ["bcs.ledger"], ["bcs.ledger_config"], "RUNNING")]
     return {"models": [{"file": n + ".py", "name": n, "inputs": i, "outputs": o, "depends_on": [], "last": {"status": s, "mode": "delta", "at": "04:12", "message": ""}} for n, i, o, s in M], "runs_error": None}
 

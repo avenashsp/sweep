@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.06] - 2026-12-17
+
+### Changed (web UI)
+- **Sidebar**: a hamburger button collapses it to an icon strip (remembered per browser); on narrow screens it slides in and out.
+- **Pipelines**: the first step is selected by default in both tracks; Run step / Run all steps are at the top right of the options; options are in two columns (switches on one side, text / number / drop-down fields on the other) with the flag name under the topic; the `--owners` alias is no longer listed next to `--schemas`.
+- **Promote & Chain**: dry-run buttons and real-run buttons are in two separate panels, each button is a plain *Dry-run* / *Promote* / *Run* next to a topic name; the gold hop has the same style as the others (the typed `PROMOTE GOLD` confirmation is unchanged).
+- **Settings & Check**: the pre-flight check opens in a pop-up (with Re-run and Close).
+- **Data Models**: the dependency graph is interactive (hover highlights everything related, click focuses on one table or model like an ERD, with its columns below) and a new **Lineage** tab shows source → S3 → bronze → silver → model → output → gold backup → gold with row counts.
+
 ## [8.05] - 2026-12-16
 
 ### Added

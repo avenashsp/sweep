@@ -235,3 +235,12 @@ def test_env_apply_lines():
     assert out[0] == 'export A="x y"' and out[3].startswith("# export A=9") and out[1] == "export B=3" and "export C=4" in out
     assert ui.env_apply(["export A=1"], {"A": ""}) == ["# export A=1"]
     assert ui.env_parse(["# export SWEEP_X=5   # comment"])["SWEEP_X"]["value"] == "5"
+
+
+def test_models_chain_for_lineage_and_owners_alias(base):
+    M = get(base, "/api/models").json()["models"]
+    outs = {o for m in M for o in m["outputs"]}
+    assert any(i in outs for m in M for i in m["inputs"])          # a model reads another model's output
+    assert any(f["flag"] == "--owners" for f in get(base, "/api/spec").json()["fields"]["oracle extract"])      # API still accepts the alias
+    t = get(base, "/api/overview_tables").json()["tables"]
+    assert {f"{x['schema']}.{x['table']}" for x in t} >= {i for m in M for i in m["inputs"] + m["outputs"]}
