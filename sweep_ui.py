@@ -204,7 +204,7 @@ function jobsTable(js, stop) {
   return `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th>${stop ? "<th></th>" : ""}</tr>${js.map(j => `<tr><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td>${stop ? `<td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td>` : ""}</tr>`).join("")}</table>`;
 }
 
-let PL = { track: "oracle", step: "", vals: {}, spec: null, adv: false };
+let PL = { track: "oracle", step: "", vals: {}, spec: null };
 V.pipeline = async () => {
   if (!PL.spec) PL.spec = await api("/api/spec");
   const sp = PL.spec, steps = sp.steps[PL.track];
@@ -222,9 +222,9 @@ V.pipeline = async () => {
     else inp = `<input data-flag="${f.flag}" value="${esc(v ?? "")}" placeholder="${f.kind === "rows" ? "number or all" : f.flag === "--tables" || f.flag === "--exclude-tables" ? "schema.table, schema.table" : ""}">`;
     return `<div class="frow vl" data-when="${w}" style="${sty}"><div>${head}</div>${inp}${hint}</div>`;
   };
-  const two = list => `<div class="cols2"><div><div class="fh">Switches</div>${list.filter(f => f.kind === "flag").map(field).join("") || '<div class="mut" style="padding:9px 0">none</div>'}</div>
-    <div><div class="fh">Values</div>${list.filter(f => f.kind !== "flag").map(field).join("") || '<div class="mut" style="padding:9px 0">none</div>'}</div></div>`;
-  const common = fields.filter(f => !f.adv), adv = fields.filter(f => f.adv);
+  const two = list => `<div class="cols2"><div><div class="fh">Switches</div>${list.filter(f => f.kind === "flag").sort(byName).map(field).join("") || '<div class="mut" style="padding:9px 0">none</div>'}</div>
+    <div><div class="fh">Values</div>${list.filter(f => f.kind !== "flag").sort(byName).map(field).join("") || '<div class="mut" style="padding:9px 0">none</div>'}</div></div>`;
+  const byName = (a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
   const collect = () => {
     const o = {}; document.querySelectorAll("[data-flag]").forEach(el => {
       const fl = el.dataset.flag, row = el.closest(".frow");
@@ -248,7 +248,6 @@ V.pipeline = async () => {
       PL.vals[key] = collect(); preview();
     };
     form.addEventListener("input", sync); form.addEventListener("change", sync);
-    $("#pl-adv").addEventListener("toggle", e => { PL.adv = e.target.open; });
     preview();
     $("#pl-run").onclick = () => runAction("step", { track: PL.track, step: PL.step, values: collect() }, `${PL.track} ${PL.step}`);
     $("#pl-all").onclick = () => {
@@ -260,8 +259,7 @@ V.pipeline = async () => {
   return `<div class="tabs">${["oracle", "vsam"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t.toUpperCase()} track</div>`).join("")}</div>
   <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">run-all stops at the first failing step</span></h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b></div>`).join("")}</div></div>
   <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts"><button class="btn" id="pl-run">▶ Run step</button><button class="btn g" id="pl-all">Run all steps…</button></span></h3>
-  <div id="pl-form">${two(common)}
-  ${adv.length ? `<details id="pl-adv" ${PL.adv ? "open" : ""} style="margin-top:12px"><summary style="cursor:pointer;color:var(--run);font-weight:600">Advanced options (${adv.length})</summary><div style="margin-top:10px">${two(adv)}</div></details>` : '<details id="pl-adv" style="display:none"></details>'}</div>
+  <div id="pl-form">${two(fields)}</div>
   <h3 style="margin-top:16px">Command</h3><div class="log" id="pl-prev" style="max-height:none"></div>
   <p class="mut" style="margin-top:10px;font-size:12px">Dry run is on by default. Jobs run in the background (see Logs &amp; Jobs). A step on gold asks for the typed confirmation.</p></div>`;
 };
@@ -1932,7 +1930,7 @@ def run_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.06
+    txt = """[+] Framework Version ------- SWEEP v8.07
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE

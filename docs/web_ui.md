@@ -11,7 +11,7 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 
 Open `http://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
 
-Screens: Command Center, Pipelines (Oracle / VSAM steps; each step shows only the flags it accepts: common ones up front, the rest under "Advanced", with a live command preview), Live Monitor, Promote & Chain (delta x layer matrix), Table Explorer, FE Files,
+Screens: Command Center, Pipelines (Oracle / VSAM steps; each step shows only the flags it accepts: all of them listed alphabetically, switches in one column and values in the other, with a live command preview), Live Monitor, Promote & Chain (delta x layer matrix), Table Explorer, FE Files,
 Data Models (dependency graph), Validate & Reconcile, Logs & Jobs, Settings & Check. Dark and light theme (toggle, remembered).
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, credentials from `env/sweep.<layer>.env` like the CLI) and the job registry.
