@@ -72,7 +72,9 @@ header h1{font-size:18px}.sp{flex:1}.content{padding:20px 24px;display:flex;flex
 .card h3{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin-bottom:12px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
 .kpi .v{font-size:28px;font-weight:700}.kpi .s{color:var(--mut);font-size:12px}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding:6px 8px;border-bottom:1px solid var(--line)}
-td{padding:7px 8px;border-bottom:1px solid var(--line)}.n{text-align:right;font-variant-numeric:tabular-nums}tr.click{cursor:pointer}tr.click:hover{background:var(--hov)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}.tw{overflow-x:auto;max-width:100%}th{white-space:nowrap}td.cut{cursor:zoom-in}
+.cellpop{position:fixed;z-index:70;max-width:min(640px,80vw);max-height:40vh;overflow:auto;background:var(--card);border:1px solid var(--run);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.3);padding:10px 12px;font-size:13px}.cellpop pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace}.cellpop .btn{margin-top:8px;padding:3px 12px}
+.newjob td{background:color-mix(in srgb,var(--ok) 18%,transparent)}.n{text-align:right;font-variant-numeric:tabular-nums}tr.click{cursor:pointer}tr.click:hover{background:var(--hov)}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar>b{display:block;height:100%;background:var(--run)}.bar.ok>b{background:var(--ok)}
 .chain{display:flex;align-items:stretch;flex-wrap:wrap;gap:0}.layer{flex:1;min-width:170px;border-radius:10px;padding:14px;border:1px solid var(--line);background:var(--card2);border-top-width:3px}
@@ -121,7 +123,7 @@ aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.min
 .gn{cursor:pointer;transition:opacity .15s}.gn.dim{opacity:.18}.gn:hover rect{stroke-width:3}.ge{transition:opacity .15s}.ge.dim{opacity:.07}.ge.hl{stroke:var(--run);stroke-width:2.6}
 .gscroll{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card2)}.gbar{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap;min-height:30px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}.tabs div{padding:8px 14px;color:var(--mut);border-bottom:2px solid transparent;cursor:pointer}.tabs .on{color:var(--fg);border-color:var(--run)}
-.steps{display:flex;gap:8px;flex-wrap:wrap}.step{flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:12px;cursor:pointer}.step.on{border-color:var(--run)}
+.steps{display:flex;gap:8px;flex-wrap:wrap}.step{flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:12px;cursor:pointer}.step.on{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card2));color:var(--fg)}.step.on .c{background:var(--ok);color:#fff}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
 .modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:20}.modal .card{width:520px;max-width:92vw}
 .toast{position:fixed;right:20px;bottom:20px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--run);padding:12px 16px;border-radius:8px;z-index:30;max-width:480px}
@@ -160,9 +162,9 @@ const can = need => ({ viewer: 0, operator: 1, admin: 2 }[ME.role] >= { viewer: 
 
 /* ---- run an action, with a confirmation dialog (typed phrase for gold) ---- */
 function runAction(kind, params, label, opts = {}) {
-  const pv = params.values || {};
-  const dry = params.dry_run || pv["--dry-run"] || opts.readonly;
-  const gold = (pv["--layer"] === "gold" || JSON.stringify(params).includes('"gold"')) && !dry;
+  const pv = params.values || {}, txt = params.text || "";
+  const dry = params.dry_run || pv["--dry-run"] || opts.readonly || /(^|\s)--dry-run(\s|$)/.test(txt);
+  const gold = (pv["--layer"] === "gold" || JSON.stringify(params).includes('"gold"') || /--layer[ =]+gold\b/.test(txt)) && !dry;
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="card"><h3>${esc(label)}</h3>
     <p class="mut" style="margin-bottom:10px">${dry ? "Read-only / dry run: nothing is written." : "This starts a background job."}</p>
@@ -211,7 +213,8 @@ const vClear = () => { VT.forEach(clearInterval); VT = []; };
 function mountViewer(el, o) {
   const S = { start: 0, end: 0, size: 0, text: "", follow: !!o.follow, busy: false };
   const qs = p => "?" + new URLSearchParams(Object.assign({}, o.q, p)).toString();
-  el.innerHTML = `<div class="toolbar"><input class="vq" placeholder="🔍 show only lines containing…" style="flex:1;min-width:180px">${o.follow ? '<label class="f"><input type="checkbox" class="vf" checked> follow the end</label>' : ""}<button class="btn g vb">↑ Earlier</button><button class="btn g vw">Whole file</button><a class="vd" href="${o.dl}${qs({})}" style="color:var(--run)">⬇ download</a><span class="mut vs"></span></div><pre class="log vpre" style="max-height:60vh;white-space:pre-wrap;word-break:break-all"></pre>`;
+  el.innerHTML = `<div class="toolbar"><input class="vq" placeholder="🔍 show only lines containing…" style="flex:1;min-width:180px">${o.follow ? '<label class="f"><input type="checkbox" class="vf" checked> follow the end</label>' : ""}<button class="btn g vb">↑ Earlier</button><button class="btn g vw">Whole file</button><span class="mut vs"></span></div><pre class="log vpre" style="max-height:${o.tall || "60vh"};white-space:pre-wrap;word-break:break-all"></pre><div style="text-align:center;margin-top:14px"><button class="btn vd">⬇ Download</button></div>`;
+  $(".vd", el).onclick = () => { location.href = o.dl + qs({}); };
   const pre = $(".vpre", el), st = $(".vs", el), q = $(".vq", el), eb = $(".vb", el);
   const draw = () => {
     const f = q.value.toLowerCase(), all = S.text.split("\n"); if (all.length && all[all.length - 1] === "") all.pop();
@@ -226,29 +229,48 @@ function mountViewer(el, o) {
   eb.onclick = () => earlier(false); $(".vw", el).onclick = () => { S.follow = false; const f = $(".vf", el); if (f) f.checked = false; earlier(true); };
   q.oninput = draw; const fo = $(".vf", el); if (fo) fo.onchange = () => { S.follow = fo.checked; draw(); };
   (async () => { const r = await get({ tail: 1 }); if (!r) return; Object.assign(S, { start: r.start, end: r.end, size: r.size, text: r.text }); draw(); pre.scrollTop = pre.scrollHeight; })();
-  if (o.follow) VT.push(setInterval(async () => {
-    if (S.busy || !document.body.contains(el)) return; S.busy = true;
+  if (o.follow) { const iv = setInterval(async () => {
+    if (!document.body.contains(el)) { clearInterval(iv); return; } if (S.busy) return; S.busy = true;
     try { const r = await api(o.api + qs({ start: S.end, exact: 1 })); if (r.size < S.end) { const t = await get({ tail: 1 }); if (t) Object.assign(S, { start: t.start, end: t.end, size: t.size, text: t.text }); } else if (r.end > S.end) { S.text += r.text; S.end = r.end; S.size = r.size; } else S.size = r.size; } catch (e) { /* next poll */ }
     S.busy = false; draw();
-  }, 3000));
+  }, 3000); VT.push(iv); }
 }
-let LG = { file: null };
-function plLogs() {
-  const box = $("#pl-jobs"); if (!box) return;
-  const draw = async () => {
-    let js; try { js = await api("/api/jobs"); } catch (e) { box.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
-    if (!Array.isArray(js)) { box.innerHTML = err(js); return; }
-    if (LG.file === null && js.length) { const m = js.find(j => (j.name || "").includes(PL.track) && (j.name || "").includes(PL.step.replace(/-/g, "_"))) || js[0]; LG.file = m.log_file || ""; LG.name = m.name; show(); }
-    box.innerHTML = js.length ? `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th><th></th></tr>${js.map(j => `<tr class="click ${j.name === LG.name ? "sel" : ""}" data-lf="${esc(j.log_file || "")}" data-jn="${esc(j.name)}"><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td><td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td></tr>`).join("")}</table>` : '<span class="mut">No jobs yet. Start a step above; its log opens here.</span>';
-    box.querySelectorAll("[data-stop]").forEach(b => b.onclick = async e => { e.stopPropagation(); if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); draw(); } catch (x) { toast(x.message, true); } });
-    box.querySelectorAll("tr[data-jn]").forEach(r => r.onclick = () => { LG.file = r.dataset.lf; LG.name = r.dataset.jn; show(); draw(); });
-    if (FILT["#pl-jobs"]) box.querySelectorAll("tr[data-jn]").forEach(r => { r.style.display = r.textContent.toLowerCase().includes(FILT["#pl-jobs"].toLowerCase()) ? "" : "none"; });
-  };
-  const show = () => { const v = $("#pl-view"); if (v) { vClear(); VT.push(setInterval(draw, 4000)); mountViewer(v, { api: "/api/logs", dl: "/api/logs/download", q: LG.file ? { file: LG.file } : {}, follow: true }); } };
-  window.plRefresh = () => { LG.file = null; draw(); };
-  vClear(); VT.push(setInterval(draw, 4000)); draw(); if (LG.file !== null) show();
+const JP = { page: 1, size: 20, q: "", hlUntil: 0 };
+let JOBS = [];
+const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" ? "MANIFESTS" : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}</div>`;
+const plBindTabs = () => document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; PL.step = ""; render(); });
+function openLog(j) {
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="card wide" style="width:min(1100px,94vw)"><h3><span>${esc(j.name)} ${pill(j.status, sc(j.status))} <span class="mut mono" style="text-transform:none">${esc(j.started_at || "")}</span></span><span class="acts"><button class="btn g" id="lg-x">✕ Close</button></span></h3><div id="lg-v"></div></div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); document.removeEventListener("keydown", k); }, k = e => { if (e.key === "Escape" && !CP) close(); };
+  document.addEventListener("keydown", k); $("#lg-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
+  mountViewer($("#lg-v", m), { api: "/api/logs", dl: "/api/logs/download", q: j.log_file ? { file: j.log_file } : {}, follow: j.alive !== false, tall: "55vh" });
 }
-document.addEventListener("jobstarted", () => { if (window.plRefresh) setTimeout(window.plRefresh, 1500); });
+function jobsDraw() {
+  const body = $("#jb-body"); if (!body) return;
+  const q = JP.q.toLowerCase(), list = JOBS.filter(j => !q || (j.name + " " + j.status).toLowerCase().includes(q)), pages = Math.max(1, Math.ceil(list.length / JP.size));
+  JP.page = Math.min(JP.page, pages);
+  const rows = list.slice((JP.page - 1) * JP.size, JP.page * JP.size), hl = Date.now() < JP.hlUntil && JP.page === 1;
+  body.innerHTML = rows.length ? `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th><th></th></tr>${rows.map((j, i) => `<tr class="click ${hl && i === 0 ? "newjob" : ""}" data-ji="${i}"><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td><td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td></tr>`).join("")}</table>` : '<span class="mut">No jobs yet. Start a step; it appears here.</span>';
+  $("#jb-info").textContent = `page ${JP.page} of ${pages} · ${fmt(list.length)} job(s)`;
+  body.querySelectorAll("tr[data-ji]").forEach(r => r.onclick = () => openLog(rows[+r.dataset.ji]));
+  body.querySelectorAll("[data-stop]").forEach(b => b.onclick = async e => { e.stopPropagation(); if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); jobsRefresh(); } catch (x) { toast(x.message, true); } });
+}
+async function jobsRefresh() { try { const js = await api("/api/jobs"); if (Array.isArray(js)) { JOBS = js; jobsDraw(); } else $("#jb-body").innerHTML = err(js); } catch (e) { /* next poll */ } }
+function jobsTab(tabs, js) {
+  JOBS = Array.isArray(js) ? js : [];
+  setTimeout(() => {
+    plBindTabs();
+    $("#jb-q").oninput = e => { JP.q = e.target.value; JP.page = 1; jobsDraw(); };
+    $("#jb-size").onchange = e => { JP.size = +e.target.value; JP.page = 1; jobsDraw(); };
+    $("#jb-prev").onclick = () => { if (JP.page > 1) { JP.page--; jobsDraw(); } }; $("#jb-next").onclick = () => { JP.page++; jobsDraw(); };
+    jobsDraw(); vClear(); VT.push(setInterval(jobsRefresh, 4000));
+  }, 0);
+  return tabs + `<div class="card"><h3>Jobs <span class="mut" style="text-transform:none">newest first · click a job to open its log</span><input id="jb-q" placeholder="🔍 filter jobs…" value="${esc(JP.q)}" style="float:right;width:200px;margin-top:-4px"></h3><div id="jb-body"></div>
+  <div class="toolbar" style="margin-top:10px"><span class="mut">Rows</span><select id="jb-size">${[10, 20, 50, 100].map(n => `<option ${n === JP.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="jb-prev">‹ Prev</button><span class="mut" id="jb-info"></span><button class="btn g" id="jb-next">Next ›</button></div></div>`;
+}
+document.addEventListener("jobstarted", () => { if ((location.hash || "").startsWith("#pipeline")) { PL.track = "jobs"; JP.page = 1; JP.hlUntil = Date.now() + 20000; setTimeout(render, 1200); } });
 
 /* ---- Reports & DDL: generated files viewer (read-only) ---- */
 let FS = { group: "", track: "", layer: "", q: "", page: 1, sel: null, sheet: "", off: 0 };
@@ -294,6 +316,9 @@ async function openFile() {
 let PL = { track: "oracle", step: "", vals: {}, spec: null };
 V.pipeline = async () => {
   if (!PL.spec) PL.spec = await api("/api/spec");
+  PL.edit = false;
+  const allJobs = await api("/api/jobs").catch(() => []), running = Array.isArray(allJobs) ? allJobs.filter(j => j.alive).length : 0;
+  if (PL.track === "jobs") return jobsTab(plTabs(running), allJobs);
   const sp = PL.spec, steps = sp.steps[PL.track];
   if (!steps.includes(PL.step)) PL.step = steps[0];
   const key = `${PL.track} ${PL.step}`, fields = (sp.fields[key] || []).filter(f => f.flag !== "--owners");     // --owners is an alias of --schemas
@@ -327,8 +352,7 @@ V.pipeline = async () => {
     const el = $("#pl-prev"); if (el) el.textContent = parts.join(" ");
   };
   setTimeout(() => {
-    document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; PL.step = ""; render(); });
-    plLogs();
+    plBindTabs();
     document.querySelectorAll("[data-step]").forEach(e => e.onclick = () => { PL.step = e.dataset.step; render(); });
     const form = $("#pl-form");
     const sync = () => {
@@ -338,7 +362,10 @@ V.pipeline = async () => {
     };
     form.addEventListener("input", sync); form.addEventListener("change", sync);
     preview();
-    $("#pl-run").onclick = () => runAction("step", { track: PL.track, step: PL.step, values: collect() }, `${PL.track} ${PL.step}`);
+    const setEdit = on => { PL.edit = on; $("#pl-prev").style.display = on ? "none" : ""; $("#pl-cmd").style.display = $("#pl-cmd-note").style.display = $("#pl-reset").style.display = on ? "" : "none"; $("#pl-edit").style.display = on ? "none" : ""; if (on) { $("#pl-cmd").value = $("#pl-prev").textContent; $("#pl-cmd").focus(); } };
+    $("#pl-edit").onclick = () => setEdit(true); $("#pl-reset").onclick = () => setEdit(false);
+    $("#pl-run").onclick = () => PL.edit ? runAction("command", { track: PL.track, step: PL.step, text: $("#pl-cmd").value.trim() }, `${PL.track} ${PL.step} (edited command)`)
+      : runAction("step", { track: PL.track, step: PL.step, values: collect() }, `${PL.track} ${PL.step}`);
     if ($("#pl-all")) $("#pl-all").onclick = () => {
       const ra = new Set((sp.fields["run-all " + PL.track] || []).map(f => f.flag)), o = {};
       Object.entries(collect()).forEach(([k, v]) => { if (ra.has(k)) o[k] = v; });
@@ -346,13 +373,14 @@ V.pipeline = async () => {
     };
   }, 0);
   const lay = PL.track === "layers";
-  return `<div class="tabs">${["oracle", "vsam", "layers"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" ? "MANIFESTS" : t.toUpperCase() + " track"}</div>`).join("")}</div>
+  return plTabs(running) + `
   <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "draft, review and sync the layer manifests (layers/*.csv)" : "run-all stops at the first failing step"}</span></h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b></div>`).join("")}</div></div>
   <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts"><button class="btn" id="pl-run">▶ Run step</button>${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}</span></h3>
-  <div class="log" id="pl-prev" style="max-height:none;margin-bottom:14px"></div>
+  <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
+    <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
+    <div id="pl-cmd-note" class="mut" style="display:none;font-size:12px;margin-top:4px">Editing the command: it must stay on this step; every flag and value is checked before anything runs. Run step runs exactly this text.</div></div>
   <div id="pl-form">${two(fields)}</div>
-  <p class="mut" style="margin-top:10px;font-size:12px">Dry run is on by default where a step has it. Jobs run in the background; their logs are below. A step on gold asks for the typed confirmation.</p></div>
-  <div class="card" id="pl-logs"><h3>Jobs &amp; logs <span class="mut" style="text-transform:none">live, no line limit</span><input data-filter="#pl-jobs" placeholder="🔍 filter jobs…" style="float:right;width:200px;margin-top:-4px"></h3><div id="pl-jobs"></div><div id="pl-view" style="margin-top:12px"></div></div>`;
+  <p class="mut" style="margin-top:10px;font-size:12px">Dry run is on by default where a step has it. Jobs run in the background; see the JOBS &amp; LOGS tab. A step on gold asks for the typed confirmation.</p></div>`;
 };
 
 V.monitor = async () => {
@@ -856,6 +884,26 @@ function applyFilter(t) {
   document.querySelectorAll(t.dataset.filter + " tr").forEach(tr => { if (tr.querySelector("th")) return; tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none"; });
 }
 
+/* ---- tables never wrap: cells are one line; a cut-off cell shows its full content in a small box when clicked ---- */
+const wrapTables = root => (root.querySelectorAll ? [...root.querySelectorAll("table")] : []).forEach(t => { if (!t.parentElement.classList.contains("tw")) { const w = document.createElement("div"); w.className = "tw"; t.parentElement.insertBefore(w, t); w.appendChild(t); } });
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.tagName === "TABLE") wrapTables(n.parentElement || document); else wrapTables(n); } }))).observe(document.body, { childList: true, subtree: true });
+let CP = null;
+const cellClose = () => { if (CP) { CP.remove(); CP = null; } };
+function copyText(t) { if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t); const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); } catch (e) { /* ignore */ } a.remove(); return Promise.resolve(); }
+document.addEventListener("click", e => {
+  const td = e.target.closest ? e.target.closest("td") : null;
+  if (CP && !(e.target.closest && e.target.closest(".cellpop"))) cellClose();
+  if (!td || (e.target.closest && e.target.closest("button,a,input,select,textarea,label"))) return;
+  if (td.scrollWidth <= td.clientWidth + 1) return;
+  const r = td.getBoundingClientRect(), txt = td.innerText || td.textContent;
+  CP = document.createElement("div"); CP.className = "cellpop"; CP.innerHTML = `<pre></pre><button class="btn g">Copy</button>`; CP.querySelector("pre").textContent = txt;
+  CP.querySelector("button").onclick = ev => { ev.stopPropagation(); copyText(txt).then(() => toast("Copied")); };
+  document.body.appendChild(CP); CP.style.left = Math.min(Math.max(4, r.left), innerWidth - CP.offsetWidth - 8) + "px"; CP.style.top = Math.min(r.bottom + 4, innerHeight - CP.offsetHeight - 8) + "px";
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") cellClose(); });
+window.addEventListener("scroll", e => { if (!(e.target.closest && e.target.closest(".cellpop"))) cellClose(); }, true);
+document.addEventListener("mouseover", e => { const td = e.target.closest ? e.target.closest("td") : null; if (td) td.classList.toggle("cut", td.scrollWidth > td.clientWidth + 1); });
+
 /* ---- name suggestions: tables / schemas parsed from the Oracle SQL dump and the VSAM mapping sheet ---- */
 let NAMES = null, SG = { el: null, box: null, items: [], i: -1 };
 const sgKind = el => {
@@ -1075,10 +1123,52 @@ def build_flags(key, values, a):
     return a
 
 
+def parse_command(text, track, step):
+    """Turns an edited command line ('python3 sweep.py oracle load-data --layer silver --tables a.b') into {flag: value} of THAT step.
+    No shell is involved: the text is only split into words, every flag is looked up in FLAG_SPEC and its value validated by build_flags()."""
+    import shlex
+    text = str(text or "")
+    if len(text) > 4000:
+        raise ActionError("command too long")
+    try:
+        tok = shlex.split(text)
+    except ValueError as e:
+        raise ActionError(f"command: {e}")
+    while tok and tok[0] in ("python3", "python", "sweep.py", "./sweep.py"):
+        tok.pop(0)
+    if tok[:2] != [track, step]:
+        raise ActionError(f"the command must start with: python3 sweep.py {track} {step}")
+    spec = {f["flag"]: f for f in FLAG_SPEC["fields"][f"{track} {step}"]}
+    vals, rest, i = {}, tok[2:], 0
+    while i < len(rest):
+        t = rest[i]
+        flag, eq, val = t.partition("=")
+        if not flag.startswith("--") or flag not in spec:
+            raise ActionError(f"not a flag of '{track} {step}': {t}")
+        if spec[flag]["kind"] == "flag":
+            if eq:
+                raise ActionError(f"{flag} takes no value")
+            vals[flag] = True
+        else:
+            if not eq:
+                i += 1
+                if i >= len(rest):
+                    raise ActionError(f"{flag} needs a value")
+                val = rest[i]
+            vals[flag] = val
+        i += 1
+    return vals
+
+
 def build(kind, p):
     """Returns (argv_after_sweep_py, touches_gold, mutating, label). Raises ActionError."""
     p = p or {}
     a, gold, mut = [], False, True
+    if kind == "command":
+        track, step = p.get("track"), p.get("step")
+        if f"{track} {step}" not in FLAG_SPEC["fields"]:
+            raise ActionError("track/step not allowed")
+        return build("step", {"track": track, "step": step, "values": parse_command(p.get("text"), track, step)})
     if kind == "step":
         track, step, vals = p.get("track"), p.get("step"), p.get("values") or {}
         key = f"{track} {step}"
@@ -2208,7 +2298,7 @@ def run_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.08
+    txt = """[+] Framework Version ------- SWEEP v8.09
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE

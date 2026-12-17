@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.09] - 2026-12-17
+
+### Changed (web UI)
+- **Tables**: no word wrap anywhere; click a cut-off cell to read its full content in a small box; wide tables scroll inside their card (Loads & Deltas load log no longer overflows).
+- **Pipelines**: the selected step is green; JOBS & LOGS is a tab (running count, 20 jobs per page with a rows dropdown and paging); a job's log opens in a pop-up with a centred Download button; the command can be edited and run (validated, no shell).
+
 ## [8.08] - 2026-12-17
 
 ### Added (web UI)

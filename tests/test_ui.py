@@ -395,3 +395,24 @@ def test_real_files_listing_and_confinement(tmp_path, monkeypatch):
     assert ui.file_path("pre-oracle:secret.bin") is None and ui.file_path("pre-oracle:../x.sql") is None
     v = ui.file_view({"id": "pre-oracle:silver/a.sql", "tail": "1"})
     assert v["text"].count("CREATE TABLE") == 3 and v["end"] == v["size"]
+
+
+def test_edited_command_is_parsed_without_a_shell():
+    a, gold, mut, _ = ui.build("command", {"track": "oracle", "step": "load-data",
+                                           "text": "python3 sweep.py oracle load-data --layer silver --tables 'bcs.bank, bcs.cusip' --workers=8 --dry-run"})
+    assert a == ["oracle", "load-data", "--layer", "silver", "--workers", "8", "--tables", "bcs.bank,bcs.cusip", "--dry-run"] or \
+        (a[:2] == ["oracle", "load-data"] and "--dry-run" in a and "bcs.bank,bcs.cusip" in a and not gold and not mut)
+    for bad in ("python3 sweep.py oracle load-data --layer silver; rm -rf /", "python3 sweep.py oracle load-data --tables a.b | cat",
+                "python3 sweep.py oracle load-data --bogus", "python3 sweep.py vsam load-data --layer silver", "python3 sweep.py oracle load-data --workers",
+                "python3 sweep.py oracle load-data --dry-run=1", "python3 sweep.py oracle load-data --workers 999", "python3 sweep.py oracle load-data --layer 'x y'"):
+        with pytest.raises(ui.ActionError):
+            ui.build("command", {"track": "oracle", "step": "load-data", "text": bad})
+    _, gold, mut, _ = ui.build("command", {"track": "oracle", "step": "load-data", "text": "oracle load-data --layer gold"})
+    assert gold and mut                                     # still needs the typed confirmation on the action endpoint
+
+
+def test_edited_command_on_gold_needs_the_phrase(base):
+    body = {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer gold"}}
+    assert call(base, "/api/action", H, body).status_code == 412
+    ok = call(base, "/api/action", H, {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer silver --dry-run"}})
+    assert ok.status_code == 200
