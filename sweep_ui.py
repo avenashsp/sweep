@@ -1,0 +1,3166 @@
+#!/usr/bin/env python3
+"""
+sweep_ui.py - the SWEEP web UI in ONE file (HTML, CSS, JS and server inside). Python 3.9+ standard library only: nothing to install.
+
+    python3 sweep_ui.py                      # http://<this-host-ip>:8000   (run from the repository root; uses sweep.py and the engine)
+    python3 sweep_ui.py --port 9090          # another port
+    python3 sweep_ui.py --demo               # sample data, no database, nothing is run
+    python3 sweep_ui.py --host 127.0.0.1     # reachable from this host only
+
+No login: whoever can reach the port can use the UI, including starting and stopping jobs. The network (security group / VPC) is the access
+control. What stays: a typed confirmation (PROMOTE GOLD) for anything that writes to gold, a command whitelist with validated arguments (no shell,
+no free text), a CSRF header, and an audit log of every action with the client IP (logs/ui_audit.jsonl).
+Reads: the sweep_ctl tables of each layer (read-only) and the job registry. Actions: `python3 sweep.py ...` started as background jobs.
+"""
+import argparse
+import ast
+import csv
+import io
+import json
+import math
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+ROOT = Path(__file__).resolve().parent
+DB_LOCK = threading.Lock()        # use_layer() switches process-wide connection settings, so every database read is serialised
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+try:
+    from engine.core.sweep_common import (BASE_DIR, query_db_dicts, CTL_SCHEMA, psql_base_args, psql_env, run_subprocess_checked,
+                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, parse_env_line, resolve_env_file, refresh_db_settings)
+    from engine.pipeline.sweep_layers import load_layers, use_layer, manifest_rows
+except ImportError:                      # --demo works even when only this file is present
+    BASE_DIR, CTL_SCHEMA = ROOT, "sweep_ctl"
+    query_db_dicts = load_layers = use_layer = manifest_rows = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = refresh_db_settings = resolve_env_file = parse_env_line = None
+    ENV_REGISTRY = []
+    AUTH_HELP = "engine not found"
+
+
+
+# =====================================================================================================================
+# Front end (served as /, /static/style.css, /static/app.js)
+# =====================================================================================================================
+STYLE_CSS = r'''
+:root{--bg:#0d1117;--side:#010409;--card:#161b22;--card2:#12171e;--line:#262d36;--fg:#e6edf3;--mut:#8b949e;--ok:#3fb950;--warn:#d29922;--err:#f85149;--run:#58a6ff;--inp:#0d1117;--code:#010409;--btn:#238636;--hov:#1f2937;
+--b:#cd7f32;--s:#9aa4b2;--gb:#e6b800;--g:#ffd24d;--okbg:#12301c;--errbg:#3b1517;--warnbg:#3a2d0c;--runbg:#0f2744}
+[data-theme=light]{--bg:#f6f8fa;--side:#fff;--card:#fff;--card2:#f6f8fa;--line:#d0d7de;--fg:#1f2328;--mut:#656d76;--ok:#1a7f37;--warn:#9a6700;--err:#cf222e;--run:#0969da;--inp:#fff;--code:#f6f8fa;--btn:#1f883d;--hov:#eaeef2;
+--b:#a15c1a;--s:#6e7781;--gb:#9a7400;--g:#b58900;--okbg:#dafbe1;--errbg:#ffebe9;--warnbg:#fff8c5;--runbg:#ddf4ff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.45 Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;min-height:100vh}
+aside{width:220px;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;flex:none;position:sticky;top:0;height:100vh;overflow:auto}
+.logo{font-weight:800;font-size:18px;padding:4px 10px 16px}.logo .d{color:var(--gb)}
+.nav{display:flex;gap:10px;padding:9px 12px;border-radius:8px;color:var(--mut);margin-bottom:2px;cursor:pointer;text-decoration:none}
+.nav:hover{background:var(--hov)}.nav.on{background:var(--hov);color:var(--fg);font-weight:600}.nav i{font-style:normal;width:16px;text-align:center}
+main{flex:1;min-width:0}header{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:12px;position:sticky;top:0;background:var(--bg);z-index:5}
+header h1{font-size:18px}.sp{flex:1}.content{padding:20px 24px;display:flex;flex-direction:column;gap:16px}
+.pill{padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--card);white-space:nowrap}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.run{color:var(--run)}.mut{color:var(--mut)}
+.pill.ok{background:var(--okbg)}.pill.err{background:var(--errbg)}.pill.warn{background:var(--warnbg)}.pill.run{background:var(--runbg)}
+.btn{padding:7px 14px;border-radius:7px;background:var(--btn);color:#fff;font-weight:600;border:0;cursor:pointer;font-size:13px}.btn.g{background:var(--card);color:var(--fg);border:1px solid var(--line)}.btn.d{background:#b62324}.btn:disabled{opacity:.45;cursor:not-allowed}
+.fgrid{display:grid;gap:10px}
+.row{display:flex;gap:16px;flex-wrap:wrap}.row>*{flex:1;min-width:260px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h3{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin-bottom:12px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.kpi .v{font-size:28px;font-weight:700}.kpi .s{color:var(--mut);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}.tw{overflow-x:auto;max-width:100%}th{white-space:nowrap}td.cut{cursor:zoom-in}
+.cellpop{position:fixed;z-index:70;max-width:min(640px,80vw);max-height:40vh;overflow:auto;background:var(--card);border:1px solid var(--run);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.3);padding:10px 12px;font-size:13px}.cellpop pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace}.cellpop .btn{margin-top:8px;padding:3px 12px}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 16px;margin-top:14px}.mk{font-size:13px}.mk .mut{font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.newjob td{background:color-mix(in srgb,var(--ok) 18%,transparent)}.n{text-align:right;font-variant-numeric:tabular-nums}tr.click{cursor:pointer}tr.click:hover{background:var(--hov)}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar>b{display:block;height:100%;background:var(--run)}.bar.ok>b{background:var(--ok)}
+.chain{display:flex;align-items:stretch;flex-wrap:wrap;gap:0}.layer{flex:1;min-width:170px;border-radius:10px;padding:14px;border:1px solid var(--line);background:var(--card2);border-top-width:3px}
+.layer .nm{font-weight:800}.arrow{width:56px;display:flex;align-items:center;justify-content:center;color:var(--run);font-size:22px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--mut)}.dot.ok{background:var(--ok)}.dot.err{background:var(--err)}.dot.run{background:var(--run)}.dot.warn{background:var(--warn)}
+.cell{text-align:center;padding:4px;border-radius:5px;font-size:12px;font-weight:600;background:var(--line);color:var(--mut)}.cell.ok{background:var(--okbg);color:var(--ok)}.cell.run{background:var(--runbg);color:var(--run)}.cell.err{background:var(--errbg);color:var(--err)}.cell.warn{background:var(--warnbg);color:var(--warn)}
+.log{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow:auto;max-height:520px}
+input,select{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px}
+label.f{display:inline-flex;gap:6px;align-items:center;margin:2px 10px 2px 0}.form{display:grid;grid-template-columns:140px 1fr;gap:10px;align-items:center}
+/* switches: every checkbox is a sliding switch; green when on, amber/red for risky flags */
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:99px;background:var(--line);border:1px solid var(--mut);position:relative;cursor:pointer;flex:none;padding:0;transition:background .15s,border-color .15s;vertical-align:middle}
+input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--fg);transition:transform .15s}
+input[type=checkbox]:checked{background:var(--ok);border-color:var(--ok)}
+input[type=checkbox]:checked::after{transform:translateX(16px);background:#fff}
+input[type=checkbox]:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+input[type=checkbox][data-flag="--force-truncate"]:checked,input[type=checkbox][data-flag="--allow-ddl"]:checked{background:var(--err);border-color:var(--err)}
+input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag="--reload"]:checked,input[type=checkbox][data-flag="--fast-bulk"]:checked,input[type=checkbox]#dm-full:checked{background:var(--warn);border-color:var(--warn)}
+label.f:has(input[data-flag="--force-truncate"]:checked),label.f:has(input[data-flag="--allow-ddl"]:checked){color:var(--err)}
+label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--reload"]:checked),label.f:has(input[data-flag="--fast-bulk"]:checked),label.f:has(#dm-full:checked){color:var(--warn)}
+tr.sel td{background:var(--line)}details.env-more{margin:6px 0 10px;border:1px dashed var(--line);border-radius:8px;padding:2px 10px}details.env-more>summary{cursor:pointer;color:var(--run);font-weight:600;padding:6px 0}.vpre div{min-height:1em}
+.sgbox{position:fixed;z-index:60;display:none;max-height:340px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}.sgi{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;cursor:pointer}.sgi.on,.sgi:hover{background:var(--line)}.sgi.off{opacity:.5}.sgn,.sgf{padding:6px 10px;color:var(--mut);font-size:12px}.sgf{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.sgf a{cursor:pointer;color:var(--run);white-space:nowrap}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}.pager .mut{margin-right:auto}
+.hbar{display:flex;gap:10px;align-items:center;margin:4px 0}.hbar .lbl{width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.hbar .track{flex:1;background:var(--card2);border-radius:4px;height:12px;overflow:hidden}.hbar .track b{display:block;height:100%;background:var(--run)}
+.btn[disabled]{opacity:.45;cursor:default}
+
+.ck{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:13px;font-weight:700;color:#fff;flex:none}
+.ck.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.ck.err{background:var(--err);box-shadow:0 0 8px var(--err)}.ck.warn{background:var(--warn)}.ck.skip,.ck.info{background:var(--line);color:var(--mut)}
+.ck-sum{display:flex;gap:8px;margin-bottom:12px}.ck-g{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px 12px;background:var(--card2)}.ck-h,.ck-g summary{display:flex;gap:8px;align-items:center;margin-bottom:4px;cursor:default}.ck-g summary{cursor:pointer}
+.ck-row{display:grid;grid-template-columns:30px 220px 1fr;gap:6px;align-items:center;padding:3px 0;border-top:1px solid var(--line);font-size:13px}.ck-row.sub{padding-left:28px}.ck-d{color:var(--mut);overflow-wrap:anywhere}
+.ck-run{display:flex;gap:10px;align-items:center;color:var(--mut)}.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--run);border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.env-s{margin:16px 0 4px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.6px}.env-info{margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.env-row{display:grid;grid-template-columns:minmax(220px,1fr) 1.2fr 90px;gap:12px;align-items:center;padding:7px 4px;border-top:1px solid var(--line)}.env-row.dirty{background:var(--warnbg);border-radius:6px}
+
+aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf,body.mini #who{display:none}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
+#burger{padding:5px 11px;font-size:16px}
+@media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%);transition:transform .15s}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #who{display:revert}}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}@media(max-width:900px){.cols2{grid-template-columns:1fr}}
+.fh{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0 0 4px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.frow{display:flex;padding:9px 0;border-bottom:1px solid var(--line)}.frow.sw{gap:12px;align-items:flex-start}.frow.sw input{margin-top:2px}.frow.vl{flex-direction:column;gap:5px}.frow.vl input,.frow.vl select{width:100%}
+.card h3 .btn{text-transform:none;letter-spacing:0}.acts{display:flex;gap:8px}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.prow:last-child{border-bottom:0}
+.pcol{flex:1;min-width:280px;border:1px solid var(--line);border-radius:10px;padding:4px 16px 8px;background:var(--card2)}.pcol h4{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);padding:10px 0 4px;margin:0}.pcol .btn{min-width:90px}
+.modal .card.wide{width:780px;max-height:86vh;overflow:auto}
+.gn{cursor:pointer;transition:opacity .15s}.gn.dim{opacity:.18}.gn:hover rect{stroke-width:3}.ge{transition:opacity .15s}.ge.dim{opacity:.07}.ge.hl{stroke:var(--run);stroke-width:2.6}
+.gscroll{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card2)}.gbar{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap;min-height:30px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}.tabs div{padding:8px 14px;color:var(--mut);border-bottom:2px solid transparent;cursor:pointer}.tabs .on{color:var(--fg);border-color:var(--run)}
+.steps{display:flex;gap:8px;flex-wrap:wrap}.step{flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:12px;cursor:pointer}.step.on{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card2));color:var(--fg)}.step.on .c{background:var(--ok);color:#fff}
+.step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
+.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:20}.modal .card{width:520px;max-width:92vw}
+.toast{position:fixed;right:20px;bottom:20px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--run);padding:12px 16px;border-radius:8px;z-index:30;max-width:480px}
+.toast.err{border-left-color:var(--err)}svg text{fill:var(--fg);font-family:inherit}
+@media(max-width:900px){aside{display:none}}
+'''
+
+APP_JS = r'''
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = n => (n === null || n === undefined || n === "" ? "—" : Number(n).toLocaleString());
+const big = n => { n = Number(n) || 0; return n >= 1e9 ? (n / 1e9).toFixed(2) + " B" : n >= 1e6 ? (n / 1e6).toFixed(1) + " M" : n >= 1e3 ? (n / 1e3).toFixed(1) + " k" : String(n); };
+const bytes = n => { n = Number(n) || 0; return n >= 1e12 ? (n / 1e12).toFixed(1) + " TB" : n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(0) + " MB" : n >= 1e3 ? (n / 1e3).toFixed(0) + " kB" : n + " B"; };
+const LAYERS = ["bronze", "silver", "gold_backup", "gold"], LCOL = { bronze: "--b", silver: "--s", gold_backup: "--gb", gold: "--g" };
+let ME = { role: "viewer" }, timer = null;
+
+const NAV = [["overview", "◈", "Command Center"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
+  ["fwd", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "Reports & DDL"], ["settings", "⚙", "Settings & Check"]];
+NAV.splice(4, 0, ["loads", "⏱", "Loads & Deltas"], ["data", "▦", "Data Overview"]);
+
+async function api(path, opts) {
+  const o = Object.assign({ headers: { "X-Requested-With": "sweep-ui", "Content-Type": "application/json" } }, opts || {});
+  const r = await fetch(path, o);
+  let body = null; try { body = await r.json(); } catch (e) { /* not json */ }
+  if (!r.ok) { const e = new Error((body && body.detail) || r.statusText); e.status = r.status; throw e; }
+  return body;
+}
+const post = (path, data) => api(path, { method: "POST", body: JSON.stringify(data || {}) });
+function toast(msg, err) { const t = document.createElement("div"); t.className = "toast" + (err ? " err" : ""); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 6000); }
+const pill = (t, c) => `<span class="pill ${c || ""}">${esc(t)}</span>`;
+const sc = s => ({ SUCCESS: "ok", APPLIED: "ok", OK: "ok", FINISHED: "ok", RUNNING: "run", FAILED: "err", ERRORED: "err", ERROR: "err", PENDING: "", STOPPED: "warn" }[String(s).toUpperCase()] || "");
+const bar = (p, c) => `<div class="bar ${c || ""}"><b style="width:${Math.max(0, Math.min(100, p || 0))}%"></b></div>`;
+const err = e => e && e.error ? `<div class="card err">⚠ ${esc(e.error)}</div>` : "";
+const can = need => ({ viewer: 0, operator: 1, admin: 2 }[ME.role] >= { viewer: 0, operator: 1, admin: 2 }[need]);
+
+/* ---- run an action, with a confirmation dialog (typed phrase for gold) ---- */
+function runAction(kind, params, label, opts = {}) {
+  const pv = params.values || {}, txt = params.text || "";
+  const dry = params.dry_run || pv["--dry-run"] || opts.readonly || /(^|\s)--dry-run(\s|$)/.test(txt);
+  const gold = (pv["--layer"] === "gold" || JSON.stringify(params).includes('"gold"') || /--layer[ =]+gold\b/.test(txt)) && !dry;
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="card"><h3>${esc(label)}</h3>
+    <p class="mut" style="margin-bottom:10px">${dry ? "Read-only / dry run: nothing is written." : "This starts a background job."}</p>
+    <div class="log" id="cmd">${esc(kind)} ${esc(JSON.stringify(params))}</div>
+    ${gold ? `<p class="err" style="margin:12px 0 6px"><b>This touches GOLD, the live database.</b> Admin role required. Type <b>${esc(ME.gold_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
+    <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn g" id="cx">Cancel</button><button class="btn ${gold ? "d" : ""}" id="go">Run</button></div></div>`;
+  document.body.appendChild(m);
+  const go = $("#go", m);
+  if (gold) { go.disabled = true; $("#conf", m).oninput = e => go.disabled = e.target.value !== ME.gold_phrase || !can("admin"); }
+  else if (!dry && !can("operator")) go.disabled = true;
+  $("#cx", m).onclick = () => m.remove();
+  go.onclick = async () => {
+    try {
+      const r = await post("/api/action", { kind, params, confirm: gold ? $("#conf", m).value : undefined });
+      toast((r.demo ? "[demo] " : "") + "Started: " + r.command); m.remove(); document.dispatchEvent(new Event("jobstarted"));
+    } catch (e) { toast(e.message, true); }
+  };
+}
+const actBtn = (kind, params, label, cls, text, ro) => { const id = "b" + Math.random().toString(36).slice(2); setTimeout(() => { const el = document.getElementById(id); if (el) el.onclick = () => runAction(kind, params(), label, { readonly: ro }); }, 0); return `<button id="${id}" class="btn ${cls || ""}">${text}</button>`; };
+
+/* ---- views ---- */
+const V = {};
+V.overview = async () => {
+  const d = await api("/api/overview"), k = d.kpi || {};
+  const layerBox = (l, i) => `${i ? '<div class="arrow">➜</div>' : ""}<div class="layer" style="border-top-color:var(${LCOL[l.name]})"><div class="nm" style="color:var(${LCOL[l.name]})">${esc(l.name.toUpperCase())}</div>
+    <div class="mut" style="font-size:11px">${esc(l.database)}${l.allow_ddl ? "" : " · DDL refused"}</div>
+    ${l.error ? `<div class="err" style="margin-top:10px;font-size:12px">${esc(l.error)}</div>` : `<div style="font-size:24px;font-weight:700;margin:10px 0 2px">${big(l.rows)}</div><div class="mut" style="font-size:12px">rows · ${fmt(l.tables)} tables</div>
+    <div style="margin-top:8px;font-size:12px"><span class="dot ${l.last_promote ? sc(l.last_promote.status) : ""}"></span>${l.last_promote ? "last promote " + esc(l.last_promote.at) : "no promote yet"}</div>`}</div>`;
+  return `<div class="row">
+   <div class="card kpi"><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables)} failed</div></div>
+   <div class="card kpi"><h3>Rows loaded</h3><div class="v">${big(k.rows)}</div><div class="s">bronze, from S3</div></div>
+   <div class="card kpi"><h3>Rejected rows</h3><div class="v warn">${fmt(k.rejected)}</div><div class="s">see Table Explorer</div></div>
+   <div class="card kpi"><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
+   ${err(k)}<div class="card"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.map(layerBox).join("")}</div></div>
+   <div class="row"><div class="card" style="flex:1.4"><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
+   <div class="card"><h3>Needs attention</h3>${(d.failed || []).length ? d.failed.map(f => `<div style="margin-bottom:8px"><span class="dot err"></span><b>${esc(f.t)}</b> failed<div class="mut mono">${esc(f.m)}</div></div>`).join("") : '<span class="dot ok"></span>No failed loads'}</div></div>`;
+};
+function jobsTable(js, stop) {
+  if (!js || !js.length) return '<span class="mut">No jobs.</span>';
+  return `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th>${stop ? "<th></th>" : ""}</tr>${js.map(j => `<tr><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td>${stop ? `<td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td>` : ""}</tr>`).join("")}</table>`;
+}
+
+/* ---- chunked viewer for logs and generated files: no line limit, search, follow, download ---- */
+let VT = [];
+const vClear = () => { VT.forEach(clearInterval); VT = []; };
+function mountViewer(el, o) {
+  const S = { start: 0, end: 0, size: 0, text: "", follow: !!o.follow, busy: false };
+  const qs = p => "?" + new URLSearchParams(Object.assign({}, o.q, p)).toString();
+  el.innerHTML = `<div class="toolbar"><input class="vq" placeholder="🔍 show only lines containing…" style="flex:1;min-width:180px">${o.follow ? '<label class="f"><input type="checkbox" class="vf" checked> follow the end</label>' : ""}<button class="btn g vb">↑ Earlier</button><button class="btn g vw">Whole file</button><span class="mut vs"></span></div><pre class="log vpre" style="max-height:${o.tall || "60vh"};white-space:pre-wrap;word-break:break-all"></pre><div style="text-align:center;margin-top:14px"><button class="btn vd">⬇ Download</button></div>`;
+  $(".vd", el).onclick = () => { location.href = o.dl + qs({}); };
+  const pre = $(".vpre", el), st = $(".vs", el), q = $(".vq", el), eb = $(".vb", el);
+  const draw = () => {
+    const f = q.value.toLowerCase(), all = S.text.split("\n"); if (all.length && all[all.length - 1] === "") all.pop();
+    const ls = f ? all.filter(l => l.toLowerCase().includes(f)) : all;
+    pre.innerHTML = ls.map(l => `<div class="${/ERROR|Traceback|FAILED/.test(l) ? "err" : /WARN/.test(l) ? "warn" : ""}">${esc(l) || "&nbsp;"}</div>`).join("");
+    st.textContent = `${fmt(ls.length)}${f ? " matching" : ""} lines · bytes ${fmt(S.start)}–${fmt(S.end)} of ${fmt(S.size)}`; eb.disabled = S.start <= 0;
+    if (S.follow && !S.busy) pre.scrollTop = pre.scrollHeight;
+  };
+  const get = async p => { const r = await api(o.api + qs(p)); if (r.error && !r.text) { pre.innerHTML = `<div class="mut">${esc(r.error)}</div>`; st.textContent = ""; return null; } return r; };
+  const earlier = async all => { S.busy = true; try { do { const r = await get({ start: Math.max(0, S.start - CHUNK), end: S.start }); if (!r || r.end <= r.start && r.start >= S.start) break; S.text = r.text + S.text; S.start = r.start; } while (all && S.start > 0); } finally { S.busy = false; } draw(); };
+  const CHUNK = 1000000;
+  eb.onclick = () => earlier(false); $(".vw", el).onclick = () => { S.follow = false; const f = $(".vf", el); if (f) f.checked = false; earlier(true); };
+  q.oninput = draw; const fo = $(".vf", el); if (fo) fo.onchange = () => { S.follow = fo.checked; draw(); };
+  (async () => { const r = await get({ tail: 1 }); if (!r) return; Object.assign(S, { start: r.start, end: r.end, size: r.size, text: r.text }); draw(); pre.scrollTop = pre.scrollHeight; })();
+  if (o.follow) { const iv = setInterval(async () => {
+    if (!document.body.contains(el)) { clearInterval(iv); return; } if (S.busy) return; S.busy = true;
+    try { const r = await api(o.api + qs({ start: S.end, exact: 1 })); if (r.size < S.end) { const t = await get({ tail: 1 }); if (t) Object.assign(S, { start: t.start, end: t.end, size: t.size, text: t.text }); } else if (r.end > S.end) { S.text += r.text; S.end = r.end; S.size = r.size; } else S.size = r.size; } catch (e) { /* next poll */ }
+    S.busy = false; draw();
+  }, 3000); VT.push(iv); }
+}
+const JP = { page: 1, size: 20, q: "", hlUntil: 0 };
+let JOBS = [];
+const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" ? "MANIFESTS" : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}</div>`;
+const plBindTabs = () => document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; PL.step = ""; render(); });
+function openLog(j) {
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="card wide" style="width:min(1100px,94vw)"><h3><span>${esc(j.name)} ${pill(j.status, sc(j.status))} <span class="mut mono" style="text-transform:none">${esc(j.started_at || "")}</span></span><span class="acts"><button class="btn g" id="lg-x">✕ Close</button></span></h3><div id="lg-v"></div></div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); document.removeEventListener("keydown", k); }, k = e => { if (e.key === "Escape" && !CP) close(); };
+  document.addEventListener("keydown", k); $("#lg-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
+  mountViewer($("#lg-v", m), { api: "/api/logs", dl: "/api/logs/download", q: j.log_file ? { file: j.log_file } : {}, follow: j.alive !== false, tall: "55vh" });
+}
+function jobsDraw() {
+  const body = $("#jb-body"); if (!body) return;
+  const q = JP.q.toLowerCase(), list = JOBS.filter(j => !q || (j.name + " " + j.status).toLowerCase().includes(q)), pages = Math.max(1, Math.ceil(list.length / JP.size));
+  JP.page = Math.min(JP.page, pages);
+  const rows = list.slice((JP.page - 1) * JP.size, JP.page * JP.size), hl = Date.now() < JP.hlUntil && JP.page === 1;
+  body.innerHTML = rows.length ? `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th><th></th></tr>${rows.map((j, i) => `<tr class="click ${hl && i === 0 ? "newjob" : ""}" data-ji="${i}"><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td><td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td></tr>`).join("")}</table>` : '<span class="mut">No jobs yet. Start a step; it appears here.</span>';
+  $("#jb-info").textContent = `page ${JP.page} of ${pages} · ${fmt(list.length)} job(s)`;
+  body.querySelectorAll("tr[data-ji]").forEach(r => r.onclick = () => openLog(rows[+r.dataset.ji]));
+  body.querySelectorAll("[data-stop]").forEach(b => b.onclick = async e => { e.stopPropagation(); if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); jobsRefresh(); } catch (x) { toast(x.message, true); } });
+}
+async function jobsRefresh() { try { const js = await api("/api/jobs"); if (Array.isArray(js)) { JOBS = js; jobsDraw(); } else $("#jb-body").innerHTML = err(js); } catch (e) { /* next poll */ } }
+function jobsTab(tabs, js) {
+  JOBS = Array.isArray(js) ? js : [];
+  setTimeout(() => {
+    plBindTabs();
+    $("#jb-q").oninput = e => { JP.q = e.target.value; JP.page = 1; jobsDraw(); };
+    $("#jb-size").onchange = e => { JP.size = +e.target.value; JP.page = 1; jobsDraw(); };
+    $("#jb-prev").onclick = () => { if (JP.page > 1) { JP.page--; jobsDraw(); } }; $("#jb-next").onclick = () => { JP.page++; jobsDraw(); };
+    jobsDraw(); vClear(); VT.push(setInterval(jobsRefresh, 4000));
+  }, 0);
+  return tabs + `<div class="card"><h3>Jobs <span class="mut" style="text-transform:none">newest first · click a job to open its log</span></h3>
+  <div class="toolbar"><input id="jb-q" placeholder="🔍 search jobs by name or status…" value="${esc(JP.q)}" style="flex:1;min-width:320px;font-size:14px;padding:9px 12px"><span style="flex:0"></span>
+    <span class="mut">Rows</span><select id="jb-size">${[10, 20, 50, 100].map(n => `<option ${n === JP.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="jb-prev">‹ Prev</button><span class="mut" id="jb-info" style="white-space:nowrap"></span><button class="btn g" id="jb-next">Next ›</button></div>
+  <div id="jb-body"></div></div>`;
+}
+document.addEventListener("jobstarted", () => { if ((location.hash || "").startsWith("#pipeline")) { PL.track = "jobs"; JP.page = 1; JP.hlUntil = Date.now() + 20000; setTimeout(render, 1200); } });
+
+/* ---- Reports & DDL: generated files viewer (read-only) ---- */
+let FS = { group: "", track: "", layer: "", q: "", page: 1, sel: null, sheet: "", off: 0 };
+V.files = async () => {
+  const d = await api("/api/files?" + new URLSearchParams({ group: FS.group, track: FS.track, layer: FS.layer, q: FS.q, page: FS.page, size: 50 }));
+  const pages = Math.max(1, Math.ceil(d.total / d.size));
+  setTimeout(() => {
+    const go = (k, v) => { FS[k] = v; FS.page = 1; render(); };
+    document.querySelectorAll("[data-fg]").forEach(b => b.onclick = () => go("group", b.dataset.fg));
+    $("#fs-t").onchange = e => go("track", e.target.value); $("#fs-l").onchange = e => go("layer", e.target.value);
+    let tm; $("#fs-q").oninput = e => { clearTimeout(tm); tm = setTimeout(async () => { FS.q = e.target.value; FS.page = 1; await render(); const i = $("#fs-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 400); };
+    $("#fs-prev").onclick = () => { if (FS.page > 1) { FS.page--; render(); } }; $("#fs-next").onclick = () => { if (FS.page < pages) { FS.page++; render(); } };
+    document.querySelectorAll("[data-fid]").forEach(r => r.onclick = () => { FS.sel = d.rows.find(x => x.id === r.dataset.fid); FS.sheet = ""; FS.off = 0; openFile(); });
+  }, 0);
+  const chip = (k, t, n) => `<button class="btn ${FS.group === k ? "" : "g"}" data-fg="${k}">${t}${n === undefined ? "" : ` <span class="mut">${fmt(n)}</span>`}</button>`;
+  return `<div class="card"><h3>Reports &amp; generated DDL <span class="mut" style="text-transform:none">read-only · pre-load and post-load DDL per layer, reports, forward DDL</span></h3>
+  <div class="toolbar">${chip("", "All")}${Object.entries({ report: "Reports", pre: "Pre-load DDL", post: "Post-load DDL", fwd: "Forward DDL (FE)" }).map(([k, t]) => chip(k, t, d.counts[k])).join("")}
+  <select id="fs-t"><option value="">track: any</option>${["oracle", "vsam", "all"].map(t => `<option ${t === FS.track ? "selected" : ""}>${t}</option>`).join("")}</select>
+  <select id="fs-l"><option value="">layer: any</option>${LAYERS.map(t => `<option ${t === FS.layer ? "selected" : ""}>${t}</option>`).join("")}</select>
+  <input id="fs-q" placeholder="🔍 file name…" value="${esc(FS.q)}" style="width:220px"></div>
+  ${d.rows.length ? `<table><tr><th>File</th><th>Type</th><th>Track</th><th>Layer</th><th class="n">Size</th><th>Modified</th></tr>${d.rows.map(r => `<tr class="click ${FS.sel && FS.sel.id === r.id ? "sel" : ""}" data-fid="${esc(r.id)}"><td class="mono">${esc(r.name)}</td><td>${esc(({ report: "report", pre: "pre-load", post: "post-load", fwd: "forward" })[r.group])}</td><td>${esc(r.track)}</td><td>${esc(r.layer || "—")}</td><td class="n">${bytes(r.size)}</td><td class="mono">${esc(new Date(r.mtime * 1000).toISOString().replace("T", " ").slice(0, 16))}</td></tr>`).join("")}</table>` : '<span class="mut">No files here yet. Reports appear after validate / reconcile, DDL after gen-ddl.</span>'}
+  <div class="toolbar" style="margin-top:10px"><button class="btn g" id="fs-prev">‹ Prev</button><span class="mut">page ${d.page} of ${pages} · ${fmt(d.total)} file(s)</span><button class="btn g" id="fs-next">Next ›</button></div></div>
+`;
+};
+async function openFile() {
+  const f = FS.sel; if (!f) return;
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="card wide" style="width:min(1150px,95vw)"><h3><span>${esc(f.name)} <span class="mut" style="text-transform:none">${esc(f.track)} · ${esc(f.layer || "—")} · ${bytes(f.size)}</span></span><span class="acts"><button class="btn g" id="fv-x">✕ Close</button></span></h3><div id="fs-body"></div></div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); document.removeEventListener("keydown", k); }, k = e => { if (e.key === "Escape" && !CP) close(); };
+  document.addEventListener("keydown", k); $("#fv-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
+  const body = $("#fs-body", m);
+  if (f.kind !== "sheet") { mountViewer(body, { api: "/api/file", dl: "/api/files/download", q: { id: f.id }, follow: false, tall: "62vh" }); return; }
+  const load = async () => {
+    const r = await api("/api/sheet?" + new URLSearchParams({ id: f.id, sheet: FS.sheet, offset: FS.off, limit: 500 }));
+    if (r.error) { body.innerHTML = `<div class="err">⚠ ${esc(r.error)}</div>`; return; }
+    FS.sheet = r.sheet; const rows = r.rows;
+    body.innerHTML = `<div class="toolbar">${r.sheets.map(n => `<button class="btn ${n === r.sheet ? "" : "g"}" data-sh="${esc(n)}">${esc(n)}</button>`).join("")}<span style="flex:1"></span><span class="mut">rows ${fmt(r.offset + 1)}–${fmt(r.offset + rows.length)} of ${fmt(r.total)}</span><button class="btn g" id="sh-p">‹</button><button class="btn g" id="sh-n">›</button></div>
+      <div style="overflow:auto;max-height:62vh"><table>${rows.map((row, i) => `<tr>${row.map(c => i === 0 && !r.offset ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>
+      <div style="text-align:center;margin-top:14px"><button class="btn" id="sh-dl">⬇ Download</button></div>`;
+    body.querySelectorAll("[data-sh]").forEach(b => b.onclick = () => { FS.sheet = b.dataset.sh; FS.off = 0; load(); });
+    $("#sh-dl", body).onclick = () => { location.href = "/api/files/download?id=" + encodeURIComponent(f.id); };
+    $("#sh-p", body).onclick = () => { FS.off = Math.max(0, FS.off - 500); load(); }; $("#sh-n", body).onclick = () => { if (FS.off + 500 < r.total) { FS.off += 500; load(); } };
+  };
+  load();
+}
+
+let PL = { track: "oracle", step: "", vals: {}, spec: null };
+V.pipeline = async () => {
+  if (!PL.spec) PL.spec = await api("/api/spec");
+  PL.edit = false;
+  const allJobs = await api("/api/jobs").catch(() => []), running = Array.isArray(allJobs) ? allJobs.filter(j => j.alive).length : 0;
+  if (PL.track === "jobs") return jobsTab(plTabs(running), allJobs);
+  const sp = PL.spec, steps = sp.steps[PL.track];
+  if (!steps.includes(PL.step)) PL.step = steps[0];
+  const key = `${PL.track} ${PL.step}`, fields = (sp.fields[key] || []).filter(f => f.flag !== "--owners");     // --owners is an alias of --schemas
+  const vals = PL.vals[key] = PL.vals[key] || { "--layer": "bronze", "--dry-run": true };
+  const show = f => !f.when || f.when.includes(vals["--layer"]);
+  const field = f => {
+    const v = vals[f.flag], w = f.when ? f.when.join(",") : "", sty = show(f) ? "" : "display:none";
+    const head = `<b>${esc(f.label)}</b><div class="mono mut" style="font-size:11px">${esc(f.flag)}</div>`, hint = `<div class="mut" style="font-size:11px">${esc(f.hint)}</div>`;
+    if (f.kind === "flag") return `<div class="frow sw" data-when="${w}" style="${sty}"><input type="checkbox" data-flag="${f.flag}" ${v ? "checked" : ""} aria-label="${esc(f.label)}"><div>${head}${hint}</div></div>`;
+    let inp;
+    if (f.kind === "choice") inp = `<select data-flag="${f.flag}">${f.flag === "--layer" ? "" : '<option value="">(default)</option>'}${f.choices.map(c => `<option ${c === v ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+    else if (f.kind === "int" || f.kind === "float") inp = `<input type="number" min="0" ${f.kind === "float" ? 'step="any"' : ""} data-flag="${f.flag}" value="${esc(v ?? "")}" placeholder="${f.default !== undefined ? esc(f.default) + " (default)" : ""}">`;
+    else inp = `<input data-flag="${f.flag}" value="${esc(v ?? "")}" placeholder="${f.kind === "rows" ? "number or all" : f.flag === "--tables" || f.flag === "--exclude-tables" ? "schema.table, schema.table" : ""}">`;
+    return `<div class="frow vl" data-when="${w}" style="${sty}"><div>${head}</div>${inp}${hint}</div>`;
+  };
+  const two = list => `<div class="cols2"><div><div class="fh">Values</div>${list.filter(f => f.kind !== "flag").sort(byName).map(field).join("") || '<div class="mut" style="padding:9px 0">none</div>'}</div>
+    <div><div class="fh">Switches</div>${list.filter(f => f.kind === "flag").sort(byName).map(field).join("") || '<div class="mut" style="padding:9px 0">none</div>'}</div></div>`;
+  const TOP = ["--layer", "--stage", "--schemas", "--tables", "--workers", "--exclude-tables", "--file", "--filename"], rank = f => { const i = TOP.indexOf(f.flag); return i < 0 ? 99 : i; };
+  const byName = (a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+  const collect = () => {
+    const o = {}; document.querySelectorAll("[data-flag]").forEach(el => {
+      const fl = el.dataset.flag, row = el.closest(".frow");
+      if (row && row.style.display === "none") return;
+      const v = el.type === "checkbox" ? el.checked : el.value.trim();
+      if (v !== "" && v !== false) o[fl] = v;
+    }); return o;
+  };
+  const preview = () => {
+    const o = collect(), parts = ["python3 sweep.py", PL.track, PL.step];
+    fields.forEach(f => { if (o[f.flag] === undefined) return; parts.push(f.flag); if (f.kind !== "flag") parts.push(String(o[f.flag]).replace(/\s*,\s*/g, ",")); });
+    const el = $("#pl-prev"); if (el) el.textContent = parts.join(" ");
+  };
+  setTimeout(() => {
+    plBindTabs();
+    document.querySelectorAll("[data-step]").forEach(e => e.onclick = () => { PL.step = e.dataset.step; render(); });
+    const form = $("#pl-form");
+    const sync = () => {
+      const le = document.querySelector('[data-flag="--layer"]'), layer = le ? le.value : "";
+      document.querySelectorAll(".frow[data-when]").forEach(r => { if (r.dataset.when) r.style.display = r.dataset.when.split(",").includes(layer) ? "" : "none"; });
+      PL.vals[key] = collect(); preview();
+    };
+    form.addEventListener("input", sync); form.addEventListener("change", sync);
+    preview();
+    const setEdit = on => { PL.edit = on; $("#pl-prev").style.display = on ? "none" : ""; $("#pl-cmd").style.display = $("#pl-cmd-note").style.display = $("#pl-reset").style.display = on ? "" : "none"; $("#pl-edit").style.display = on ? "none" : ""; if (on) { $("#pl-cmd").value = $("#pl-prev").textContent; $("#pl-cmd").focus(); } };
+    $("#pl-edit").onclick = () => setEdit(true); $("#pl-reset").onclick = () => setEdit(false);
+    $("#pl-run").onclick = () => PL.edit ? runAction("command", { track: PL.track, step: PL.step, text: $("#pl-cmd").value.trim() }, `${PL.track} ${PL.step} (edited command)`)
+      : runAction("step", { track: PL.track, step: PL.step, values: collect() }, `${PL.track} ${PL.step}`);
+    if ($("#pl-all")) $("#pl-all").onclick = () => {
+      const ra = new Set((sp.fields["run-all " + PL.track] || []).map(f => f.flag)), o = {};
+      Object.entries(collect()).forEach(([k, v]) => { if (ra.has(k)) o[k] = v; });
+      runAction("run_all", { track: PL.track, values: o }, `run-all ${PL.track} (all steps)`);
+    };
+  }, 0);
+  const lay = PL.track === "layers";
+  return plTabs(running) + `
+  <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "draft, review and sync the layer manifests (layers/*.csv)" : "run-all stops at the first failing step"}</span></h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b></div>`).join("")}</div></div>
+  <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts"><button class="btn" id="pl-run">▶ Run step</button>${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}</span></h3>
+  <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
+    <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
+    <div id="pl-cmd-note" class="mut" style="display:none;font-size:12px;margin-top:4px">Editing the command: it must stay on this step; every flag and value is checked before anything runs. Run step runs exactly this text.</div></div>
+  <div id="pl-form">${two(fields)}</div>
+  <p class="mut" style="margin-top:10px;font-size:12px">Dry run is on by default where a step has it. Jobs run in the background; see the JOBS &amp; LOGS tab. A step on gold asks for the typed confirmation.</p></div>`;
+};
+
+V.monitor = async () => {
+  timer = setInterval(() => render(true), 3000);
+  const d = await api("/api/monitor"), t = x => x && !x.error ? x : null;
+  const W = Array.isArray(d.workers) ? d.workers : [], T = Array.isArray(d.top) ? d.top : [], rate = d.rate || [];
+  const pct = x => x.pct ?? (x.total ? Math.round(100 * x.done / x.total) : 0);
+  const gb = n => n === undefined || n === null ? "—" : Number(n) >= 1000 ? (Number(n) / 1000).toFixed(2) + " TB" : Number(n).toFixed(1) + " GB";
+  const kv = (k, v) => `<div class="mk"><div class="mut">${k}</div><div class="mono">${v}</div></div>`;
+  const card = (name, x, cls) => { const m = t(x); if (!m) return `<div class="card kpi"><h3>${name}</h3>${err(x)}</div>`;
+    return `<div class="card kpi"><h3>${name} <span style="float:right">${pill(m.status || (m.alive ? "RUNNING" : "IDLE"), sc(m.status || (m.alive ? "RUNNING" : "")))}</span></h3><div class="v">${pct(m)}%</div>${bar(pct(m), cls)}
+      <div class="mgrid">${kv("Files loaded", fmt(m.done) + " / " + fmt(m.total))}${kv("Rows committed", fmt(m.rows_loaded))}${kv("Volume", gb(m.gb_loaded) + " / " + gb(m.gb_planned))}${kv("Average speed", fmt(m.speed) + " rows/s")}
+      ${kv("Runtime", esc(m.runtime || "—"))}${kv("Estimated time left", m.eta ? esc(m.eta) + ' <span class="mut">(estimate)</span>' : '<span class="mut">needs a few minutes of data</span>')}${kv("Daemon", esc(m.daemon || "—") + (m.pid ? " · PID " + esc(m.pid) : ""))}</div></div>`; };
+  const mx = Math.max(1, ...rate), n = Math.max(2, rate.length), X = i => 50 + i * (1130 / (n - 1)), Y = r => 170 - r / mx * 140, pts = rate.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r).toFixed(1)}`).join(" ");
+  const cur = rate.length ? rate[rate.length - 1] : 0, avg = rate.length ? Math.round(rate.reduce((a, b) => a + b, 0) / rate.length) : 0;
+  return `<div class="mut" style="margin-bottom:10px;font-size:12px">Server time <b class="mono">${esc((d.now || "").replace("T", " "))}</b> · page refreshed <b class="mono">${new Date().toLocaleTimeString()}</b> · live, every 3 s</div>
+  <div class="row">${card("Oracle track", d.oracle)}${card("VSAM track", d.vsam, "ok")}</div>
+  <div class="card"><h3>Recently completed <span class="mut" style="text-transform:none">the 10 newest loads of both tracks</span></h3>${T.length ? `<table><tr><th>Track</th><th>Table</th><th class="n">Rows</th><th class="n">Duration</th><th class="n">Rows / s</th></tr>${T.slice(0, 10).map(x => `<tr><td>${esc(x.track || "")}</td><td class="mono">${esc(x.table || x.name)}</td><td class="n">${fmt(x.rows)}</td><td class="n">${esc(x.dur || x.duration || "")}</td><td class="n">${fmt(x.rate)}</td></tr>`).join("")}</table>` : '<span class="mut">Nothing completed yet.</span>'}</div>
+  <div class="card"><h3>Rows per second <span class="ok">● live 3 s</span> <span class="mut" style="text-transform:none">committed rows of both tracks · last ${rate.length} samples (kept while the UI runs)</span></h3>${rate.length > 1 ? `<div class="mut" style="font-size:12px;margin-bottom:4px">now <b>${fmt(cur)}</b> rows/s · average <b>${fmt(avg)}</b> · peak <b>${fmt(Math.max(...rate))}</b></div><svg viewBox="0 0 1200 190" width="100%"><text x="4" y="34" font-size="10" style="fill:var(--mut)">${fmt(mx)}</text><text x="4" y="172" font-size="10" style="fill:var(--mut)">0</text><line x1="50" y1="170" x2="1180" y2="170" stroke="var(--line)"/><path d="${pts} L${X(rate.length - 1).toFixed(1)},170 L50,170Z" fill="var(--run)" opacity=".2"/><path d="${pts}" fill="none" stroke="var(--run)" stroke-width="2.5"/></svg>` : '<span class="mut">Collecting samples… the graph fills while this page is open (a point every 3 s).</span>'}</div>
+  <div class="card"><h3>Active workers <span class="mut" style="text-transform:none">${W.length} running</span></h3>${W.length ? `<table><tr><th>Track</th><th>PID</th><th>Table / file</th><th class="n">Volume</th><th class="n">Rows</th><th class="n">Seconds</th><th class="n">Rows / s</th><th>Progress</th></tr>${W.map(w => `<tr><td>${esc(w.track || w.id || "")}</td><td class="mono">${esc(w.pid ?? "")}</td><td class="mono">${esc(w.table)}</td><td class="n">${esc(w.unit || "")}</td><td class="n">${fmt(w.rows)}</td><td class="n">${fmt(w.seconds)}</td><td class="n">${fmt(w.rate)}</td><td style="width:110px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div>`;
+};
+
+V.promote = async () => {
+  const m = await api("/api/promote/matrix");
+  setTimeout(() => {
+    document.querySelectorAll("[data-chain]").forEach(b => b.onclick = () => runAction("chain", { until: $("#ch-until").value, skip_models: $("#ch-sm").checked, dry_run: b.dataset.dry === "1" }, `chain until ${$("#ch-until").value}`));
+    document.querySelectorAll("[data-hop]").forEach(b => b.onclick = () => { const [f, t] = b.dataset.hop.split(">"); runAction("promote", { from: f, to: t, dry_run: b.dataset.dry === "1" }, `promote ${f} → ${t}`); });
+  }, 0);
+  const HOPS = [["bronze", "silver", "Bronze → Silver"], ["silver", "gold_backup", "Silver → Gold backup"], ["gold_backup", "gold", "Gold backup → Gold"]];
+  const prow = dry => HOPS.map(([f, t, n]) => `<div class="prow"><span>${n}</span><button class="btn ${dry ? "g" : ""}" data-hop="${f}>${t}" ${dry ? 'data-dry="1"' : ""}>${dry ? "Dry-run" : "Promote"}</button></div>`).join("") +
+    `<div class="prow"><span>Chain</span><button class="btn ${dry ? "g" : ""}" data-chain="1" ${dry ? 'data-dry="1"' : ""}>${dry ? "Dry-run" : "Run"}</button></div>`;
+  const cell = c => c ? `<div class="cell ${c.status === "ok" ? "ok" : c.status === "failed" ? "err" : "run"}" title="${esc(c.error || c.at)}">${c.status === "ok" ? "applied" : c.status}</div>` : '<div class="cell">—</div>';
+  const fails = [];
+  (m.seqs || []).forEach(s => (m.layers || []).forEach(l => { const c = (m.cells[l] || {})[s]; if (c && c.status === "failed") fails.push(`#${s} → ${l}: ${c.error || ""}`); }));
+  return `<div class="card"><h3>Chain <span class="mut" style="text-transform:none">strict sequence order · never deletes rows · gold only on an explicit hop</span></h3>
+   <div class="toolbar"><span class="mut">Chain until</span><select id="ch-until">${["bronze", "silver", "models", "gold_backup", "gold"].map(x => `<option ${x === "gold_backup" ? "selected" : ""}>${x}</option>`).join("")}</select>
+    <label class="f" style="margin-left:14px"><input type="checkbox" id="ch-sm" aria-label="Skip models"><span><b>Skip models</b><div class="mono mut" style="font-size:11px">--skip-models</div></span></label></div>
+   <div class="row"><div class="pcol"><h4>Dry-run <span class="mut" style="text-transform:none">· writes nothing</span></h4>${prow(true)}</div><div class="pcol"><h4>Promote <span class="mut" style="text-transform:none">· writes data</span></h4>${prow(false)}</div></div></div>
+  <div class="card" id="pm-wrap"><h3>Delta × layer status matrix<input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" style="float:right;width:200px;margin-top:-4px"></h3>${Object.values(m.cells || {}).some(x => x && x.error) ? err(Object.values(m.cells).find(x => x.error)) : ""}
+   <table><tr><th>Delta seq</th>${(m.layers || []).map(l => `<th>${esc(l)}</th>`).join("")}</tr>${(m.seqs || []).map(s => `<tr><td class="mono">#${esc(s)}</td>${m.layers.map(l => `<td>${cell((m.cells[l] || {})[s])}</td>`).join("")}</tr>`).join("")}</table>
+   ${fails.map(f => `<div class="err mono" style="margin-top:8px">${esc(f)}</div>`).join("")}</div>`;
+};
+
+let TB = { layer: "bronze", q: "", status: "", sel: null, tab: "history" };
+V.tables = async () => {
+  const rows = await api(`/api/tables?layer=${TB.layer}&q=${encodeURIComponent(TB.q)}&status=${TB.status}`);
+  let det = ""; if (TB.sel) { const d = await api(`/api/tables/detail?layer=${TB.layer}&schema=${TB.sel[0]}&table=${TB.sel[1]}`); det = detail(d); }
+  setTimeout(() => {
+    $("#tb-q").onchange = e => { TB.q = e.target.value; render(); }; $("#tb-l").onchange = e => { TB.layer = e.target.value; TB.sel = null; render(); }; $("#tb-s").onchange = e => { TB.status = e.target.value; render(); };
+    document.querySelectorAll("[data-tbl]").forEach(r => r.onclick = () => { TB.sel = r.dataset.tbl.split("."); render(); });
+    document.querySelectorAll("[data-tab]").forEach(r => r.onclick = () => { TB.tab = r.dataset.tab; render(); });
+  }, 0);
+  return `<div class="row"><div class="card" style="flex:1.6"><div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><input id="tb-q" placeholder="search schema.table…" value="${esc(TB.q)}" style="flex:1">
+   <select id="tb-l">${LAYERS.map(l => `<option ${l === TB.layer ? "selected" : ""}>${l}</option>`).join("")}</select><select id="tb-s"><option value="">any status</option><option ${TB.status === "FAILED" ? "selected" : ""}>FAILED</option><option ${TB.status === "SUCCESS" ? "selected" : ""}>SUCCESS</option></select></div>
+   ${err(rows)}${Array.isArray(rows) ? `<table><tr><th></th><th>Table</th><th>Track</th><th class="n">Rows</th><th class="n">Rejects</th><th>Last load</th></tr>${rows.map(r => `<tr class="click" data-tbl="${esc(r.schema)}.${esc(r.table)}"><td><span class="dot ${sc(r.status)}"></span></td><td class="mono">${esc(r.schema)}.${esc(r.table)}</td><td>${esc(r.track)}</td><td class="n">${fmt(r.rows_inserted || r.rows_read)}</td><td class="n">${fmt(r.rows_rejected)}</td><td class="mono">${esc(r.at)}</td></tr>`).join("")}</table>` : ""}</div>
+   <div class="card">${det || '<span class="mut">Select a table to see its load history, columns and rejects.</span>'}</div></div>`;
+};
+function detail(d) {
+  const T = ["history", "columns", "rejects"];
+  const body = TB.tab === "history" ? `<table><tr><th>#</th><th>File</th><th class="n">Read</th><th>Result</th></tr>${(d.history || []).map(h => `<tr><td class="mono">${esc(h.id)}</td><td class="mono">${esc((h.uri || "").split("/").pop())}</td><td class="n">${fmt(h.rows_read)}</td><td>${pill(h.status, sc(h.status))}${h.message ? `<div class="mut mono">${esc(h.message)}</div>` : ""}</td></tr>`).join("")}</table>`
+    : TB.tab === "columns" ? (Array.isArray(d.columns) ? `<table>${d.columns.map(c => `<tr><td class="mono">${esc(c.name)}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table>` : err(d.columns))
+      : (Array.isArray(d.rejects) && d.rejects.length ? `<div class="log">${esc(JSON.stringify(d.rejects, null, 1))}</div>` : '<span class="mut">No rejects recorded.</span>');
+  return `<h3>${esc(TB.sel.join("."))}</h3><div class="tabs" style="margin-bottom:12px">${T.map(t => `<div class="${t === TB.tab ? "on" : ""}" data-tab="${t}">${t}</div>`).join("")}</div>${body}`;
+}
+
+V.fwd = async () => {
+  const d = await api("/api/fwd"); if (d.error) return err(d);
+  setTimeout(() => {
+    document.querySelectorAll("[data-fe]").forEach(r => r.onclick = async () => { const s = await api("/api/fwd/sql?name=" + encodeURIComponent(r.dataset.fe)); $("#fe-sql").innerHTML = `<h3>${esc(s.file || "")}</h3><div class="log">${esc(s.sql || s.error)}</div>`; });
+    $("#fe-check").onclick = () => runAction("fwd", { op: "check" }, "fwd-ddl check", { readonly: true });
+    $("#fe-apply").onclick = () => runAction("fwd", { op: "apply", layer: "silver" }, "fwd-ddl apply --layer silver");
+    $("#fe-p1").onclick = () => runAction("fwd", { op: "promote", from: "silver", to: "gold_backup" }, "fwd-ddl promote silver → gold_backup");
+    $("#fe-p2").onclick = () => runAction("fwd", { op: "promote", from: "gold_backup", to: "gold" }, "fwd-ddl promote gold_backup → gold");
+  }, 0);
+  const cnt = l => d.files.filter(f => f[l] === "PENDING").length;
+  return `<div class="row">${d.layers.map(l => `<div class="card kpi"><h3>${esc(l)}</h3><div class="v">${d.files.filter(f => f[l] === "APPLIED").length} <span class="mut" style="font-size:14px">applied</span></div><div class="s">${cnt(l)} pending · ${d.files.filter(f => f[l] === "FAILED").length} failed</div></div>`).join("")}</div>
+  <div class="row"><div class="card" id="fe-wrap" style="flex:1.5"><h3>Files × layers <span class="mut" style="text-transform:none">bronze never receives FE files</span><input data-filter="#fe-wrap" placeholder="🔍 filter files…" style="float:right;width:200px;margin-top:-4px"></h3>
+  <table><tr><th>File</th>${d.layers.map(l => `<th>${esc(l)}</th>`).join("")}</tr>${d.files.map(f => `<tr class="click" data-fe="${esc(f.file)}"><td class="mono">${esc(f.file)}</td>${d.layers.map(l => `<td><div class="cell ${({ APPLIED: "ok", FAILED: "err", error: "warn" })[f[l]] || ""}">${esc(f[l] === "APPLIED" ? "applied" : String(f[l]).toLowerCase())}</div></td>`).join("")}</tr>`).join("")}</table>
+  <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn g" id="fe-check">Check pending (dry-run)</button><button class="btn" id="fe-apply">Apply to silver</button><button class="btn g" id="fe-p1">Promote → gold_backup</button><button class="btn d" id="fe-p2">Promote → gold</button></div></div>
+  <div class="card" id="fe-sql"><span class="mut">Click a file to read its SQL.</span></div></div>`;
+};
+
+/* ---- interactive graph: dependency graph and lineage (hover = highlight related, click = focus like an ERD) ---- */
+function buildGraph(M, mode, ov) {
+  const lin = mode === "lineage", prod = {}, nodes = {}, edges = [], mcol = {}, seen = {}, base = lin ? 2 : 0;
+  M.forEach(m => m.outputs.forEach(t => { prod[t] = m.name; }));
+  const stc = m => m.last ? ({ SUCCESS: "var(--ok)", FAILED: "var(--err)", RUNNING: "var(--run)" })[m.last.status] || "var(--mut)" : "var(--mut)";
+  const cnt = (t, l) => { if (!ov || !ov.map) return l === "bronze" ? "bronze" : l; const e = ov.map[t] && ov.map[t][l]; return e ? (e.rows == null ? "rows ?" : "~" + big(e.rows) + " rows") : "missing"; };
+  const miss = (t, l) => !!(ov && ov.map && !(ov.map[t] && ov.map[t][l]));
+  const tcol = t => prod[t] ? mcolOf(prod[t]) + 1 : base;
+  const mcolOf = n => { if (mcol[n] !== undefined) return mcol[n]; if (seen[n]) return base + 1; seen[n] = 1; const m = M.find(x => x.name === n); let c = base; m.inputs.forEach(t => { c = Math.max(c, tcol(t)); }); return (mcol[n] = c + 1); };
+  M.forEach(m => mcolOf(m.name));
+  const maxc = Math.max(base, ...M.map(m => mcol[m.name] + 1)), tabs = [...new Set(M.flatMap(m => m.inputs.concat(m.outputs)))].sort();
+  const nid = t => (lin ? "silver:" : "t:") + t, add = (id, o) => { nodes[id] = Object.assign({ id }, o); };
+  tabs.forEach(t => {
+    if (!prod[t]) {
+      if (lin) {
+        add("src:" + t, { label: t, sub: "Oracle / VSAM → S3", col: 0, c: "var(--mut)", kind: "src", table: t, layer: "bronze" });
+        add("bronze:" + t, { label: t, sub: cnt(t, "bronze"), col: 1, c: miss(t, "bronze") ? "var(--err)" : "var(--b)", kind: "table", layer: "bronze", table: t });
+        add("silver:" + t, { label: t, sub: cnt(t, "silver"), col: 2, c: miss(t, "silver") ? "var(--err)" : "var(--s)", kind: "table", layer: "silver", table: t });
+        edges.push(["src:" + t, "bronze:" + t], ["bronze:" + t, "silver:" + t]);
+      } else add("t:" + t, { label: t, sub: "input table", col: 0, c: "var(--s)", kind: "table", layer: "silver", table: t });
+    } else {
+      add(nid(t), { label: t, sub: lin ? cnt(t, "silver") : "output table", col: mcol[prod[t]] + 1, c: lin && miss(t, "silver") ? "var(--err)" : "var(--s)", kind: "table", layer: "silver", table: t });
+      if (lin) {
+        add("gold_backup:" + t, { label: t, sub: cnt(t, "gold_backup"), col: maxc + 1, c: miss(t, "gold_backup") ? "var(--err)" : "var(--gb)", kind: "table", layer: "gold_backup", table: t });
+        add("gold:" + t, { label: t, sub: cnt(t, "gold"), col: maxc + 2, c: miss(t, "gold") ? "var(--err)" : "var(--g)", kind: "table", layer: "gold", table: t });
+        edges.push([nid(t), "gold_backup:" + t], ["gold_backup:" + t, "gold:" + t]);
+      }
+    }
+  });
+  M.forEach(m => {
+    add("m:" + m.name, { label: m.name, sub: m.last ? m.last.status + " · " + (m.last.at || "") : "never run", col: mcol[m.name], c: stc(m), kind: "model", model: m });
+    m.inputs.forEach(t => edges.push([nid(t), "m:" + m.name]));
+    m.outputs.forEach(t => edges.push(["m:" + m.name, nid(t)]));
+    (m.depends_on || []).forEach(dn => { if (M.some(x => x.name === dn) && !m.inputs.some(t => prod[t] === dn)) edges.push(["m:" + dn, "m:" + m.name]); });
+  });
+  const label = c => lin ? (c === 0 ? "Source / S3" : c === 1 ? "Bronze" : c === 2 ? "Silver" : c === maxc + 1 ? "Gold backup" : c === maxc + 2 ? "Gold" : (c - 3) % 2 === 0 ? "Model" : "Silver · model output") : (c % 2 === 0 ? "Tables" : "Models");
+  return { nodes, edges, label };
+}
+function graphClosure(g, id) {
+  const out = new Set([id]), walk = (from, to) => { const q = [id]; while (q.length) { const x = q.pop(); g.edges.forEach(e => { if (e[from] === x && !out.has(e[to])) { out.add(e[to]); q.push(e[to]); } }); } };
+  walk(0, 1); walk(1, 0); return out;
+}
+function graphLayout(g, keep) {
+  const ns = Object.values(g.nodes).filter(n => !keep || keep.has(n.id)), cols = [...new Set(ns.map(n => n.col))].sort((a, b) => a - b), rowH = 64, pos = {};
+  const by = {}; ns.forEach(n => (by[n.col] = by[n.col] || []).push(n));
+  const maxN = Math.max(1, ...cols.map(c => by[c].length));
+  cols.forEach((c, ci) => {
+    const list = by[c], bary = n => { const ys = g.edges.filter(e => e[1] === n.id && pos[e[0]]).map(e => pos[e[0]].y); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 1e9; };
+    list.sort((a, b) => (ci ? bary(a) - bary(b) : 0) || a.label.localeCompare(b.label));
+    const off = (maxN - list.length) * rowH / 2;
+    list.forEach((n, i) => { pos[n.id] = { x: 10 + ci * 250, y: 34 + off + i * rowH, col: c }; });
+  });
+  return { ns, pos, cols, w: 10 + cols.length * 250 - 40, h: 34 + maxN * rowH + 10 };
+}
+function drawGraph(el, g, opts = {}) {
+  const st = { pin: null };
+  const render = () => {
+    const keep = st.pin ? graphClosure(g, st.pin) : null, L = graphLayout(g, keep), W = 206, Hh = 48;
+    const es = g.edges.filter(e => L.pos[e[0]] && L.pos[e[1]]);
+    el.innerHTML = `<div class="gbar">${st.pin ? `<button class="btn g" data-all>← Show all</button><span class="mut">Focused on <b>${esc(g.nodes[st.pin].label)}</b> and everything upstream / downstream of it. Click it again to go back.</span>` : '<span class="mut">Hover a box to highlight what is related to it · click one to focus on it (ERD view)</span>'}</div>
+    <div class="gscroll"><svg width="${L.w + 40}" height="${L.h}" viewBox="0 0 ${L.w + 40} ${L.h}"><defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--mut)"/></marker></defs>
+    ${L.cols.map((c, ci) => `<text x="${10 + ci * 250}" y="18" font-size="11" font-weight="600" style="fill:var(--mut)">${esc(g.label(c).toUpperCase())}</text>`).join("")}
+    ${es.map(e => { const a = L.pos[e[0]], b = L.pos[e[1]], x1 = a.x + W, y1 = a.y + Hh / 2, x2 = b.x, y2 = b.y + Hh / 2, k = Math.max(30, (x2 - x1) / 2);
+      return `<path class="ge" data-a="${esc(e[0])}" data-b="${esc(e[1])}" d="M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2 - 3},${y2}" fill="none" stroke="var(--mut)" stroke-width="1.5" marker-end="url(#ar)"/>`; }).join("")}
+    ${L.ns.map(n => { const p = L.pos[n.id]; return `<g class="gn" data-id="${esc(n.id)}"><rect x="${p.x}" y="${p.y}" width="${W}" height="${Hh}" rx="8" fill="var(--card)" stroke="${n.c}" stroke-width="${st.pin === n.id ? 3.5 : 1.8}"/>
+      <text x="${p.x + 10}" y="${p.y + 20}" font-size="12" font-weight="600">${esc(n.label.length > 30 ? n.label.slice(0, 29) + "…" : n.label)}</text><text x="${p.x + 10}" y="${p.y + 37}" font-size="10" style="fill:var(--mut)">${esc(n.sub)}</text><title>${esc(n.label)} · ${esc(n.sub)}</title></g>`; }).join("")}</svg></div>`;
+    const hl = id => {
+      const cl = id ? graphClosure(g, id) : null;
+      el.querySelectorAll(".gn").forEach(x => x.classList.toggle("dim", !!cl && !cl.has(x.dataset.id)));
+      el.querySelectorAll(".ge").forEach(x => { const inn = !!cl && cl.has(x.dataset.a) && cl.has(x.dataset.b); x.classList.toggle("hl", inn); x.classList.toggle("dim", !!cl && !inn); });
+    };
+    el.querySelectorAll(".gn").forEach(x => { x.onmouseenter = () => hl(x.dataset.id); x.onmouseleave = () => hl(null);
+      x.onclick = () => { st.pin = st.pin === x.dataset.id ? null : x.dataset.id; render(); if (opts.onSelect) opts.onSelect(st.pin ? g.nodes[st.pin] : null); }; });
+    const all = el.querySelector("[data-all]"); if (all) all.onclick = () => { st.pin = null; render(); if (opts.onSelect) opts.onSelect(null); };
+  };
+  render();
+}
+
+/* ---- column-level lineage (curated mappings from data_models/lineage/*.lineage.json) ---- */
+let CLS = { data: null, table: "", dir: "both", q: "", schema: "", stale: null };
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const tMatch = (pat, name) => pat === name || (pat.includes("<schema>") && new RegExp("^" + reEsc(pat).replace("<schema>", "[a-z0-9_]+") + "$", "i").test(name));
+const tOf = id => id.slice(0, id.lastIndexOf(".")), cOf = id => id.slice(id.lastIndexOf(".") + 1);
+const CL_COL = { key: "var(--run)", copy: "var(--s)", derived: "var(--gb)", constant: "var(--mut)", audit: "var(--mut)", source: "var(--b)" };
+function colModel(d) {
+  const ent = {}, edges = [], nodes = {};
+  d.models.forEach(m => m.columns.forEach(c => {
+    ent[c.target] = Object.assign({ model: m.file }, c);
+    nodes[c.target] = 1;
+    c.sources.forEach(sr => { nodes[sr] = 1; edges.push([sr, c.target]); });
+  }));
+  const depth = {}, seen = {}, dep = id => { if (depth[id] !== undefined) return depth[id]; if (seen[id]) return 0; seen[id] = 1; let m = 0; edges.forEach(e => { if (e[1] === id) m = Math.max(m, dep(e[0]) + 1); }); return (depth[id] = (m === 0 && ent[id]) ? 1 : m); };
+  Object.keys(nodes).forEach(dep);
+  return { ent, edges, ids: Object.keys(nodes), depth };
+}
+function colGraph(cm, table, dir, qs) {
+  const q = qs.trim().toLowerCase();
+  const seeds = cm.ids.filter(id => (!table || tOf(id) === table) && (!q || cOf(id).toLowerCase().includes(q) || (!table && id.toLowerCase().includes(q))));
+  const keep = new Set(seeds), walk = (a, b) => { const st = seeds.slice(); while (st.length) { const x = st.pop(); cm.edges.forEach(e => { if (e[a] === x && !keep.has(e[b])) { keep.add(e[b]); st.push(e[b]); } }); } };
+  if (dir !== "down") walk(1, 0); if (dir !== "up") walk(0, 1);
+  const nodes = {}, bad = CLS.stale || {};
+  [...keep].forEach(id => { const e = cm.ent[id], st = bad[id];
+    nodes[id] = { id, label: cOf(id), sub: tOf(id), col: cm.depth[id] || 0, c: st === "missing" ? "var(--err)" : CL_COL[e ? e.type : "source"], kind: "col", ent: e || null, ref: id, stale: st }; });
+  const edges = cm.edges.filter(e => keep.has(e[0]) && keep.has(e[1]));
+  return { nodes, edges, label: c => (c === 0 ? "Source columns" : "Level " + c), seeds };
+}
+async function colView() {
+  const host = $("#cl-g"); if (!host) return;
+  if (!CLS.data) { host.innerHTML = '<span class="mut">Loading…</span>'; try { CLS.data = await api("/api/lineage"); } catch (e) { host.innerHTML = `<span class="err">⚠ ${esc(e.message)}</span>`; return; } if (CLS.data.error) { host.innerHTML = `<span class="err">⚠ ${esc(CLS.data.error)}</span>`; return; } render(); return; }
+  const cm = colModel(CLS.data), g = colGraph(cm, CLS.table, CLS.dir, CLS.q), info = $("#dm-info");
+  const show = n => { if (!info) return; if (!n) { info.innerHTML = ""; return; } const e = n.ent;
+    info.innerHTML = `<div class="card"><h3>${esc(n.ref)}</h3>${e ? `<table><tr><td class="mut">Type</td><td><span class="pill">${esc(e.type)}</span></td></tr><tr><td class="mut">Model</td><td class="mono">${esc(e.model)}</td></tr><tr><td class="mut">Built from</td><td class="mono">${esc(e.sources.join(", ") || "— (no source column)")}</td></tr><tr><td class="mut">Rule</td><td>${esc(e.expr)}</td></tr></table>` : '<span class="mut">Source column — read by a model; it is not written by any model.</span>'}</div>`; };
+  if (!g.seeds.length) host.innerHTML = '<span class="mut">Choose a table (or type part of a column name) to see where its columns come from and what they feed.</span>';
+  else drawGraph(host, g, { onSelect: show });
+  const rows = Object.values(cm.ent).filter(e => (!CLS.table || tOf(e.target) === CLS.table) && (!CLS.q || cOf(e.target).toLowerCase().includes(CLS.q.toLowerCase())));
+  const mp = $("#cl-map"); if (mp) mp.innerHTML = rows.length ? `<table><tr><th>Column</th><th>Type</th><th>Built from</th><th>Rule</th><th>Model</th>${CLS.stale ? "<th>In database</th>" : ""}</tr>${rows.map(e => `<tr><td class="mono">${esc(tOf(e.target) === CLS.table ? cOf(e.target) : e.target)}</td><td><span class="pill">${esc(e.type)}</span></td><td class="mono" style="max-width:340px;overflow-wrap:anywhere">${esc(e.sources.join(", ") || "—")}</td><td style="max-width:420px;overflow-wrap:anywhere">${esc(e.expr)}</td><td class="mono mut">${esc(e.model)}</td>${CLS.stale ? `<td>${CLS.stale[e.target] === "missing" ? '<span class="pill err">missing</span>' : CLS.stale[e.target] === "skip" ? '<span class="mut">not checked</span>' : '<span class="pill ok">✓</span>'}</td>` : ""}</tr>`).join("")}</table>` : '<span class="mut">No mapped columns for this selection.</span>';
+}
+async function colCheck() {
+  const msg = $("#cl-msg"), cm = colModel(CLS.data), pick = CLS.table ? cm.ids.filter(id => tOf(id) === CLS.table) : cm.ids;
+  const conc = t => t.includes("<schema>") ? (CLS.schema ? t.replace("<schema>", CLS.schema.trim().toLowerCase()) : null) : t, tabs = new Set(), map = {};
+  pick.forEach(id => { const t = conc(tOf(id)); if (t && !/[{(]/.test(cOf(id))) { tabs.add(t); map[id] = t; } });
+  if (!tabs.size) { msg.textContent = "Nothing to check: tables with <schema> need a schema typed in the Schema box."; return; }
+  msg.textContent = "Checking silver…";
+  const r = await api(`/api/columns?layer=silver&tables=${encodeURIComponent([...tabs].slice(0, 200).join(","))}`);
+  if (r.error) { msg.textContent = "⚠ " + r.error; return; }
+  const st = {}; let bad = 0;
+  pick.forEach(id => { const t = map[id]; if (!t) { st[id] = "skip"; return; } const have = r.tables[t]; if (!have || !have.length) { st[id] = "missing"; bad++; } else st[id] = have.includes(cOf(id).toLowerCase()) ? "ok" : (bad++, "missing"); });
+  CLS.stale = st; msg.innerHTML = bad ? `<span class="warn">⚠ ${bad} mapped column(s) not found in silver — the mapping may be out of date.</span>` : '<span class="ok">✓ every checked column exists in silver.</span>';
+  colView();
+}
+function colTab() {
+  if (CLS.data) { const cm = colModel(CLS.data); var tabs = [...new Set(Object.values(cm.ent).map(e => tOf(e.target)).concat(cm.ids.map(tOf)))].sort(); } else tabs = [];
+  const miss = CLS.data && CLS.data.missing.length ? `<p class="mut" style="margin-top:8px">No column mapping yet for: ${esc(CLS.data.missing.join(", "))}</p>` : "";
+  setTimeout(() => {
+    const on = (id, ev, fn) => { const e = $(id); if (e) e[ev] = fn; };
+    on("#cl-t", "onchange", e => { CLS.table = e.target.value; CLS.stale = null; colView(); });
+    on("#cl-d", "onchange", e => { CLS.dir = e.target.value; colView(); });
+    on("#cl-q", "oninput", e => { CLS.q = e.target.value; colView(); });
+    on("#cl-s", "oninput", e => { CLS.schema = e.target.value; });
+    on("#cl-chk", "onclick", colCheck);
+    colView();
+  }, 0);
+  return `<div class="card"><h3>Column lineage <span class="mut" style="text-transform:none">documented mapping read from the model scripts (data_models/lineage) · hover to highlight, click to focus</span></h3>
+  <div class="toolbar"><select id="cl-t" style="min-width:300px"><option value="">— choose a table —</option>${tabs.map(t => `<option ${t === CLS.table ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+  <select id="cl-d"><option value="both" ${CLS.dir === "both" ? "selected" : ""}>upstream + downstream</option><option value="up" ${CLS.dir === "up" ? "selected" : ""}>upstream only (where it comes from)</option><option value="down" ${CLS.dir === "down" ? "selected" : ""}>downstream only (what it feeds)</option></select>
+  <input id="cl-q" placeholder="🔍 column name…" value="${esc(CLS.q)}" style="width:170px"><input id="cl-s" data-suggest="schema" placeholder="Schema (for &lt;schema&gt; tables)" value="${esc(CLS.schema)}" style="width:210px"><button class="btn g" id="cl-chk" style="width:auto">Check against database</button><span id="cl-msg" class="mut"></span></div>
+  <div id="cl-g"></div><div class="mut" style="font-size:12px;margin-top:8px">Colour: <span style="color:var(--run)">■</span> key · <span style="color:var(--s)">■</span> copied · <span style="color:var(--gb)">■</span> derived · <span style="color:var(--mut)">■</span> constant / audit · <span style="color:var(--b)">■</span> source column · <span style="color:var(--err)">■</span> not found in silver</div>${miss}</div>
+  <div id="dm-info"></div><div class="card" id="cl-wrap"><h3>Mapping table<input data-filter="#cl-wrap" placeholder="🔍 filter rows…" style="float:right;width:200px;margin-top:-4px"></h3><div id="cl-map"></div></div>`;
+}
+let DMS = { tab: "graph" };
+V.models = async () => {
+  const d = await api("/api/models"); if (d.error) return err(d);
+  const M = d.models;
+  const info = async n => {
+    const box = $("#dm-info"); if (!box) return; if (!n) { box.innerHTML = ""; return; }
+    if (n.kind === "model") { const m = n.model; box.innerHTML = `<div class="card"><h3>Model · ${esc(m.name)}</h3><table><tr><td class="mut">File</td><td class="mono">${esc(m.file)}</td></tr><tr><td class="mut">Reads</td><td class="mono">${esc(m.inputs.join(", ") || "—")}</td></tr><tr><td class="mut">Writes</td><td class="mono">${esc(m.outputs.join(", ") || "—")}</td></tr><tr><td class="mut">Depends on</td><td class="mono">${esc((m.depends_on || []).join(", ") || "—")}</td></tr><tr><td class="mut">Last run</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) + " <span class='mut'>" + esc(m.last.mode || "") + " · " + esc(m.last.at || "") + "</span>" + (m.last.message ? `<div class="mono mut">${esc(m.last.message)}</div>` : "") : '<span class="mut">never</span>'}</td></tr></table></div>`; return; }
+    if (n.kind === "src") { box.innerHTML = `<div class="card"><h3>Source · ${esc(n.table)}</h3><span class="mut">Extracted from Oracle / VSAM, written to S3, then loaded into bronze.</span></div>`; return; }
+    const [s, t] = n.table.split("."); if (!t) { box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="card"><h3>${esc(n.table)} · ${esc(n.layer)}</h3><span class="mut">Loading columns…</span></div>`;
+    try { const x = await api(`/api/tables/detail?layer=${n.layer}&schema=${encodeURIComponent(s)}&table=${encodeURIComponent(t)}`);
+      box.innerHTML = `<div class="card"><h3>${esc(n.table)} <span class="mut" style="text-transform:none">columns in ${esc(n.layer)} · ${esc(n.sub)}</span> <button class="btn g" data-tocol style="float:right;margin-top:-4px">Show column lineage →</button></h3>${Array.isArray(x.columns) && x.columns.length ? `<table><tr><th>Column</th><th>Type</th><th>Null</th></tr>${x.columns.map(c => `<tr><td class="mono">${esc(c.name)}${(x.pk || []).includes(c.name) ? ' <span class="pill ok">PK</span>' : ""}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table>` : `<span class="mut">${esc((x.columns && x.columns.error) || "No columns found in this layer.")}</span>`}</div>`;
+      const tc = box.querySelector("[data-tocol]"); if (tc) tc.onclick = async () => { CLS.data = CLS.data || await api("/api/lineage"); const cm = colModel(CLS.data), all = [...new Set(cm.ids.map(tOf))]; const hit = all.find(t => tMatch(t, n.table)); CLS.table = hit || ""; CLS.q = ""; CLS.stale = null; if (hit && hit.includes("<schema>")) CLS.schema = n.table.split(".")[0]; DMS.tab = "columns"; render(); };
+    } catch (e) { box.innerHTML = `<div class="card err">⚠ ${esc(e.message)}</div>`; }
+  };
+  setTimeout(async () => {
+    document.querySelectorAll("[data-dmtab]").forEach(e => e.onclick = () => { DMS.tab = e.dataset.dmtab; render(); });
+    const run = $("#dm-run"); if (run) run.onclick = () => runAction("models", { op: "run", with_deps: $("#dm-deps").checked, full: $("#dm-full").checked, dry_run: $("#dm-dry").checked }, "models run");
+    const host = $("#dm-g"); if (!host) return;
+    let ov = null;
+    if (DMS.tab === "lineage") { host.innerHTML = '<span class="mut">Loading lineage…</span>'; try { OVD = OVD || await api("/api/overview_tables"); ov = { map: {} }; OVD.tables.forEach(t => { ov.map[t.schema + "." + t.table] = t; }); } catch (e) { ov = null; } }
+    drawGraph(host, buildGraph(M, DMS.tab === "lineage" ? "lineage" : "deps", ov), { onSelect: info });
+  }, 0);
+  const tabs = [["graph", "Models & dependency graph"], ["lineage", "Lineage"], ["columns", "Column lineage"]];
+  const legend = '<div class="mut" style="font-size:12px;margin-top:8px">Border colour: <span style="color:var(--b)">■</span> bronze · <span style="color:var(--s)">■</span> silver · <span style="color:var(--gb)">■</span> gold backup · <span style="color:var(--g)">■</span> gold · <span style="color:var(--err)">■</span> missing in that layer · models: <span class="ok">■</span> ok <span class="err">■</span> failed <span class="run">■</span> running</div>';
+  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>` + (DMS.tab === "columns" ? colTab() : DMS.tab === "lineage"
+    ? `<div class="card"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold backup → gold · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`
+    : `<div class="row"><div class="card" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">tables → models → tables (run in silver)</span></h3><div id="dm-g"></div></div>
+  <div class="card" id="md-wrap"><h3>Models<input data-filter="#md-wrap" placeholder="🔍 filter models…" style="float:right;width:200px;margin-top:-4px"></h3><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
+  <div style="margin-top:14px"><label class="f"><input type="checkbox" id="dm-deps"> --with-deps</label><label class="f"><input type="checkbox" id="dm-full"> --full</label><label class="f"><input type="checkbox" id="dm-dry" checked> --dry-run</label></div>
+  <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div></div><div id="dm-info"></div>`);
+};
+
+
+V.validate = async () => {
+  const rep = await api("/api/reports");
+  setTimeout(() => {
+    document.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => { location.href = b.dataset.dl; });
+    document.querySelectorAll("[data-val]").forEach(b => b.onclick = () => runAction("validate", { layer: b.dataset.val, exact: $("#v-exact").checked }, "validate " + b.dataset.val, { readonly: true }));
+    $("#rc-run").onclick = () => { const [f, t] = $("#rc-hop").value.split(">"); runAction("reconcile", { from: f, to: t, exact: $("#v-exact").checked }, `reconcile ${f} → ${t}`, { readonly: true }); };
+  }, 0);
+  return `<div class="row">${LAYERS.map(l => `<div class="card kpi" style="border-top:3px solid var(${LCOL[l]})"><h3>${esc(l)}</h3><button class="btn g" data-val="${l}">Run validate</button></div>`).join("")}</div>
+  <div class="card"><h3>Reconcile (counts + key hash)</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="rc-hop"><option>bronze>silver</option><option>silver>gold_backup</option><option>gold_backup>gold</option></select><label class="f"><input type="checkbox" id="v-exact"> --exact (default: 1% key sample)</label><button class="btn" id="rc-run">Run reconcile</button></div></div>
+  <div class="card"><h3>Excel reports</h3>${err(rep)}${Array.isArray(rep) && rep.length ? `<table>${rep.map(r => `<tr><td class="mono">${esc(r.name)}</td><td class="n">${bytes(r.size)}</td><td class="n"><button class="btn" data-dl="/api/reports/download?name=${encodeURIComponent(r.name)}">⬇ Download</button></td></tr>`).join("")}</table>` : '<span class="mut">No reports yet. Run validate or reconcile; the verdict is in the job log and the Excel report.</span>'}</div>`;
+};
+
+/* ---- Settings & Check: graphical pre-flight check + env file editor (read-only until Edit is clicked) ---- */
+const CKI = { ok: "✓", err: "✕", warn: "!", skip: "–", info: "i" };
+const ck = (st, n) => `<span class="ck ${st}" title="${st}">${CKI[st] || "i"}</span>`;
+function drawCheck(r) {
+  const c = r.counts || {};
+  return `<div class="ck-sum">${pill("✓ " + (c.ok || 0) + " passed", "ok")} ${pill("! " + (c.warn || 0) + " warnings", c.warn ? "warn" : "")} ${pill("✕ " + (c.err || 0) + " failed", c.err ? "err" : "")}</div>` +
+    r.groups.map(g => {
+      const rows = g.items.map(i => `<div class="ck-row"><span class="ck-ic">${ck(i.state)}</span><span class="ck-l">${esc(i.label)}</span><span class="ck-d mono">${esc(i.detail || "")}</span></div>` +
+        (i.children || []).map(k => `<div class="ck-row sub"><span class="ck-ic">${ck(k.state)}</span><span class="ck-l">${esc(k.label)}</span><span class="ck-d">${esc(k.detail || "")}</span></div>`).join("")).join("");
+      const bad = g.items.some(i => i.state === "err" || i.state === "warn" || (i.children || []).some(k => k.state === "err"));
+      const st = g.items.some(i => i.state === "err" || (i.children || []).some(k => k.state === "err")) ? "err" : g.items.some(i => i.state === "warn") ? "warn" : "ok";
+      return g.title === "Environment" ? `<details class="ck-g"><summary>${ck(st)} <b>${esc(g.title)}</b> <span class="mut">${g.items.length} entries</span></summary>${rows}</details>`
+        : `<div class="ck-g"><div class="ck-h">${ck(bad ? st : "ok")} <b>${esc(g.title)}</b></div>${rows}</div>`;
+    }).join("");
+}
+const EV = { file: "sweep.env", edit: false, d: null, q: "", more: {} };
+function envField(v, ro) {
+  const val = v.value, id = `ev-${v.name}`;
+  if (v.kind === "switch") return `<label class="f"><input type="checkbox" data-env="${v.name}" data-orig="${esc(val)}" ${val === "1" ? "checked" : ""} ${ro ? "disabled" : ""}> <span class="mono">${val === "1" ? "on" : val === "0" ? "off" : "default (" + esc(v.default || "0") + ")"}</span></label>`;
+  if (ro) return v.kind === "secret" ? (v.set ? '<span class="mono mut">•••••••• (set)</span>' : '<span class="mut">not set</span>') : val ? `<span class="mono">${esc(val)}</span>` : `<span class="mut">${v.default ? "default: " + esc(v.default) : "not set"}</span>`;
+  if (v.kind === "secret") return `<input type="password" autocomplete="new-password" data-env="${v.name}" data-orig="" placeholder="${v.set ? "•••••••• (unchanged)" : "not set"}" style="width:100%">`;
+  if (v.kind === "choice") return `<select data-env="${v.name}" data-orig="${esc(val)}"><option value="">(not set${v.default ? " — default " + esc(v.default) : ""})</option>${v.choices.filter(c => c !== "").map(c => `<option ${c === val ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+  return `<input data-env="${v.name}" data-orig="${esc(val)}" value="${esc(val)}" placeholder="${v.default ? esc(v.default) + " (default)" : v.example ? "e.g. " + esc(v.example) : ""}" style="width:100%" ${v.kind === "int" || v.kind === "float" ? 'inputmode="decimal"' : ""}>`;
+}
+function drawEnv() {
+  const d = EV.d, box = $("#env-body"), q = EV.q.toLowerCase();
+  const vars = d.vars.filter(v => !q || (v.name + " " + v.desc + " " + v.section).toLowerCase().includes(q));
+  const secs = [...new Set(vars.map(v => v.section))];
+  const row = v => `<div class="env-row" data-row="${v.name}">
+      <div><span class="mono"><b>${esc(v.name)}</b></span> ${v.state === "file" ? "" : v.state === "commented" ? '<span class="pill">commented out</span>' : '<span class="pill">default</span>'}${v.in_force ? ` <span class="pill warn" title="the running UI process / shell has a different value">in force: ${esc(v.in_force)}</span>` : ""}<div class="mut" style="font-size:12px">${esc(v.desc)}</div></div>
+      <div>${envField(v, !EV.edit)}</div><div>${EV.edit && v.state === "file" ? `<button class="btn g" data-unset="${v.name}" title="comment this line out (use the default)">↺ unset</button>` : ""}</div></div>`;
+  box.innerHTML = `<div class="env-info">${d.exists ? "" : pill("file does not exist yet — it is created from the sample when you save", "warn") + " "}<span class="mono mut">${esc(d.files.find(f => f.name === d.file).path)}</span>
+    ${EV.edit ? pill("EDITING", "warn") : pill("read-only", "")} <span class="mut">${d.backups} backup(s) kept</span></div>` +
+    secs.map(s => { const vs = vars.filter(v => v.section === s), on = vs.filter(v => v.state === "file"), off = vs.filter(v => v.state !== "file");
+      return `<h4 class="env-s">${esc(s)}</h4>` + on.map(row).join("") + (off.length ? `<details class="env-more" data-sec="${esc(s)}" ${EV.more[s] || q ? "open" : ""}><summary>More options (${off.length}) <span class="mut">commented out / not set — default is used</span></summary>${off.map(row).join("")}</details>` : ""); }).join("") || '<span class="mut">No variables match.</span>';
+  box.querySelectorAll("details.env-more").forEach(x => x.addEventListener("toggle", () => { EV.more[x.dataset.sec] = x.open; }));
+  if (EV.edit) {
+    const mark = e => { if (e && e.target && e.target.type === "checkbox") e.target.dataset.touched = "1"; document.querySelectorAll("[data-row]").forEach(r => { const i = r.querySelector("[data-env]"); r.classList.toggle("dirty", !!i && envChanged(i) !== undefined); });
+      const n = Object.keys(envChanges()).length; $("#env-save").disabled = !n; $("#env-save").textContent = n ? `Save ${n} change(s)` : "Save"; };
+    box.oninput = box.onchange = mark;
+    box.querySelectorAll("[data-unset]").forEach(b => b.onclick = () => { const r = b.closest("[data-row]"), i = r.querySelector("[data-env]"); i.dataset.unset = "1"; if (i.type === "checkbox") i.checked = false; else i.value = ""; r.classList.add("dirty"); b.disabled = true; mark(); });
+    mark();
+  }
+}
+function envChanged(i) {
+  if (i.dataset.unset) return null;
+  const v = i.type === "checkbox" ? (i.checked ? "1" : "0") : i.value.trim();
+  if (i.type === "password") return v === "" ? undefined : v;
+  if (i.type === "checkbox" && !i.dataset.touched) return undefined;
+  return v === i.dataset.orig ? undefined : v;
+}
+function envChanges() { const c = {}; document.querySelectorAll("#env-body [data-env]").forEach(i => { const v = envChanged(i); if (v !== undefined) c[i.dataset.env] = v; }); return c; }
+async function loadEnv(file) { EV.file = file; EV.edit = false; EV.d = await api("/api/env?file=" + encodeURIComponent(file)); drawEnv(); drawEnvBar(); }
+function drawEnvBar() {
+  $("#env-edit").style.display = EV.edit ? "none" : ""; $("#env-save").style.display = $("#env-cancel").style.display = EV.edit ? "" : "none"; $("#env-file").disabled = EV.edit;
+}
+function openCheck() {
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = '<div class="card wide"><h3><span>Pre-flight check</span><span class="acts"><button class="btn g" id="ck-re">↻ Re-run</button><button class="btn g" id="ck-x">✕ Close</button></span></h3><div id="ck-body"></div></div>';
+  document.body.appendChild(m);
+  const body = $("#ck-body", m), re = $("#ck-re", m), close = () => { m.remove(); document.removeEventListener("keydown", esc_); }, esc_ = e => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", esc_); $("#ck-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
+  const run = async () => { re.disabled = true; body.innerHTML = '<div class="ck-run"><span class="spin"></span> Checking the host, database and S3 …</div>';
+    try { body.innerHTML = drawCheck(await post("/api/preflight")); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } re.disabled = false; };
+  re.onclick = run; run();
+}
+V.settings = async () => {
+  const d = await api("/api/settings"), ef = await api("/api/env?file=" + encodeURIComponent(EV.file)).catch(e => ({ error: e.message }));
+  setTimeout(() => {
+    $("#pf").onclick = openCheck;
+    if (ef.error) return;
+    EV.d = ef; EV.edit = false; drawEnv(); drawEnvBar();
+    $("#env-file").onchange = e => loadEnv(e.target.value).catch(x => toast(x.message, true));
+    $("#env-q").oninput = e => { EV.q = e.target.value; if (!EV.edit) drawEnv(); else { const keep = envChanges(); drawEnv(); Object.entries(keep).forEach(([k, v]) => { const i = document.querySelector(`[data-env="${k}"]`); if (i) { if (i.type === "checkbox") i.checked = v === "1"; else i.value = v || ""; i.dispatchEvent(new Event("input", { bubbles: true })); } }); } };
+    $("#env-edit").onclick = () => { EV.edit = true; drawEnv(); drawEnvBar(); };
+    $("#env-cancel").onclick = () => { if (Object.keys(envChanges()).length && !confirm("Discard your changes?")) return; EV.edit = false; drawEnv(); drawEnvBar(); };
+    $("#env-save").onclick = async () => {
+      const ch = envChanges(), names = Object.keys(ch); if (!names.length) return;
+      if (!confirm(`Save ${names.length} change(s) to ${EV.d.files.find(f => f.name === EV.file).path}?\n\n${names.join(", ")}\n\nA backup of the file is made first. Jobs that are already running keep their old values.`)) return;
+      try { const r = await post("/api/env/save", { file: EV.file, mtime: EV.d.mtime, changes: ch }); toast("Saved " + r.saved.length + " change(s)" + (r.backup ? " · backup " + r.backup : "")); await loadEnv(EV.file); }
+      catch (e) { toast(e.message, true); }
+    };
+  }, 0);
+  return `<div class="card"><h3>Pre-flight check</h3><button class="btn" id="pf">▶ Run check</button><p class="mut" style="margin-top:12px;font-size:12px">Opens in a pop-up. Checks Python modules, psql, the database connection, S3 access and the input files.</p></div>
+  <div class="card"><h3>Layer profiles <span class="mut" style="text-transform:none">sweep_layers.json · no secrets</span></h3>${err(d)}<table><tr><th>Layer</th><th>DB</th><th>DDL</th><th>Lock</th><th>Stmt timeout</th></tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${esc(l.database)}</td><td>${pill(l.allow_ddl ? "allowed" : "refused", l.allow_ddl ? "ok" : "err")}</td><td class="mono">${esc(l.lock_timeout)}</td><td class="mono">${esc(l.statement_timeout)}</td></tr>`).join("")}</table></div>
+  <div class="card"><h3>Environment file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><span class="mut">File</span><select id="env-file">${ef.files.map(f => `<option value="${f.name}" ${f.name === EV.file ? "selected" : ""}>${esc(f.name)}${f.exists ? "" : " (not created yet)"}</option>`).join("")}</select>
+    <input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" style="flex:1;min-width:180px">
+    <button class="btn g" id="env-edit" title="Unlock the fields to change them">✎ Edit</button><button class="btn" id="env-save" style="display:none">Save</button><button class="btn g" id="env-cancel" style="display:none">Cancel</button></div>
+    <p class="mut" style="font-size:12px;margin:0 0 10px">Read-only until you click Edit. Pick the file first. Saving makes a timestamped backup, never shows passwords, and applies to jobs started afterwards.</p><div id="env-body"></div>`}</div>`;
+};
+
+
+/* ---- shell ---- */
+/* ---- generic filterable, sortable, paged table (search, filters, date range, page size, CSV export) ---- */
+const TS = {}; let DSM = null;
+const dsMeta = async () => DSM || (DSM = await api("/api/datasets"));
+const dur = s => { s = Number(s); if (!isFinite(s)) return "—"; if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}m`; if (s >= 60) return `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, "0")}s`; return s.toFixed(1) + "s"; };
+function cell(v, kind) {
+  if (v === null || v === undefined || v === "") return '<span class="mut">—</span>';
+  switch (kind) {
+    case "int": return `<span class="n">${fmt(v)}</span>`;
+    case "bytes": return `<span class="n">${bytes(v)}</span>`;
+    case "secs": return `<span class="n">${dur(v)}</span>`;
+    case "ts": return `<span class="mono">${esc(String(v).slice(0, 19))}</span>`;
+    case "status": return pill(v, sc(v));
+    case "bool": return v === true || v === "t" || v === "true" ? '<span class="ok">✓</span>' : '<span class="mut">—</span>';
+    case "mono": return `<span class="mono">${esc(v)}</span>`;
+    case "long": return `<span class="mut" title="${esc(v)}">${esc(String(v).slice(0, 70))}${String(v).length > 70 ? "…" : ""}</span>`;
+    default: return esc(v);
+  }
+}
+async function mountTable(el, cfg) {
+  const S = TS[cfg.id] = TS[cfg.id] || { q: "", f: {}, from: "", to: "", sort: "", dir: "desc", page: 0, size: 50 };
+  const meta = (await dsMeta()).datasets[cfg.meta || cfg.ds];
+  const qs = (extra) => { const p = new URLSearchParams(Object.assign({ layer: cfg.layer ? cfg.layer() : "bronze", q: S.q, from: S.from, to: S.to, sort: S.sort, dir: S.dir, page: S.page, size: S.size }, cfg.params ? cfg.params() : {}, extra || {})); Object.entries(S.f).forEach(([k, v]) => { if (v) p.set("f_" + k, v); }); return p; };
+  const filt = meta.filters.map(f => f.options
+    ? `<select data-f="${f.k}" title="${esc(f.label)}"><option value="">${esc(f.label)}: any</option>${f.options.map(o => `<option ${S.f[f.k] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
+    : `<input data-f="${f.k}" placeholder="${esc(f.label)}…" value="${esc(S.f[f.k] || "")}" style="width:130px">`).join("");
+  el.innerHTML = `<div class="toolbar"><input data-q placeholder="🔍 search…" value="${esc(S.q)}" style="min-width:200px;flex:1">${filt}
+    ${meta.date ? `<span class="mut">from</span><input type="date" data-from value="${esc(S.from)}"><span class="mut">to</span><input type="date" data-to value="${esc(S.to)}">` : ""}
+    <select data-size>${[25, 50, 100, 200, 500].map(n => `<option ${n === S.size ? "selected" : ""}>${n}</option>`).join("")}</select>
+    <button class="btn g" data-clear>Clear</button><a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
+  const body = el.querySelector(".dt-body");
+  const draw = async () => {
+    el.querySelector("[data-export]").href = "/api/export?" + qs({ ds: cfg.exportKey || cfg.ds, page: 0 });
+    let d; try { d = await api(cfg.endpoint + "?" + qs({ ds: cfg.ds })); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
+    if (d.error) { body.innerHTML = `<div class="err">⚠ ${esc(d.error)}</div>`; return; }
+    if (cfg.extra) el.querySelector(".dt-extra").innerHTML = cfg.extra(d);
+    const arrow = k => S.sort === k ? (S.dir === "asc" ? " ▲" : " ▼") : "";
+    body.innerHTML = `<table><tr>${d.cols.map(c => `<th class="sortable ${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}" data-sort="${c.k}">${esc(c.label)}${arrow(c.k)}</th>`).join("")}</tr>
+      ${d.rows.map((r, i) => `<tr class="${cfg.onRow ? "click" : ""}" data-i="${i}">${d.cols.map(c => `<td class="${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}">${cell(r[c.k], c.kind)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${d.cols.length}" class="mut">No rows match.</td></tr>`}</table>
+      <div class="pager"><span class="mut">${d.rows.length} row(s) · page ${d.page + 1}</span><button class="btn g" data-prev ${d.page ? "" : "disabled"}>‹ Prev</button><button class="btn g" data-next ${d.has_more ? "" : "disabled"}>Next ›</button></div>`;
+    body.querySelectorAll("[data-sort]").forEach(th => th.onclick = () => { const k = th.dataset.sort; S.dir = S.sort === k && S.dir === "desc" ? "asc" : "desc"; S.sort = k; S.page = 0; draw(); });
+    body.querySelector("[data-prev]").onclick = () => { S.page = Math.max(0, S.page - 1); draw(); };
+    body.querySelector("[data-next]").onclick = () => { S.page++; draw(); };
+    if (cfg.onRow) body.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => cfg.onRow(d.rows[+tr.dataset.i]));
+  };
+  let t = null; const later = () => { clearTimeout(t); t = setTimeout(() => { S.page = 0; draw(); }, 350); };
+  el.querySelector("[data-q]").oninput = e => { S.q = e.target.value; later(); };
+  el.querySelectorAll("[data-f]").forEach(x => { x.onchange = x.oninput = e => { S.f[x.dataset.f] = e.target.value; later(); }; });
+  const fr = el.querySelector("[data-from]"), to = el.querySelector("[data-to]");
+  if (fr) { fr.onchange = e => { S.from = e.target.value; later(); }; to.onchange = e => { S.to = e.target.value; later(); }; }
+  el.querySelector("[data-size]").onchange = e => { S.size = +e.target.value; S.page = 0; draw(); };
+  el.querySelector("[data-clear]").onclick = () => { Object.assign(S, { q: "", f: {}, from: "", to: "", sort: "", dir: "desc", page: 0 }); mountTable(el, cfg); };
+  draw();
+}
+const layerSel = (id, cur) => `<span class="mut">Layer</span><select id="${id}">${LAYERS.map(l => `<option ${l === cur ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+const segBtn = (items, cur, attr) => `<div style="display:inline-flex;gap:0">${items.map(([k, t]) => `<button class="btn ${k === cur ? "" : "g"}" style="border-radius:0" ${attr}="${k}">${t}</button>`).join("")}</div>`;
+
+/* ---- Loads & Deltas ---- */
+let LD = { tab: "log", layer: "bronze", src: "load_log", by: "table", rej: "rejects", sel: null };
+V.loads = async () => {
+  const tabs = [["log", "Load log"], ["time", "Load time"], ["deltas", "Delta registry"], ["runs", "Runs"], ["rejects", "Rejects"]];
+  setTimeout(() => {
+    document.querySelectorAll("[data-ldtab]").forEach(e => e.onclick = () => { LD.tab = e.dataset.ldtab; LD.sel = null; render(); });
+    $("#ld-layer").onchange = e => { LD.layer = e.target.value; LD.sel = null; render(); };
+    const body = $("#ld-body"), layer = () => LD.layer;
+    document.querySelectorAll("[data-src]").forEach(b => b.onclick = () => { LD.src = b.dataset.src; render(); });
+    document.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { LD.by = b.dataset.by; render(); });
+    document.querySelectorAll("[data-rej]").forEach(b => b.onclick = () => { LD.rej = b.dataset.rej; render(); });
+    const host = $("#ld-table");
+    if (LD.tab === "log") mountTable(host, { id: "ld-" + LD.src, ds: LD.src, endpoint: "/api/data", layer });
+    else if (LD.tab === "time") mountTable(host, { id: "ld-time-" + LD.by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by: LD.by }),
+      extra: d => { const t = d.totals || {}, mx = Math.max(1, ...(d.chart || []).map(c => +c.seconds));
+        return `<div class="row" style="margin-bottom:12px"><div class="card kpi"><h3>Files</h3><div class="v">${fmt(t.files)}</div></div><div class="card kpi"><h3>Rows</h3><div class="v">${big(t.rows)}</div></div>
+          <div class="card kpi"><h3>Total load time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div><div class="s">${bytes(t.size_bytes)} loaded</div></div></div>
+          <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(LD.by)}s (by total load time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
+    else if (LD.tab === "deltas") {
+      api("/api/delta_gaps?layer=" + LD.layer).then(g => { $("#ld-gaps").innerHTML = g.error ? `<span class="err">⚠ ${esc(g.error)}</span>` : g.length ? `<span class="err">⚠ ${g.length} table(s) with missing delta sequence numbers</span><table>${g.slice(0, 8).map(x => `<tr><td class="mono">${esc(x.schema)}.${esc(x.table)}</td><td>seq ${esc(x.first_seq)}–${esc(x.last_seq)}</td><td class="err">${esc(x.missing)} missing</td></tr>`).join("")}</table>` : '<span class="ok">✔ No gaps: every table\'s delta sequence is complete.</span>'; });
+      mountTable(host, { id: "ld-deltas", ds: "deltas", endpoint: "/api/data", layer, onRow: async r => {
+        const d = await api(`/api/delta_layers?schema=${encodeURIComponent(r.schema)}&table=${encodeURIComponent(r.table)}`);
+        $("#ld-detail").innerHTML = `<div class="card"><h3>Delta #${esc(r.seq)} · ${esc(r.schema)}.${esc(r.table)}</h3><div class="row"><div><table>${["run_id", "origin_layer", "status", "rows_inserted", "rows_updated", "rows_total", "full_copy", "purged", "delta_table", "created_at", "applied_at", "source_uris", "message"].map(k => `<tr><td class="mut">${k}</td><td class="mono">${esc(r[k] ?? "")}</td></tr>`).join("")}</table></div>
+          <div><h3>Same table in each layer</h3><table><tr><th>Layer</th><th class="n">Deltas</th><th class="n">Last seq</th><th>Last applied</th></tr>${LAYERS.map(l => `<tr><td>${l}</td><td class="n">${esc((d[l] || {}).deltas ?? "—")}</td><td class="n">${esc((d[l] || {}).max_seq ?? "—")}</td><td class="mono">${esc((d[l] || {}).last_applied || (d[l] || {}).error || "")}</td></tr>`).join("")}</table></div></div></div>`; } });
+    } else if (LD.tab === "runs") mountTable(host, { id: "ld-runs", ds: "runs", endpoint: "/api/data", layer });
+    else mountTable(host, { id: "ld-" + LD.rej, ds: LD.rej, endpoint: "/api/data", layer });
+  }, 0);
+  const sub = LD.tab === "log" ? segBtn([["load_log", "Files (load logs)"], ["attempts", "All attempts (history)"]], LD.src, "data-src")
+    : LD.tab === "time" ? `<span class="mut">Group by</span>${segBtn([["file", "File"], ["table", "Table"], ["schema", "Schema"]], LD.by, "data-by")}`
+    : LD.tab === "rejects" ? segBtn([["rejects", "Rejected rows"], ["reject_summary", "Summary by reason"]], LD.rej, "data-rej") : "";
+  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === LD.tab ? "on" : ""}" data-ldtab="${k}">${t}</div>`).join("")}</div>
+  <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">${layerSel("ld-layer", LD.layer)}${sub}<span class="mut" style="font-size:12px">Logs live in each layer's own database. Rejected rows are listed without their row values.</span></div>
+  ${LD.tab === "deltas" ? '<div class="card" id="ld-gaps"><span class="mut">Checking sequences…</span></div>' : ""}
+  <div class="card"><div id="ld-table"></div></div><div id="ld-detail"></div>`;
+};
+
+/* ---- Data Overview ---- */
+let OVS = { tab: "tables", ctl: "promote_log", layer: "bronze", q: "", schema: "", presence: "", sort: "name", page: 0, size: 50, sel: null }, OVD = null;
+V.data = async () => {
+  const tabs = [["tables", "Tables in all layers"], ["ctl", "Control tables"]];
+  let tableHtml = "";
+  if (OVS.tab === "tables") {
+    if (!OVD) OVD = await api("/api/overview_tables");
+    const d = OVD, L = d.layers, schemas = [...new Set(d.tables.map(t => t.schema))].sort();
+    let rows = d.tables.filter(t => (!OVS.q || (t.schema + "." + t.table).toLowerCase().includes(OVS.q.toLowerCase())) && (!OVS.schema || t.schema === OVS.schema)
+      && (!OVS.presence || (OVS.presence === "all" ? L.every(l => t[l]) : OVS.presence === "any_missing" ? L.some(l => !t[l]) : !t[OVS.presence])));
+    rows.sort((a, b) => OVS.sort === "rows" ? ((b.bronze || {}).rows || 0) - ((a.bronze || {}).rows || 0) : OVS.sort === "size" ? ((b.bronze || {}).size || 0) - ((a.bronze || {}).size || 0) : (a.schema + a.table).localeCompare(b.schema + b.table));
+    const pages = rows.slice(OVS.page * OVS.size, OVS.page * OVS.size + OVS.size), cellL = (t, l) => t[l] ? `<span class="n">${t[l].rows === null ? '<span class="mut" title="not analysed yet">?</span>' : "~" + fmt(t[l].rows)}</span> <span class="mut" style="font-size:11px">${bytes(t[l].size)}</span>` : '<span class="err">missing</span>';
+    tableHtml = `${Object.entries(d.errors || {}).map(([l, e]) => `<div class="err">⚠ ${esc(l)}: ${esc(e)}</div>`).join("")}<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(d.note)}</p>
+    <div class="toolbar"><input id="ov-q" placeholder="🔍 search schema.table…" value="${esc(OVS.q)}" style="flex:1;min-width:200px"><select id="ov-s"><option value="">schema: any</option>${schemas.map(s => `<option ${s === OVS.schema ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
+    <select id="ov-p"><option value="">presence: any</option><option value="all" ${OVS.presence === "all" ? "selected" : ""}>in all layers</option><option value="any_missing" ${OVS.presence === "any_missing" ? "selected" : ""}>missing somewhere</option>${L.map(l => `<option value="${l}" ${OVS.presence === l ? "selected" : ""}>missing in ${l}</option>`).join("")}</select>
+    <select id="ov-o"><option value="name">sort: name</option><option value="rows" ${OVS.sort === "rows" ? "selected" : ""}>sort: bronze rows</option><option value="size" ${OVS.sort === "size" ? "selected" : ""}>sort: bronze size</option></select><button class="btn g" id="ov-r">↻ Refresh</button></div>
+    <table><tr><th>Table</th>${L.map(l => `<th style="color:var(${LCOL[l]})">${esc(l)}</th>`).join("")}</tr>${pages.map(t => `<tr class="click" data-t="${esc(t.schema)}.${esc(t.table)}"><td class="mono">${esc(t.schema)}.${esc(t.table)}${t.kind === "p" ? ' <span class="pill">partitioned</span>' : ""}</td>${L.map(l => `<td>${cellL(t, l)}</td>`).join("")}</tr>`).join("") || '<tr><td class="mut">No tables match.</td></tr>'}</table>
+    <div class="pager"><span class="mut">${rows.length} table(s) · page ${OVS.page + 1}</span><button class="btn g" id="ov-prev" ${OVS.page ? "" : "disabled"}>‹ Prev</button><button class="btn g" id="ov-next" ${(OVS.page + 1) * OVS.size < rows.length ? "" : "disabled"}>Next ›</button></div>`;
+  } else {
+    const m = (await dsMeta()).ctl;
+    tableHtml = `<div class="toolbar">${layerSel("ov-layer", OVS.layer)}<select id="ov-ds">${m.map(k => `<option value="${k}" ${k === OVS.ctl ? "selected" : ""}>${k}</option>`).join("")}</select><span class="mut" style="font-size:12px">Read-only view of the sweep_ctl tables of the chosen layer.</span></div><div id="ov-ctl"></div>`;
+  }
+  setTimeout(() => {
+    document.querySelectorAll("[data-ovtab]").forEach(e => e.onclick = () => { OVS.tab = e.dataset.ovtab; render(); });
+    if (OVS.tab === "ctl") { $("#ov-layer").onchange = e => { OVS.layer = e.target.value; render(); }; $("#ov-ds").onchange = e => { OVS.ctl = e.target.value; render(); };
+      mountTable($("#ov-ctl"), { id: "ov-" + OVS.ctl, ds: OVS.ctl, endpoint: "/api/data", layer: () => OVS.layer }); return; }
+    const re = () => render(), set = (k, v) => { OVS[k] = v; OVS.page = 0; re(); };
+    $("#ov-q").onchange = e => set("q", e.target.value); $("#ov-s").onchange = e => set("schema", e.target.value); $("#ov-p").onchange = e => set("presence", e.target.value); $("#ov-o").onchange = e => set("sort", e.target.value);
+    $("#ov-r").onclick = () => { OVD = null; re(); }; $("#ov-prev").onclick = () => { OVS.page--; re(); }; $("#ov-next").onclick = () => { OVS.page++; re(); };
+    document.querySelectorAll("[data-t]").forEach(r => r.onclick = async () => {
+      const [s, t] = r.dataset.t.split("."); OVS.sel = r.dataset.t;
+      const L = OVD.layers, ly = L.find(l => (OVD.tables.find(x => x.schema === s && x.table === t) || {})[l]) || "bronze";
+      const det = await api(`/api/tables/detail?layer=${ly}&schema=${s}&table=${t}`);
+      $("#ov-detail").innerHTML = `<div class="card"><h3>${esc(r.dataset.t)} <span class="mut" style="text-transform:none">columns from ${esc(ly)}</span></h3><div class="row"><div><table><tr><th>Column</th><th>Type</th><th>Null</th></tr>${(Array.isArray(det.columns) ? det.columns : []).map(c => `<tr><td class="mono">${esc(c.name)}${(det.pk || []).includes(c.name) ? ' <span class="pill ok">PK</span>' : ""}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table></div>
+        <div><h3>Exact row count</h3>${L.map(l => `<div style="margin:6px 0"><span style="color:var(${LCOL[l]});display:inline-block;width:110px">${l}</span><button class="btn g" data-cnt="${l}">Count</button> <span id="cnt-${l}" class="mono"></span></div>`).join("")}<p class="mut" style="font-size:12px">A count scans the table and can take a while on big tables (2 minute limit).</p></div></div></div>`;
+      document.querySelectorAll("[data-cnt]").forEach(b => b.onclick = async () => { const o = $("#cnt-" + b.dataset.cnt); o.textContent = "counting…"; try { const c = await api(`/api/count?layer=${b.dataset.cnt}&schema=${s}&table=${t}`); o.textContent = c.error ? c.error : `${fmt(c.count)} rows (${c.seconds}s)`; } catch (e) { o.textContent = e.message; } });
+    });
+  }, 0);
+  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === OVS.tab ? "on" : ""}" data-ovtab="${k}">${t}</div>`).join("")}</div><div class="card">${tableHtml}</div><div id="ov-detail"></div>`;
+};
+
+/* live text filter for plain tables: <input data-filter="#wrapper"> hides rows of the tables inside #wrapper that do not contain the text (kept across refreshes) */
+const FILT = {};
+function applyFilter(t) {
+  const q = t.value.toLowerCase();
+  document.querySelectorAll(t.dataset.filter + " tr").forEach(tr => { if (tr.querySelector("th")) return; tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none"; });
+}
+
+/* ---- tables never wrap: cells are one line; a cut-off cell shows its full content in a small box when clicked ---- */
+const wrapTables = root => (root.querySelectorAll ? [...root.querySelectorAll("table")] : []).forEach(t => { if (!t.parentElement.classList.contains("tw")) { const w = document.createElement("div"); w.className = "tw"; t.parentElement.insertBefore(w, t); w.appendChild(t); } });
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.tagName === "TABLE") wrapTables(n.parentElement || document); else wrapTables(n); } }))).observe(document.body, { childList: true, subtree: true });
+let CP = null;
+const cellClose = () => { if (CP) { CP.remove(); CP = null; } };
+function copyText(t) { if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t); const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); } catch (e) { /* ignore */ } a.remove(); return Promise.resolve(); }
+document.addEventListener("click", e => {
+  const td = e.target.closest ? e.target.closest("td") : null;
+  if (CP && !(e.target.closest && e.target.closest(".cellpop"))) cellClose();
+  if (!td || (e.target.closest && e.target.closest("button,a,input,select,textarea,label"))) return;
+  if (td.scrollWidth <= td.clientWidth + 1) return;
+  const r = td.getBoundingClientRect(), txt = td.innerText || td.textContent;
+  CP = document.createElement("div"); CP.className = "cellpop"; CP.innerHTML = `<pre></pre><button class="btn g">Copy</button>`; CP.querySelector("pre").textContent = txt;
+  CP.querySelector("button").onclick = ev => { ev.stopPropagation(); copyText(txt).then(() => toast("Copied")); };
+  document.body.appendChild(CP); CP.style.left = Math.min(Math.max(4, r.left), innerWidth - CP.offsetWidth - 8) + "px"; CP.style.top = Math.min(r.bottom + 4, innerHeight - CP.offsetHeight - 8) + "px";
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") cellClose(); });
+window.addEventListener("scroll", e => { if (!(e.target.closest && e.target.closest(".cellpop"))) cellClose(); }, true);
+document.addEventListener("mouseover", e => { const td = e.target.closest ? e.target.closest("td") : null; if (td) td.classList.toggle("cut", td.scrollWidth > td.clientWidth + 1); });
+
+/* ---- name suggestions: tables / schemas parsed from the Oracle SQL dump and the VSAM mapping sheet ---- */
+let NAMES = null, SG = { el: null, box: null, items: [], i: -1 };
+const sgKind = el => {
+  if (!el || el.tagName !== "INPUT" || (el.type && el.type !== "text" && el.type !== "search")) return null;
+  const d = el.dataset || {};
+  if (d.suggest) return d.suggest;
+  if (el.id === "ov-q" || el.id === "tb-q") return "qname";
+  if (d.flag) return /^--(tables|exclude-tables|exclude)$/.test(d.flag) ? "tables" : /^--(schemas|schema|owners)$/.test(d.flag) ? "schemas" : null;
+  if (d.f) return d.f === "schema" ? "schema" : d.f === "table" ? "table" : null;
+  return null;
+};
+async function sgLoad(force) { if (force || !NAMES) { try { NAMES = await api("/api/names" + (force ? "?refresh=1" : "")); } catch (e) { NAMES = { schemas: [], tables: [], notes: [e.message], sources: {} }; } } return NAMES; }
+function sgClose() { if (SG.box) SG.box.style.display = "none"; SG.i = -1; SG.items = []; }
+function sgAccept(it) {
+  const el = SG.el, multi = /^(tables|schemas)$/.test(sgKind(el) || ""), v = el.value, k = multi ? v.lastIndexOf(",") : -1;
+  el.value = (k >= 0 ? v.slice(0, k + 1) + " " : "") + it.name + (multi ? ", " : "");
+  sgClose(); el.dispatchEvent(new Event("input", { bubbles: true })); el.focus();
+}
+async function sgShow(el) {
+  const kind = sgKind(el); if (!kind) return; SG.el = el;
+  const nm = await sgLoad(false), multi = /^(tables|schemas)$/.test(kind), v = el.value, tok = (multi ? v.slice(v.lastIndexOf(",") + 1) : v).trim().toLowerCase();
+  const list = /schema/.test(kind) ? nm.schemas : nm.tables;
+  const hit = list.filter(x => !tok || x.name.includes(tok)).sort((a, b) => (b.active - a.active) || ((b.name.startsWith(tok) ? 1 : 0) - (a.name.startsWith(tok) ? 1 : 0)) || a.name.localeCompare(b.name)).slice(0, 12);
+  if (!SG.box) { SG.box = document.createElement("div"); SG.box.className = "sgbox"; document.body.appendChild(SG.box); }
+  SG.items = hit; SG.i = hit.length ? 0 : -1;
+  const r = el.getBoundingClientRect(), b = SG.box;
+  b.style.cssText = `display:block;left:${Math.max(4, r.left)}px;top:${r.bottom + 2}px;min-width:${Math.max(260, r.width)}px`;
+  const src = Object.entries(nm.sources || {}).map(([k, f]) => k + ": " + f).join(" · ");
+  b.innerHTML = (hit.length ? hit.map((x, i) => `<div class="sgi${i === SG.i ? " on" : ""}${x.active ? "" : " off"}" data-i="${i}"><span class="mono">${esc(x.name)}</span><span class="pill">${esc(x.src)}${x.active ? "" : " · inactive"}</span></div>`).join("") : `<div class="sgn">${tok ? "No match for “" + esc(tok) + "”" : "No names available"}</div>`)
+    + `<div class="sgf">${esc((nm.notes || []).join(" · ") || src || "")}<a data-sgr>↻ refresh</a></div>`;
+}
+document.addEventListener("focusin", e => { if (sgKind(e.target)) sgShow(e.target); });
+document.addEventListener("input", e => { if (e.isTrusted && sgKind(e.target)) sgShow(e.target); });
+document.addEventListener("keydown", e => {
+  if (!SG.box || SG.box.style.display === "none" || e.target !== SG.el) return;
+  const mv = d => { SG.i = (SG.i + d + SG.items.length) % SG.items.length; SG.box.querySelectorAll(".sgi").forEach((x, i) => x.classList.toggle("on", i === SG.i)); const on = SG.box.querySelector(".sgi.on"); if (on) on.scrollIntoView({ block: "nearest" }); };
+  if (e.key === "Escape") { sgClose(); return; }
+  if (!SG.items.length) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); mv(1); } else if (e.key === "ArrowUp") { e.preventDefault(); mv(-1); }
+  else if (e.key === "Enter" || e.key === "Tab") { if (SG.i >= 0) { e.preventDefault(); sgAccept(SG.items[SG.i]); } }
+});
+document.addEventListener("mousedown", e => {
+  const t = e.target;
+  if (t.closest && t.closest(".sgbox")) { e.preventDefault(); const it = t.closest(".sgi"); if (it) sgAccept(SG.items[+it.dataset.i]); else if (t.matches("[data-sgr]")) sgLoad(true).then(() => sgShow(SG.el)); return; }
+  if (t !== SG.el) sgClose();
+});
+window.addEventListener("scroll", e => { if (!e.target.closest || !e.target.closest(".sgbox")) sgClose(); }, true);
+document.addEventListener("input", e => { const t = e.target; if (t.dataset && t.dataset.filter) { FILT[t.dataset.filter] = t.value; applyFilter(t); } });
+
+async function render(quiet) {
+  if (quiet && (document.querySelector(".modal") || ["INPUT", "SELECT"].includes((document.activeElement || {}).tagName))) return;
+  if (timer) { clearInterval(timer); timer = null; }
+  vClear(); window.plRefresh = null;
+  if ((location.hash || "").slice(1).split("?")[0] === "logs") { location.hash = "#pipeline"; return; }
+  const key = (location.hash || "#overview").slice(1).split("?")[0], nav = NAV.find(n => n[0] === key) || NAV[0];
+  $("#nav").innerHTML = NAV.map(([k, ic, n]) => `<a class="nav ${k === nav[0] ? "on" : ""}" href="#${k}" title="${n}"><i>${ic}</i><span class="nl">${n}</span></a>`).join("");
+  $("#title").textContent = nav[2];
+  try {
+    $("#view").innerHTML = await V[nav[0]]();
+    $("#view").querySelectorAll("[data-stop]").forEach(b => { if (!b.onclick) b.onclick = async () => { if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); render(); } catch (e) { toast(e.message, true); } }; });
+    document.querySelectorAll("[data-filter]").forEach(i => { if (FILT[i.dataset.filter]) { i.value = FILT[i.dataset.filter]; applyFilter(i); } });
+  } catch (e) { $("#view").innerHTML = `<div class="card err">⚠ ${esc(e.message)}</div>`; }
+}
+function applyTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem("sweep-theme", t); }
+applyTheme(localStorage.getItem("sweep-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+$("#theme").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+window.addEventListener("hashchange", () => { document.body.classList.remove("navopen"); render(); });
+if (localStorage.getItem("sweep-mini") === "1") document.body.classList.add("mini");
+$("#burger").onclick = () => { if (matchMedia("(max-width:800px)").matches) document.body.classList.toggle("navopen"); else localStorage.setItem("sweep-mini", document.body.classList.toggle("mini") ? "1" : "0"); };
+(async () => {
+  try { ME = await api("/api/me"); $("#who").innerHTML = `<b>${esc(ME.user)}</b><br><span class="pill ${ME.role === "admin" ? "err" : ME.role === "operator" ? "warn" : ""}">${esc(ME.role)}</span>`; $("#hdr").innerHTML = ME.demo ? pill("DEMO DATA", "warn") : ""; }
+  catch (e) { $("#who").textContent = "not signed in"; }
+  render();
+})();
+'''
+
+INDEX_HTML = """<!doctype html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SWEEP UI</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><aside><div class="logo">S<span class="lf">WEEP</span><span class="d lf">·</span><span class="lf">UI</span></div><nav id="nav"></nav>
+<div class="card" style="margin:16px 4px 0;padding:10px;font-size:12px" id="who">…</div></aside>
+<main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
+<button class="btn g" id="theme" title="Toggle dark / light">☾ / ☀</button></header>
+<div class="content" id="view">Loading…</div></main>
+<script src="/static/app.js"></script></body></html>
+"""
+
+
+# =====================================================================================================================
+# Actions: structured request -> argv of `python3 sweep.py ...` (whitelisted, validated, never a shell string)
+# =====================================================================================================================
+LAYERS = ("bronze", "silver", "gold_backup", "gold")
+GOLD_PHRASE = "PROMOTE GOLD"
+# Flags per track and step, copied from the sweep.py parsers (tests/test_ui.py checks every flag still exists there).
+# kind: flag | int | float | text | rows | choice; adv = shown under "Advanced"; when = only for these layers.
+FLAG_SPEC = json.loads(r'''
+{"steps":{"oracle":["extract","inventory","gate","gen-ddl","apply-ddl","load-data","load-obj","validate"],"vsam":["extract","inventory","type-gate","gen-ddl","apply-ddl","apply-obj","load-data","validate"],"layers":["init-manifests","scan-models","accept-drafts","sync-manifests"]},"fields":{
+"oracle extract":[{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific dump file path","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners to filter","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"oracle inventory":[{"flag":"--s3","kind":"text","label":"S3 location","hint":"Target S3 prefix","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
+"oracle gate":[{"flag":"--rows","kind":"int","label":"Rows per file","hint":"Rows to sample per file","adv":false,"default":1000},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--max-tables","kind":"int","label":"Max tables","hint":"Limit number of tables tested","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
+"oracle gen-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"oracle apply-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas","adv":false},{"flag":"--skip-meta","kind":"flag","label":"Skip meta","hint":"Skip re-deploying sweep_meta.sql","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated schemas / owners (case-insensitive)","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"oracle load-data":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers","adv":false,"default":4},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Simulate load","adv":false},{"flag":"--reload","kind":"flag","label":"Reload files","hint":"Force reloading/upserting files even if previously loaded","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to exclude","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 URI to load","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 filename/basename to load","adv":true},{"flag":"--gate-pass","kind":"flag","label":"Only gate-passed tables","hint":"Load only passed tables","adv":true},{"flag":"--limit-files","kind":"int","label":"Limit files","hint":"Limit files loaded","adv":true},{"flag":"--max-size-mb","kind":"float","label":"Max file size MB","hint":"Filter files with size <= max_size_mb","adv":true},{"flag":"--min-size-mb","kind":"float","label":"Min file size MB","hint":"Filter files with size >= min_size_mb","adv":true},{"flag":"--max-rejects","kind":"int","label":"Max rejects per file","hint":"Fail a file when this many rows are rejected (default 0 = never fail; N = fail the file at N rejects)","adv":true},{"flag":"--fast-bulk","kind":"flag","label":"Fast bulk COPY","hint":"Direct COPY (no temp staging) into BARE tables (no key, FK, CHECK, index or trigger), empty or not - part files of one table; registered as full copies (no bad-row isolation)","adv":true},{"flag":"--chunk-rows","kind":"int","label":"Rows per chunk","hint":"Records per chunk for staged loads of big files (default 1,000,000; 0 = never chunk)","adv":true},{"flag":"--chunk-min-mb","kind":"float","label":"Chunk from MB","hint":"Only files at least this big (compressed MB) are chunked (default 256)","adv":true},{"flag":"--staging","kind":"choice","label":"Staging","hint":"Where big staging tables live: temp (TEMP tables on the instance's LOCAL disk), cluster (UNLOGGED tables in schema sweep_stage on the cluster volume) or auto = cluster for big work, temp for small \u2026","adv":true,"choices":["auto","cluster","temp"]},{"flag":"--staging-min-mb","kind":"float","label":"Staging min MB","hint":"auto staging uses the cluster volume from this size on: compressed MB of an S3 file (load) / uncompressed MB of the source delta or table (promote). Default 256; env SWEEP_STAGING_MIN_MB","adv":true},{"flag":"--plain-insert","kind":"flag","label":"Plain insert","hint":"Delta batches: INSERT ... ON CONFLICT DO NOTHING per batch (sorted by partition key + primary key); only clashing rows are probed and upserted","adv":true},{"flag":"--skip-batches","kind":"int","label":"Skip batches","hint":"Delta batches: do not load the first N batches (committed by an earlier run)","adv":true},{"flag":"--stop-after-batches","kind":"int","label":"Stop after batches","hint":"Delta batches: stop after batch N (partial load; continue later with --skip-batches N)","adv":true},{"flag":"--full","kind":"flag","label":"Full copy (no delta)","hint":"Do not capture the applied delta: the promote hop copies the whole table","adv":true},{"flag":"--trigger-mode","kind":"choice","label":"Trigger mode","hint":"How triggers are switched off while loading","adv":true,"choices":["auto","replica","disable"]}],
+"oracle load-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--stage","kind":"choice","label":"Object stage","hint":"","adv":false,"choices":["all","pk","alter","index","fk","validate","views","triggers"]},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--only-loaded","kind":"flag","label":"Only loaded tables","hint":"Only load objects for tables with loaded data (default: all tables)","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated schemas / owners (case-insensitive)","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"oracle validate":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--exact-counts","kind":"flag","label":"Exact counts","hint":"Perform exact count(*) queries","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific master Oracle SQL dump file path","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated schemas / owners (case-insensitive)","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"vsam extract":[{"flag":"--copybook","kind":"text","label":"Copybooks","hint":"Comma-separated copybook files (name with or without extension)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false}],
+"vsam inventory":[{"flag":"--s3","kind":"text","label":"S3 location","hint":"Target S3 prefix","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated companies","adv":false},{"flag":"--tbl-col","kind":"choice","label":"Column names from","hint":"Table column names: S3 file headers (default) or mapped copybook column names","adv":false,"choices":["headers","copybook"]},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
+"vsam type-gate":[{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers","adv":false,"default":4},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens to filter","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--rows","kind":"rows","label":"Rows per file","hint":"Rows to read per file: a number or 'all' (default: ALL rows; use a number to read fewer)","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
+"vsam gen-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated companies","adv":false},{"flag":"--execute","kind":"flag","label":"Execute DDL","hint":"Execute generated pre-load DDL","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"vsam apply-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--skip-meta","kind":"flag","label":"Skip meta","hint":"Skip sweep_meta.sql","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"vsam apply-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--exclude","kind":"text","label":"Exclude tables (keys)","hint":"Alias of --exclude-tables: tables left keyless","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"vsam load-data":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers","adv":false,"default":4},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated companies","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Allow replacing a table that already has rows and no PK in a PARTIAL run (--company/--tables/--limit-files); full runs replace such tables automatically","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--reload","kind":"flag","label":"Reload files","hint":"Load files again even when their S3 LastModified/ETag/size are unchanged","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--limit-files","kind":"int","label":"Limit files","hint":"Limit files loaded","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true},{"flag":"--full","kind":"flag","label":"Full copy (no delta)","hint":"Do not capture the applied delta: the promote hop copies the whole table","adv":true},{"flag":"--max-rejects","kind":"int","label":"Max rejects per file","hint":"Fail a file when this many rows are rejected (default 0 = never fail; N = fail the file at N rejects)","adv":true},{"flag":"--staging","kind":"choice","label":"Staging","hint":"Where big staging tables live: temp (TEMP tables on the instance's LOCAL disk), cluster (UNLOGGED tables in schema sweep_stage on the cluster volume) or auto = cluster for big work, temp for small \u2026","adv":true,"choices":["auto","cluster","temp"]},{"flag":"--staging-min-mb","kind":"float","label":"Staging min MB","hint":"auto staging uses the cluster volume from this size on: compressed MB of an S3 file (load) / uncompressed MB of the source delta or table (promote). Default 256; env SWEEP_STAGING_MIN_MB","adv":true}],
+"vsam validate":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--exact-counts","kind":"flag","label":"Exact counts","hint":"Exact row count queries","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schema","kind":"text","label":"Schema","hint":"Validate only this schema","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"run-all oracle":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"run-all vsam":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Pass --force-truncate to the VSAM load step","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--skip-apply-obj","kind":"flag","label":"Skip keys (apply-obj)","hint":"VSAM: skip Step 06 (primary keys): every VSAM table is loaded keyless","adv":false},{"flag":"--tbl-col","kind":"choice","label":"Column names from","hint":"VSAM table column names: S3 file headers (default) or copybook column names","adv":false,"choices":["headers","copybook"]},{"flag":"--rows","kind":"rows","label":"Rows per file","hint":"Rows per file for the VSAM type gate (Step 03): a number or 'all'","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"run-all all":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Pass --force-truncate to the VSAM load step","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--skip-apply-obj","kind":"flag","label":"Skip keys (apply-obj)","hint":"VSAM: skip Step 06 (primary keys): every VSAM table is loaded keyless","adv":false},{"flag":"--tbl-col","kind":"choice","label":"Column names from","hint":"VSAM table column names: S3 file headers (default) or copybook column names","adv":false,"choices":["headers","copybook"]},{"flag":"--rows","kind":"rows","label":"Rows per file","hint":"Rows per file for the VSAM type gate (Step 03): a number or 'all'","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"layers init-manifests":[{"flag":"--force","kind":"flag","label":"Replace existing manifests","hint":"Replace existing manifests (a .bak is kept); without it existing manifests are kept","adv":false}],
+"layers scan-models":[{"flag":"--models-dir","kind":"text","label":"Models folder","hint":"Folder with the data-model Python scripts (default data_models/; they are only read)","adv":false}],
+"layers accept-drafts":[{"flag":"--layers","kind":"text","label":"Layers","hint":"Comma-separated layers (default: silver, gold_backup, gold)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be added / changed; write nothing","adv":false}],
+"layers sync-manifests":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"One layer","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Check every layer","adv":false}]}}
+''')
+_LIST = re.compile(r"^[A-Za-z0-9_.,*-]{1,2000}$")
+_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,120}$")
+_TEXT = re.compile(r"^[A-Za-z0-9_.,*:/@=+~#%-]{1,2000}$")
+_NUM = re.compile(r"^\d{1,9}$")
+_FLOAT = re.compile(r"^\d{1,9}(\.\d{1,4})?$")
+
+
+class ActionError(ValueError):
+    pass
+
+
+def _a_layer(v, field="layer"):
+    if v not in LAYERS:
+        raise ActionError(f"{field}: must be one of {', '.join(LAYERS)}")
+    return v
+
+
+def _list(v, field):
+    if v in (None, ""):
+        return None
+    if not isinstance(v, str) or not _LIST.match(v):
+        raise ActionError(f"{field}: letters, digits, _ . , * - only")
+    return v
+
+
+def _workers(v):
+    if v in (None, ""):
+        return None
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        raise ActionError("workers: integer 1-64")
+    if not 1 <= n <= 64:
+        raise ActionError("workers: integer 1-64")
+    return str(n)
+
+
+def _opt(argv, p, key, flag, kind="flag"):
+    v = p.get(key)
+    if kind == "flag":
+        if v is True:
+            argv.append(flag)
+    elif kind == "list":
+        v = _list(v, key)
+        if v:
+            argv += [flag, v]
+    elif kind == "workers":
+        v = _workers(v)
+        if v:
+            argv += [flag, v]
+    elif kind == "choice":
+        if v:
+            if v not in ("auto", "cluster", "temp"):
+                raise ActionError(f"{key}: auto|cluster|temp")
+            argv += [flag, v]
+
+
+def build_flags(key, values, a):
+    """Validates `values` ({flag: value}) against FLAG_SPEC['fields'][key] and appends the flags to argv list `a`. Unknown flags are refused."""
+    spec = {f["flag"]: f for f in FLAG_SPEC["fields"][key]}
+    if not isinstance(values, dict):
+        raise ActionError("values: object expected")
+    bad = [k for k in values if k not in spec]
+    if bad:
+        raise ActionError(f"not valid for '{key}': {', '.join(sorted(map(str, bad)))}")
+    if "--layer" in spec:
+        _a_layer(values.get("--layer"))
+    for flag, f in spec.items():
+        v = values.get(flag)
+        if v in (None, "", False):
+            continue
+        k = f["kind"]
+        if k == "flag":
+            if v is not True:
+                raise ActionError(f"{flag}: true/false")
+            a.append(flag)
+            continue
+        v = str(v).strip()
+        if k == "choice":
+            if v not in f["choices"]:
+                raise ActionError(f"{flag}: one of {', '.join(f['choices'])}")
+        elif k == "int":
+            if not _NUM.match(v) or (flag == "--workers" and not 1 <= int(v) <= 64):
+                raise ActionError(f"{flag}: whole number" + (" 1-64" if flag == "--workers" else ""))
+        elif k == "float":
+            if not _FLOAT.match(v):
+                raise ActionError(f"{flag}: number")
+        elif k == "rows":
+            if not (_NUM.match(v) or v.lower() == "all"):
+                raise ActionError(f"{flag}: a number or 'all'")
+        else:
+            v = re.sub(r"\s*,\s*", ",", v)
+            if not _TEXT.match(v) or v.startswith("-"):
+                raise ActionError(f"{flag}: letters, digits and _ . , * : / @ = + ~ # % - only (not starting with -)")
+        a += [flag, v]
+    return a
+
+
+def parse_command(text, track, step):
+    """Turns an edited command line ('python3 sweep.py oracle load-data --layer silver --tables a.b') into {flag: value} of THAT step.
+    No shell is involved: the text is only split into words, every flag is looked up in FLAG_SPEC and its value validated by build_flags()."""
+    import shlex
+    text = str(text or "")
+    if len(text) > 4000:
+        raise ActionError("command too long")
+    try:
+        tok = shlex.split(text)
+    except ValueError as e:
+        raise ActionError(f"command: {e}")
+    while tok and tok[0] in ("python3", "python", "sweep.py", "./sweep.py"):
+        tok.pop(0)
+    if tok[:2] != [track, step]:
+        raise ActionError(f"the command must start with: python3 sweep.py {track} {step}")
+    spec = {f["flag"]: f for f in FLAG_SPEC["fields"][f"{track} {step}"]}
+    vals, rest, i = {}, tok[2:], 0
+    while i < len(rest):
+        t = rest[i]
+        flag, eq, val = t.partition("=")
+        if not flag.startswith("--") or flag not in spec:
+            raise ActionError(f"not a flag of '{track} {step}': {t}")
+        if spec[flag]["kind"] == "flag":
+            if eq:
+                raise ActionError(f"{flag} takes no value")
+            vals[flag] = True
+        else:
+            if not eq:
+                i += 1
+                if i >= len(rest):
+                    raise ActionError(f"{flag} needs a value")
+                val = rest[i]
+            vals[flag] = val
+        i += 1
+    return vals
+
+
+def build(kind, p):
+    """Returns (argv_after_sweep_py, touches_gold, mutating, label). Raises ActionError."""
+    p = p or {}
+    a, gold, mut = [], False, True
+    if kind == "command":
+        track, step = p.get("track"), p.get("step")
+        if f"{track} {step}" not in FLAG_SPEC["fields"]:
+            raise ActionError("track/step not allowed")
+        return build("step", {"track": track, "step": step, "values": parse_command(p.get("text"), track, step)})
+    if kind == "step":
+        track, step, vals = p.get("track"), p.get("step"), p.get("values") or {}
+        key = f"{track} {step}"
+        if key not in FLAG_SPEC["fields"]:
+            raise ActionError("track/step not allowed")
+        a = build_flags(key, vals, [track, step])
+        gold = vals.get("--layer") == "gold" and track != "layers"       # the manifest commands only write layers/*.csv files
+        mut = not vals.get("--dry-run")
+        label = f"{track} {step} --layer {vals.get('--layer', '-')}"
+    elif kind == "run_all":
+        track, vals = p.get("track"), p.get("values") or {}
+        if track not in ("oracle", "vsam", "all"):
+            raise ActionError("track: oracle|vsam|all")
+        a = build_flags(f"run-all {track}", vals, ["run-all", "--track", track])
+        gold = vals.get("--layer") == "gold"
+        mut = not vals.get("--dry-run")
+        label = f"run-all {track}"
+    elif kind == "promote":
+        frm, to = _a_layer(p.get("from"), "from"), _a_layer(p.get("to"), "to")
+        if LAYERS.index(to) != LAYERS.index(frm) + 1:
+            raise ActionError("promote moves ONE hop: to must be the layer after from")
+        a = ["promote", "--from", frm, "--to", to]
+        gold = to == "gold"
+        for k, f, t in (("tables", "--tables", "list"), ("schemas", "--schemas", "list"), ("workers", "--workers", "workers"),
+                        ("dry_run", "--dry-run", "flag"), ("full", "--full", "flag"), ("allow_ddl", "--allow-ddl", "flag"),
+                        ("staging", "--staging", "choice")):
+            _opt(a, p, k, f, t)
+        mut = not p.get("dry_run")
+        label = f"promote {frm}->{to}"
+    elif kind == "chain":
+        until = p.get("until", "gold_backup")
+        if until not in ("bronze", "silver", "models", "gold_backup", "gold"):
+            raise ActionError("until: bronze|silver|models|gold_backup|gold")
+        a = ["chain", "--until", until]
+        gold = until == "gold"
+        for k, f, t in (("skip_models", "--skip-models", "flag"), ("skip_load", "--skip-load", "flag"), ("dry_run", "--dry-run", "flag"),
+                        ("workers", "--workers", "workers"), ("tables", "--tables", "list"), ("schemas", "--schemas", "list"),
+                        ("models", "--models", "list"), ("allow_ddl", "--allow-ddl", "flag"), ("staging", "--staging", "choice")):
+            _opt(a, p, k, f, t)
+        mut = not p.get("dry_run")
+        label = f"chain --until {until}"
+    elif kind == "fwd":
+        op = p.get("op")
+        if op not in ("status", "check", "apply", "promote"):
+            raise ActionError("op: status|check|apply|promote")
+        a = ["fwd-ddl", op]
+        if op == "promote":
+            frm, to = _a_layer(p.get("from"), "from"), _a_layer(p.get("to"), "to")
+            a += ["--from", frm, "--to", to]
+            gold = to == "gold"
+        elif p.get("layer"):
+            a += ["--layer", _a_layer(p["layer"])]
+            gold = p["layer"] == "gold"
+        if op in ("apply", "promote") and (gold or p.get("layer") in ("gold_backup",) or p.get("to") == "gold_backup"):
+            a.append("--allow-ddl")
+        mut = op in ("apply", "promote")
+        label = "fwd-ddl " + op
+    elif kind == "models":
+        op = p.get("op", "run")
+        if op == "status":
+            a, mut = ["models", "status"], False
+        elif op == "run":
+            a = ["models", "run"]
+            for k, f, t in (("models", "--models", "list"), ("with_deps", "--with-deps", "flag"), ("full", "--full", "flag"),
+                            ("force", "--force", "flag"), ("dry_run", "--dry-run", "flag"), ("workers", "--workers", "workers")):
+                _opt(a, p, k, f, t)
+            mut = not p.get("dry_run")
+        else:
+            raise ActionError("op: run|status")
+        label = "models " + op
+    elif kind == "validate":
+        a = ["validate", "--layer", _a_layer(p.get("layer"))]
+        _opt(a, p, "tables", "--tables", "list")
+        _opt(a, p, "exact", "--exact", "flag")
+        mut, label = False, f"validate {p.get('layer')}"
+    elif kind == "reconcile":
+        frm, to = _a_layer(p.get("from"), "from"), _a_layer(p.get("to"), "to")
+        a = ["layers", "reconcile", "--from", frm, "--to", to]
+        _opt(a, p, "tables", "--tables", "list")
+        _opt(a, p, "exact", "--exact", "flag")
+        mut, label = False, f"reconcile {frm}->{to}"
+    elif kind == "check":
+        a, mut, label = ["check"], False, "check"
+    else:
+        raise ActionError("unknown action")
+    return a, gold, mut, label
+
+
+def stop_args(name=None, kill_db=False):
+    a = ["stop"]
+    if name:
+        if not _NAME.match(name):
+            raise ActionError("job name not allowed")
+        a += ["--name", name]
+    if kill_db:
+        a.append("--kill-db")
+    return a
+
+
+def argv(after):
+    return [sys.executable, "sweep.py"] + after
+
+
+# =====================================================================================================================
+# Live data (read-only): jobs, logs, sweep_ctl of each layer, FE files, models
+# =====================================================================================================================
+_IDENT = re.compile(r"^[A-Za-z0-9_$]{1,63}$")
+
+
+def _lit(v):
+    return "'" + str(v).replace("'", "''") + "'"
+
+
+def _layers():
+    return load_layers()
+
+
+def _find_layer(name):
+    for ly in _layers():
+        if ly.name == name:
+            return ly
+    raise ValueError(f"unknown layer {name!r}")
+
+
+def q(layer_name, sql):
+    ly = _find_layer(layer_name)
+    with DB_LOCK, use_layer(ly):
+        return query_db_dicts(sql, dbname=ly.database)
+
+
+def _safe(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except Exception as e:      # noqa: BLE001 - the UI shows the message instead of a 500
+        return {"error": str(e)[:400]}
+
+
+def _int(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+# ---------------------------------------------------------------- jobs / logs
+def jobs():
+    from engine.monitor.sweep_jobs import list_jobs
+    return sorted(list_jobs(), key=lambda j: j.get("started_at", ""), reverse=True)
+
+
+def _log_roots():
+    from engine.core.sweep_common import ORACLE_LOGS_DIR, VSAM_LOGS_DIR, LOGS_DIR
+    return [Path(p).resolve() for p in (ORACLE_LOGS_DIR, VSAM_LOGS_DIR, LOGS_DIR)]
+
+
+# ---------------------------------------------------------------- unlimited, chunked reading of logs and generated files
+CHUNK = 1_000_000                  # bytes per request; the browser asks for more chunks (earlier / whole file), there is no line limit
+CHUNK_MAX = 8_000_000
+
+
+def _slice_range(read, size, start, end, cap=CHUNK_MAX, exact=False):
+    """Bytes [start, end) of a source of `size` bytes, as text, aligned to whole lines at the start and whole UTF-8 characters at the end."""
+    start = max(0, min(int(start), size))
+    end = size if end is None else max(start, min(int(end), size))
+    end = min(end, start + cap)
+    if start > 0 and not exact and read(start - 1, 1) != b"\n":
+        while start < size:
+            b = read(start, 4096)
+            if not b:
+                break
+            i = b.find(b"\n")
+            if i >= 0:
+                start += i + 1
+                break
+            start += len(b)
+    end = max(end, start) if end >= start else start
+    data = read(start, end - start)
+    cut = 0
+    while cut < 4:
+        try:
+            text = data[:len(data) - cut].decode("utf-8")
+            break
+        except UnicodeDecodeError:
+            cut += 1
+    else:
+        text, cut = data.decode("utf-8", "replace"), 0
+    return {"size": size, "start": start, "end": start + len(data) - cut, "text": text}
+
+
+def _file_slice(p, start, end, tail, exact=False):
+    size = p.stat().st_size
+
+    def read(off, n):
+        with open(p, "rb") as fh:
+            fh.seek(off)
+            return fh.read(n)
+    if tail:
+        start, end = max(0, size - CHUNK), size
+    elif start is None:
+        start = 0
+    r = _slice_range(read, size, start, end, exact=exact)
+    r["mtime"] = p.stat().st_mtime
+    return r
+
+
+def _qint(v):
+    try:
+        return None if v in (None, "") else max(0, int(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def log_path(file=None):
+    roots = _log_roots()
+    if file:
+        p = Path(file).resolve()
+        return p if any(r == p or r in p.parents for r in roots) and p.is_file() else None
+    cands = [f for r in roots if r.is_dir() for f in r.glob("*.log")]
+    return max(cands, key=lambda f: f.stat().st_mtime) if cands else None
+
+
+def log_range(q):
+    p = log_path(q.get("file") or None)
+    if p is None:
+        return {"error": "log file not allowed" if q.get("file") else "no log yet", "file": None, "size": 0, "start": 0, "end": 0, "text": ""}
+    return {"file": str(p), **_file_slice(p, _qint(q.get("start")), _qint(q.get("end")), q.get("tail") == "1", q.get("exact") == "1")}
+
+
+def _demo_text(key, n=4000):
+    rows = []
+    for i in range(n):
+        if key.startswith("ddl:") or key.endswith(".sql"):
+            rows.append(f"CREATE TABLE bss01{104 + i % 9:03d}.demo_table_{i:04d} (id BIGINT NOT NULL, name VARCHAR(80), created_at TIMESTAMP);" if i % 3 == 0
+                        else f"ALTER TABLE bss01{104 + i % 9:03d}.demo_table_{i - i % 3:04d} ADD CONSTRAINT pk_demo_{i:04d} PRIMARY KEY (id);" if i % 3 == 1 else "")
+        else:
+            lv = "ERROR" if i % 397 == 0 else "WARN " if i % 83 == 0 else "INFO "
+            rows.append(f"07:{i // 60 % 60:02d}:{i % 60:02d} {lv} oracle_06 bss01001.account_hist part {i} -> staging (cluster)")
+    return ("\n".join(rows) + "\n").encode("utf-8")
+
+
+def demo_log_range(q):
+    data = _demo_text("log")
+    size = len(data)
+    tail = q.get("tail") == "1"
+    start, end = (max(0, size - CHUNK), size) if tail else (_qint(q.get("start")) or 0, _qint(q.get("end")))
+    return {"file": "demo.log", **_slice_range(lambda o, n: data[o:o + n], size, start, end, exact=q.get("exact") == "1"), "mtime": time.time()}
+
+
+# ---------------------------------------------------------------- reports and generated DDL (read-only viewer)
+TEXT_EXT = {".sql", ".ddl", ".txt", ".csv", ".json", ".md", ".html", ".log", ".out", ".tsv", ".yaml", ".yml"}
+FILE_GROUPS = (("report", "Reports"), ("pre", "Pre-load DDL"), ("post", "Post-load DDL"), ("fwd", "Forward DDL (FE)"))
+
+
+def _file_roots():
+    b = BASE_DIR
+    return {"rep-oracle": ("report", "oracle", b / "track_oracle" / "reports"), "rep-vsam": ("report", "vsam", b / "track_vsam" / "reports"),
+            "rep-all": ("report", "all", b / "reports"), "pre-oracle": ("pre", "oracle", b / "track_oracle" / "outputs" / "pre_load"),
+            "pre-vsam": ("pre", "vsam", b / "track_vsam" / "outputs" / "gen_ddl"), "post-oracle": ("post", "oracle", b / "track_oracle" / "outputs" / "post_load"),
+            "fwd": ("fwd", "oracle", b / "fwd_ddl")}
+
+
+def _scan_files():
+    out = []
+    for key, (grp, track, root) in _file_roots().items():
+        if not root.is_dir():
+            continue
+        for f in root.rglob("*"):
+            try:
+                if not f.is_file() or (f.suffix.lower() not in TEXT_EXT and f.suffix.lower() != ".xlsx"):
+                    continue
+                rel = f.relative_to(root)
+                st = f.stat()
+            except (OSError, ValueError):
+                continue
+            layer = rel.parts[0] if len(rel.parts) > 1 and rel.parts[0] in LAYERS else ""
+            out.append({"id": f"{key}:{rel.as_posix()}", "name": rel.as_posix(), "group": grp, "track": track, "layer": layer, "size": st.st_size,
+                        "mtime": st.st_mtime, "kind": "sheet" if f.suffix.lower() == ".xlsx" else "text"})
+    return out
+
+
+def _files_filter(rows, q):
+    g, tr, ly, qs = q.get("group", ""), q.get("track", ""), q.get("layer", ""), (q.get("q") or "").lower()
+    rows = [r for r in rows if (not tr or r["track"] == tr) and (not ly or r["layer"] == ly) and (not qs or qs in r["name"].lower())]
+    counts = {k: sum(1 for r in rows if r["group"] == k) for k, _ in FILE_GROUPS}         # chip counts ignore the group chip itself
+    rows = [r for r in rows if not g or r["group"] == g]
+    rows.sort(key=lambda r: (-r["mtime"], r["name"]))
+    size = {"25": 25, "50": 50, "100": 100, "200": 200}.get(q.get("size", "50"), 50)
+    page = max(1, _qint(q.get("page")) or 1)
+    return {"total": len(rows), "page": page, "size": size, "rows": rows[(page - 1) * size: page * size], "counts": counts}
+
+
+def files_list(q):
+    return _files_filter(_scan_files(), q)
+
+
+_DEMO_FILES = [("report", "oracle", "", "validate_silver_20261215.xlsx", 48211, "sheet"), ("report", "vsam", "", "type_gate_vsam.csv", 91823, "text"),
+               ("pre", "oracle", "silver", "bss01104_ddl.sql", 182733, "text"), ("pre", "oracle", "silver", "bcs_ddl.sql", 77020, "text"), ("pre", "vsam", "silver", "fintec_ddl.sql", 51200, "text"),
+               ("pre", "oracle", "gold", "bss01105_ddl.sql", 160110, "text"), ("post", "oracle", "silver", "bss01104_post_load.sql", 90412, "text"),
+               ("post", "oracle", "silver", "bcs_post_load.sql", 33001, "text"), ("fwd", "oracle", "", "FE1_create_program_bank_capacity.sql", 2210, "text")]
+
+
+def _demo_file_rows():
+    return [{"id": f"demo-{i}:{n}", "name": (ly + "/" if ly else "") + n, "group": g, "track": t, "layer": ly, "size": sz, "mtime": 1765782000 - i * 3600, "kind": k}
+            for i, (g, t, ly, n, sz, k) in enumerate(_DEMO_FILES)]
+
+
+def demo_files_list(q):
+    return _files_filter(_demo_file_rows(), q)
+
+
+def file_path(fid):
+    key, _, rel = str(fid).partition(":")
+    root = _file_roots().get(key)
+    if not root or not rel:
+        return None
+    base = root[2].resolve()
+    p = (base / rel).resolve()
+    if base not in p.parents or not p.is_file() or (p.suffix.lower() not in TEXT_EXT and p.suffix.lower() != ".xlsx"):
+        return None
+    return p
+
+
+def file_view(q):
+    p = file_path(q.get("id", ""))
+    if p is None:
+        return {"error": "file not found", "size": 0, "start": 0, "end": 0, "text": ""}
+    return {"file": p.name, **_file_slice(p, _qint(q.get("start")), _qint(q.get("end")), q.get("tail") == "1", q.get("exact") == "1")}
+
+
+def demo_file_view(q):
+    data = _demo_text("ddl:" + q.get("id", ""))
+    size = len(data)
+    start, end = (max(0, size - CHUNK), size) if q.get("tail") == "1" else (_qint(q.get("start")) or 0, _qint(q.get("end")))
+    return {"file": q.get("id", ""), **_slice_range(lambda o, n: data[o:o + n], size, start, end, exact=q.get("exact") == "1"), "mtime": time.time()}
+
+
+def _xlsx_sheets(path):
+    import zipfile
+    from xml.etree import ElementTree as ET
+    with zipfile.ZipFile(path) as z:
+        wb = ET.fromstring(z.read("xl/workbook.xml"))
+    return [sh.get("name", "") for sh in wb.iter() if sh.tag.endswith("}sheet")]
+
+
+def sheet_view(q):
+    p = file_path(q.get("id", ""))
+    if p is None or p.suffix.lower() != ".xlsx":
+        return {"error": "workbook not found"}
+    names = _xlsx_sheets(p)
+    if not names:
+        return {"sheets": [], "rows": [], "total": 0}
+    name = q.get("sheet") if q.get("sheet") in names else names[0]
+    rows = _xlsx_rows(p, name)
+    off, lim = _qint(q.get("offset")) or 0, min(_qint(q.get("limit")) or 500, 2000)
+    return {"sheets": names, "sheet": name, "total": len(rows), "offset": off, "rows": rows[off:off + lim]}
+
+
+def demo_sheet_view(q):
+    hdr = ["schema", "table", "bronze_rows", "silver_rows", "diff"]
+    rows = [hdr] + [[f"bss01{104 + i % 9:03d}", f"table_{i:04d}", str(1000 + i * 7), str(1000 + i * 7 - (i % 11 == 0)), str(int(i % 11 == 0))] for i in range(1200)]
+    off, lim = _qint(q.get("offset")) or 0, min(_qint(q.get("limit")) or 500, 2000)
+    return {"sheets": ["counts", "key_hash"], "sheet": q.get("sheet") or "counts", "total": len(rows), "offset": off, "rows": rows[off:off + lim]}
+
+
+# ---------------------------------------------------------------- monitor
+MON = {"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}}      # samples taken while the Live Monitor page is open (kept in memory, ~10 minutes)
+MON_LOCK = threading.Lock()
+MON_KEEP = 200
+
+
+def _dur(sec):
+    sec = int(max(0, sec or 0))
+    d, r = divmod(sec, 86400)
+    h, r = divmod(r, 3600)
+    m, sc = divmod(r, 60)
+    return (f"{d}d {h}h" if d else f"{h}h {m:02d}m" if h else f"{m}m {sc:02d}s" if m else f"{sc}s")
+
+
+def _mon_sample(tracks, now=None):
+    """Rows per second from the change of committed rows between two page refreshes, and an ETA (estimate) from the volume loaded in the window."""
+    now = now or time.time()
+    rows = sum(_int(t.get("rows_loaded")) for t in tracks.values() if "error" not in t)
+    with MON_LOCK:
+        last = MON["last"]
+        if last is None:
+            MON["last"] = (now, rows)
+        elif now - last[0] >= 1:
+            MON["rate"].append(round(max(0, rows - last[1]) / (now - last[0])))
+            del MON["rate"][:-MON_KEEP]
+            MON["last"] = (now, rows)
+        for name, t in tracks.items():
+            if "error" in t:
+                continue
+            g = MON["gb"][name]
+            if not g or now - g[-1][0] >= 1:
+                g.append((now, float(t.get("gb_loaded") or 0)))
+                del g[:-MON_KEEP]
+            first = next((x for x in g if x[1] < float(t.get("gb_loaded") or 0)), None)
+            eta = None
+            if first and now - first[0] >= 60 and float(t.get("gb_planned") or 0) > float(t.get("gb_loaded") or 0):
+                per_s = (float(t["gb_loaded"]) - first[1]) / (now - first[0])
+                if per_s > 0:
+                    eta = _dur((float(t["gb_planned"]) - float(t["gb_loaded"])) / per_s)
+            t["eta"] = eta
+        return list(MON["rate"])
+
+
+def monitor():
+    """Track progress, volume, speed, runtime, active workers and the last completed loads, normalised to the shape the UI draws."""
+    from engine.monitor.sweep_metrics import get_track_metrics, get_active_workers, get_top_completed
+    js = jobs()
+
+    def track(name):
+        with DB_LOCK:
+            m = _safe(get_track_metrics, name, js)
+        if "error" in m:
+            return m
+        return {"pct": m.get("pct", 0), "done": m.get("files_loaded", 0), "total": m.get("files_planned", 0), "status": m.get("status"),
+                "rows_loaded": m.get("rows_loaded", 0), "speed": m.get("speed", 0), "runtime": m.get("runtime"), "daemon": m.get("daemon"), "pid": m.get("pid"),
+                "alive": bool(m.get("is_alive")), "gb_loaded": m.get("gb_loaded", 0), "gb_planned": m.get("gb_planned", 0)}
+
+    tr = {"oracle": track("oracle"), "vsam": track("vsam")}
+    rate = _mon_sample(tr)
+    w = _safe(get_active_workers)
+    t = _safe(get_top_completed, 10)
+    workers = w if isinstance(w, dict) else [
+        {"id": f"{str(x.get('track', ''))[:1]}{x.get('pid', '')}", "track": x.get("track", ""), "pid": x.get("pid", ""), "table": x.get("table", ""), "unit": f"{x.get('mb', 0):.0f} MB",
+         "mb": x.get("mb", 0), "rows": x.get("rows", 0), "seconds": x.get("seconds", 0), "rate": round(x.get("rows", 0) / x["seconds"]) if x.get("seconds") else 0, "pct": 0} for x in w]
+    top = t if isinstance(t, dict) else [{"table": x.get("filename"), "track": x.get("track"), "rows": x.get("rows"), "dur": _dur(x.get("time", 0)), "rate": x.get("speed")} for x in t]
+    return {"oracle": tr["oracle"], "vsam": tr["vsam"], "workers": workers, "top": top, "rate": rate, "now": datetime.now().isoformat(timespec="seconds")}
+
+
+# ---------------------------------------------------------------- overview
+def _layer_counts(ly):
+    rows = q(ly.name, "SELECT count(*) AS tables, COALESCE(sum(n_live_tup),0)::bigint AS rows FROM pg_stat_user_tables "
+                      "WHERE schemaname NOT IN ('sweep_ctl','sweep_delta','sweep_stage')")
+    last = q(ly.name, f"SELECT run_id, status, finished_at::timestamp(0) AS at FROM {CTL_SCHEMA}.promote_log WHERE target_layer = {_lit(ly.name)} "
+                      "ORDER BY id DESC LIMIT 1")
+    return {"tables": _int(rows[0]["tables"]), "rows": _int(rows[0]["rows"]), "last_promote": last[0] if last else None}
+
+
+def overview():
+    out = []
+    for ly in _layers():
+        d = {"name": ly.name, "database": ly.database, "allow_ddl": ly.allow_ddl, "upstream": ly.upstream}
+        d.update(_safe(_layer_counts, ly))
+        out.append(d)
+    js = jobs()
+    failed = _safe(lambda: q("bronze", "SELECT target_schema||'.'||target_table AS t, left(message,120) AS m FROM sweep_ctl.load_history "
+                                       "WHERE status='FAILED' ORDER BY id DESC LIMIT 5"))
+    return {"layers": out, "jobs": js[:8], "failed": failed if isinstance(failed, list) else [],
+            "kpi": _safe(_bronze_kpi)}
+
+
+def _bronze_kpi():
+    r = q("bronze", "SELECT count(DISTINCT target_schema||'.'||target_table) FILTER (WHERE status='SUCCESS') AS ok_tables, "
+                    "count(DISTINCT target_schema||'.'||target_table) FILTER (WHERE status='FAILED') AS failed_tables, "
+                    "COALESCE(sum(rows_inserted+rows_updated),0)::bigint AS rows, COALESCE(sum(rows_rejected),0)::bigint AS rejected, "
+                    "COALESCE(sum(s3_size),0)::bigint AS bytes FROM sweep_ctl.load_history WHERE source='s3'")[0]
+    total = len(manifest_rows(_find_layer("bronze")))
+    return {k: _int(v) for k, v in r.items()} | {"manifest_tables": total}
+
+
+# ---------------------------------------------------------------- promote matrix
+def promote_matrix(limit=12):
+    limit = max(1, min(int(limit), 50))
+    cells = {}
+    for ly in _layers()[1:]:
+        rows = _safe(q, ly.name, "SELECT seq, bool_or(status='FAILED') AS failed, bool_and(status IN ('SUCCESS','OK','DONE','APPLIED')) AS ok, "
+                                 "max(finished_at)::timestamp(0) AS at, count(*) AS tables, left(max(message) FILTER (WHERE status='FAILED'),160) AS err "
+                                 f"FROM {CTL_SCHEMA}.promote_log WHERE target_layer = {_lit(ly.name)} AND seq IS NOT NULL GROUP BY seq ORDER BY seq DESC LIMIT {limit}")
+        if isinstance(rows, dict):
+            cells[ly.name] = rows
+            continue
+        for r in rows:
+            st = "failed" if r["failed"] in ("t", "true") else ("ok" if r["ok"] in ("t", "true") else "running")
+            cells.setdefault(ly.name, {})[r["seq"]] = {"status": st, "at": r["at"], "tables": _int(r["tables"]), "error": r["err"]}
+    seqs = sorted({s for v in cells.values() if isinstance(v, dict) and "error" not in v for s in v}, key=_int, reverse=True)[:limit]
+    return {"layers": [ly.name for ly in _layers()[1:]], "seqs": seqs, "cells": cells}
+
+
+# ---------------------------------------------------------------- tables
+def tables(layer="bronze", search="", status="", limit=200):
+    limit = max(1, min(int(limit), 1000))
+    where = "WHERE 1=1"
+    if search:
+        s = re.sub(r"[^A-Za-z0-9_.%-]", "", search)[:80]
+        where += f" AND (target_schema||'.'||target_table) ILIKE {_lit('%' + s + '%')}"
+    if status in ("SUCCESS", "FAILED"):
+        where += f" AND status = {_lit(status)}"
+    return q(layer, "SELECT DISTINCT ON (target_schema, target_table) target_schema AS schema, target_table AS table, track, status, "
+                    "rows_read, rows_inserted, rows_rejected, left(message,160) AS message, finished_at::timestamp(0) AS at "
+                    f"FROM {CTL_SCHEMA}.load_history {where} ORDER BY target_schema, target_table, id DESC LIMIT {limit}")
+
+
+def table_detail(layer, schema, table):
+    if not (_IDENT.match(schema) and _IDENT.match(table)):
+        return {"error": "bad table name"}
+    hist = q(layer, "SELECT id, track, source, uri, status, rows_read, rows_inserted, rows_updated, rows_rejected, left(message,300) AS message, "
+                    f"finished_at::timestamp(0) AS at FROM {CTL_SCHEMA}.load_history WHERE target_schema={_lit(schema)} AND target_table={_lit(table)} "
+                    "ORDER BY id DESC LIMIT 30")
+    rej = _safe(q, layer, "SELECT id, run_id, source_row, reason, rejected_at FROM sweep_ctl.load_rejects WHERE target_schema=" + _lit(schema) + " AND target_table=" + _lit(table) + " LIMIT 50")   # never row_data: it holds source values
+    pk = _safe(q, layer, "SELECT a.attname AS name FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) "
+                         f"WHERE i.indisprimary AND i.indrelid = '{schema}.{table}'::regclass")
+    cols = _safe(q, layer, "SELECT column_name AS name, data_type AS type, is_nullable AS nullable FROM information_schema.columns "
+                           f"WHERE table_schema={_lit(schema)} AND table_name={_lit(table)} ORDER BY ordinal_position")
+    return {"history": hist, "rejects": rej, "columns": cols, "pk": [x["name"] for x in pk] if isinstance(pk, list) else []}
+
+
+# ---------------------------------------------------------------- FE files
+def fwd():
+    from engine.evolution.sweep_fwd_ddl import list_files
+    files = [f.name for f in list_files()]
+    status = {}
+    for ly in _layers()[1:]:
+        r = _safe(q, ly.name, f"SELECT file_name, status FROM {CTL_SCHEMA}.fwd_ddl_log")
+        status[ly.name] = {x["file_name"]: x["status"] for x in r} if isinstance(r, list) else {"__error__": r["error"]}
+    out = []
+    for f in files:
+        row = {"file": f}
+        for ly in status:
+            st = status[ly]
+            row[ly] = "error" if "__error__" in st else st.get(f, "PENDING")
+        out.append(row)
+    return {"files": out, "layers": [ly.name for ly in _layers()[1:]]}
+
+
+def fwd_sql(name):
+    p = (BASE_DIR / "fwd_ddl" / name)
+    if not re.match(r"^FE\d+_[A-Za-z0-9_]+\.sql$", name) or not p.is_file():
+        return {"error": "file not found"}
+    return {"file": name, "sql": p.read_text(encoding="utf-8", errors="replace")[:20000]}
+
+
+# ---------------------------------------------------------------- models
+def models():
+    found = []
+    for p in sorted((BASE_DIR / "data_models").glob("*.py")):
+        if p.name.startswith("_"):
+            continue
+        hdr = {}
+        try:
+            tree = ast.parse(p.read_text(encoding="utf-8"))
+            for n in tree.body:
+                if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SWEEP_MODEL" for t in n.targets):
+                    hdr = ast.literal_eval(n.value)
+        except (OSError, SyntaxError, ValueError):
+            pass
+        found.append({"file": p.name, "name": hdr.get("name", p.stem), "inputs": hdr.get("inputs", []), "outputs": hdr.get("outputs", []),
+                      "depends_on": hdr.get("depends_on", [])})
+    runs = _safe(q, "silver", f"SELECT DISTINCT ON (model) model, status, mode, started_at::timestamp(0) AS at, left(message,160) AS message "
+                              f"FROM {CTL_SCHEMA}.model_run_log ORDER BY model, id DESC")
+    last = {r["model"]: r for r in runs} if isinstance(runs, list) else {}
+    for m in found:
+        m["last"] = last.get(m["name"])
+    return {"models": found, "runs_error": runs.get("error") if isinstance(runs, dict) else None}
+
+
+# ---------------------------------------------------------------- column lineage (curated mapping files) and name suggestions
+LINEAGE_DIR = BASE_DIR / "data_models" / "lineage"
+LINEAGE_TYPES = ("copy", "derived", "constant", "key", "audit")
+AUDIT_COLS = ("createdby", "createddate", "modifiedby", "modifieddate", "createddate_m", "createdby_m")
+_COLREF = re.compile(r"^[<>\w{}\-$()./]+$")
+
+
+def lineage_load():
+    """Reads data_models/lineage/*.lineage.json (documented column mappings, written from the model scripts)."""
+    out, problems = {}, []
+    for p in sorted(LINEAGE_DIR.glob("*.lineage.json")) if LINEAGE_DIR.is_dir() else []:
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+            cols = []
+            for c in d.get("columns", []):
+                if c.get("type") not in LINEAGE_TYPES or not c.get("target"):
+                    raise ValueError(f"bad column entry {c.get('target')!r}")
+                cols.append({"target": str(c["target"]), "type": c["type"], "sources": [str(x) for x in c.get("sources", [])], "expr": str(c.get("expr", ""))})
+            for t in d.get("audit_for", []):
+                for a in AUDIT_COLS:
+                    cols.append({"target": f"{t}.{a}", "type": "audit", "sources": [], "expr": "_dm_support / sweep_audit"})
+            out[p.name[:-len(".lineage.json")]] = {"model": d.get("model", ""), "note": d.get("note", ""), "also_reads": d.get("also_reads", []), "columns": cols}
+        except (OSError, ValueError) as e:
+            problems.append(f"{p.name}: {e}")
+    return out, problems
+
+
+def lineage():
+    maps, problems = lineage_load()
+    found = [m["file"][:-3] for m in models().get("models", [])] if not STATE["demo"] else sorted(maps)
+    return {"models": [{"file": k, **v} for k, v in maps.items()], "missing": [f for f in found if f not in maps], "problems": problems}
+
+
+def demo_lineage():
+    return lineage()
+
+
+_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,62}$")
+
+
+def columns_info(layer, tables):
+    """Real column names (information_schema) of schema.table pairs, to flag mapped columns that do not exist."""
+    pairs = []
+    for t in str(tables).split(",")[:200]:
+        sc, _, tb = t.strip().partition(".")
+        if _IDENT.match(sc) and _IDENT.match(tb):
+            pairs.append((sc.lower(), tb.lower()))
+    if not pairs:
+        return {"tables": {}}
+    cond = " OR ".join(f"(lower(table_schema)='{a}' AND lower(table_name)='{b}')" for a, b in pairs)
+    rows = _ro(layer, f"SELECT lower(table_schema) AS s, lower(table_name) AS t, lower(column_name) AS c FROM information_schema.columns WHERE {cond}")
+    out = {f"{a}.{b}": [] for a, b in pairs}
+    for r in rows:
+        out.setdefault(f"{r['s']}.{r['t']}", []).append(r["c"])
+    return {"tables": out}
+
+
+def demo_columns_info(layer, tables):
+    maps, _ = lineage_load()
+    out = {}
+    for m in maps.values():
+        for c in m["columns"]:
+            refs = [c["target"]] + c["sources"]
+            for r in refs:
+                r = r.replace("<schema>", "bss01104")
+                if "{" in r or "(" in r:
+                    continue
+                t, _, col = r.rpartition(".")
+                if t and col != "capacity_percent_high_limit":      # one deliberately missing column, to show the stale marker
+                    out.setdefault(t, []).append(col)
+    want = {x.strip().lower() for x in str(tables).split(",")}
+    return {"tables": {k: v for k, v in out.items() if k in want}}
+
+
+def _xlsx_rows(path, sheet):
+    """Minimal standard-library .xlsx reader: rows of one sheet as lists of strings."""
+    import zipfile
+    from xml.etree import ElementTree as ET
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    with zipfile.ZipFile(path) as z:
+        sst = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns):
+                sst.append("".join(t.text or "" for t in si.iter("{%s}t" % ns["m"])))
+        wb = ET.fromstring(z.read("xl/workbook.xml"))
+        rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+        target = None
+        for sh in wb.find("m:sheets", ns):
+            if sh.get("name", "").strip().lower() == sheet.lower():
+                target = rels.get(sh.get(rel))
+        if not target:
+            return []
+        target = target.lstrip("/")
+        target = target if target.startswith("xl/") else "xl/" + target
+        rows = []
+        for row in ET.fromstring(z.read(target)).iter("{%s}row" % ns["m"]):
+            cells = {}
+            for c in row.findall("m:c", ns):
+                ref = re.match(r"([A-Z]+)", c.get("r", "A"))
+                idx = 0
+                for ch in ref.group(1):
+                    idx = idx * 26 + ord(ch) - 64
+                v = c.find("m:v", ns)
+                if c.get("t") == "s" and v is not None:
+                    val = sst[int(v.text)]
+                elif c.get("t") == "inlineStr":
+                    val = "".join(t.text or "" for t in c.iter("{%s}t" % ns["m"]))
+                else:
+                    val = v.text if v is not None and v.text else ""
+                cells[idx - 1] = val.strip()
+            if cells:
+                rows.append([cells.get(i, "") for i in range(max(cells) + 1)])
+        return rows
+
+
+_NAMES_CACHE = {}
+_CT_RE = re.compile(r"CREATE\s+(?:GLOBAL\s+TEMPORARY\s+)?TABLE\s+(?:\"?(\w+)\"?\s*\.\s*)?\"?(\w+)\"?", re.I)
+_CONN_RE = re.compile(r"^\s*--\s*CONNECT\s+\"?(\w+)\"?", re.I | re.M)
+
+
+def _oracle_dump_path():
+    try:
+        from engine.core.sweep_common import find_oracle_dump
+        p = find_oracle_dump()
+        if p:
+            return Path(p)
+    except Exception:       # noqa: BLE001
+        pass
+    d = BASE_DIR / "track_oracle" / "inputs"
+    for pat in ("oracle_master_ddl.sql", "*.sql", "*.ddl", "*.txt"):
+        for f in sorted(d.glob(pat)) if d.is_dir() else []:
+            return f
+    return None
+
+
+def _vsam_sheet_path():
+    p = os.environ.get("VSAM_MASTER_MAPPING")
+    if p and Path(p).is_file():
+        return Path(p)
+    c = BASE_DIR / "track_vsam" / "inputs" / "vsam_master_mapping.xlsx"
+    if c.is_file():
+        return c
+    for f in BASE_DIR.rglob("vsam_master_mapping.xlsx"):
+        return f
+    return None
+
+
+def _cached(path, fn):
+    key = str(path)
+    mt = path.stat().st_mtime
+    hit = _NAMES_CACHE.get(key)
+    if hit and hit[0] == mt:
+        return hit[1]
+    val = fn(path)
+    _NAMES_CACHE[key] = (mt, val)
+    return val
+
+
+def _parse_dump(path):
+    text = path.read_text(encoding="utf-8", errors="replace")
+    pairs, owner = set(), ""
+    pos = [(m.start(), m.group(1)) for m in _CONN_RE.finditer(text)]
+    for m in _CT_RE.finditer(text):
+        owner = m.group(1) or next((o for st, o in reversed(pos) if st < m.start()), "")
+        pairs.add((owner.lower(), m.group(2).lower()))
+    return sorted(pairs)
+
+
+def _parse_sheet(path):
+    sch = []
+    rows = _xlsx_rows(path, "schema_mapping")
+    if rows:
+        h = [c.lower() for c in rows[0]]
+        i = h.index("schemaname") if "schemaname" in h else 0
+        st = h.index("status") if "status" in h else -1
+        for r in rows[1:]:
+            if len(r) > i and r[i]:
+                sch.append((r[i].lower(), not (st >= 0 and len(r) > st and r[st].strip().lower().startswith("inact"))))
+    tbl = []
+    rows = _xlsx_rows(path, "copybook_mapping")
+    if rows:
+        h = [c.lower() for c in rows[0]]
+        i = h.index("postgres_tablename") if "postgres_tablename" in h else -1
+        if i >= 0:
+            tbl = sorted({r[i].lower() for r in rows[1:] if len(r) > i and r[i]})
+    return sch, tbl
+
+
+def names(refresh=False):
+    """Schema and table names for the autocomplete fields, parsed from the Oracle SQL dump and the VSAM mapping sheet."""
+    if refresh:
+        _NAMES_CACHE.clear()
+    out = {"schemas": [], "tables": [], "notes": [], "sources": {}}
+    sc, tb = {}, {}
+    dump = _oracle_dump_path()
+    if dump and dump.is_file():
+        try:
+            pairs = _cached(dump, _parse_dump)
+            out["sources"]["oracle"] = dump.name
+            for o, t in pairs:
+                if o:
+                    sc.setdefault(o, {"name": o, "src": "Oracle", "active": True})
+                    tb.setdefault(f"{o}.{t}", {"name": f"{o}.{t}", "src": "Oracle", "active": True})
+                tb.setdefault(t, {"name": t, "src": "Oracle", "active": True})
+        except OSError as e:
+            out["notes"].append(f"Oracle dump unreadable: {e}")
+    else:
+        out["notes"].append("Oracle SQL dump not found (expected track_oracle/inputs/oracle_master_ddl.sql)")
+    sheet = _vsam_sheet_path()
+    if sheet:
+        try:
+            schemas, tables = _cached(sheet, _parse_sheet)
+            out["sources"]["vsam"] = sheet.name
+            for s, act in schemas:
+                sc.setdefault(s, {"name": s, "src": "VSAM", "active": act})
+            for t in tables:
+                tb.setdefault(t, {"name": t, "src": "VSAM", "active": True})
+                for s, act in schemas:
+                    tb.setdefault(f"{s}.{t}", {"name": f"{s}.{t}", "src": "VSAM", "active": act})
+        except Exception as e:      # noqa: BLE001 - a damaged sheet must not break the page
+            out["notes"].append(f"VSAM mapping sheet unreadable: {str(e)[:120]}")
+    else:
+        out["notes"].append("VSAM mapping sheet not found (expected track_vsam/inputs/vsam_master_mapping.xlsx)")
+    out["schemas"] = sorted(sc.values(), key=lambda x: x["name"])
+    out["tables"] = sorted(tb.values(), key=lambda x: x["name"])
+    return out
+
+
+def demo_names(refresh=False):
+    sc = [("bss01001", "Oracle", True), ("bss01104", "Oracle", True), ("bss01105", "Oracle", True), ("bss01108", "Oracle", True), ("bcs", "Oracle", True),
+          ("fintec", "VSAM", True), ("brokerx", "VSAM", True), ("legacyco", "VSAM", False)]
+    tb = ["cusip", "bank", "waterfall", "waterfall_customer", "investoraccount", "ledger_config", "program_bank_rate", "account_hist", "txn", "ledger_entry"]
+    vt = ["vs_master_account", "vs_txn_detail", "vs_balance_snap"]
+    t = [{"name": x, "src": "Oracle", "active": True} for x in tb] + [{"name": x, "src": "VSAM", "active": True} for x in vt]
+    for s, src, act in sc:
+        for x in (tb if src == "Oracle" else vt):
+            t.append({"name": f"{s}.{x}", "src": src, "active": act})
+    return {"schemas": [{"name": s, "src": src, "active": a} for s, src, a in sc], "tables": sorted(t, key=lambda x: x["name"]), "notes": [], "sources": {"oracle": "oracle_master_ddl.sql (demo)", "vsam": "vsam_master_mapping.xlsx (demo)"}}
+
+
+# ---------------------------------------------------------------- validate / reports
+def reports(limit=30):
+    d = BASE_DIR / "reports"
+    files = sorted((f for f in d.rglob("*.xlsx")), key=lambda f: f.stat().st_mtime, reverse=True)[:limit] if d.is_dir() else []
+    return [{"name": str(f.relative_to(d)), "size": f.stat().st_size, "mtime": f.stat().st_mtime} for f in files]
+
+
+def report_path(name):
+    d = (BASE_DIR / "reports").resolve()
+    p = (d / name).resolve()
+    if d not in p.parents or p.suffix != ".xlsx" or not p.is_file():
+        return None
+    return p
+
+
+# ---------------------------------------------------------------- settings
+def settings():
+    prof = [{"name": ly.name, "database": ly.database, "allow_ddl": ly.allow_ddl, "lock_timeout": ly.lock_timeout,
+             "statement_timeout": ly.statement_timeout, "upstream": ly.upstream} for ly in _layers()]
+    import os
+    env = {k: ("••••••••" if re.search(r"PASS|SECRET|TOKEN|KEY", k) else os.environ.get(k, "")) for k in
+           ("PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "SWEEP_STAGING", "SWEEP_STAGING_MIN_MB", "SWEEP_AGILE_MODE") if os.environ.get(k)}
+    return {"layers": prof, "env": env}
+
+
+# ---------------------------------------------------------------- read-only paged queries: load logs, load time, deltas, control tables
+PAGE_SIZES = (25, 50, 100, 200, 500)
+EXPORT_MAX = 50000
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _ro(layer_name, sql, ms=30000):
+    """Runs a SELECT in a READ ONLY session with a statement timeout; returns a list of dicts (text values)."""
+    ly = _find_layer(layer_name)
+    with DB_LOCK, use_layer(ly):
+        if not has_db_auth():
+            raise RuntimeError(AUTH_HELP)
+        copy_sql = "COPY (\n" + sql.strip().rstrip(";") + "\n) TO STDOUT WITH (FORMAT csv, HEADER true)"
+        env = psql_env(extra_env={"PGOPTIONS": f"-c statement_timeout={int(ms)} -c default_transaction_read_only=on"})
+        res = run_subprocess_checked(psql_base_args(ly.database) + ["-v", "ON_ERROR_STOP=1", "-c", copy_sql], env=env, what="psql query",
+                                     timeout=ms / 1000 + 15)
+        return list(csv.DictReader(io.StringIO(res.stdout, newline="")))
+
+
+def _c(k, label, kind="text"):
+    return {"k": k, "label": label, "kind": kind}
+
+
+_LOAD_LOG = ("(SELECT 'oracle' AS track, uri, target_schema AS schema, target_table AS \"table\", size_bytes, loaded_rows AS rows, seconds::numeric AS seconds, "
+             "rows_per_sec, worker_id, status, loaded_at, left(message,300) AS message FROM sweep_ctl.oracle_load_log UNION ALL "
+             "SELECT 'vsam', uri, target_schema, target_table, size_bytes, loaded_rows, seconds::numeric, rows_per_sec, worker_id, status, loaded_at, "
+             "left(message,300) FROM sweep_ctl.vsam_load_log) x")
+_STATUS = ["SUCCESS", "FAILED"]
+DATASETS = {
+    "load_log": {"title": "Load log (files)", "sql": _LOAD_LOG, "date": "loaded_at", "order": '"loaded_at" DESC',
+                 "cols": [_c("track", "Track"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("uri", "File", "mono"), _c("size_bytes", "Size", "bytes"),
+                          _c("rows", "Rows", "int"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Rows/s", "int"), _c("worker_id", "Worker", "int"),
+                          _c("status", "Status", "status"), _c("loaded_at", "Loaded at", "ts"), _c("message", "Message", "long")],
+                 "search": ["uri", "schema", "table", "message"],
+                 "filters": {"track": ("eq", ["oracle", "vsam"]), "schema": ("like", None), "table": ("like", None), "uri": ("like", None), "status": ("eq", _STATUS + ["ERROR"])}},
+    "attempts": {"title": "All load attempts (history)", "date": "finished_at", "order": '"finished_at" DESC',
+                 "sql": ("(SELECT id, run_id, track, layer, source, uri, target_schema AS schema, target_table AS \"table\", status, rows_read, rows_inserted, rows_updated, "
+                         "rows_unchanged, rows_rejected, rows_duplicates, round(extract(epoch FROM (finished_at - started_at))::numeric, 1) AS seconds, started_at, "
+                         "finished_at, left(message,300) AS message FROM sweep_ctl.load_history) x"),
+                 "cols": [_c("id", "#", "int"), _c("track", "Track"), _c("source", "Source"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("uri", "File", "mono"),
+                          _c("status", "Status", "status"), _c("rows_read", "Read", "int"), _c("rows_inserted", "Inserted", "int"), _c("rows_updated", "Updated", "int"),
+                          _c("rows_rejected", "Rejected", "int"), _c("seconds", "Time", "secs"), _c("finished_at", "Finished", "ts"), _c("message", "Message", "long")],
+                 "search": ["uri", "schema", "table", "message", "run_id"],
+                 "filters": {"track": ("eq", ["oracle", "vsam"]), "source": ("eq", ["s3", "promote"]), "schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS)}},
+    "deltas": {"title": "Delta registry", "date": "applied_at", "order": '"applied_at" DESC',
+               "sql": ("(SELECT delta_id, seq, run_id, target_schema AS schema, target_table AS \"table\", origin_layer, rows_inserted, rows_updated, rows_total, full_copy, "
+                       "delta_table, (purged_at IS NOT NULL) AS purged, status, created_at, applied_at, left(source_uris,400) AS source_uris, left(message,300) AS message "
+                       "FROM sweep_ctl.delta_registry) x"),
+               "cols": [_c("seq", "Seq", "int"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("origin_layer", "Origin"), _c("rows_inserted", "Inserted", "int"),
+                        _c("rows_updated", "Updated", "int"), _c("rows_total", "Total", "int"), _c("full_copy", "Full copy", "bool"), _c("purged", "Purged", "bool"),
+                        _c("status", "Status", "status"), _c("run_id", "Run", "mono"), _c("applied_at", "Applied", "ts")],
+               "search": ["schema", "table", "run_id", "source_uris", "message"],
+               "filters": {"schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS), "origin_layer": ("eq", ["bronze", "silver", "gold_backup", "gold"]),
+                           "full_copy": ("eq", ["true", "false"]), "purged": ("eq", ["true", "false"])}},
+    "runs": {"title": "Pipeline runs", "date": "started_at", "order": '"id" DESC',
+             "sql": "(SELECT id, track, run_id, step_name, status, total_files, total_rows, total_bytes, duration_sec, left(message,300) AS message, started_at, completed_at FROM sweep_ctl.load_audit) x",
+             "cols": [_c("id", "#", "int"), _c("track", "Track"), _c("step_name", "Step"), _c("status", "Status", "status"), _c("total_files", "Files", "int"), _c("total_rows", "Rows", "int"),
+                      _c("total_bytes", "Bytes", "bytes"), _c("duration_sec", "Duration", "secs"), _c("run_id", "Run", "mono"), _c("started_at", "Started", "ts"), _c("message", "Message", "long")],
+             "search": ["step_name", "run_id", "message"], "filters": {"track": ("eq", ["oracle", "vsam"]), "step_name": ("like", None), "status": ("eq", _STATUS)}},
+    "rejects": {"title": "Rejected rows (no row values are shown)", "date": "rejected_at", "order": '"id" DESC',
+                "sql": "(SELECT id, track, target_schema AS schema, target_table AS \"table\", uri, row_no, reason, left(detail,300) AS detail, file_status, rejected_at FROM sweep_ctl.load_rejects) x",
+                "cols": [_c("id", "#", "int"), _c("track", "Track"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("uri", "File", "mono"), _c("row_no", "Row", "int"),
+                         _c("reason", "Reason"), _c("detail", "Detail", "long"), _c("rejected_at", "When", "ts")],
+                "search": ["uri", "schema", "table", "reason", "detail"], "filters": {"track": ("eq", ["oracle", "vsam"]), "schema": ("like", None), "table": ("like", None), "reason": ("like", None)}},
+    "reject_summary": {"title": "Rejects by reason", "date": None, "order": '"rows" DESC',
+                       "sql": "(SELECT track, target_schema AS schema, target_table AS \"table\", reason, count(*) AS rows FROM sweep_ctl.load_rejects GROUP BY 1, 2, 3, 4) x",
+                       "cols": [_c("track", "Track"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("reason", "Reason"), _c("rows", "Rejected rows", "int")],
+                       "search": ["schema", "table", "reason"], "filters": {"track": ("eq", ["oracle", "vsam"]), "schema": ("like", None), "table": ("like", None), "reason": ("like", None)}},
+    "promote_log": {"title": "Promote log", "date": "started_at", "order": '"id" DESC',
+                    "sql": "(SELECT id, run_id, source_layer, target_layer, target_schema AS schema, target_table AS \"table\", track, seq, mode, inserted, updated, unchanged, rejected, status, left(message,300) AS message, started_at, finished_at FROM sweep_ctl.promote_log) x",
+                    "cols": [_c("id", "#", "int"), _c("source_layer", "From"), _c("target_layer", "To"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("seq", "Seq", "int"),
+                             _c("mode", "Mode"), _c("inserted", "Inserted", "int"), _c("updated", "Updated", "int"), _c("status", "Status", "status"), _c("started_at", "Started", "ts"), _c("message", "Message", "long")],
+                    "search": ["schema", "table", "run_id", "message"],
+                    "filters": {"target_layer": ("eq", ["silver", "gold_backup", "gold"]), "schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS)}},
+    "ddl_history": {"title": "DDL history", "date": "action_time", "order": '"id" DESC',
+                    "sql": "(SELECT id, username, client_ip::text AS client_ip, action_time, command_tag, object_type, object_identity, left(query_text,400) AS query_text FROM sweep_ctl.ddl_history) x",
+                    "cols": [_c("id", "#", "int"), _c("action_time", "When", "ts"), _c("username", "User"), _c("client_ip", "Client"), _c("command_tag", "Command"), _c("object_type", "Type"),
+                             _c("object_identity", "Object", "mono"), _c("query_text", "SQL", "long")],
+                    "search": ["object_identity", "query_text", "username"], "filters": {"command_tag": ("like", None), "object_type": ("like", None), "username": ("like", None)}},
+    "fwd_ddl_log": {"title": "FE files applied", "date": "applied_at", "order": '"order_no" DESC',
+                    "sql": "(SELECT file_name, order_no, status, applied_by, applied_at, duration_sec, left(message,300) AS message FROM sweep_ctl.fwd_ddl_log) x",
+                    "cols": [_c("order_no", "#", "int"), _c("file_name", "File", "mono"), _c("status", "Status", "status"), _c("applied_by", "By"), _c("applied_at", "Applied", "ts"),
+                             _c("duration_sec", "Duration", "secs"), _c("message", "Message", "long")],
+                    "search": ["file_name", "message"], "filters": {"status": ("eq", ["APPLIED", "FAILED"])}},
+    "model_run_log": {"title": "Data-model runs", "date": "started_at", "order": '"id" DESC',
+                      "sql": "(SELECT id, run_id, model, status, mode, started_at, ended_at, exit_code, left(message,300) AS message FROM sweep_ctl.model_run_log) x",
+                      "cols": [_c("id", "#", "int"), _c("model", "Model", "mono"), _c("status", "Status", "status"), _c("mode", "Mode"), _c("started_at", "Started", "ts"),
+                               _c("ended_at", "Ended", "ts"), _c("exit_code", "Exit", "int"), _c("run_id", "Run", "mono"), _c("message", "Message", "long")],
+                      "search": ["model", "run_id", "message"], "filters": {"model": ("like", None), "status": ("eq", ["SUCCESS", "FAILED", "SKIPPED"])}},
+    "object_log": {"title": "Objects (views, functions ...)", "date": "applied_at", "order": '"id" DESC',
+                   "sql": "(SELECT id, layer, object_type, schema_name, name, status, track, left(message,300) AS message, applied_at FROM sweep_ctl.object_log) x",
+                   "cols": [_c("id", "#", "int"), _c("layer", "Layer"), _c("object_type", "Type"), _c("schema_name", "Schema"), _c("name", "Name", "mono"), _c("status", "Status", "status"),
+                            _c("applied_at", "Applied", "ts"), _c("message", "Message", "long")],
+                   "search": ["schema_name", "name", "message"], "filters": {"object_type": ("like", None), "schema_name": ("like", None), "status": ("eq", ["APPLIED", "FAILED"])}},
+    "schema_version": {"title": "Control-schema migrations", "date": "applied_at", "order": '"version" DESC',
+                       "sql": "(SELECT version, name, applied_at, applied_by FROM sweep_ctl.schema_version) x",
+                       "cols": [_c("version", "Version", "int"), _c("name", "Name"), _c("applied_at", "Applied", "ts"), _c("applied_by", "By")], "search": ["name"], "filters": {}},
+}
+CTL_DATASETS = ["promote_log", "ddl_history", "fwd_ddl_log", "model_run_log", "object_log", "schema_version", "load_log", "attempts", "runs", "rejects", "deltas"]
+LOADTIME_BY = {"file": ["track", "uri", "schema", "table"], "table": ["schema", "table"], "schema": ["schema"]}
+_LABELS = {"track": "Track", "uri": "File", "schema": "Schema", "table": "Table"}
+
+
+def datasets_meta():
+    out = {}
+    for key, ds in DATASETS.items():
+        lab = {c["k"]: c["label"] for c in ds["cols"]}
+        out[key] = {"title": ds["title"], "cols": ds["cols"], "date": ds["date"],
+                    "filters": [{"k": k, "label": lab.get(k, k), "type": t, "options": o} for k, (t, o) in ds["filters"].items()]}
+    out["load_log"]["ctl"] = False
+    return {"datasets": out, "ctl": CTL_DATASETS}
+
+
+def _clean(v, n=80):
+    return str(v).replace("\x00", "").strip()[:n]
+
+
+def build_where(ds, p):
+    """WHERE clause of a dataset from the request parameters (search, f_<filter>, from, to). Only whitelisted columns are ever named."""
+    w = []
+    s = _clean(p.get("q", ""))
+    if s:
+        w.append("(" + " OR ".join(f'"{c}"::text ILIKE {_lit("%" + s + "%")}' for c in ds["search"]) + ")")
+    for k, (kind, _opts) in ds["filters"].items():
+        v = _clean(p.get("f_" + k, ""))
+        if v:
+            w.append(f'"{k}"::text ILIKE {_lit("%" + v + "%")}' if kind == "like" else f'"{k}"::text = {_lit(v)}')
+    if ds.get("date"):
+        if _DATE.match(p.get("from", "")):
+            w.append(f'"{ds["date"]}" >= {_lit(p["from"])}::date')
+        if _DATE.match(p.get("to", "")):
+            w.append(f'"{ds["date"]}" < ({_lit(p["to"])}::date + 1)')
+    return ("WHERE " + " AND ".join(w)) if w else ""
+
+
+def _page(p, export=False):
+    try:
+        size = int(p.get("size", 50))
+    except ValueError:
+        size = 50
+    size = EXPORT_MAX if export else (size if size in PAGE_SIZES else 50)
+    try:
+        page = max(0, min(int(p.get("page", 0)), 100000))
+    except ValueError:
+        page = 0
+    return size, page
+
+
+def _order(ds_cols, p, default):
+    keys = {c["k"] for c in ds_cols}
+    k = p.get("sort", "")
+    if k in keys:
+        return f'ORDER BY "{k}" {"ASC" if p.get("dir") == "asc" else "DESC"} NULLS LAST'
+    return "ORDER BY " + default
+
+
+def build_select(ds, p, export=False):
+    size, page = _page(p, export)
+    cols = ", ".join(f'"{c["k"]}"' for c in ds["cols"])
+    return (f"SELECT {cols} FROM {ds['sql']} {build_where(ds, p)} {_order(ds['cols'], p, ds['order'])} LIMIT {size + 1} OFFSET {page * size}"), size, page
+
+
+def data_page(p, export=False):
+    ds = DATASETS.get(p.get("ds", ""))
+    if not ds:
+        return {"error": "unknown dataset"}
+    layer = p.get("layer", "bronze")
+    if layer not in LAYERS:
+        return {"error": "bad layer"}
+    sql, size, page = build_select(ds, p, export)
+    rows = _ro(layer, sql)
+    return {"cols": ds["cols"], "rows": rows[:size], "has_more": len(rows) > size, "page": page, "size": size}
+
+
+def _loadtime_sql(p, export=False):
+    ds = DATASETS["load_log"]
+    by = p.get("by", "table")
+    if by not in LOADTIME_BY:
+        raise ValueError("by: file|table|schema")
+    keys = LOADTIME_BY[by]
+    grp = ", ".join(f'"{k}"' for k in keys)
+    cols = [_c(k, _LABELS[k], "mono" if k in ("uri", "table") else "text") for k in keys] + [
+        _c("files", "Files", "int"), _c("rows", "Rows", "int"), _c("size_bytes", "Size", "bytes"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Avg rows/s", "int"),
+        _c("max_seconds", "Slowest file", "secs"), _c("failed", "Failed", "int"), _c("last_load", "Last load", "ts")]
+    inner = (f"SELECT {grp}, count(*) AS files, COALESCE(sum(rows),0) AS rows, COALESCE(sum(size_bytes),0) AS size_bytes, COALESCE(sum(seconds),0) AS seconds, "
+             f"CASE WHEN sum(seconds) > 0 THEN round(sum(rows) / sum(seconds)) END AS rows_per_sec, max(seconds) AS max_seconds, "
+             f"count(*) FILTER (WHERE status <> 'SUCCESS') AS failed, max(loaded_at) AS last_load FROM {ds['sql']} {build_where(ds, p)} GROUP BY {grp}")
+    size, page = _page(p, export)
+    order = _order(cols, p, '"seconds" DESC')
+    return cols, inner, f"SELECT * FROM ({inner}) g {order} LIMIT {size + 1} OFFSET {page * size}", size, page
+
+
+def loadtime(p, export=False):
+    layer = p.get("layer", "bronze")
+    if layer not in LAYERS:
+        return {"error": "bad layer"}
+    cols, inner, sql, size, page = _loadtime_sql(p, export)
+    rows = _ro(layer, sql)
+    keys = LOADTIME_BY[p.get("by", "table")]
+    chart = _ro(layer, f"SELECT * FROM ({inner}) g ORDER BY \"seconds\" DESC LIMIT 10") if not export else []
+    tot = _ro(layer, "SELECT count(*) AS files, COALESCE(sum(rows),0) AS rows, COALESCE(sum(seconds),0) AS seconds, COALESCE(sum(size_bytes),0) AS size_bytes, "
+                     f"CASE WHEN sum(seconds) > 0 THEN round(sum(rows)/sum(seconds)) END AS rows_per_sec FROM {DATASETS['load_log']['sql']} {build_where(DATASETS['load_log'], p)}")
+    return {"cols": cols, "rows": rows[:size], "has_more": len(rows) > size, "page": page, "size": size, "totals": tot[0] if tot else {},
+            "chart": [{"label": " . ".join(str(r[k]) for k in keys if k != "track").replace("None", ""), "seconds": r["seconds"], "rows": r["rows"]} for r in chart]}
+
+
+def export_csv(p):
+    """(filename, csv text) of the current filter, up to EXPORT_MAX rows."""
+    d = loadtime(p, export=True) if p.get("ds") == "loadtime" else data_page(p, export=True)
+    if d.get("error"):
+        raise ValueError(d["error"])
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow([c["label"] for c in d["cols"]])
+    for r in d["rows"]:
+        w.writerow([r.get(c["k"], "") for c in d["cols"]])
+    return f"sweep_{p.get('ds', 'data')}_{datetime.now():%Y%m%d_%H%M}.csv", out.getvalue()
+
+
+# ---------------------------------------------------------------- data overview (metadata only: counts, sizes, columns, keys)
+_OV_SQL = ("SELECT n.nspname AS schema, c.relname AS \"table\", c.relkind AS kind, "
+           "CASE WHEN c.relkind = 'p' THEN (SELECT NULLIF(sum(GREATEST(ch.reltuples, 0)), 0)::bigint FROM pg_inherits i JOIN pg_class ch ON ch.oid = i.inhrelid WHERE i.inhparent = c.oid) "
+           "WHEN c.reltuples < 0 THEN NULL ELSE c.reltuples::bigint END AS est_rows, "
+           "CASE WHEN c.relkind = 'p' THEN (SELECT sum(pg_total_relation_size(ch.oid)) FROM pg_inherits i JOIN pg_class ch ON ch.oid = i.inhrelid WHERE i.inhparent = c.oid) "
+           "ELSE pg_total_relation_size(c.oid) END AS size_bytes "
+           "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p') AND NOT c.relispartition "
+           "AND n.nspname !~ '^(pg_|information_schema$|sweep_)' ORDER BY 1, 2 LIMIT 20000")
+
+
+def overview_tables(p=None):
+    """Schema.table with estimated rows and size in every layer database, side by side."""
+    tabs, errors = {}, {}
+    for ly in _layers():
+        try:
+            for r in _ro(ly.name, _OV_SQL, 60000):
+                t = tabs.setdefault((r["schema"], r["table"]), {"schema": r["schema"], "table": r["table"], "kind": r["kind"]})
+                t[ly.name] = {"rows": None if r["est_rows"] == "" else _int(r["est_rows"]), "size": _int(r["size_bytes"])}
+        except Exception as e:      # noqa: BLE001
+            errors[ly.name] = str(e)[:300]
+    return {"layers": [ly.name for ly in _layers()], "tables": list(tabs.values()), "errors": errors,
+            "note": "Row counts are estimates from the PostgreSQL statistics (updated by ANALYZE); use Exact count for one table."}
+
+
+def table_count(p):
+    layer, schema, table = p.get("layer", ""), p.get("schema", ""), p.get("table", "")
+    if layer not in LAYERS or not (_IDENT.match(schema) and _IDENT.match(table)):
+        return {"error": "bad name"}
+    t0 = time.time()
+    r = _ro(layer, f"SELECT count(*) AS n FROM \"{schema}\".\"{table}\"", 120000)
+    return {"count": _int(r[0]["n"]), "seconds": round(time.time() - t0, 1)}
+
+
+def delta_gaps(p):
+    layer = p.get("layer", "bronze")
+    if layer not in LAYERS:
+        return {"error": "bad layer"}
+    return _ro(layer, "SELECT target_schema AS schema, target_table AS \"table\", min(seq) AS first_seq, max(seq) AS last_seq, count(*) AS deltas, "
+                      f"max(seq) - min(seq) + 1 - count(*) AS missing FROM {CTL_SCHEMA}.delta_registry GROUP BY 1, 2 "
+                      "HAVING max(seq) - min(seq) + 1 <> count(*) ORDER BY 6 DESC LIMIT 200")
+
+
+def delta_layers(p):
+    schema, table = p.get("schema", ""), p.get("table", "")
+    if not (_IDENT.match(schema) and _IDENT.match(table)):
+        return {"error": "bad name"}
+    out = {}
+    for ly in _layers():
+        r = _safe(_ro, ly.name, f"SELECT count(*) AS deltas, max(seq) AS max_seq, max(applied_at)::timestamp(0) AS last_applied FROM {CTL_SCHEMA}.delta_registry "
+                                f"WHERE target_schema = {_lit(schema)} AND target_table = {_lit(table)}")
+        out[ly.name] = r if isinstance(r, dict) else (r[0] if r else {})
+    return out
+
+
+# ---------------------------------------------------------------- pre-flight check as structured results
+_CK_LINE = re.compile(r"^\[\+\] (.+?) -+ (.*)$")
+_CK_LINE2 = re.compile(r"^\[\+\] (.+?)  (.*)$")
+_CK_GROUPS = [("Python & modules", ("Framework Version", "Python Version", "Module ")), ("Database", ("PSQL CLI", "Host & Port", "Username", "Target Database", "Connection", "PostgreSQL version")),
+              ("AWS & S3", ("Region", "Oracle S3", "VSAM S3", "Boto3", "AWS CLI")), ("Environment", ("Environment file",)),
+              ("Input files & folders", ("Workstation Dirs", "sweep_meta.sql", "track_oracle/inputs", "track_vsam/inputs"))]
+
+
+def _ck_state(value):
+    """(state, the status word(s) at the start of the value)."""
+    v = value.strip()
+    for words, st in ((("SUCCESS", "AVAILABLE", "OK", "PASSED"), "ok"), (("FAILED", "MISSING", "ERROR"), "err"), (("WARNING", "NOT CONFIGURED", "NOT FOUND"), "warn"), (("SKIPPED",), "skip")):
+        for w in words:
+            if v.upper().startswith(w):
+                return st, w
+    return "info", ""
+
+
+def _ck_detail(rest):
+    rest = rest.strip()
+    return rest[1:-1].replace(") (", " · ") if rest.startswith("(") and rest.endswith(")") else rest
+
+
+def parse_check(text):
+    """Turns the text of `sweep.py check` into groups of {label, state: ok|warn|err|skip|info, detail} (the UI draws ticks and lights, not text)."""
+    groups, cur, sub_of, section = {}, "Python & modules", None, None
+    order = []
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        m = _CK_LINE.match(line) or _CK_LINE2.match(line)
+        if m:
+            label, value = m.group(1).strip(), m.group(2).strip()
+            for g, prefixes in _CK_GROUPS:
+                if label.startswith(prefixes):
+                    cur = g
+                    break
+            else:
+                if cur != "Environment":
+                    cur = "Input files & folders"
+            st, word = _ck_state(value) if cur != "Environment" or label == "Environment file" else ("info", "")
+            item = {"label": label, "state": st, "detail": _ck_detail(value[len(word):]) if word else value, "section": section if cur == "Environment" else None}
+            if cur not in groups:
+                groups[cur] = []
+                order.append(cur)
+            groups[cur].append(item)
+            sub_of = item
+        elif line.startswith("    - ") and sub_of is not None:
+            t = line[6:]
+            bad = " - MISSING" in t
+            sub_of.setdefault("children", []).append({"label": t.split(" - MISSING")[0], "state": "err" if bad else "ok", "detail": t.split(" - MISSING", 1)[1].strip(" ()") if bad else ""})
+        elif line.startswith("  ") and line.strip() and not line.startswith("    "):
+            section = line.strip()
+    out = [{"title": g, "items": groups[g]} for g in order]
+    count = {"ok": 0, "warn": 0, "err": 0}
+    for g in out:
+        for it in g["items"]:
+            if it["state"] in count:
+                count[it["state"]] += 1
+            for c in it.get("children", []):
+                if c["state"] == "err":
+                    count["err"] += 1
+    return {"groups": out, "counts": count}
+
+
+def run_check():
+    try:
+        r = subprocess.run(argv(["check"]), cwd=ROOT, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return {"groups": [{"title": "Pre-flight", "items": [{"label": "Pre-flight check", "state": "err", "detail": "timed out after 120 s"}]}], "counts": {"ok": 0, "warn": 0, "err": 1}}
+    rep = parse_check(r.stdout)
+    if not rep["groups"]:
+        rep = {"groups": [{"title": "Pre-flight", "items": [{"label": "Pre-flight check", "state": "err", "detail": ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1][:300]}]}],
+               "counts": {"ok": 0, "warn": 0, "err": 1}}
+    return rep
+
+
+def demo_check():
+    txt = """[+] Framework Version ------- SWEEP v8.10
+[+] Python Version --------- 3.9.18 on linux
+[+] Module openpyxl -------- AVAILABLE
+[+] Module pandas ---------- AVAILABLE
+[+] Module boto3 ----------- AVAILABLE
+[+] Module dateutil -------- AVAILABLE
+[+] Module sqlparse -------- MISSING (pip install sqlparse)
+[+] PSQL CLI check --------- SUCCESS (/usr/bin/psql)
+[+] Host & Port ------------ SUCCESS (aurora-demo.us-east-2.rds.amazonaws.com:5432)
+[+] Username --------------- SUCCESS (sweep)
+[+] Target Database -------- SUCCESS (SWEEPB) (SSL: prefer)
+[+] Connection ------------- SUCCESS
+[+] PostgreSQL version ----- SUCCESS (PostgreSQL 16.4; 16 or later required)
+[+] Region ----------------- us-east-2
+[+] Oracle S3 Bucket ------- SUCCESS (s3://demo-bucket/oracle/)
+[+] VSAM S3 Bucket --------- NOT CONFIGURED (VSAM_S3_BUCKET not set in env/sweep.env)
+[+] Boto3 SDK Check -------- SUCCESS
+[+] AWS CLI Check ---------- WARNING (aws not found)
+[+] Environment file ------- env/sweep.env
+  Workers & tools
+[+] ORACLE_WORKERS --------- 4  (env file)
+[+] PSQL ------------------- psql  (default)
+[+] Workstation Dirs ------- /opt/sweep
+[+] sweep_meta.sql --------- AVAILABLE (/opt/sweep/sweep_meta.sql)
+[+] track_oracle/inputs ---- AVAILABLE
+    - oracle_master_ddl.sql
+[+] track_vsam/inputs ------ MISSING
+    - vsam_master_mapping.xlsx
+    - copybooks (0) - MISSING (no copybook files found)
+"""
+    return parse_check(txt)
+
+
+# ---------------------------------------------------------------- env file editor (Settings page)
+ENV_SWITCHES = {"SWEEP_FAST_BULK", "SWEEP_PLAIN_INSERT", "VSAM_S3_ASSUME_DEFAULTS", "SWEEP_ALLOW_NO_PASSWORD"}
+ENV_CHOICES = {"SWEEP_TRIGGER_MODE": ["auto", "replica", "disable"], "SWEEP_STAGING": ["auto", "cluster", "temp"], "SWEEP_PROMOTE_TRANSPORT": ["auto", "stream", "program"],
+               "SWEEP_AGILE_MODE": ["cpy", "infer"], "VSAM_TBL_COL": ["headers", "copybook"], "VSAM_COMMON_SCHEMA_CASE": ["lower", "upper"],
+               "SWEEP_LAYER": list(LAYERS), "PGSSLMODE": ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]}
+_ENV_CORE = [("Database connection", "PGHOST", "localhost", "Aurora / PostgreSQL host name"), ("Database connection", "PGPORT", "5432", "Database port"),
+             ("Database connection", "PGDATABASE", "sweep", "Database to connect to (the layer profiles set it per layer)"), ("Database connection", "PGUSER", "postgres", "Database user"),
+             ("Database connection", "PGPASSWORD", "", "Database password (never shown; leave empty to keep it)"), ("Database connection", "PGSSLMODE", "prefer", "SSL mode of the connection"),
+             ("AWS & S3", "AWS_DEFAULT_REGION", "", "AWS region used by the AWS CLI"), ("AWS & S3", "AWS_REGION", "", "AWS region used by boto3"),
+             ("AWS & S3", "ORACLE_S3_BUCKET", "", "S3 location of the Oracle files, e.g. s3://bucket/oracle/"), ("AWS & S3", "VSAM_S3_BUCKET", "", "S3 location of the VSAM files, e.g. s3://bucket/vsam/")]
+_ENV_DENY = re.compile(r"^(LD_|DYLD_|PYTHON|PATH$|HOME$|SHELL$|BASH_|IFS$|PS[0-9]$)")
+_ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+ENV_BACKUPS_KEEP = 30
+ENV_LOCK = threading.Lock()
+
+
+def env_catalog():
+    cat = {}
+    for sec, name, default, desc in _ENV_CORE + [(s, n, d, t) for s, n, d, t in ENV_REGISTRY]:
+        if name in cat:
+            continue
+        secret = any(w in name.upper() for w in ("PASSWORD", "SECRET", "TOKEN", "CREDENTIAL"))
+        kind = "secret" if secret else "switch" if name in ENV_SWITCHES else "choice" if name in ENV_CHOICES else "int" if re.fullmatch(r"\d+", default or "x") else "float" if re.fullmatch(r"\d+\.\d+", default or "x") else "text"
+        if name in ("PGHOST", "PGDATABASE", "PGUSER"):
+            kind = "text"
+        cat[name] = {"name": name, "section": sec, "default": default, "desc": desc, "kind": kind, "choices": ENV_CHOICES.get(name)}
+    return cat
+
+
+def env_files():
+    names = ["sweep.env"] + [f"sweep.{ly}.env" for ly in LAYERS]
+    out = []
+    for n in names:
+        if STATE["demo"]:
+            out.append({"name": n, "path": f"env/{n}", "exists": True})
+        else:
+            p = resolve_env_file(n)
+            out.append({"name": n, "path": str(p.relative_to(ROOT)) if str(p).startswith(str(ROOT)) else str(p), "exists": p.exists()})
+    return out
+
+
+def _env_check_name(name):
+    if name not in {f["name"] for f in env_files()}:
+        raise ValueError("unknown env file")
+    return name
+
+
+def _env_read(name):
+    """(lines, mtime token, exists). A file that does not exist yet starts from its .sample."""
+    _env_check_name(name)
+    if STATE["demo"]:
+        store = STATE.setdefault("demo_env", {})
+        if name not in store:
+            sample = ROOT / "env" / (name + ".sample")
+            store[name] = {"lines": sample.read_text(encoding="utf-8").splitlines() if sample.exists() else [], "mtime": 1}
+        return list(store[name]["lines"]), str(store[name]["mtime"]), True
+    p = resolve_env_file(name)
+    if p.exists():
+        return p.read_text(encoding="utf-8").splitlines(), str(p.stat().st_mtime_ns), True
+    sample = p.with_name(name + ".sample")
+    return (sample.read_text(encoding="utf-8").splitlines() if sample.exists() else []), "0", False
+
+
+_ACTIVE = lambda n: re.compile(r"^\s*(?:export\s+)?" + re.escape(n) + r"\s*=")                    # noqa: E731
+_COMMENTED = lambda n: re.compile(r"^\s*#\s*(?:export\s+)?" + re.escape(n) + r"\s*=")             # noqa: E731
+
+
+def env_parse(lines):
+    """{name: {'value': str, 'state': 'file' | 'commented'}} - the loader keeps the FIRST active line of a name."""
+    out = {}
+    for ln in lines:
+        kv = parse_env_line(ln)
+        if kv and kv[0] not in out:
+            out[kv[0]] = {"value": kv[1], "state": "file"}
+    for ln in lines:
+        m = re.match(r"^\s*#\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=(.*)$", ln)
+        if m and m.group(1) not in out:
+            out[m.group(1)] = {"value": re.split(r"\s+#", m.group(2).strip())[0].strip("'\""), "state": "commented"}
+    return out
+
+
+def env_view(name):
+    cat = env_catalog()
+    with ENV_LOCK:
+        lines, mtime, exists = _env_read(name)
+    cur = env_parse(lines)
+    vars_ = []
+    for n, c in cat.items():
+        v = dict(c)
+        e = cur.get(n)
+        v["state"] = e["state"] if e else "default"
+        secret = c["kind"] == "secret"
+        v["set"] = bool(e and e["state"] == "file" and e["value"])
+        v["value"] = "" if (secret or not e or e["state"] != "file") else e["value"]
+        v["example"] = "" if (secret or not e or e["state"] == "file") else e["value"]
+        if not secret and not STATE["demo"] and e and e["state"] == "file" and name == "sweep.env" and os.environ.get(n) not in (None, e["value"]):
+            v["in_force"] = os.environ.get(n)
+        vars_.append(v)
+    for n, e in cur.items():
+        if n not in cat and e["state"] == "file" and not _ENV_DENY.match(n):
+            secret = any(w in n.upper() for w in ("PASSWORD", "SECRET", "TOKEN", "CREDENTIAL"))
+            vars_.append({"name": n, "section": "Other variables in this file", "default": "", "desc": "", "kind": "secret" if secret else "text", "choices": None, "state": "file",
+                          "set": bool(e["value"]), "value": "" if secret else e["value"], "example": ""})
+    return {"file": name, "files": env_files(), "exists": exists, "mtime": mtime, "vars": vars_, "demo": STATE["demo"],
+            "backups": 0 if STATE["demo"] else len(list(resolve_env_file(name).parent.glob(name + ".bak.*")))}
+
+
+def _env_quote(v):
+    if re.fullmatch(r"[A-Za-z0-9_./:@%+=,~-]*", v):
+        return v
+    if not re.search(r'["$`\\]', v):
+        return '"' + v + '"'
+    if "'" not in v:
+        return "'" + v + "'"
+    raise ValueError("this value mixes quote characters that cannot be stored safely in the env file")
+
+
+def env_validate(name, value, entry):
+    if not isinstance(value, str) or len(value) > 1000 or re.search(r"[\x00-\x1f]", value):
+        raise ValueError(f"{name}: invalid value")
+    kind = entry["kind"] if entry else "text"
+    if value == "":
+        return
+    if kind == "int" and not re.fullmatch(r"\d{1,12}", value):
+        raise ValueError(f"{name} must be a whole number")
+    if kind == "float" and not re.fullmatch(r"\d+(\.\d+)?", value):
+        raise ValueError(f"{name} must be a number")
+    if kind == "switch" and value not in ("0", "1"):
+        raise ValueError(f"{name} must be on or off")
+    if kind == "choice" and value not in entry["choices"]:
+        raise ValueError(f"{name} must be one of {', '.join(entry['choices'])}")
+    if name == "PGPORT" and not (value.isdigit() and 1 <= int(value) <= 65535):
+        raise ValueError("PGPORT must be 1-65535")
+    if name in ("ORACLE_S3_BUCKET", "VSAM_S3_BUCKET") and not value.startswith("s3://"):
+        raise ValueError(f"{name} must start with s3://")
+
+
+def env_apply(lines, changes):
+    """New file lines: a changed name replaces its first active line (else uncomments its example line, else is appended); None / '' comments it out."""
+    lines = list(lines)
+    appended = []
+    for name, value in changes.items():
+        act, com = _ACTIVE(name), _COMMENTED(name)
+        idx = [i for i, ln in enumerate(lines) if act.match(ln) and not ln.lstrip().startswith("#")]
+        if not value:
+            for i in idx:
+                lines[i] = "# " + lines[i].lstrip()
+            continue
+        new = f"export {name}={_env_quote(value)}"
+        if idx:
+            lines[idx[0]] = new
+            for i in idx[1:]:
+                lines[i] = "# " + lines[i].lstrip()
+            continue
+        cidx = next((i for i, ln in enumerate(lines) if com.match(ln)), None)
+        if cidx is not None:
+            lines[cidx] = new
+        else:
+            appended.append(new)
+    if appended:
+        lines += ["", f"# added by SWEEP UI {datetime.now():%Y-%m-%d %H:%M}"] + appended
+    return lines
+
+
+def env_save(name, mtime, changes, who):
+    if not isinstance(changes, dict) or not changes:
+        raise ValueError("nothing to save")
+    cat = env_catalog()
+    with ENV_LOCK:
+        lines, cur_mtime, exists = _env_read(name)
+        if str(mtime) != cur_mtime:
+            raise PermissionError("the file changed since you opened it; reload and try again")
+        present = {n for n, e in env_parse(lines).items() if e["state"] == "file"}
+        clean = {}
+        for n, v in changes.items():
+            if not _ENV_NAME.match(str(n)) or _ENV_DENY.match(n) or not (n in cat or n in present):
+                raise ValueError(f"{n}: not an editable variable")
+            if v is not None:
+                env_validate(n, v, cat.get(n))
+            clean[n] = v
+        new = env_apply(lines, clean)
+        backup = None
+        if STATE["demo"]:
+            st = STATE["demo_env"][name]
+            st["lines"], st["mtime"] = new, st["mtime"] + 1
+            token = str(st["mtime"])
+        else:
+            p = resolve_env_file(name)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            if exists:
+                backup = p.with_name(f"{name}.bak.{datetime.now():%Y%m%d_%H%M%S}")
+                n_ = 0
+                while backup.exists():
+                    n_ += 1
+                    backup = p.with_name(f"{name}.bak.{datetime.now():%Y%m%d_%H%M%S}_{n_}")
+                shutil.copy2(p, backup)
+                mode = p.stat().st_mode & 0o777
+            else:
+                mode = 0o600
+            tmp = p.with_name(f".{name}.tmp{os.getpid()}")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write("\n".join(new) + "\n")
+            os.replace(tmp, p)
+            token = str(p.stat().st_mtime_ns)
+            old = sorted(p.parent.glob(name + ".bak.*"))
+            for o in old[:-ENV_BACKUPS_KEEP]:
+                o.unlink()
+            if name == "sweep.env":           # jobs the UI starts inherit this process's environment, which wins over the file
+                for n, v in clean.items():
+                    if v:
+                        os.environ[n] = v
+                    else:
+                        os.environ.pop(n, None)
+                if refresh_db_settings:
+                    refresh_db_settings()
+    audit(who, "env_edit", file=name, names=sorted(clean), backup=backup.name if backup else None)       # names only, never values
+    return {"saved": sorted(clean), "backup": backup.name if backup else None, "mtime": token}
+
+
+# =====================================================================================================================
+# Demo data (--demo): same shapes as the live data
+# =====================================================================================================================
+
+
+# ---- demo data for Loads & Deltas and Data Overview (same shapes as the live functions)
+def _demo_tables():
+    return [("bss01001", "customer"), ("bss01001", "account"), ("bss01001", "event"), ("bss01104", "ledger_entry"), ("bss01104", "ledger"), ("bss01112", "txn"),
+            ("bss01112", "broker"), ("bss00098", "stg_genledger"), ("bcs", "bank"), ("bcs", "customer_xref"), ("bcs", "cusip"), ("bcs", "program")]
+
+
+def _demo_rows(ds):
+    rnd = random.Random(sum(map(ord, ds)) + 7)
+    T = _demo_tables()
+    rows = []
+    if ds in ("load_log", "attempts"):
+        for i in range(160):
+            s, t = T[i % len(T)]
+            tr = "vsam" if s in ("bcs", "bss00098", "bss01112") else "oracle"
+            n = rnd.randint(10_000, 90_000_000)
+            sec = round(n / rnd.randint(60_000, 220_000) + rnd.random() * 3, 1)
+            st = "FAILED" if i % 37 == 5 else "SUCCESS"
+            r = {"track": tr, "schema": s, "table": t, "uri": f"s3://migration/{tr}/{s}/{t}_p{i // len(T)}.csv.gz", "size_bytes": n * 90, "rows": n, "seconds": sec,
+                 "rows_per_sec": round(n / sec), "worker_id": 1 + i % 8, "status": st, "loaded_at": f"2026-12-{10 + i // 40:02d} {6 + i % 12:02d}:{(i * 7) % 60:02d}:00",
+                 "message": "count mismatch" if st == "FAILED" else ""}
+            if ds == "attempts":
+                r.update({"id": i + 1, "source": "s3" if i % 9 else "promote", "rows_read": n, "rows_inserted": n if st == "SUCCESS" else 0, "rows_updated": 0, "rows_unchanged": 0,
+                          "rows_rejected": rnd.choice([0, 0, 0, 12, 310]), "rows_duplicates": 0, "finished_at": r["loaded_at"], "run_id": "20261215-0742"})
+            rows.append(r)
+    elif ds == "deltas":
+        for i in range(90):
+            s, t = T[i % len(T)]
+            seq = i // len(T) + 1
+            if (s, t) == ("bss01104", "ledger") and seq == 3:
+                continue                                              # a gap on purpose
+            n = rnd.randint(100, 400_000)
+            rows.append({"seq": seq, "schema": s, "table": t, "origin_layer": "bronze", "rows_inserted": n, "rows_updated": rnd.randint(0, n // 5), "rows_total": n, "full_copy": "true" if seq == 1 else "false",
+                         "purged": "true" if seq == 1 and i % 2 else "false", "status": "SUCCESS", "run_id": f"2026121{seq}-0610", "applied_at": f"2026-12-1{seq} 06:{10 + i % 40}:00",
+                         "delta_id": i + 1, "delta_table": f"sweep_delta.{s}__{t}", "source_uris": f"s3://migration/{s}/{t}_p{seq}.csv.gz", "message": ""})
+    elif ds == "runs":
+        for i in range(24):
+            rows.append({"id": i + 1, "track": "oracle" if i % 2 else "vsam", "step_name": ["inventory", "gate", "gen-ddl", "apply-ddl", "load-data", "validate"][i % 6], "status": "FAILED" if i == 17 else "SUCCESS",
+                         "total_files": rnd.randint(1, 4000), "total_rows": rnd.randint(1000, 900_000_000), "total_bytes": rnd.randint(10**6, 10**12), "duration_sec": rnd.randint(20, 9000),
+                         "run_id": f"2026121{i % 6}-0700", "started_at": f"2026-12-1{i % 6} 0{i % 9}:10:00", "message": ""})
+    elif ds == "rejects":
+        for i in range(60):
+            s, t = T[i % len(T)]
+            rows.append({"id": i + 1, "track": "vsam" if i % 3 else "oracle", "schema": s, "table": t, "uri": f"s3://migration/{s}/{t}_p0.csv.gz", "row_no": rnd.randint(1, 10**7),
+                         "reason": rnd.choice(["BAD_VALUE", "NOT_NULL", "PK_BLANK", "ALL_NULL"]), "detail": "column trade_dt: invalid date", "file_status": "LOADED", "rejected_at": f"2026-12-15 0{i % 9}:31:00"})
+    elif ds == "reject_summary":
+        agg = {}
+        for r in _demo_rows("rejects"):
+            k = (r["track"], r["schema"], r["table"], r["reason"])
+            agg[k] = agg.get(k, 0) + rnd.randint(1, 900)
+        rows = [{"track": a, "schema": b, "table": c, "reason": d, "rows": n} for (a, b, c, d), n in agg.items()]
+    elif ds == "promote_log":
+        for i in range(40):
+            s, t = T[i % len(T)]
+            rows.append({"id": i + 1, "source_layer": "bronze" if i % 3 else "silver", "target_layer": "silver" if i % 3 else "gold_backup", "schema": s, "table": t, "seq": i // len(T) + 1, "mode": "delta",
+                         "inserted": rnd.randint(0, 90000), "updated": rnd.randint(0, 5000), "status": "FAILED" if i == 11 else "SUCCESS", "started_at": f"2026-12-1{i % 6} 07:{i % 60:02d}:00", "message": ""})
+    elif ds == "ddl_history":
+        for i in range(30):
+            rows.append({"id": i + 1, "action_time": f"2026-12-1{i % 6} 05:{i % 60:02d}:00", "username": "qardsuser", "client_ip": "10.19.176.174", "command_tag": rnd.choice(["CREATE TABLE", "ALTER TABLE", "CREATE INDEX"]),
+                         "object_type": "table", "object_identity": ".".join(T[i % len(T)]), "query_text": "ALTER TABLE ... ADD COLUMN region varchar(8)"})
+    elif ds == "fwd_ddl_log":
+        for i in range(8):
+            rows.append({"order_no": i + 1, "file_name": f"FE{i + 1}_demo_change.sql", "status": "FAILED" if i == 6 else "APPLIED", "applied_by": "qardsuser", "applied_at": f"2026-12-1{i} 04:10:00", "duration_sec": rnd.randint(1, 90), "message": ""})
+    elif ds == "model_run_log":
+        for i in range(22):
+            rows.append({"id": i + 1, "model": f"dm{i % 11 + 1:02d}", "status": "FAILED" if i == 9 else "SUCCESS", "mode": "delta", "started_at": f"2026-12-1{i % 6} 04:1{i % 9}:00", "ended_at": f"2026-12-1{i % 6} 04:2{i % 9}:00",
+                         "exit_code": 0, "run_id": f"2026121{i % 6}-0400", "message": ""})
+    elif ds == "object_log":
+        for i in range(14):
+            rows.append({"id": i + 1, "layer": "silver", "object_type": rnd.choice(["view", "function"]), "schema_name": "bcs", "name": f"v_demo_{i}", "status": "APPLIED", "applied_at": "2026-12-14 08:00:00", "message": ""})
+    elif ds == "schema_version":
+        rows = [{"version": i, "name": f"migration_{i}", "applied_at": "2026-12-01 09:00:00", "applied_by": "qardsuser"} for i in range(1, 8)]
+    return rows
+
+
+def _demo_match(ds_key, rows, p):
+    meta = datasets_meta_demo()[ds_key]
+    s = p.get("q", "").strip().lower()
+    out = []
+    for r in rows:
+        if s and not any(s in str(r.get(c, "")).lower() for c in meta["search"]):
+            continue
+        ok = True
+        for f in meta["filters"]:
+            v = p.get("f_" + f["k"], "").strip().lower()
+            if v and not ((v == str(r.get(f["k"], "")).lower()) if f["type"] == "eq" else (v in str(r.get(f["k"], "")).lower())):
+                ok = False
+        d = meta.get("date")
+        if d and ok:
+            day = str(r.get(d, ""))[:10]
+            if p.get("from") and day < p["from"] or p.get("to") and day > p["to"]:
+                ok = False
+        if ok:
+            out.append(r)
+    return out
+
+
+def datasets_meta_demo():
+    return {k: dict(v, search=DATASETS[k]["search"]) for k, v in datasets_meta()["datasets"].items()}
+
+
+def _sort_rows(rows, cols, p, default):
+    keys = {c["k"] for c in cols}
+    k = p.get("sort") or default[0]
+    if k not in keys:
+        return rows
+    asc = (p.get("dir") == "asc") if p.get("sort") else default[1]
+
+    def key(r):
+        v = r.get(k)
+        try:
+            return (0, float(v))
+        except (TypeError, ValueError):
+            return (1, str(v))
+    return sorted(rows, key=key, reverse=not asc)
+
+
+def _demo_paginate(rows, p):
+    size, page = _page(p, bool(p.get("_export")))
+    return rows[page * size: page * size + size], len(rows) > page * size + size, page, size
+
+
+def demo_data_page(p):
+    ds = p.get("ds", "")
+    if ds not in DATASETS:
+        return {"error": "unknown dataset"}
+    rows = _sort_rows(_demo_match(ds, _demo_rows(ds), p), DATASETS[ds]["cols"], p, (DATASETS[ds]["order"].split('"')[1], False))
+    page_rows, more, page, size = _demo_paginate(rows, p)
+    return {"cols": DATASETS[ds]["cols"], "rows": page_rows, "has_more": more, "page": page, "size": size}
+
+
+def demo_loadtime(p):
+    rows = _demo_match("load_log", _demo_rows("load_log"), p)
+    keys = LOADTIME_BY.get(p.get("by", "table"), LOADTIME_BY["table"])
+    agg = {}
+    for r in rows:
+        a = agg.setdefault(tuple(r[k] for k in keys), {k: r[k] for k in keys} | {"files": 0, "rows": 0, "size_bytes": 0, "seconds": 0.0, "max_seconds": 0.0, "failed": 0, "last_load": ""})
+        a["files"] += 1
+        a["rows"] += r["rows"]
+        a["size_bytes"] += r["size_bytes"]
+        a["seconds"] = round(a["seconds"] + r["seconds"], 1)
+        a["max_seconds"] = max(a["max_seconds"], r["seconds"])
+        a["failed"] += r["status"] != "SUCCESS"
+        a["last_load"] = max(a["last_load"], r["loaded_at"])
+    out = list(agg.values())
+    for a in out:
+        a["rows_per_sec"] = round(a["rows"] / a["seconds"]) if a["seconds"] else 0
+    cols = [_c(k, _LABELS[k], "mono" if k in ("uri", "table") else "text") for k in keys] + [
+        _c("files", "Files", "int"), _c("rows", "Rows", "int"), _c("size_bytes", "Size", "bytes"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Avg rows/s", "int"),
+        _c("max_seconds", "Slowest file", "secs"), _c("failed", "Failed", "int"), _c("last_load", "Last load", "ts")]
+    out = _sort_rows(out, cols, p, ("seconds", False))
+    top = sorted(out, key=lambda a: -a["seconds"])[:10]
+    page_rows, more, page, size = _demo_paginate(out, p)
+    tot_s = sum(r["seconds"] for r in rows)
+    return {"cols": cols, "rows": page_rows, "has_more": more, "page": page, "size": size,
+            "totals": {"files": len(rows), "rows": sum(r["rows"] for r in rows), "seconds": round(tot_s, 1), "size_bytes": sum(r["size_bytes"] for r in rows),
+                       "rows_per_sec": round(sum(r["rows"] for r in rows) / tot_s) if tot_s else 0},
+            "chart": [{"label": " . ".join(str(a[k]) for k in keys if k != "track"), "seconds": a["seconds"], "rows": a["rows"]} for a in top]}
+
+
+def demo_overview_tables(p=None):
+    rnd = random.Random(5)
+    tabs = []
+    model_tabs = sorted({tuple(x.split(".", 1)) for m in demo_models()["models"] for x in m["inputs"] + m["outputs"]})
+    seen_t = set(_demo_tables())
+    for s, t in _demo_tables() + [x for x in model_tabs if x not in seen_t] + [("bcs", f"ref_{i}") for i in range(30)]:
+        n = rnd.randint(1_000, 900_000_000)
+        row = {"schema": s, "table": t, "kind": "p" if t in ("event", "ledger_entry") else "r"}
+        for i, ly in enumerate(("bronze", "silver", "gold_backup", "gold")):
+            if i == 3 and t in ("customer_xref", "program"):
+                continue                                            # missing in gold on purpose
+            row[ly] = {"rows": None if (t == "cusip" and i == 1) else int(n * (1 - 0.001 * i)), "size": n * 90}
+        tabs.append(row)
+    return {"layers": ["bronze", "silver", "gold_backup", "gold"], "tables": tabs, "errors": {}, "note": "Demo data. Row counts are estimates; use Exact count for one table."}
+
+
+def demo_table_count(p):
+    return {"count": random.Random(p.get("table", "x")).randint(1000, 10**8), "seconds": 3.4}
+
+
+def demo_delta_gaps(p):
+    return [{"schema": "bss01104", "table": "ledger", "first_seq": "1", "last_seq": "4", "deltas": "3", "missing": "1"}]
+
+
+def demo_delta_layers(p):
+    return {"bronze": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 06:30:00"}, "silver": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 07:00:00"},
+            "gold_backup": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 22:00:00"}, "gold": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 23:00:00"}}
+
+
+def demo_datasets_meta():
+    return datasets_meta()
+
+
+def demo_layers():
+    L = [("bronze", "SWEEPB", True, None, 5120, 2_840_000_000, "OK", "07:12"), ("silver", "SWEEPS", True, "bronze", 4980, 2_790_000_000, "RUNNING", "07:24"),
+         ("gold_backup", "SWEEPGB", False, "silver", 4975, 2_710_000_000, "OK", "Dec 14"), ("gold", "SWEEPG", False, "gold_backup", 4975, 2_710_000_000, "OK", "Dec 14")]
+    return [{"name": n, "database": d, "allow_ddl": a, "upstream": u, "tables": t, "rows": r, "last_promote": {"run_id": "412", "status": s, "at": at}} for n, d, a, u, t, r, s, at in L]
+
+
+def demo_overview():
+    return {"layers": demo_layers(), "kpi": {"ok_tables": 4812, "failed_tables": 14, "rows": 2_840_000_000, "rejected": 18402, "bytes": 3_100_000_000_000, "manifest_tables": 5120},
+            "jobs": demo_jobs(), "failed": [{"t": "bss01104.ledger_entry", "m": "count mismatch read=88402771 accounted=88402769"}]}
+
+
+def demo_jobs():
+    return [{"name": "oracle_load_data", "pid": 48211, "alive": True, "status": "RUNNING", "runtime": "2:14:08", "started_at": "2026-12-15T05:28:00", "log_file": ""},
+            {"name": "vsam_load_data", "pid": 48230, "alive": True, "status": "RUNNING", "runtime": "1:41:55", "started_at": "2026-12-15T06:00:00", "log_file": ""},
+            {"name": "promote_bronze_silver", "pid": 51877, "alive": True, "status": "RUNNING", "runtime": "0:18:20", "started_at": "2026-12-15T07:24:00", "log_file": ""},
+            {"name": "models_run", "pid": 0, "alive": False, "status": "FINISHED", "runtime": "0:06:02", "started_at": "2026-12-15T07:30:00", "log_file": ""},
+            {"name": "vsam_load_data_prev", "pid": 0, "alive": False, "status": "ERRORED", "runtime": "0:41:10", "started_at": "2026-12-14T21:00:00", "log_file": ""}]
+
+
+def demo_monitor():
+    random.seed(3)
+    rate = [round(41000 + 9000 * math.sin(i / 3) + random.random() * 3000) for i in range(200)]
+    tops = [("ORACLE", "bss01001.account", 412_800_000, 2292, 180000), ("VSAM", "bss01112.txn", 301_200_000, 1780, 169000), ("ORACLE", "bss01104.ledger", 88_400_000, 441, 200000),
+            ("ORACLE", "bss01104.ledger_entry", 77_038_143, 415, 185768), ("VSAM", "bcs.customer_xref", 54_707_483, 334, 163844), ("VSAM", "bcs.program", 67_789_180, 470, 144171),
+            ("ORACLE", "bss01001.event", 49_739_942, 454, 109608), ("VSAM", "bss00098.stg_genledger", 26_341_595, 237, 111240), ("ORACLE", "bss01001.customer", 13_109_970, 147, 89488),
+            ("VSAM", "bcs.cusip", 21_298_929, 106, 200744), ("ORACLE", "bss01105.account_hist", 9_842_404, 89, 110341)]
+    return {"oracle": {"pct": 78, "done": 3112, "total": 3990, "status": "RUNNING", "rows_loaded": 6_214_882_104, "speed": 128400, "runtime": "14h 22m", "daemon": "oracle_06_load_data", "pid": 48211,
+                       "alive": True, "gb_loaded": 5120.4, "gb_planned": 6561.9, "eta": "3h 41m"},
+            "vsam": {"pct": 91, "done": 984, "total": 1080, "status": "RUNNING", "rows_loaded": 1_902_113_870, "speed": 143900, "runtime": "9h 05m", "daemon": "vsam_07_load_data", "pid": 48230,
+                     "alive": True, "gb_loaded": 1480.2, "gb_planned": 1626.6, "eta": "52m 10s"}, "rate": rate,
+            "now": datetime.now().isoformat(timespec="seconds"),
+            "workers": [{"id": f"W{i}", "track": "ORACLE" if i % 2 else "VSAM", "pid": 48300 + i, "table": t, "unit": u, "mb": mb, "rows": r * 60, "seconds": 60 + i * 11, "rate": r, "pct": p}
+                        for i, (t, u, r, p, mb) in enumerate(
+                [("bss01001.account_hist", "part 2024_Q3", 6210, 71, 812), ("bss01104.ledger_entry", "part 2025_Q1", 5880, 44, 540), ("bss01112.txn", "file 7/9", 7030, 83, 1310),
+                 ("bss01001.event", "part 2023_Q4", 4310, 29, 207), ("bss00098.stg_genledger", "file 2/2", 8940, 96, 1760), ("bcs.customer_xref", "file 1/1", 3100, 12, 95)], 1)],
+            "top": [{"track": tk, "table": tb, "rows": rw, "dur": _dur(sc), "rate": rt} for tk, tb, rw, sc, rt in tops[:10]]}
+
+
+def demo_promote_matrix():
+    seqs = ["412", "411", "410", "409", "408", "407"]
+    ok = lambda: {"status": "ok", "at": "2026-12-14 22:03", "tables": 812, "error": None}  # noqa: E731
+    cells = {"silver": {s: ok() for s in seqs[1:]}, "gold_backup": {s: ok() for s in seqs[2:] if s != "409"}, "gold": {s: ok() for s in seqs[2:] if s != "409"}}
+    cells["silver"]["412"] = {"status": "running", "at": "07:24", "tables": 500, "error": None}
+    cells["gold_backup"]["409"] = {"status": "failed", "at": "2026-12-14 09:40", "tables": 3, "error": "statement_timeout 30min on bss01001.account_hist"}
+    return {"layers": ["silver", "gold_backup", "gold"], "seqs": seqs, "cells": cells}
+
+
+def demo_tables():
+    R = [("bss01001", "customer", "oracle", "SUCCESS", 12402118, 0), ("bss01001", "account", "oracle", "SUCCESS", 412803992, 1204), ("bss01104", "ledger_entry", "oracle", "FAILED", 88402771, 0),
+         ("bss01112", "txn", "vsam", "SUCCESS", 301220004, 310), ("bcs", "bank", "vsam", "SUCCESS", 4812, 0), ("bss00098", "stg_genledger", "vsam", "SUCCESS", 9884201, 17011)]
+    return [{"schema": s, "table": t, "track": tr, "status": st, "rows_read": r, "rows_inserted": r, "rows_rejected": rj, "message": "count mismatch" if st == "FAILED" else "", "at": "2026-12-15 06:58"} for s, t, tr, st, r, rj in R]
+
+
+def demo_table_detail(layer, schema, table):
+    return {"history": [{"id": 3, "track": "oracle", "source": "s3", "uri": "ledger_p2.csv.gz", "status": "FAILED", "rows_read": 88402771, "rows_inserted": 0, "rows_updated": 0, "rows_rejected": 0, "message": "read != inserted+updated+unchanged+rejected+duplicates; rolled back", "at": "07:03"},
+                       {"id": 2, "track": "oracle", "source": "s3", "uri": "ledger_p1.csv.gz", "status": "SUCCESS", "rows_read": 41000000, "rows_inserted": 41000000, "rows_updated": 0, "rows_rejected": 0, "message": "", "at": "06:30"}],
+            "rejects": [], "columns": [{"name": "ledger_id", "type": "bigint", "nullable": "NO"}, {"name": "amount", "type": "numeric", "nullable": "YES"}]}
+
+
+def demo_fwd():
+    names = ["FE1_create_program_bank_capacity.sql", "FE2_create_program_bank_rate.sql", "FE5_create_ledger_config_all_schemas.sql", "FE12_drop_legacy_code_from_product.sql",
+             "FE14_alter_customer_all_schemas.sql", "FE15_alter_account_all_schemas.sql", "FE16_alter_brokeraccountdetail_partitioned.sql", "FE17_alter_schema_exclusive_tables.sql"]
+    st = [("APPLIED",) * 3] * 4 + [("APPLIED", "APPLIED", "PENDING"), ("APPLIED", "PENDING", "PENDING"), ("FAILED", "PENDING", "PENDING"), ("PENDING",) * 3]
+    return {"layers": ["silver", "gold_backup", "gold"], "files": [{"file": n, "silver": s[0], "gold_backup": s[1], "gold": s[2]} for n, s in zip(names, st)]}
+
+
+def demo_fwd_sql(name):
+    return {"file": name, "sql": "-- demo\nALTER TABLE bcs.brokeraccountdetail\n  ADD COLUMN region varchar(8),\n  ALTER COLUMN name TYPE varchar(120);\n"}
+
+
+def demo_models():
+    M = [("DM01_cusip", [], ["bcs.cusip"], "SUCCESS"), ("DM02_bank", ["bcs.bank_raw"], ["bcs.bank"], "SUCCESS"), ("DM03_waterfall", ["bcs.bank"], ["bcs.waterfall"], "SUCCESS"),
+         ("DM04_waterfall_program_bank", ["bcs.waterfall"], ["bcs.waterfall_program_bank"], "FAILED"), ("DM05_waterfall_customer", ["bcs.waterfall"], ["bcs.waterfall_customer"], "SUCCESS"),
+         ("DM06_waterfall_customer_opt_out_bank", ["bcs.waterfall_customer", "bcs.bank"], ["bcs.waterfall_customer_opt_out_bank"], "SUCCESS"),
+         ("DM11_ledger_config", ["bcs.ledger"], ["bcs.ledger_config"], "RUNNING")]
+    return {"models": [{"file": n + ".py", "name": n, "inputs": i, "outputs": o, "depends_on": [], "last": {"status": s, "mode": "delta", "at": "04:12", "message": ""}} for n, i, o, s in M], "runs_error": None}
+
+
+def demo_settings():
+    return {"layers": [{"name": n, "database": d, "allow_ddl": a, "lock_timeout": lt, "statement_timeout": st, "upstream": u} for n, d, a, lt, st, u in
+                       [("bronze", "SWEEPB", True, "30s", "0", None), ("silver", "SWEEPS", True, "30s", "0", "bronze"), ("gold_backup", "SWEEPGB", False, "5s", "30min", "silver"), ("gold", "SWEEPG", False, "5s", "30min", "gold_backup")]],
+            "env": {"PGHOST": "aurora-cluster.xyz.us-east-2.rds.amazonaws.com", "PGUSER": "qardsuser", "PGPASSWORD": "••••••••", "SWEEP_STAGING": "auto"}}
+
+
+def demo_reports():
+    return [{"name": "validate_silver_20261215.xlsx", "size": 48211, "mtime": 1765782000}]
+
+
+# =====================================================================================================================
+# HTTP server (standard library). No login: whoever can reach the port can use the UI (the host's network controls that).
+# =====================================================================================================================
+STATE = {"demo": False}
+MAX_BODY = 64 * 1024
+AUDIT = ROOT / "logs" / "ui_audit.jsonl"
+
+
+class HttpError(Exception):
+    def __init__(self, status, detail):
+        super().__init__(detail)
+        self.status, self.detail = status, detail
+
+
+def audit(who, event, **kw):
+    try:
+        AUDIT.parent.mkdir(parents=True, exist_ok=True)
+        with open(AUDIT, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"ts": datetime.now().isoformat(timespec="seconds"), "client": who, "event": event, **kw}) + "\n")
+    except OSError:
+        pass
+
+
+def _read(name, *a, **k):
+    if STATE["demo"]:
+        return globals()["demo_" + name](*a, **k)
+    return _safe(globals()[name], *a, **k)
+
+
+def _qlayer(q):
+    layer = q.get("layer", "bronze")
+    if layer not in LAYERS:
+        raise HttpError(400, "bad layer")
+    return layer
+
+
+def api_get(path, q, who):
+    one = lambda k, d="": q.get(k, d)  # noqa: E731
+    if path == "/api/spec":
+        return FLAG_SPEC
+    if path == "/api/me":
+        return {"user": who, "role": "admin", "demo": STATE["demo"], "gold_phrase": GOLD_PHRASE}
+    simple = {"/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix",
+              "/api/fwd": "fwd", "/api/models": "models", "/api/reports": "reports", "/api/settings": "settings"}
+    if path in simple:
+        return _read(simple[path])
+    if path == "/api/tables":
+        layer = _qlayer(q)
+        return _read("tables") if STATE["demo"] else _read("tables", layer, one("q"), one("status"))
+    if path == "/api/tables/detail":
+        return _read("table_detail", _qlayer(q), one("schema"), one("table"))
+    if path == "/api/env":
+        try:
+            return env_view(one("file", "sweep.env"))
+        except ValueError as e:
+            raise HttpError(400, str(e))
+    if path == "/api/logs":
+        return _read("log_range", q)
+    if path == "/api/files":
+        return _read("files_list", q)
+    if path == "/api/file":
+        return _read("file_view", q)
+    if path == "/api/sheet":
+        return _read("sheet_view", q)
+    if path == "/api/lineage":
+        return _read("lineage")
+    if path == "/api/columns":
+        return _read("columns_info", _qlayer(q), one("tables"))
+    if path == "/api/names":
+        return _read("names", one("refresh") == "1")
+    if path == "/api/datasets":
+        return _read("datasets_meta")
+    for route, fn in (("/api/data", "data_page"), ("/api/loadtime", "loadtime"), ("/api/overview_tables", "overview_tables"), ("/api/count", "table_count"),
+                      ("/api/delta_gaps", "delta_gaps"), ("/api/delta_layers", "delta_layers")):
+        if path == route:
+            return _read(fn, q)
+    if path == "/api/fwd/sql":
+        return _read("fwd_sql", one("name"))
+    return None
+
+
+def api_post(path, body, who):
+    if path == "/api/preflight":
+        audit(who, "preflight")
+        return demo_check() if STATE["demo"] else run_check()
+    if path == "/api/env/save":
+        try:
+            return env_save(str(body.get("file", "")), body.get("mtime", ""), body.get("changes"), who)
+        except PermissionError as e:
+            raise HttpError(409, str(e))
+        except (ValueError, OSError) as e:
+            raise HttpError(400, str(e))
+    if path == "/api/action":
+        try:
+            after, gold, mutating, label = build(body.get("kind"), body.get("params"))
+        except ActionError as e:
+            raise HttpError(400, str(e))
+        if gold and mutating and body.get("confirm") != GOLD_PHRASE:
+            raise HttpError(412, f"type {GOLD_PHRASE!r} to confirm an action on gold")
+        audit(who, "run", action=label, argv=after, gold=gold, dry=not mutating)
+        shown = " ".join(["python3", "sweep.py"] + after)
+        if STATE["demo"]:
+            return {"started": True, "demo": True, "job": "demo_" + str(int(time.time())), "command": shown}
+        from engine.monitor.sweep_jobs import start_background_job
+        job = f"ui_{label.replace(' ', '_').replace('>', '')}_{int(time.time())}"[:80]
+        track = "vsam" if "vsam" in after[0] else ("oracle" if "oracle" in after[0] else None)
+        start_background_job(job, argv(after), track=track)
+        return {"started": True, "job": job, "command": shown}
+    if path == "/api/stop":
+        try:
+            after = stop_args(body.get("name"), bool(body.get("kill_db")))
+        except ActionError as e:
+            raise HttpError(400, str(e))
+        audit(who, "stop", argv=after)
+        if STATE["demo"]:
+            return {"stopped": True, "demo": True}
+        from engine.monitor.sweep_jobs import stop_jobs
+        return {"stopped": stop_jobs(body.get("name") or None, bool(body.get("kill_db")))}
+    return None
+
+
+ASSETS = {"/": (INDEX_HTML, "text/html; charset=utf-8"), "/index.html": (INDEX_HTML, "text/html; charset=utf-8"),
+          "/static/style.css": (STYLE_CSS, "text/css; charset=utf-8"), "/static/app.js": (APP_JS, "application/javascript; charset=utf-8")}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "SweepUI"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+    def _send(self, status, body=b"", ctype="application/json", extra=None):
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, status, obj):
+        self._send(status, json.dumps(obj, default=str).encode("utf-8"))
+
+    def _csrf(self):
+        if self.headers.get("X-Requested-With") != "sweep-ui":
+            raise HttpError(403, "missing X-Requested-With header")
+        origin, host = self.headers.get("Origin"), self.headers.get("Host")
+        if origin and host and origin.split("://", 1)[-1] != host:
+            raise HttpError(403, "cross-origin request refused")
+
+    def _download(self, path, q):
+        if STATE["demo"]:
+            data = _demo_text("log" if "logs" in path else "ddl:x")
+            return self._send(200, data, "text/plain; charset=utf-8", {"Content-Disposition": 'attachment; filename="demo.txt"'})
+        p = log_path(q.get("file") or None) if "logs" in path else file_path(q.get("id", ""))
+        if p is None:
+            raise HttpError(404, "file not found")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(p.stat().st_size))
+        self.send_header("Content-Disposition", f'attachment; filename="{p.name}"')
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            with open(p, "rb") as fh:
+                shutil.copyfileobj(fh, self.wfile)
+
+    def _export(self, q):
+        if STATE["demo"]:
+            q = dict(q, _export="1")
+            d = demo_loadtime(q) if q.get("ds") == "loadtime" else demo_data_page(q)
+            out = io.StringIO()
+            w = csv.writer(out)
+            w.writerow([c["label"] for c in d["cols"]])
+            for r in d["rows"]:
+                w.writerow([r.get(c["k"], "") for c in d["cols"]])
+            name, text = f"sweep_{q.get('ds', 'data')}_demo.csv", out.getvalue()
+        else:
+            try:
+                name, text = export_csv(q)
+            except Exception as e:      # noqa: BLE001
+                raise HttpError(400, str(e)[:300])
+        self._send(200, text.encode("utf-8-sig"), "text/csv; charset=utf-8", {"Content-Disposition": f'attachment; filename="{name}"'})
+
+    def _handle(self, method):
+        who = self.client_address[0]
+        try:
+            u = urlsplit(self.path)
+            q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            if method == "GET" and u.path in ASSETS:
+                text, ctype = ASSETS[u.path]
+                return self._send(200, text.encode("utf-8"), ctype)
+            if not u.path.startswith("/api/"):
+                raise HttpError(404, "not found")
+            if method == "GET":
+                if u.path == "/api/reports/download":
+                    p = None if STATE["demo"] else report_path(q.get("name", ""))
+                    if not p:
+                        raise HttpError(404, "report not found")
+                    return self._send(200, p.read_bytes(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                      {"Content-Disposition": f'attachment; filename="{p.name}"'})
+                if u.path in ("/api/logs/download", "/api/files/download"):
+                    return self._download(u.path, q)
+                if u.path == "/api/export":
+                    return self._export(q)
+                r = api_get(u.path, q, who)
+            else:
+                self._csrf()
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > MAX_BODY:
+                    raise HttpError(413, "request too large")
+                raw = self.rfile.read(n) if n else b"{}"
+                try:
+                    body = json.loads(raw or b"{}")
+                except ValueError:
+                    raise HttpError(400, "invalid JSON")
+                if not isinstance(body, dict):
+                    raise HttpError(400, "JSON object expected")
+                r = api_post(u.path, body, who)
+            if r is None:
+                raise HttpError(404, "not found")
+            self._json(200, r)
+        except HttpError as e:
+            self._json(e.status, {"detail": e.detail})
+        except Exception as e:      # noqa: BLE001 - never leak a traceback to the browser
+            sys.stderr.write(f"internal error: {e!r}\n")
+            self._json(500, {"detail": "internal error"})
+
+    def do_GET(self):
+        self._handle("GET")
+
+    def do_POST(self):
+        self._handle("POST")
+
+
+def make_server(host="0.0.0.0", port=8000, demo=False):
+    STATE["demo"] = bool(demo)
+    srv = ThreadingHTTPServer((host, port), Handler)
+    srv.daemon_threads = True
+    return srv
+
+
+def main(argv_=None):
+    ap = argparse.ArgumentParser(description="SWEEP UI: one file, Python standard library only, no login")
+    ap.add_argument("--host", default="0.0.0.0", help="bind address (default 0.0.0.0 = reachable from other machines; 127.0.0.1 = this host only)")
+    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--demo", action="store_true", help="sample data, no database, nothing is run")
+    a = ap.parse_args(argv_)
+    os.chdir(ROOT)
+    srv = make_server(a.host, a.port, a.demo)
+    print(f"SWEEP UI listening on {a.host}:{a.port}  ->  open http://<this-host-ip>:{a.port}   "
+          f"({'DEMO data' if a.demo else 'live: jobs and database via sweep.py'}; no login: anyone who can reach the port can start / stop jobs)", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    main()

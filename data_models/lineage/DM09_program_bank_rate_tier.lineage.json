@@ -1,0 +1,137 @@
+{
+ "model": "dm09_program_bank_rate_tier",
+ "note": "Delta upsert on (program_bank_rate_id, tier_type): the current rate tier of every program_bank_rate row, with flat-tier and indexed-tier details.",
+ "documented_from": "DM09_program_bank_rate_tier.py",
+ "also_reads": [
+  "bcs.program_bank_rate.bank_id",
+  "bcs.program_bank_rate.product_id",
+  "bcs.program_bank_rate.rate_type_id",
+  "bcs.cusip.bankid",
+  "bcs.cusip.productid",
+  "bcs.cusip.cusipid",
+  "bcs.cusipcusipgroup.cusipid",
+  "bcs.cusipcusipgroup.cusipgroupid",
+  "bcs.rate.cusipgroupid",
+  "bcs.rate.ratetypeid",
+  "bcs.rate.rateid",
+  "bcs.ratetier.rateid",
+  "bcs.ratetier.tierid",
+  "bcs.flattier.tierid",
+  "bcs.indexedtier.tierid",
+  "bcs.ratetier.modifieddate",
+  "bcs.ratetier.createddate"
+ ],
+ "audit_for": [
+  "bcs.program_bank_rate_tier"
+ ],
+ "columns": [
+  {
+   "target": "bcs.program_bank_rate_tier.program_bank_rate_id",
+   "type": "key",
+   "sources": [
+    "bcs.program_bank_rate.program_bank_rate_id"
+   ],
+   "expr": "pbr.program_bank_rate_id"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.tier_type",
+   "type": "copy",
+   "sources": [
+    "bcs.ratetier.tiertype"
+   ],
+   "expr": "COALESCE(rt.tiertype, '')"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.lower_limit",
+   "type": "derived",
+   "sources": [
+    "bcs.ratetier.tierlowerlimit"
+   ],
+   "expr": "COALESCE(tierlowerlimit, 0)"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.upper_limit",
+   "type": "copy",
+   "sources": [
+    "bcs.ratetier.tierupperlimit"
+   ],
+   "expr": "tierupperlimit"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.effective_date",
+   "type": "copy",
+   "sources": [
+    "bcs.ratetier.effectivedate"
+   ],
+   "expr": "effectivedate::date"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.expiration_date",
+   "type": "copy",
+   "sources": [
+    "bcs.ratetier.expirationdate"
+   ],
+   "expr": "expirationdate::date"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.flat_rate",
+   "type": "copy",
+   "sources": [
+    "bcs.flattier.rate"
+   ],
+   "expr": "ft.rate (flat tiers)"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.published_index_id",
+   "type": "copy",
+   "sources": [
+    "bcs.indexedtier.publishedindexid"
+   ],
+   "expr": "it.publishedindexid (indexed tiers)"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.trailing_days",
+   "type": "copy",
+   "sources": [
+    "bcs.indexedtier.trailingdays"
+   ],
+   "expr": "it.trailingdays"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.modifier_number",
+   "type": "copy",
+   "sources": [
+    "bcs.indexedtier.ratemodifierincrementnumber"
+   ],
+   "expr": "it.ratemodifierincrementnumber"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.modifier_percent",
+   "type": "copy",
+   "sources": [
+    "bcs.indexedtier.ratemodifierpercentagenumber"
+   ],
+   "expr": "it.ratemodifierpercentagenumber"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.floor_rate",
+   "type": "copy",
+   "sources": [
+    "bcs.indexedtier.floorrate"
+   ],
+   "expr": "it.floorrate"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.floor_rate_unit",
+   "type": "constant",
+   "sources": [],
+   "expr": "'percent'"
+  },
+  {
+   "target": "bcs.program_bank_rate_tier.is_active",
+   "type": "constant",
+   "sources": [],
+   "expr": "true"
+  }
+ ]
+}

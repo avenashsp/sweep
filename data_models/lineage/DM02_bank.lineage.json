@@ -1,0 +1,29 @@
+{
+ "model": "dm02_bank",
+ "note": "Updates bcs.bank in place: adds bank_statement_mnemonic and fills it from the staging view (match on upper(trim(displayname)) = upper(trim(bank_name))), then applies five manual overrides.",
+ "documented_from": "DM02_bank.py",
+ "also_reads": [
+  "bcs.bank.displayname",
+  "bcs.bank.bankid",
+  "bcs.stg_program_bank_primary_rec_v.bank_name"
+ ],
+ "audit_for": [
+  "bcs.bank"
+ ],
+ "columns": [
+  {
+   "target": "bcs.bank.bank_statement_mnemonic",
+   "type": "derived",
+   "sources": [
+    "bcs.stg_program_bank_primary_rec_v.bank_statemnt_mnemonic"
+   ],
+   "expr": "staging mnemonic of the bank whose bank_name equals bcs.bank.displayname (upper/trim); overrides: First Bank & Trust FRSTBKTR, East West Bank ESTWST, American Bank of Dallas AMERICAN, Union Bank & Trust UNIONBK, Metropolitan Commercial METCOMM"
+  },
+  {
+   "target": "bcs.bank.createdby_m",
+   "type": "audit",
+   "sources": [],
+   "expr": "flipped from dcc_migration to fe_migration on every updated bank (createddate_m is left as loaded)"
+  }
+ ]
+}

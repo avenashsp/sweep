@@ -1,0 +1,438 @@
+"""sweep_ui.py (single-file UI, no login): action whitelist, gold confirmation, CSRF header, static assets, path confinement. Demo data, no database."""
+import json
+import sys
+import threading
+import urllib.error
+import urllib.request
+
+import pytest
+
+import sweep_ui as ui
+
+H = {"x-requested-with": "sweep-ui"}
+
+
+@pytest.fixture(scope="module")
+def base():
+    srv = ui.make_server("127.0.0.1", 0, demo=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+    srv.server_close()
+
+
+class Resp:
+    def __init__(self, status, raw):
+        self.status_code, self.raw = status, raw
+
+    def json(self):
+        return json.loads(self.raw)
+
+
+def call(base, path, headers=None, data=None):
+    req = urllib.request.Request(base + path, headers=headers or {}, data=None if data is None else json.dumps(data).encode(),
+                                 method="POST" if data is not None else "GET")
+    try:
+        with urllib.request.urlopen(req) as r:
+            return Resp(r.status, r.read())
+    except urllib.error.HTTPError as e:
+        return Resp(e.code, e.read())
+
+
+def post(base, kind, params, **extra):
+    return call(base, "/api/action", H, {"kind": kind, "params": params, **extra})
+
+
+def test_no_login_needed(base):
+    r = call(base, "/api/me")
+    assert r.status_code == 200 and r.json()["gold_phrase"] == ui.GOLD_PHRASE
+    for p in ("overview", "monitor", "promote/matrix", "tables", "fwd", "models", "settings", "logs", "jobs", "reports"):
+        assert call(base, "/api/" + p).status_code == 200, p
+
+
+def test_anyone_can_run_and_stop(base):
+    assert post(base, "promote", {"from": "bronze", "to": "silver"}).status_code == 200
+    assert post(base, "step", {"track": "oracle", "step": "load-data", "values": {"--layer": "bronze", "--dry-run": True}}).status_code == 200
+    assert call(base, "/api/stop", H, {"name": "some_job"}).status_code == 200
+
+
+def test_gold_needs_typed_confirmation(base):
+    p = {"from": "gold_backup", "to": "gold"}
+    assert post(base, "promote", p).status_code == 412
+    assert post(base, "promote", p, confirm="yes").status_code == 412
+    assert post(base, "promote", p, confirm=ui.GOLD_PHRASE).status_code == 200
+    assert post(base, "promote", {**p, "dry_run": True}).status_code == 200     # a dry run writes nothing
+    assert post(base, "chain", {"until": "gold"}).status_code == 412
+
+
+def test_csrf_header_required(base):
+    assert call(base, "/api/action", {}, {"kind": "check"}).status_code == 403
+
+
+def step(track, name, **values):
+    return ui.build("step", {"track": track, "step": name, "values": values})
+
+
+def test_actions_are_whitelisted_and_validated():
+    with pytest.raises(ui.ActionError):
+        step("oracle", "rm -rf", **{"--layer": "bronze"})
+    with pytest.raises(ui.ActionError):
+        ui.build("promote", {"from": "bronze", "to": "gold_backup"})                      # skips a hop
+    with pytest.raises(ui.ActionError):
+        step("oracle", "load-data", **{"--layer": "bronze", "--tables": "a;rm -rf /"})
+    with pytest.raises(ui.ActionError):
+        step("oracle", "load-data", **{"--layer": "bronze", "--tables": "-x"})            # looks like an option
+    with pytest.raises(ui.ActionError):
+        step("oracle", "load-data", **{"--layer": "bronze", "--workers": "99"})
+    with pytest.raises(ui.ActionError):
+        step("oracle", "load-data", **{"--layer": "bronze", "--staging": "disk"})
+    after, gold, mut, _ = step("vsam", "load-data", **{"--layer": "bronze", "--workers": "4", "--dry-run": True, "--company": "AGILETIC, FDIC"})
+    assert after[:2] == ["vsam", "load-data"] and "--dry-run" in after and not mut and not gold
+    assert after[after.index("--company") + 1] == "AGILETIC,FDIC"
+    assert step("vsam", "load-data", **{"--layer": "gold"})[1] is True
+
+
+def test_only_relevant_flags_per_track_and_step():
+    for bad, track, name in (("--force-truncate", "oracle", "load-data"), ("--fast-bulk", "vsam", "load-data"), ("--company", "oracle", "load-data"),
+                             ("--layer", "oracle", "gate"), ("--layer", "vsam", "extract"), ("--workers", "oracle", "gen-ddl")):
+        with pytest.raises(ui.ActionError):
+            step(track, name, **{bad: "1" if bad != "--layer" else "bronze"})
+    assert step("oracle", "load-data", **{"--layer": "bronze", "--fast-bulk": True})
+    assert step("vsam", "apply-obj", **{"--layer": "bronze", "--exclude": "s.t"})
+    assert step("oracle", "gate", **{"--rows": "500"}) and step("vsam", "type-gate", **{"--rows": "all"})
+    with pytest.raises(ui.ActionError):
+        step("oracle", "load-data")                                                         # layer is required
+    flags = {f["flag"] for f in ui.FLAG_SPEC["fields"]["vsam load-data"]}
+    assert "--force-truncate" in flags and "--fast-bulk" not in flags and "--bg" not in flags
+
+
+def test_every_spec_flag_exists_in_the_real_parser():
+    import argparse
+    import sweep
+    cap = {}
+
+    def grab(self, *a, **k):
+        cap["p"] = self
+        raise SystemExit(0)
+    orig, argv = argparse.ArgumentParser.parse_args, sys.argv
+    argparse.ArgumentParser.parse_args, sys.argv = grab, ["sweep"]
+    try:
+        sweep.main()
+    except SystemExit:
+        pass
+    finally:
+        argparse.ArgumentParser.parse_args, sys.argv = orig, argv
+
+    def subs(p):
+        return next(a.choices for a in p._actions if isinstance(a, argparse._SubParsersAction))
+    top = subs(cap["p"])
+    for key, fields in ui.FLAG_SPEC["fields"].items():
+        parser = top["run-all"] if key.startswith("run-all") else subs(top[key.split()[0]])[key.split()[1]]
+        have = {o for a in parser._actions for o in a.option_strings}
+        for f in fields:
+            assert f["flag"] in have, f"{key}: {f['flag']} is not a flag of the real parser"
+            real = next(a for a in parser._actions if f["flag"] in a.option_strings)
+            if f["kind"] == "choice" and real.choices:
+                assert list(real.choices) == f["choices"], f"{key}: {f['flag']} choices differ"
+
+
+def test_static_assets_and_traversal(base):
+    assert call(base, "/").status_code == 200 and b"/static/app.js" in call(base, "/").raw
+    assert call(base, "/static/app.js").status_code == 200 and call(base, "/static/style.css").status_code == 200
+    assert call(base, "/static/../sweep_ui.py").status_code == 404
+    assert call(base, "/api/nope").status_code == 404
+
+
+def test_log_and_report_paths_are_confined():
+    assert ui.log_range({"file": "/etc/passwd"})["error"] == "log file not allowed"
+    assert ui.file_path("pre-oracle:../../../etc/passwd") is None and ui.file_path("nope:x.sql") is None and ui.file_path("fwd:../sweep.py") is None
+    assert ui.report_path("../../etc/passwd") is None
+
+
+# ---------------------------------------------------------------- loads, deltas, data overview
+def get(base, path):
+    return call(base, path, H)
+
+
+def test_data_paging_filter_sort(base):
+    d = get(base, "/api/data?ds=load_log&layer=bronze&size=25").json()
+    assert len(d["rows"]) == 25 and d["has_more"] and d["page"] == 0
+    p2 = get(base, "/api/data?ds=load_log&size=25&page=1").json()
+    assert p2["rows"] and p2["rows"][0] != d["rows"][0]
+    s = get(base, "/api/data?ds=load_log&size=100&sort=seconds&dir=asc").json()["rows"]
+    secs = [float(r["seconds"]) for r in s]
+    assert secs == sorted(secs)
+    q = get(base, "/api/data?ds=load_log&size=500&q=cusip").json()["rows"]
+    assert q and all("cusip" in json.dumps(r).lower() for r in q)
+    assert get(base, "/api/data?ds=nope").json().get("error")
+
+
+def test_loadtime_groups(base):
+    for by, keys in (("file", {"uri"}), ("table", {"schema", "table"}), ("schema", {"schema"})):
+        d = get(base, f"/api/loadtime?by={by}&size=500").json()
+        assert keys <= {c["k"] for c in d["cols"]} and d["rows"]
+        assert d["totals"] and len(d["chart"]) <= 10
+    assert "uri" not in {c["k"] for c in get(base, "/api/loadtime?by=schema").json()["cols"]}
+
+
+def test_overview_deltas_and_export(base):
+    o = get(base, "/api/overview_tables").json()
+    assert o["layers"] == list(ui.LAYERS) and any(t.get("gold") is None for t in o["tables"])
+    assert get(base, "/api/delta_gaps").json()[0]["missing"]
+    assert set(get(base, "/api/delta_layers?schema=bss01104&table=ledger").json()) == set(ui.LAYERS)
+    assert get(base, "/api/count?layer=bronze&schema=bcs&table=bank").json()["count"] > 0
+    r = call(base, "/api/export?ds=load_log", H)
+    assert r.status_code == 200 and r.raw.decode("utf-8-sig").splitlines()[0].startswith("Track")
+    assert get(base, "/api/datasets").json()["ctl"]
+
+
+def test_sql_builder_is_safe():
+    ds = ui.DATASETS["load_log"]
+    sql, size, _ = ui.build_select(ds, {"q": "o'brien'; DROP TABLE x;--", "sort": "seconds; DROP", "schema": "a'b"})
+    assert "o''brien''" in sql and "DROP TABLE x;--" not in sql.replace("o''brien''; DROP TABLE x;--", "") and "seconds; DROP" not in sql
+    assert size == 50
+    assert ui.table_count({"layer": "bronze", "schema": "a;b", "table": "t"}) == {"error": "bad name"}
+    for key, d in ui.DATASETS.items():          # source row values must never be exposed
+        assert "row_data" not in json.dumps(d), key
+    import inspect
+    assert "row_data" not in inspect.getsource(ui.table_detail).split("# never row_data")[0].split("rej = ")[1]
+
+
+# ---------------------------------------------------------------- Settings & Check: graphical check, env file editor
+def post_json(base, path, data):
+    return call(base, path, H, data)
+
+
+def test_check_is_structured(base):
+    r = post_json(base, "/api/preflight", {}).json()
+    assert set(r["counts"]) == {"ok", "warn", "err"} and r["groups"]
+    states = {i["state"] for g in r["groups"] for i in g["items"]}
+    assert {"ok", "warn", "err"} <= states and "output" not in r
+    p = ui.parse_check("[+] Module pandas ---------- AVAILABLE\n[+] Connection ------------- FAILED (no credentials)\n[+] VSAM S3 Bucket --------- NOT CONFIGURED (x)\n")
+    st = {i["label"]: (i["state"], i["detail"]) for g in p["groups"] for i in g["items"]}
+    assert st["Module pandas"][0] == "ok" and st["Connection"] == ("err", "no credentials") and st["VSAM S3 Bucket"] == ("warn", "x")
+
+
+def test_env_edit_roundtrip_and_validation(base):
+    v = get(base, "/api/env?file=sweep.silver.env").json()
+    assert v["file"] == "sweep.silver.env" and any(x["kind"] == "secret" and x["value"] == "" for x in v["vars"])      # secrets never sent
+    assert not any("your-db-password" in json.dumps(x) for x in v["vars"])
+    bad = [{"PGPORT": "70000"}, {"SWEEP_STAGING": "nope"}, {"ORACLE_S3_BUCKET": "bucket"}, {"LD_PRELOAD": "/x"}, {"ORACLE_WORKERS": "four"}, {"PGPASSWORD": "a\"b'c"}, {"NOT_A_VAR": "1"}]
+    for ch in bad:
+        assert post_json(base, "/api/env/save", {"file": "sweep.silver.env", "mtime": v["mtime"], "changes": ch}).status_code == 400, ch
+    assert post_json(base, "/api/env/save", {"file": "../../etc/passwd", "mtime": "1", "changes": {"PGHOST": "x"}}).status_code == 400
+    ok = post_json(base, "/api/env/save", {"file": "sweep.silver.env", "mtime": v["mtime"], "changes": {"PGHOST": "db.example.com", "SWEEP_STAGING": "cluster"}})
+    assert ok.status_code == 200
+    assert post_json(base, "/api/env/save", {"file": "sweep.silver.env", "mtime": v["mtime"], "changes": {"PGHOST": "again"}}).status_code == 409       # stale view
+    v2 = get(base, "/api/env?file=sweep.silver.env").json()
+    by = {x["name"]: x for x in v2["vars"]}
+    assert by["PGHOST"]["value"] == "db.example.com" and by["SWEEP_STAGING"]["state"] == "file"
+    assert get(base, "/api/env?file=nope.env").status_code == 400
+
+
+def test_env_apply_lines():
+    lines = ["export A=1", "# export B=2", "# note", "export A=9"]
+    out = ui.env_apply(lines, {"A": "x y", "B": "3", "C": "4", "D": None})
+    assert out[0] == 'export A="x y"' and out[3].startswith("# export A=9") and out[1] == "export B=3" and "export C=4" in out
+    assert ui.env_apply(["export A=1"], {"A": ""}) == ["# export A=1"]
+    assert ui.env_parse(["# export SWEEP_X=5   # comment"])["SWEEP_X"]["value"] == "5"
+
+
+def test_models_chain_for_lineage_and_owners_alias(base):
+    M = get(base, "/api/models").json()["models"]
+    outs = {o for m in M for o in m["outputs"]}
+    assert any(i in outs for m in M for i in m["inputs"])          # a model reads another model's output
+    assert any(f["flag"] == "--owners" for f in get(base, "/api/spec").json()["fields"]["oracle extract"])      # API still accepts the alias
+    t = get(base, "/api/overview_tables").json()["tables"]
+    assert {f"{x['schema']}.{x['table']}" for x in t} >= {i for m in M for i in m["inputs"] + m["outputs"]}
+
+
+# ---------------------------------------------------------------- column lineage + name suggestions
+def _model_headers():
+    import ast
+    out = {}
+    for p in sorted((ui.BASE_DIR / "data_models").glob("DM*.py")):
+        for n in ast.parse(p.read_text(encoding="utf-8")).body:
+            if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SWEEP_MODEL" for t in n.targets):
+                out[p.stem] = ast.literal_eval(n.value)
+    return out
+
+
+def _tmatch(pat, name):
+    import re
+    return pat == name or ("<schema>" in pat and re.fullmatch(re.escape(pat).replace("<schema>", "[a-z0-9_]+").replace("\\<schema\\>", "[a-z0-9_]+"), name) is not None)
+
+
+def test_lineage_files_are_valid_and_match_model_headers():
+    maps, problems = ui.lineage_load()
+    heads = _model_headers()
+    assert problems == [] and set(maps) == set(heads), "every model needs a lineage file"
+    for stem, m in maps.items():
+        assert m["columns"], stem
+        outs = heads[stem]["outputs"]
+        for c in m["columns"]:
+            assert c["type"] in ui.LINEAGE_TYPES
+            t = c["target"].rpartition(".")[0]
+            assert any(_tmatch(t, o) or t == o for o in outs), f"{stem}: {c['target']} is not a declared output"
+        raw = json.loads((ui.LINEAGE_DIR / f"{stem}.lineage.json").read_text(encoding="utf-8"))
+        ins = set(heads[stem]["inputs"]) | set(outs) | set(raw.get("optional_inputs", []))     # optional_inputs: read only when the view exists
+        for c in m["columns"]:
+            for src in c["sources"]:
+                t = src.rpartition(".")[0]
+                if t.startswith("hogan_broker_map"):
+                    continue
+                assert any(_tmatch(t, i) or t == i for i in ins), f"{stem}: source {src} is not a declared input"
+
+
+def test_lineage_and_names_endpoints(base):
+    d = get(base, "/api/lineage").json()
+    assert len(d["models"]) == 11 and d["problems"] == []
+    dm1 = next(m for m in d["models"] if m["file"] == "DM01_cusip")
+    assert {"createdby", "modifieddate"} <= {c["target"].rpartition(".")[2] for c in dm1["columns"] if c["type"] == "audit"}
+    n = get(base, "/api/names").json()
+    assert any(x["name"] == "bss01104.cusip" and x["src"] == "Oracle" for x in n["tables"])
+    assert any(not x["active"] for x in n["schemas"])
+    c = get(base, "/api/columns?layer=silver&tables=bcs.program_bank_capacity").json()
+    assert "bank_capacity" in c["tables"]["bcs.program_bank_capacity"]
+    assert call(base, "/api/columns?layer=nope&tables=x.y", H).status_code == 400
+
+
+def test_columns_info_rejects_unsafe_identifiers(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ui, "_ro", lambda layer, sql, ms=30000: seen.append(sql) or [])
+    ui.columns_info("silver", "bcs.bank,x'; drop table y;--.z,ok.tab")
+    assert len(seen) == 1 and "drop" not in seen[0] and "'bcs'" in seen[0] and "'ok'" in seen[0]
+
+
+def _xlsx(path, sheets):
+    import zipfile
+    sst, rels, wbs, files = [], [], [], {}
+    for i, (name, rows) in enumerate(sheets.items(), 1):
+        body = ""
+        for r, row in enumerate(rows, 1):
+            cells = ""
+            for c, v in enumerate(row):
+                sst.append(v)
+                cells += f'<c r="{chr(65 + c)}{r}" t="s"><v>{len(sst) - 1}</v></c>'
+            body += f'<row r="{r}">{cells}</row>'
+        files[f"xl/worksheets/sheet{i}.xml"] = f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{body}</sheetData></worksheet>'
+        wbs.append(f'<sheet name="{name}" sheetId="{i}" r:id="rId{i}"/>')
+        rels.append(f'<Relationship Id="rId{i}" Target="worksheets/sheet{i}.xml"/>')
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("xl/workbook.xml", '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + "".join(wbs) + "</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels", "<Relationships>" + "".join(rels) + "</Relationships>")
+        z.writestr("xl/sharedStrings.xml", '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + "".join(f"<si><t>{v}</t></si>" for v in sst) + "</sst>")
+        for k, v in files.items():
+            z.writestr(k, v)
+
+
+def test_name_parsers_dump_and_sheet(tmp_path, monkeypatch):
+    dump = tmp_path / "dump.sql"
+    dump.write_text('-- CONNECT "BSS01001"\nCREATE TABLE BSS01001.ACCOUNT_HIST (A NUMBER);\nCREATE TABLE "BCS"."BANK" (B NUMBER);\nCREATE TABLE LONELY (C NUMBER);\n', encoding="utf-8")
+    assert ui._parse_dump(dump) == [("bcs", "bank"), ("bss01001", "account_hist"), ("bss01001", "lonely")]
+    x = tmp_path / "m.xlsx"
+    _xlsx(x, {"schema_mapping": [["schemaname", "sourcecompany", "status"], ["FINTEC", "F", "active"], ["OLDCO", "O", "inactive"]],
+              "copybook_mapping": [["filename", "postgres_tablename"], ["f1", "VS_MASTER"], ["f2", "vs_txn"]]})
+    assert ui._parse_sheet(x) == ([("fintec", True), ("oldco", False)], ["vs_master", "vs_txn"])
+    monkeypatch.setattr(ui, "_oracle_dump_path", lambda: dump)
+    monkeypatch.setattr(ui, "_vsam_sheet_path", lambda: x)
+    n = ui.names(refresh=True)
+    names = {t["name"]: t for t in n["tables"]}
+    assert "bss01001.account_hist" in names and "account_hist" in names and names["oldco.vs_txn"]["active"] is False and names["fintec.vs_master"]["src"] == "VSAM"
+    monkeypatch.setattr(ui, "_oracle_dump_path", lambda: None)
+    monkeypatch.setattr(ui, "_vsam_sheet_path", lambda: None)
+    assert len(ui.names(refresh=True)["notes"]) == 2
+
+
+# ---------------------------------------------------------------- manifests, unlimited log / file viewing, reports & DDL page
+def test_manifest_steps_build_and_have_no_gold_phrase():
+    assert ui.FLAG_SPEC["steps"]["layers"] == ["init-manifests", "scan-models", "accept-drafts", "sync-manifests"]
+    a, gold, mut, _ = ui.build("step", {"track": "layers", "step": "init-manifests", "values": {"--force": True}})
+    assert a == ["layers", "init-manifests", "--force"] and not gold
+    a, gold, _, _ = ui.build("step", {"track": "layers", "step": "sync-manifests", "values": {"--layer": "gold"}})
+    assert a == ["layers", "sync-manifests", "--layer", "gold"] and not gold
+    with pytest.raises(ui.ActionError):
+        ui.build("step", {"track": "layers", "step": "init-manifests", "values": {"--bogus": True}})
+
+
+def test_slice_range_has_no_line_limit_and_stitches():
+    data = ("h\u00e9llo w\u00f6rld\n" * 50000).encode()          # 750 kB, 50 000 lines
+    rd = lambda o, n: data[o:o + n]
+    whole = ui._slice_range(rd, len(data), 0, None)
+    assert whole["text"] == data.decode() and whole["text"].count("\n") == 50000
+    parts, pos = [], 0
+    while pos < len(data):
+        r = ui._slice_range(rd, len(data), pos, pos + 1000, cap=1000, exact=True)
+        parts.append(r["text"])
+        pos = r["end"] if r["end"] > pos else pos + 1
+    assert "".join(parts) == data.decode()
+    back = ui._slice_range(rd, len(data), 100, 5000)            # an unaligned start moves to the next line start
+    assert back["text"].startswith("h") and back["start"] >= 100
+
+
+def test_log_and_file_endpoints_demo(base):
+    r = get(base, "/api/logs?tail=1").json()
+    assert r["end"] == r["size"] and r["text"].count("\n") >= 4000
+    r2 = get(base, "/api/logs?start=1000&end=5000").json()
+    assert r2["start"] >= 1000 and r2["end"] == 5000 and r2["text"].startswith("07:")
+    f = get(base, "/api/files?group=pre&layer=silver").json()
+    assert f["total"] >= 2 and all(x["group"] == "pre" and x["layer"] == "silver" for x in f["rows"]) and f["counts"]["post"] >= 1
+    assert get(base, "/api/files?q=bcs_").json()["total"] >= 1
+    s = get(base, "/api/sheet?id=x&offset=500&limit=100").json()
+    assert s["offset"] == 500 and len(s["rows"]) == 100 and s["total"] > 1000
+    assert call(base, "/api/logs/download").status_code == 200 and call(base, "/api/files/download?id=x").status_code == 200
+
+
+def test_real_files_listing_and_confinement(tmp_path, monkeypatch):
+    root = tmp_path / "pre"
+    (root / "silver").mkdir(parents=True)
+    (root / "silver" / "a.sql").write_text("CREATE TABLE x.y ();\n" * 3)
+    (root / "secret.bin").write_bytes(b"\x00")
+    monkeypatch.setattr(ui, "_file_roots", lambda: {"pre-oracle": ("pre", "oracle", root)})
+    rows = ui.files_list({})["rows"]
+    assert [r["name"] for r in rows] == ["silver/a.sql"] and rows[0]["layer"] == "silver"
+    assert ui.file_path("pre-oracle:silver/a.sql") is not None
+    assert ui.file_path("pre-oracle:secret.bin") is None and ui.file_path("pre-oracle:../x.sql") is None
+    v = ui.file_view({"id": "pre-oracle:silver/a.sql", "tail": "1"})
+    assert v["text"].count("CREATE TABLE") == 3 and v["end"] == v["size"]
+
+
+def test_edited_command_is_parsed_without_a_shell():
+    a, gold, mut, _ = ui.build("command", {"track": "oracle", "step": "load-data",
+                                           "text": "python3 sweep.py oracle load-data --layer silver --tables 'bcs.bank, bcs.cusip' --workers=8 --dry-run"})
+    assert a == ["oracle", "load-data", "--layer", "silver", "--workers", "8", "--tables", "bcs.bank,bcs.cusip", "--dry-run"] or \
+        (a[:2] == ["oracle", "load-data"] and "--dry-run" in a and "bcs.bank,bcs.cusip" in a and not gold and not mut)
+    for bad in ("python3 sweep.py oracle load-data --layer silver; rm -rf /", "python3 sweep.py oracle load-data --tables a.b | cat",
+                "python3 sweep.py oracle load-data --bogus", "python3 sweep.py vsam load-data --layer silver", "python3 sweep.py oracle load-data --workers",
+                "python3 sweep.py oracle load-data --dry-run=1", "python3 sweep.py oracle load-data --workers 999", "python3 sweep.py oracle load-data --layer 'x y'"):
+        with pytest.raises(ui.ActionError):
+            ui.build("command", {"track": "oracle", "step": "load-data", "text": bad})
+    _, gold, mut, _ = ui.build("command", {"track": "oracle", "step": "load-data", "text": "oracle load-data --layer gold"})
+    assert gold and mut                                     # still needs the typed confirmation on the action endpoint
+
+
+def test_edited_command_on_gold_needs_the_phrase(base):
+    body = {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer gold"}}
+    assert call(base, "/api/action", H, body).status_code == 412
+    ok = call(base, "/api/action", H, {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer silver --dry-run"}})
+    assert ok.status_code == 200
+
+
+def test_monitor_rate_and_eta_samples():
+    ui.MON.update({"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}})
+    t = lambda rows, gb: {"oracle": {"rows_loaded": rows, "gb_loaded": gb, "gb_planned": 100.0}, "vsam": {"error": "x"}}      # noqa: E731
+    ui._mon_sample(t(1000, 10.0), now=1000.0)
+    r = ui._mon_sample(t(4000, 10.0), now=1003.0)
+    assert r == [1000]                                       # 3000 rows in 3 s
+    tr = t(9000, 20.0)
+    r = ui._mon_sample(tr, now=1100.0)
+    assert tr["oracle"]["eta"] is not None                   # 10 GB in ~100 s -> 80 GB left -> an estimate exists
+    assert ui._dur(59) == "59s" and ui._dur(125) == "2m 05s" and ui._dur(3 * 3600 + 7 * 60) == "3h 07m" and ui._dur(90000) == "1d 1h"
+    ui.MON.update({"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}})
+
+
+def test_monitor_demo_has_all_metrics(base):
+    d = get(base, "/api/monitor").json()
+    for k in ("status", "runtime", "rows_loaded", "gb_loaded", "gb_planned", "speed", "eta", "daemon", "pid", "done", "total", "pct"):
+        assert k in d["oracle"], k
+    assert len(d["top"]) == 10 and len(d["rate"]) > 100 and d["now"] and {"track", "pid", "table", "rows", "seconds"} <= set(d["workers"][0])

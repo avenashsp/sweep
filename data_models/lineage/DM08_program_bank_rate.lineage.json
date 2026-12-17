@@ -1,0 +1,111 @@
+{
+ "model": "dm08_program_bank_rate",
+ "note": "Delta upsert on (bank_id, cusip_id): rates of type 1 and 4 joined to cusip group, cusip, bank, the latest days-in-year and the current rate tier.",
+ "documented_from": "DM08_program_bank_rate.py",
+ "also_reads": [
+  "bcs.cusipcusipgroup.cusipgroupid",
+  "bcs.cusipcusipgroup.cusipid",
+  "bcs.rate.cusipgroupid",
+  "bcs.rate.rateid",
+  "bcs.daysinyear.rateid",
+  "bcs.ratetier.rateid",
+  "bcs.ratetier.createddate",
+  "bcs.cusip.bankid",
+  "bcs.bank.bankid"
+ ],
+ "audit_for": [
+  "bcs.program_bank_rate"
+ ],
+ "columns": [
+  {
+   "target": "bcs.program_bank_rate.broker_id",
+   "type": "copy",
+   "sources": [
+    "bcs.bank.brokerid"
+   ],
+   "expr": "b.brokerid"
+  },
+  {
+   "target": "bcs.program_bank_rate.bank_id",
+   "type": "copy",
+   "sources": [
+    "bcs.cusip.bankid"
+   ],
+   "expr": "c.bankid"
+  },
+  {
+   "target": "bcs.program_bank_rate.product_id",
+   "type": "copy",
+   "sources": [
+    "bcs.cusip.productid"
+   ],
+   "expr": "c.productid"
+  },
+  {
+   "target": "bcs.program_bank_rate.cusip_id",
+   "type": "copy",
+   "sources": [
+    "bcs.cusip.cusipid"
+   ],
+   "expr": "c.cusipid"
+  },
+  {
+   "target": "bcs.program_bank_rate.rate_type_id",
+   "type": "copy",
+   "sources": [
+    "bcs.rate.ratetypeid"
+   ],
+   "expr": "rb.ratetypeid (only types 1 and 4)"
+  },
+  {
+   "target": "bcs.program_bank_rate.balance_distribution",
+   "type": "copy",
+   "sources": [
+    "bcs.rate.balancedistribution"
+   ],
+   "expr": "COALESCE(balancedistribution, '')"
+  },
+  {
+   "target": "bcs.program_bank_rate.use_daily_rate",
+   "type": "derived",
+   "sources": [
+    "bcs.rate.usedailyrate"
+   ],
+   "expr": "COALESCE(usedailyrate, 0)"
+  },
+  {
+   "target": "bcs.program_bank_rate.days_in_year",
+   "type": "derived",
+   "sources": [
+    "bcs.daysinyear.daysinyearnumber",
+    "bcs.daysinyear.rateyear"
+   ],
+   "expr": "360 when the latest year's daysinyearnumber = 360, else 0"
+  },
+  {
+   "target": "bcs.program_bank_rate.effective_date",
+   "type": "derived",
+   "sources": [
+    "bcs.ratetier.effectivedate",
+    "bcs.ratetier.expirationdate",
+    "bcs.ratetier.modifieddate"
+   ],
+   "expr": "effectivedate of the rate tier chosen per rateid (open-ended first, then newest modification)"
+  },
+  {
+   "target": "bcs.program_bank_rate.expiration_date",
+   "type": "derived",
+   "sources": [
+    "bcs.ratetier.expirationdate",
+    "bcs.ratetier.modifieddate"
+   ],
+   "expr": "expirationdate of the same chosen rate tier"
+  },
+  {
+   "target": "bcs.program_bank_rate.is_active",
+   "type": "constant",
+   "sources": [],
+   "expr": "true"
+  }
+ ]
+}

@@ -1,0 +1,63 @@
+{
+ "model": "dm04_waterfall_program_bank",
+ "note": "Unrolls the 10 bank cusip columns and the 30 product columns per schema, joins them through <schema>.cusip.agileticsfundnumber and resolves the waterfall through bcs.waterfall (waterfall_code = prdct_cusip).",
+ "documented_from": "DM04_waterfall_program_bank.py",
+ "also_reads": [
+  "<schema>.stg_program_table_bank_rec_v.bank{1-10}_cusip"
+ ],
+ "audit_for": [
+  "bcs.waterfall_program_bank"
+ ],
+ "columns": [
+  {
+   "target": "bcs.waterfall_program_bank.waterfall_id",
+   "type": "key",
+   "sources": [
+    "bcs.waterfall.waterfall_id",
+    "<schema>.stg_product_info_rec_type4_v.prdct_cusip"
+   ],
+   "expr": "wf.waterfall_id where wf.waterfall_code = p.prdct_cusip"
+  },
+  {
+   "target": "bcs.waterfall_program_bank.bank_id",
+   "type": "key",
+   "sources": [
+    "<schema>.cusip.bankid",
+    "<schema>.stg_program_table_bank_rec_v.bank{1-10}_cusip",
+    "<schema>.stg_product_info_rec_type4_v.prdct_agile_fund_no{1-30}"
+   ],
+   "expr": "c.bankid of the cusip whose agileticsfundnumber equals both the bank slot and the product slot"
+  },
+  {
+   "target": "bcs.waterfall_program_bank.priority",
+   "type": "copy",
+   "sources": [
+    "<schema>.stg_product_info_rec_type4_v.prdct_priority{1-30}"
+   ],
+   "expr": "p.priority; post-insert UPDATE sets priority = 0 where allocation_percent > 0"
+  },
+  {
+   "target": "bcs.waterfall_program_bank.allocation_percent",
+   "type": "derived",
+   "sources": [
+    "<schema>.stg_product_info_rec_type4_v.prgbnk_weighted_rate{1-30}"
+   ],
+   "expr": "CASE WHEN weighted_rate > 0 THEN ROUND(weighted_rate * 100, 4) ELSE 0 END"
+  },
+  {
+   "target": "bcs.waterfall_program_bank.primary_indicator",
+   "type": "derived",
+   "sources": [
+    "<schema>.stg_product_info_rec_type4_v.prgbnk_weighted_rate{1-30}",
+    "<schema>.stg_product_info_rec_type4_v.prdct_priority{1-30}"
+   ],
+   "expr": "CASE WHEN weighted_rate = 0 AND priority = 1 THEN 1 ELSE 0 END"
+  },
+  {
+   "target": "bcs.waterfall_program_bank.is_active",
+   "type": "constant",
+   "sources": [],
+   "expr": "true (business default)"
+  }
+ ]
+}

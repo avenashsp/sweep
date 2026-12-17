@@ -1,0 +1,196 @@
+{
+ "model": "dm10_brokerglpair",
+ "note": "General-ledger pairs per Hogan product code from the general-ledger interface staging view; brokers come from the model's hogan_broker_map.csv.",
+ "documented_from": "DM10_brokerglpair.py",
+ "also_reads": [
+  "bcs.broker.brokername"
+ ],
+ "audit_for": [
+  "bcs.brokerglpair"
+ ],
+ "columns": [
+  {
+   "target": "bcs.brokerglpair.brokerid",
+   "type": "derived",
+   "sources": [
+    "hogan_broker_map(csv).broker_name",
+    "bcs.broker.brokername",
+    "bcs.broker.brokerid",
+    "bss00098.stg_genledgeinterface_v.m921_kfund_kproduct"
+   ],
+   "expr": "hogan_broker_map.csv maps the hogan product code to a broker name; brokerid is looked up in bcs.broker by brokername"
+  },
+  {
+   "target": "bcs.brokerglpair.product_id",
+   "type": "constant",
+   "sources": [],
+   "expr": "2"
+  },
+  {
+   "target": "bcs.brokerglpair.hogan_product_code",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_kfund_kproduct"
+   ],
+   "expr": "m921_kfund_kproduct (codes 811, 812, 826, 827, 818, 819)"
+  },
+  {
+   "target": "bcs.brokerglpair.total_number",
+   "type": "derived",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_ktotal"
+   ],
+   "expr": "m921_ktotal::INTEGER::VARCHAR(10) (leading zeros stripped)"
+  },
+  {
+   "target": "bcs.brokerglpair.debit_orgcode",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_gldrorgcd"
+   ],
+   "expr": "m921_gldrorgcd"
+  },
+  {
+   "target": "bcs.brokerglpair.debit_org",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_gldrorg"
+   ],
+   "expr": "m921_gldrorg"
+  },
+  {
+   "target": "bcs.brokerglpair.debit_acctnr",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_gldracct"
+   ],
+   "expr": "m921_gldracct"
+  },
+  {
+   "target": "bcs.brokerglpair.debit_costctr",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_gldrcost"
+   ],
+   "expr": "m921_gldrcost"
+  },
+  {
+   "target": "bcs.brokerglpair.debit_keycd",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_gldrkeycd"
+   ],
+   "expr": "m921_gldrkeycd"
+  },
+  {
+   "target": "bcs.brokerglpair.debit_costcds",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_gldrcostc1"
+   ],
+   "expr": "m921_gldrcostc1"
+  },
+  {
+   "target": "bcs.brokerglpair.debit_trancd",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_gldrtrancd"
+   ],
+   "expr": "m921_gldrtrancd"
+  },
+  {
+   "target": "bcs.brokerglpair.debit_concd",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_gldrconcd"
+   ],
+   "expr": "m921_gldrconcd"
+  },
+  {
+   "target": "bcs.brokerglpair.debit_descr",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_gldrdesc"
+   ],
+   "expr": "m921_gldrdesc"
+  },
+  {
+   "target": "bcs.brokerglpair.credit_orgcode",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_glcrorgcd"
+   ],
+   "expr": "m921_glcrorgcd"
+  },
+  {
+   "target": "bcs.brokerglpair.credit_org",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_glcrorg"
+   ],
+   "expr": "m921_glcrorg"
+  },
+  {
+   "target": "bcs.brokerglpair.credit_acctnr",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_glcracct"
+   ],
+   "expr": "m921_glcracct"
+  },
+  {
+   "target": "bcs.brokerglpair.credit_costctr",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_glcrcost"
+   ],
+   "expr": "m921_glcrcost"
+  },
+  {
+   "target": "bcs.brokerglpair.credit_keycd",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_glcrkeycd"
+   ],
+   "expr": "m921_glcrkeycd"
+  },
+  {
+   "target": "bcs.brokerglpair.credit_costcds",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_glcrcostc1"
+   ],
+   "expr": "m921_glcrcostc1"
+  },
+  {
+   "target": "bcs.brokerglpair.credit_trancd",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_glcrtrancd"
+   ],
+   "expr": "m921_glcrtrancd"
+  },
+  {
+   "target": "bcs.brokerglpair.credit_concd",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_glcrconcd"
+   ],
+   "expr": "m921_glcrconcd"
+  },
+  {
+   "target": "bcs.brokerglpair.credit_descr",
+   "type": "copy",
+   "sources": [
+    "bss00098.stg_genledgeinterface_v.m921_glcrdesc"
+   ],
+   "expr": "m921_glcrdesc"
+  },
+  {
+   "target": "bcs.brokerglpair.is_active",
+   "type": "constant",
+   "sources": [],
+   "expr": "true"
+  }
+ ]
+}

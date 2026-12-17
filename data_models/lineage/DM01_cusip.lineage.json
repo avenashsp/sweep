@@ -1,0 +1,57 @@
+{
+ "model": "dm01_cusip",
+ "note": "Unpivots the 10 bank slots x 5 tier slots of the staging row into child rows (seqid, begin_balance); unmatched cusips get one default tier. The parent <schema>.cusip only gets temporary columns (added, filled, dropped) and is an input.",
+ "documented_from": "DM01_cusip.py",
+ "also_reads": [
+  "<schema>.cusip.cusipname",
+  "<schema>.cusip.agileticsfundnumber",
+  "bcs.stg_mxstbl_rec_v.bnk_{1-10}_cusip",
+  "<schema>.stg_program_table_bank_rec_v.bank{1-10}_fund"
+ ],
+ "audit_for": [
+  "<schema>.cusip_amount_range"
+ ],
+ "columns": [
+  {
+   "target": "<schema>.cusip_amount_range.seqid",
+   "type": "key",
+   "sources": [
+    "<schema>.cusip.seqid"
+   ],
+   "expr": "c.seqid of the cusip row whose match column (bss01001: cusipname, others: agileticsfundnumber) equals the staging bank cusip / fund number"
+  },
+  {
+   "target": "<schema>.cusip_amount_range.begin_balance",
+   "type": "derived",
+   "sources": [
+    "bcs.stg_mxstbl_rec_v.bk{1-10}_beginning_bal_{1-5}",
+    "<schema>.stg_program_table_bank_rec_v.bank{1-10}_beg_bal_{1-5}"
+   ],
+   "expr": "tier beginning balance unnested from the 5 slots of each bank, ::numeric(15,2); bss01001 reads bcs.stg_mxstbl_rec_v, the other schemas their own stg_program_table_bank_rec_v; unmatched cusips: 0.00"
+  },
+  {
+   "target": "<schema>.cusip_amount_range.end_balance",
+   "type": "derived",
+   "sources": [
+    "bcs.stg_mxstbl_rec_v.bk{1-10}_ending_bal_{1-5}",
+    "<schema>.stg_program_table_bank_rec_v.bank{1-10}_ending_bal_{1-5}"
+   ],
+   "expr": "tier ending balance, ::numeric(15,2); duplicates on (seqid, begin_balance) keep the row with an ending balance > 0; unmatched cusips: 9999999999999.99"
+  },
+  {
+   "target": "<schema>.cusip_amount_range.mmda_percentage",
+   "type": "derived",
+   "sources": [
+    "bcs.stg_mxstbl_rec_v.bk{1-10}_personal_percent_{1-5}",
+    "<schema>.stg_program_table_bank_rec_v.bank{1-10}_personal_pct_{1-5}"
+   ],
+   "expr": "tier personal percent, ::numeric(3,0); unmatched cusips: 0"
+  },
+  {
+   "target": "<schema>.cusip_amount_range.is_active",
+   "type": "constant",
+   "sources": [],
+   "expr": "TRUE (business default of a new row)"
+  }
+ ]
+}

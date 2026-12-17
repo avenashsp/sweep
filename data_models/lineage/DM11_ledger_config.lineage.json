@@ -1,0 +1,49 @@
+{
+ "model": "dm11_ledger_config",
+ "note": "Copies the transaction-code staging view into ledger_config of 9 schemas (bcs and the bss schemas).",
+ "documented_from": "DM11_ledger_config.py",
+ "also_reads": [],
+ "audit_for": [
+  "<schema>.ledger_config"
+ ],
+ "columns": [
+  {
+   "target": "<schema>.ledger_config.broker_id",
+   "type": "copy",
+   "sources": [
+    "<schema>.stg_transcodedescptrec_v.m405_korg"
+   ],
+   "expr": "m405_korg cast to the numeric / target type"
+  },
+  {
+   "target": "<schema>.ledger_config.tran_code",
+   "type": "copy",
+   "sources": [
+    "<schema>.stg_transcodedescptrec_v.m405_ktrancd"
+   ],
+   "expr": "m405_ktrancd"
+  },
+  {
+   "target": "<schema>.ledger_config.trans_description",
+   "type": "copy",
+   "sources": [
+    "<schema>.stg_transcodedescptrec_v.m405_divdescr"
+   ],
+   "expr": "m405_divdescr"
+  },
+  {
+   "target": "<schema>.ledger_config.gl_trans_code",
+   "type": "copy",
+   "sources": [
+    "<schema>.stg_transcodedescptrec_v.m405_inttc"
+   ],
+   "expr": "m405_inttc"
+  },
+  {
+   "target": "<schema>.ledger_config.is_active",
+   "type": "constant",
+   "sources": [],
+   "expr": "TRUE (business default)"
+  }
+ ]
+}

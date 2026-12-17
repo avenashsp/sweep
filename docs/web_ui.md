@@ -1,0 +1,95 @@
+# Web UI (`sweep_ui.py`)
+
+One file, Python 3.9+ standard library only (nothing to install). HTML, CSS and JS are inside it. Run it from the repository root:
+
+```bash
+python3 sweep_ui.py                  # http://<this-host-ip>:8000  (listens on 0.0.0.0)
+python3 sweep_ui.py --port 9090      # another port
+python3 sweep_ui.py --host 127.0.0.1 # this host only (then use an SSM / SSH tunnel)
+python3 sweep_ui.py --demo           # sample data, no database, nothing is run
+```
+
+Open `http://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
+
+Screens: Command Center, Pipelines (Oracle / VSAM steps and a MANIFESTS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Chain (delta x layer matrix), Table Explorer, FE Files,
+Data Models (dependency graph), Validate & Reconcile, Reports & DDL, Settings & Check. Dark and light theme (toggle, remembered).
+
+* **Reads:** the `sweep_ctl` tables of each layer database (read-only, credentials from `env/sweep.<layer>.env` like the CLI) and the job registry.
+  A layer that cannot be read shows its error on the page; the rest keeps working.
+* **Actions:** each button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job, so `sweep.py status` / `monitor` see it.
+  Dry run is on by default in the forms.
+* **No login.** Whoever can reach the port can start and stop jobs; the network (security group / VPC) is the access control.
+  Kept: the typed confirmation `PROMOTE GOLD` (enforced by the server, HTTP 412 otherwise) for anything that writes to gold; validated arguments (no shell,
+  no free text); a CSRF header; log / report paths confined to the logs / reports folders; an audit log of every action with the client IP in
+  `logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
+
+The flags per step live in `FLAG_SPEC` inside `sweep_ui.py`; `tests/test_ui.py` checks every flag (and choice list) against the real `sweep.py` parsers, so a renamed flag fails the test.
+
+Tests: `python3 -m pytest tests/test_ui.py`.
+
+## Loads & Deltas, Data Overview, switches and filters
+
+**Loads & Deltas** (sidebar) reads the `sweep_ctl` logs of the chosen layer (default bronze):
+
+| Tab | Shows |
+|---|---|
+| Load log | one row per loaded file (`oracle_load_log` + `vsam_load_log`) or, with the toggle, every attempt (`load_history`) |
+| Load time | load time grouped **by file, by table or by schema**, with totals (files, rows, time, rows/s) and a chart of the 10 slowest |
+| Delta registry | `delta_registry`; a card warns about gaps in a table's delta sequence; click a row to compare that table across the four layers |
+| Runs | `load_audit` |
+| Rejects | rejected rows (reason, source row number, table; **never the row values**) and a summary by reason |
+
+**Data Overview** has two tabs. *Tables in all layers* lists every `schema.table` with estimated rows and size in bronze, silver, gold_backup and gold side by side, filter *missing in a layer*, and a click shows the columns/keys plus an **Exact count** button per layer (estimates come from PostgreSQL statistics and may be stale until ANALYZE). *Control tables* browses `promote_log`, `ddl_history`, `fwd_ddl_log`, `model_run_log`, `object_log`, `schema_version` and the load tables. It is metadata only: there is no preview of table data.
+
+Every table has search, dropdown filters, a date range, click-to-sort headers, a page-size selector and **CSV export** (up to 50,000 rows, the current filter). The Promote matrix, FE Files, Data Models and Jobs tables have a quick text filter. Timestamps are shown as stored (no time-zone conversion).
+
+All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s statement timeout (Exact count: 120 s); filter and sort values are validated against a whitelist and quoted. Database reads are serialised by a lock because the engine switches layers through process-wide settings.
+
+**Switches.** Every on/off option is a sliding switch (Tab to focus, Space to toggle). Green = on. Risky flags change colour when on: `--force-truncate` and `--allow-ddl` red, `--full`, `--reload`, `--fast-bulk` amber. `--dry-run` is on by default and shows green.
+
+## Settings & Check
+
+**Run check** shows the pre-flight result as ticks and lights instead of terminal text: a green tick for SUCCESS / OK / AVAILABLE, amber for warnings and not-configured items, red for failures, grey for information, with totals on top. The environment listing is collapsed. Nothing is printed raw.
+
+**Environment file editor.** Pick the file first (`sweep.env` or one of the `sweep.<layer>.env` files; a file that does not exist yet is created from its `.sample`), then click **✎ Edit**: until then every value is read-only. Every setting of the engine's `ENV_REGISTRY` plus the database and AWS/S3 settings has its own field (switch, drop-down, number or text, with its description and default), and any other variable already in the file is listed under *Other variables in this file*. Changed rows are highlighted, **Save** lists the changes for confirmation, **↺ unset** comments a line out (the default applies again).
+
+- Passwords and tokens are never sent to the browser; leave the field empty to keep the stored value.
+- Values are validated (numbers, choices, `s3://` buckets, port range); a value mixing quote characters is refused.
+- A timestamped backup `<file>.bak.<time>` is written before every save (the newest 30 are kept); the file is replaced atomically and keeps its permissions (new files: 600). A file changed by someone else since you opened it is refused (409).
+- Saving `sweep.env` also updates the UI process, because jobs the UI starts inherit its environment; jobs already running keep their old values. Layer files are read by a job when it runs with that layer.
+- The audit log records the file and the variable **names**, never the values. As the UI has no login, anyone who can reach the port can edit these files.
+
+## Layout, Pipelines, Promote, pre-flight pop-up and lineage
+
+- **☰** (top left) collapses the sidebar to icons and back; the choice is remembered. On a narrow window the menu slides in over the page.
+- **Pipelines** opens on step 1 of the chosen track. Run step / Run all steps are at the top right of the options card. Options are split in two columns: *Switches* and *Values*; the flag is printed under the topic. `--owners` is an alias of `--schemas` and is not shown.
+- **Promote & Chain**: the left panel holds the dry-run buttons, the right panel the buttons that write. Gold needs the typed confirmation as before.
+- **Settings & Check**: *Run check* opens a pop-up with the ticks and lights (Esc or Close to leave, Re-run to repeat).
+- **Data Models**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). The **Lineage** tab adds source, S3, bronze, silver, model output, gold backup and gold for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
+
+## Column lineage and name suggestions
+
+- **Column lineage** (Data Models → *Column lineage*): choose a table, a direction and, if you want, part of a column name. The graph shows where each column comes from and what it feeds (hover = highlight, click = focus); the table below lists type, source columns, rule and model. *Check against database* compares the mapped columns with `information_schema` in silver (tables written as `<schema>.name` need a schema typed in the Schema box) and marks missing ones. A model without a file shows *no column mapping yet*.
+- The mapping is **documented, not computed**: `data_models/lineage/<model file name>.lineage.json`, one per model, written from reading the scripts. Format: `{"model", "note", "audit_for": [tables], "columns": [{"target": "<schema>.table.col", "type": "key|copy|derived|constant|audit", "sources": ["schema.table.col", ...], "expr": "rule"}]}`. `<schema>` stands for every schema the model handles; `col{1-10}` stands for a numbered series. `audit_for` adds the six audit columns (createdby, createddate, modifiedby, modifieddate, createddate_m, createdby_m). Edit the file when a model changes; `tests/test_ui.py` checks every file against the model's declared inputs and outputs.
+- **Name suggestions**: table and schema text fields show matches as you type (contains, case-insensitive, 12 at most; ↑ ↓ Enter / Tab to accept, Esc to close; in comma lists only the part after the last comma is completed). Sources: the Oracle SQL dump (`track_oracle/inputs/oracle_master_ddl.sql`, or the first `*.sql / *.ddl / *.txt` there; `CREATE TABLE owner.table` and `-- CONNECT "OWNER"` lines) and the VSAM mapping sheet (`VSAM_MASTER_MAPPING`, default `track_vsam/inputs/vsam_master_mapping.xlsx`; sheets `schema_mapping` and `copybook_mapping`, read without any library). Inactive VSAM schemas are greyed. If a file is missing the list says so; *↻ refresh* re-reads the files.
+
+## Pipelines logs, manifests, Reports & DDL (8.08)
+
+- **Logs are on the Pipelines page** (the separate Logs & Jobs page is gone; `#logs` redirects). Below the options: the job list (stop button, filter) and the log of the selected job. Starting a step opens its log. The viewer has **no line limit**: it loads the last 1 MB, *Earlier* adds 1 MB at a time, *Whole file* loads everything, *follow the end* keeps it live, the search box shows only matching lines, *download* gets the file. The server hands out 1 MB chunks (8 MB at most per request), so a multi-GB log does not freeze the page.
+- **Manifests tab** on Pipelines: `layers init-manifests` (`--force`), `scan-models`, `accept-drafts` (`--layers`, `--dry-run`), `sync-manifests` (`--layer`, `--all-layers`). They only write `layers/*.csv`, so no typed gold confirmation.
+- **Option order**: layer, object stage, schemas, tables, workers, exclude tables, S3 file, S3 file name first, then the rest alphabetically. Text / number / drop-down fields are on the left, switches on the right.
+- **Reports & DDL** page (read-only): reports (`reports/`, `track_oracle/reports`, `track_vsam/reports`; `.xlsx` shown as sheets, 500 rows per page), pre-load DDL (`track_oracle/outputs/pre_load/<layer>`, `track_vsam/outputs/gen_ddl/<layer>`), post-load DDL (`track_oracle/outputs/post_load/<layer>`) and forward DDL (`fwd_ddl/`). Filter by type, track, layer and file name; open a file in the chunked viewer; download. Only files under those folders can be opened.
+- **Settings & Check**: variables that are commented out or not set are folded into *More options* inside each section (open automatically while you search).
+
+## Tables, steps, jobs tab, editable command (8.09)
+
+- **Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card, so nothing sticks out of the page (this fixes the Loads & Deltas load log).
+- **Pipelines**: the steps stay in a row at the top; the selected step is green. **JOBS & LOGS** is a tab of the page (with the number of running jobs). Jobs are shown 20 at a time (rows per page 10 / 20 / 50 / 100, Prev / Next, filter). Click a job to open its log in a pop-up with the search box, follow the end, Earlier, Whole file and a Download button at the bottom centre. After you start a step the page switches to this tab and highlights the new job.
+- **Edit the command**: *Edit* in the command box turns it into a text field; *Run step* then runs exactly that text. No shell is used: the text must start with `python3 sweep.py <track> <step>` of the selected step, every flag has to be a flag of that step and every value is validated like the form's values. Anything else is refused with a message. `--layer gold` still asks for the typed confirmation.
+
+## Live Monitor, jobs tab layout, Reports & DDL pop-up (8.10)
+
+- **Live Monitor** order: Oracle and VSAM track cards (status, progress, files loaded / planned, rows committed, volume loaded / planned, average speed, runtime, estimated time left, daemon and PID), then the 10 newest completed loads, then the rows-per-second graph, then the active workers (track, PID, table / file, volume, rows, seconds, rows per second, progress). The header shows the server time and the last page refresh.
+- The **rows-per-second** series is sampled by the UI server from the change of committed rows between two refreshes (a point every ~3 s while the page is open, the last 200 kept in memory; it restarts empty after a UI restart). The **estimated time left** is the remaining volume divided by the volume loaded in the sampled window; it needs a few minutes of samples and is only an estimate.
+- **JOBS & LOGS** tab: the search box is large at the top left; rows per page, page number and Prev / Next are at the top right.
+- **Reports & DDL**: a file opens in a pop-up card (SQL, text, CSV, JSON and Excel sheets alike) with a Download button at the bottom centre. The download in Validate & Reconcile is a button too.

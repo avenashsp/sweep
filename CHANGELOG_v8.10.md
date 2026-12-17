@@ -9,6 +9,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.10] - 2026-12-17
+
+### Changed (web UI)
+- **Live Monitor**: new order (track cards, 10 recently completed, rows-per-second graph, active workers) and all monitor metrics are shown (status, progress, files, rows committed, volume, average speed, runtime, estimated time left, daemon / PID, server time); the rows-per-second graph is now filled from samples taken by the UI.
+- **Pipelines → JOBS & LOGS**: large search box at the top left; rows, page number and page buttons at the top right.
+- **Reports & DDL**: files open in a pop-up card; download buttons (here and in Validate & Reconcile) are real buttons.
+
+## [8.09] - 2026-12-17
+
+### Changed (web UI)
+- **Tables**: no word wrap anywhere; click a cut-off cell to read its full content in a small box; wide tables scroll inside their card (Loads & Deltas load log no longer overflows).
+- **Pipelines**: the selected step is green; JOBS & LOGS is a tab (running count, 20 jobs per page with a rows dropdown and paging); a job's log opens in a pop-up with a centred Download button; the command can be edited and run (validated, no shell).
+
+## [8.08] - 2026-12-17
+
+### Added (web UI)
+- **Manifests**: a MANIFESTS tab on Pipelines for `layers init-manifests`, `scan-models`, `accept-drafts` and `sync-manifests`.
+- **Reports & DDL** page: reports (xlsx as sheets, text files) and the generated pre-load, post-load and forward DDL, with filters, a chunked viewer and download (read-only, confined to the output folders).
+- **Logs on the Pipelines page** with no line limit (chunked, earlier / whole file, follow, search, download); the Logs & Jobs page is removed.
+
+### Changed (web UI)
+- **Pipelines**: the command is shown at the top; text boxes on the left, switches on the right; layer, object stage, schemas, tables, workers, exclude tables, S3 file and S3 file name come first, the rest alphabetically.
+- **Settings & Check**: commented-out / unset variables are folded into *More options* per section.
+
+## [8.07] - 2026-12-17
+
+### Added (web UI)
+- **Pipelines**: the "Advanced options" fold-out is gone; every flag of a step is shown, alphabetically, with switches and values kept in separate columns.
+- **Column lineage** (Data Models → *Column lineage*): pick a table, a direction (upstream / downstream / both) and optionally a column name; an interactive graph (hover highlights, click focuses) and a mapping table show, for each column, its type (key / copy / derived / constant / audit), the source columns and the rule. *Check against database* flags mapped columns that do not exist in silver. From the table lineage, *Show column lineage* jumps to the selected table. The mapping is documented from the model scripts in `data_models/lineage/<model>.lineage.json` (one file per model; a test checks them against each model's declared inputs and outputs). Nothing changes in the models themselves.
+- **Name suggestions**: typing in any table / schema field (Pipelines `--tables`, `--exclude-tables`, `--schemas`, Loads & Deltas and Data Overview filters, Table Explorer and Data Overview search, column-lineage schema) shows matching names with an Oracle / VSAM badge (inactive VSAM schemas greyed); names come from the Oracle SQL dump and the VSAM mapping sheet (`/api/names`, read with the standard library, cached by file time, *refresh* button).
+
+## [8.06] - 2026-12-17
+
+### Changed (web UI)
+- **Sidebar**: a hamburger button collapses it to an icon strip (remembered per browser); on narrow screens it slides in and out.
+- **Pipelines**: the first step is selected by default in both tracks; Run step / Run all steps are at the top right of the options; options are in two columns (switches on one side, text / number / drop-down fields on the other) with the flag name under the topic; the `--owners` alias is no longer listed next to `--schemas`.
+- **Promote & Chain**: dry-run buttons and real-run buttons are in two separate panels, each button is a plain *Dry-run* / *Promote* / *Run* next to a topic name; the gold hop has the same style as the others (the typed `PROMOTE GOLD` confirmation is unchanged).
+- **Settings & Check**: the pre-flight check opens in a pop-up (with Re-run and Close).
+- **Data Models**: the dependency graph is interactive (hover highlights everything related, click focuses on one table or model like an ERD, with its columns below) and a new **Lineage** tab shows source → S3 → bronze → silver → model → output → gold backup → gold with row counts.
+
+## [8.05] - 2026-12-16
+
+### Added
+- **Settings & Check in the web UI**: the pre-flight check is drawn as ticks / lights (no terminal text), and every variable of the env files can be edited after choosing the file and clicking Edit (validated, secrets masked, timestamped backup, atomic write, audit of names only).
+- **Web UI (`sweep_ui.py`)**: one file, Python standard library only, no login. Run `python3 sweep_ui.py` (or `--demo` for sample data without a database); see `docs/web_ui.md`.
+  - Command Center, Pipelines (only the flags each step accepts; the rest under Advanced), Live Monitor, Promote & Chain, Table Explorer, FE Files, Data Models, Validate & Reconcile, Logs & Jobs, Settings & Check.
+  - **Loads & Deltas**: load log, load time by file / table / schema, delta registry with gap check and per-layer compare, runs, rejects (never the row values).
+  - **Data Overview**: schema.table with estimated rows and size in all four layers side by side, exact count on demand, and a browser for the control tables. Metadata only.
+  - Search, filters, date range, sort, paging and CSV export (up to 50,000 rows) on the data tabs; quick filters on the Promote matrix, FE Files, Data Models and Jobs.
+  - Green sliding switches instead of checkboxes; risky flags are amber / red when on.
+  - Safeguards kept: typed `PROMOTE GOLD` confirmation for non-dry-run actions on gold, whitelisted commands (never a shell), CSRF header, audit log `logs/ui_audit.jsonl`, read-only SELECTs with a statement timeout.
+
 ## [8.04] - 2026-12-15
 
 ### Fixed
