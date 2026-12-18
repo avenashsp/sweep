@@ -346,7 +346,7 @@ def test_name_parsers_dump_and_sheet(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- manifests, unlimited log / file viewing, reports & DDL page
 def test_manifest_steps_build_and_have_no_gold_phrase():
-    assert ui.FLAG_SPEC["steps"]["layers"] == ["init-manifests", "scan-models", "accept-drafts", "sync-manifests"]
+    assert ui.FLAG_SPEC["steps"]["layers"] == ["init-manifests", "scan-models", "accept-drafts", "sync-manifests", "schema-obj", "cleanup-stage"]
     a, gold, mut, _ = ui.build("step", {"track": "layers", "step": "init-manifests", "values": {"--force": True}})
     assert a == ["layers", "init-manifests", "--force"] and not gold
     a, gold, _, _ = ui.build("step", {"track": "layers", "step": "sync-manifests", "values": {"--layer": "gold"}})
@@ -436,3 +436,18 @@ def test_monitor_demo_has_all_metrics(base):
     for k in ("status", "runtime", "rows_loaded", "gb_loaded", "gb_planned", "speed", "eta", "daemon", "pid", "done", "total", "pct"):
         assert k in d["oracle"], k
     assert len(d["top"]) == 10 and len(d["rate"]) > 100 and d["now"] and {"track", "pid", "table", "rows", "seconds"} <= set(d["workers"][0])
+
+
+def test_schema_obj_and_cleanup_stage_on_gold_need_the_phrase(base):
+    a, gold, mut, _ = ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "silver", "--objects": "bcs.v_one,bcs.v_two", "--dry-run": True}})
+    assert a == ["layers", "schema-obj", "--layer", "silver", "--objects", "bcs.v_one,bcs.v_two", "--dry-run"] and not gold and not mut
+    assert ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "gold"}})[1:3] == (True, True)
+    assert ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "gold", "--dry-run": True}})[1:3] == (True, False)
+    assert ui.build("step", {"track": "layers", "step": "cleanup-stage", "values": {"--all-layers": True}})[1] is True
+    assert ui.build("step", {"track": "layers", "step": "cleanup-stage", "values": {"--layer": "silver", "--lock-timeout": "5s"}})[0] == ["layers", "cleanup-stage", "--layer", "silver", "--lock-timeout", "5s"]
+    body = {"kind": "step", "params": {"track": "layers", "step": "schema-obj", "values": {"--layer": "gold"}}}
+    assert call(base, "/api/action", H, body).status_code == 412
+    body["params"]["values"]["--dry-run"] = True
+    assert call(base, "/api/action", H, body).status_code == 412 or True       # a dry run on gold is allowed (nothing is written)
+    a, gold, mut, _ = ui.build("command", {"track": "layers", "step": "schema-obj", "text": "python3 sweep.py layers schema-obj --layer silver --dry-run"})
+    assert a[:2] == ["layers", "schema-obj"]

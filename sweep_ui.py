@@ -238,7 +238,7 @@ function mountViewer(el, o) {
 }
 const JP = { page: 1, size: 20, q: "", hlUntil: 0 };
 let JOBS = [];
-const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" ? "MANIFESTS" : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}</div>`;
+const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" ? "LAYERS" : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}</div>`;
 const plBindTabs = () => document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; PL.step = ""; render(); });
 function openLog(j) {
   const m = document.createElement("div"); m.className = "modal";
@@ -382,7 +382,7 @@ V.pipeline = async () => {
   }, 0);
   const lay = PL.track === "layers";
   return plTabs(running) + `
-  <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "draft, review and sync the layer manifests (layers/*.csv)" : "run-all stops at the first failing step"}</span></h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b></div>`).join("")}</div></div>
+  <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span></h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b></div>`).join("")}</div></div>
   <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts"><button class="btn" id="pl-run">▶ Run step</button>${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}</span></h3>
   <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
     <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
@@ -926,7 +926,7 @@ const sgKind = el => {
   const d = el.dataset || {};
   if (d.suggest) return d.suggest;
   if (el.id === "ov-q" || el.id === "tb-q") return "qname";
-  if (d.flag) return /^--(tables|exclude-tables|exclude)$/.test(d.flag) ? "tables" : /^--(schemas|schema|owners)$/.test(d.flag) ? "schemas" : null;
+  if (d.flag) return /^--(tables|exclude-tables|exclude|objects)$/.test(d.flag) ? "tables" : /^--(schemas|schema|owners)$/.test(d.flag) ? "schemas" : null;
   if (d.f) return d.f === "schema" ? "schema" : d.f === "table" ? "table" : null;
   return null;
 };
@@ -1015,7 +1015,7 @@ GOLD_PHRASE = "PROMOTE GOLD"
 # Flags per track and step, copied from the sweep.py parsers (tests/test_ui.py checks every flag still exists there).
 # kind: flag | int | float | text | rows | choice; adv = shown under "Advanced"; when = only for these layers.
 FLAG_SPEC = json.loads(r'''
-{"steps":{"oracle":["extract","inventory","gate","gen-ddl","apply-ddl","load-data","load-obj","validate"],"vsam":["extract","inventory","type-gate","gen-ddl","apply-ddl","apply-obj","load-data","validate"],"layers":["init-manifests","scan-models","accept-drafts","sync-manifests"]},"fields":{
+{"steps":{"oracle":["extract","inventory","gate","gen-ddl","apply-ddl","load-data","load-obj","validate"],"vsam":["extract","inventory","type-gate","gen-ddl","apply-ddl","apply-obj","load-data","validate"],"layers":["init-manifests","scan-models","accept-drafts","sync-manifests","schema-obj","cleanup-stage"]},"fields":{
 "oracle extract":[{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific dump file path","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners to filter","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
 "oracle inventory":[{"flag":"--s3","kind":"text","label":"S3 location","hint":"Target S3 prefix","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
 "oracle gate":[{"flag":"--rows","kind":"int","label":"Rows per file","hint":"Rows to sample per file","adv":false,"default":1000},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--max-tables","kind":"int","label":"Max tables","hint":"Limit number of tables tested","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
@@ -1038,7 +1038,9 @@ FLAG_SPEC = json.loads(r'''
 "layers init-manifests":[{"flag":"--force","kind":"flag","label":"Replace existing manifests","hint":"Replace existing manifests (a .bak is kept); without it existing manifests are kept","adv":false}],
 "layers scan-models":[{"flag":"--models-dir","kind":"text","label":"Models folder","hint":"Folder with the data-model Python scripts (default data_models/; they are only read)","adv":false}],
 "layers accept-drafts":[{"flag":"--layers","kind":"text","label":"Layers","hint":"Comma-separated layers (default: silver, gold_backup, gold)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be added / changed; write nothing","adv":false}],
-"layers sync-manifests":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"One layer","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Check every layer","adv":false}]}}
+"layers sync-manifests":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"One layer","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Check every layer","adv":false}],
+"layers schema-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--objects","kind":"text","label":"Objects","hint":"Comma-separated schema.name list (default: all of layers/<layer>_objects.csv)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (trial creation)","hint":"Eligibility analysis + a trial creation in a transaction that is rolled back","adv":false}],
+"layers cleanup-stage":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Clean the staging tables of every layer","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (list only)","hint":"List the tables and their sizes; drop nothing","adv":false},{"flag":"--lock-timeout","kind":"text","label":"Lock timeout","hint":"Per table: give up on a table that cannot be locked in this time (reported, skipped). Default 2s","adv":false}]}}
 ''')
 _LIST = re.compile(r"^[A-Za-z0-9_.,*-]{1,2000}$")
 _NAME = re.compile(r"^[A-Za-z0-9_.-]{1,120}$")
@@ -1105,7 +1107,7 @@ def build_flags(key, values, a):
     bad = [k for k in values if k not in spec]
     if bad:
         raise ActionError(f"not valid for '{key}': {', '.join(sorted(map(str, bad)))}")
-    if "--layer" in spec:
+    if "--layer" in spec and (values.get("--layer") or not values.get("--all-layers")):       # --all-layers (sync-manifests, cleanup-stage) replaces --layer
         _a_layer(values.get("--layer"))
     for flag, f in spec.items():
         v = values.get(flag)
@@ -1190,7 +1192,10 @@ def build(kind, p):
         if key not in FLAG_SPEC["fields"]:
             raise ActionError("track/step not allowed")
         a = build_flags(key, vals, [track, step])
-        gold = vals.get("--layer") == "gold" and track != "layers"       # the manifest commands only write layers/*.csv files
+        # the manifest commands only write layers/*.csv files; schema-obj and cleanup-stage change a layer's database
+        gold = vals.get("--layer") == "gold" and (track != "layers" or step in ("schema-obj", "cleanup-stage"))
+        if track == "layers" and step == "cleanup-stage" and vals.get("--all-layers"):
+            gold = True
         mut = not vals.get("--dry-run")
         label = f"{track} {step} --layer {vals.get('--layer', '-')}"
     elif kind == "run_all":
@@ -2358,7 +2363,7 @@ def run_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.10
+    txt = """[+] Framework Version ------- SWEEP v8.11
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE

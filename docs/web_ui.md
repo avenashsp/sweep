@@ -11,7 +11,7 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 
 Open `http://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
 
-Screens: Command Center, Pipelines (Oracle / VSAM steps and a MANIFESTS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Chain (delta x layer matrix), Table Explorer, FE Files,
+Screens: Command Center, Pipelines (Oracle / VSAM steps and a LAYERS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Chain (delta x layer matrix), Table Explorer, FE Files,
 Data Models (dependency graph), Validate & Reconcile, Reports & DDL, Settings & Check. Dark and light theme (toggle, remembered).
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, credentials from `env/sweep.<layer>.env` like the CLI) and the job registry.
@@ -93,3 +93,7 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 - The **rows-per-second** series is sampled by the UI server from the change of committed rows between two refreshes (a point every ~3 s while the page is open, the last 200 kept in memory; it restarts empty after a UI restart). The **estimated time left** is the remaining volume divided by the volume loaded in the sampled window; it needs a few minutes of samples and is only an estimate.
 - **JOBS & LOGS** tab: the search box is large at the top left; rows per page, page number and Prev / Next are at the top right.
 - **Reports & DDL**: a file opens in a pop-up card (SQL, text, CSV, JSON and Excel sheets alike) with a Download button at the bottom centre. The download in Validate & Reconcile is a button too.
+
+## LAYERS tab: schema-obj and cleanup-stage (8.11)
+
+The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps: `init-manifests`, `scan-models`, `accept-drafts`, `sync-manifests`, **`schema-obj`** (creates the schema-level objects of `layers/<layer>_objects.csv` in a layer: types, sequences, functions, procedures, views, materialized views; flags `--layer`, `--objects`, `--dry-run`) and **`cleanup-stage`** (drops leftover `sweep_stage` staging tables after a failed or killed load / promote; flags `--layer`, `--all-layers`, `--dry-run`, `--lock-timeout`). Dry run is on by default. A real run of `schema-obj` or `cleanup-stage` on `gold` (or `--all-layers`) asks for the typed `PROMOTE GOLD`; the manifest steps only write `layers/*.csv` and do not.
