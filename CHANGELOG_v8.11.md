@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.11] - 2026-12-18
+
+### Added (web UI)
+- **LAYERS tab** (formerly MANIFESTS) on Pipelines: new steps `schema-obj` (apply the schema-level objects of a layer) and `cleanup-stage` (drop leftover staging tables), with dry run on by default and the typed gold confirmation for real runs on gold.
+
 ## [8.10] - 2026-12-17
 
 ### Changed (web UI)
