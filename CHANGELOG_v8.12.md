@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.12] - 2026-12-18
+
+### Added
+- **End-to-end guide** (`docs/end_to_end_guide.md`): Day 1 and Day 2 runbooks, manifests, FE DDL, data models, promote, gold_backup / gold handling, troubleshooting, flag cheat sheet and the web UI.
+
+### Changed
+- Release that merges the data-model branch (DM01-DM11, 8.03; Oracle XMLTYPE quote repair, 8.04) with the web UI line (8.05-8.11) into main. No behaviour change beyond those entries.
+
 ## [8.11] - 2026-12-18
 
 ### Added (web UI)
