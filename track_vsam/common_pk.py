@@ -1,5 +1,5 @@
 """
-track_vsam/common_pk.py - the primary key rules of VSAM Step 06 (apply-obj).
+track_vsam/common_pk.py - the primary key rules of VSAM Step 06 (load-obj).
 
 Step 04 only PLANS the keys (a `pk` fragment per table: ALTER TABLE ... ADD CONSTRAINT pk_<table> PRIMARY KEY (...)); the key comes from the
 korg_overrides sheet (wins) or from the `pkey` column of the copybook_mapping sheet. Step 05 creates the tables only. Step 06 creates the keys, for the

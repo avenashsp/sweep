@@ -110,7 +110,7 @@ python3 sweep.py promote --purge [--dry-run]
 * **Model outputs** (`track=model_output`): the data models of `data_models/` run in silver (`python3 sweep.py models run`, see [data_models.md](data_models.md)); then `promote --from silver --to gold_backup`, then `--to gold`. Upsert on the primary key of the **changed rows only** (`IS DISTINCT FROM`); never a replace or truncate. **`promote --from silver` refuses a model output** whose model has no SUCCESS newer than its latest silver input delta (`--ignore-model-status` overrides).
 * **`--status`** prints the delta x layer matrix (`SUCCESS` / `FAILED` / `PENDING` / `BLOCKED`). **`--purge`** removes delta tables once **every** later layer applied them plus `SWEEP_DELTA_RETENTION_DAYS` (default 14); the registry rows stay.
 * **`--full`** copies the whole source table (baseline or resynchronization) instead of the deltas.
-* **FE files and promote:** FE files run in silver (never in bronze) and move on with `fwd-ddl promote`. A hop silver -> gold_backup / gold_backup -> gold is refused while the target layer has pending FE files that the source layer already applied (`python3 sweep.py fwd-ddl promote --from L --to L` first; `--ignore-pending-fwd` overrides). **bronze -> silver applies the FE rules of silver** (`ignore-column`, `rename-column`, `default-column`, `skip-table`) while it stages the bronze delta; a bronze column that is missing in silver and has no rule is still schema drift. See [fwd_ddl.md](fwd_ddl.md).
+* **FE files and promote:** FE files run in silver (never in bronze) and move on with `fe-ddl promote`. A hop silver -> gold_backup / gold_backup -> gold is refused while the target layer has pending FE files that the source layer already applied (`python3 sweep.py fe-ddl promote --from L --to L` first; `--ignore-pending-fe` overrides). **bronze -> silver applies the FE rules of silver** (`ignore-column`, `rename-column`, `default-column`, `skip-table`) while it stages the bronze delta; a bronze column that is missing in silver and has no rule is still schema drift. See [fe_ddl.md](fe_ddl.md).
 * **`sweep_ctl.load_history`:** every load attempt - an S3 file (Oracle / VSAM Step 07) or a promote hop - is one append-only row (run id, track, layer, source, uri, table, SUCCESS / FAILED, rows read / inserted / updated / unchanged / rejected / duplicates, `rows_before` on the first row of a table = its ledger baseline, S3 metadata), written **inside the load transaction**; a failed attempt gets a FAILED row of its own.
 
 ### Gold safeguards (gold is live)
@@ -132,8 +132,8 @@ python3 sweep.py chain [--until bronze|silver|models|gold_backup|gold] [--skip-m
 The order of a Day-2 run, **stopping at the first failure**:
 
 ```
-load bronze from S3 (raw, no FE files) -> promote bronze -> silver -> fwd-ddl apply (silver) -> RUN THE DATA MODELS in silver
-  -> fwd-ddl promote + promote (gold_backup: deltas and model outputs together) -> fwd-ddl promote + promote (gold)
+load bronze from S3 (raw, no FE files) -> promote bronze -> silver -> fe-ddl apply (silver) -> RUN THE DATA MODELS in silver
+  -> fe-ddl promote + promote (gold_backup: deltas and model outputs together) -> fe-ddl promote + promote (gold)
 ```
 
 It never goes past silver while silver has pending FE files. `--until models` stops after the models so the result can be reviewed; `--until gold_backup` before gold. `--skip-models` promotes without running the models. A failed model stops the chain: nothing is promoted to gold_backup. FE files for gold_backup / gold are applied only with `--allow-ddl`.
@@ -144,7 +144,7 @@ It never goes past silver while silver has pending FE files. `--until models` st
 python3 sweep.py migrate [--layer X | --all-layers] [--dry-run]
 ```
 
-Applies versioned, idempotent, transactional migrations and records them in `sweep_ctl.schema_version` (version, name, applied_at, applied_by); `--all-layers` runs in chain order. **Migration 1** creates `oracle_load_log` (PK `uri`) and `vsam_load_log` (PK `uri, target_schema` - the real URI, no more `<uri>#<schema>`), copies the rows of the old `sweep_ctl.load_log` (`uri LIKE '%#%'` = VSAM, split at the last `#`; others = Oracle) and renames the old table to `load_log_legacy` (never dropped), adds the `s3_*` columns, adds `track` to `load_rejects` and `load_audit`, and creates `delta_registry`, `promote_log`, `schema_version` and the `sweep_delta` schema. Step 06 and `promote` refuse to run on a database that is not migrated. **Migration 2** (6.0.0) adds `fwd_ddl_log` / `fwd_ddl_changes` / `fwd_ddl_rules`, `load_history` and `model_run_log`. **Migration 3** (6.3.0) adds `sweep_ctl.fn_audit_cols()` (the audit trigger function), `sweep_ctl.model_ddl_history`, the DDL capture event trigger `sweep_capture_ddl` and `model_run_log.ddl_capture`; creating the event trigger needs `rds_superuser` on Aurora (without it the migration continues with a notice and `models run` refuses to start). The `sweep_meta.sql` files create the same objects for a fresh install.
+Applies versioned, idempotent, transactional migrations and records them in `sweep_ctl.schema_version` (version, name, applied_at, applied_by); `--all-layers` runs in chain order. **Migration 1** creates `oracle_load_log` (PK `uri`) and `vsam_load_log` (PK `uri, target_schema` - the real URI, no more `<uri>#<schema>`), copies the rows of the old `sweep_ctl.load_log` (`uri LIKE '%#%'` = VSAM, split at the last `#`; others = Oracle) and renames the old table to `load_log_legacy` (never dropped), adds the `s3_*` columns, adds `track` to `load_rejects` and `load_audit`, and creates `delta_registry`, `promote_log`, `schema_version` and the `sweep_delta` schema. Step 06 and `promote` refuse to run on a database that is not migrated. **Migration 2** (6.0.0) adds `fe_ddl_log` / `fe_ddl_changes` / `fe_ddl_rules`, `load_history` and `model_run_log`. **Migration 3** (6.3.0) adds `sweep_ctl.fn_audit_cols()` (the audit trigger function), `sweep_ctl.model_ddl_history`, the DDL capture event trigger `sweep_capture_ddl` and `model_run_log.ddl_capture`; creating the event trigger needs `rds_superuser` on Aurora (without it the migration continues with a notice and `models run` refuses to start). The `sweep_meta.sql` files create the same objects for a fresh install.
 
 **Migration 5 (7.1.0)** creates the schema `sweep_stage` (the UNLOGGED staging tables of big loads and promotes, see "Staging of big files and big promotes") and redefines the DDL event functions so that they skip it.
 
@@ -185,7 +185,7 @@ One row per object a run looked at, whatever the outcome (`APPLIED`, `FAILED`, `
 | Level | Written by | `track` | `stage` | `object_type` |
 |---|---|---|---|---|
 | Table level | Oracle Step 07 (`oracle load-obj`) | `oracle` | `pk` / `alter` / `index` / `fk` / `validate` / `triggers` | `PK`, `UNIQUE`, `CHECK`, `ALTER`, `INDEX`, `FK`, `FK_VALIDATE`, `TRIGGER` ... |
-| Table level | VSAM Step 06 (`vsam apply-obj`, primary keys) | `vsam` | `pk` | `PK` |
+| Table level | VSAM Step 06 (`vsam load-obj`, primary keys) | `vsam` | `pk` | `PK` |
 | Schema level | `layers schema-obj` (and the chain) | `layer` | `schema` | `type`, `sequence`, `function`, `procedure`, `view`, `materialized_view` |
 
 Columns: `layer, object_type, schema_name, name, status, message, ddl_sha, applied_at, track, table_schema, table_name, run_id, stage, duration_sec`. `applied_at` is `timestamp without time zone` (session-local time).

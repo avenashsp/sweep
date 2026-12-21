@@ -15,7 +15,7 @@ pytestmark = pytest.mark.integration
 
 def _rule(rule, table, col=None, new=None, expr=None, schema="oo"):
     q = lambda v: "NULL" if v is None else "'" + v.replace("'", "''") + "'"
-    c.run_psql(f"INSERT INTO sweep_ctl.fwd_ddl_rules (file_name, rule, schema_name, table_name, column_name, new_name, expression) VALUES "
+    c.run_psql(f"INSERT INTO sweep_ctl.fe_ddl_rules (file_name, rule, schema_name, table_name, column_name, new_name, expression) VALUES "
                f"('FE1_t.sql', {q(rule)}, {q(schema)}, {q(table)}, {q(col)}, {q(new)}, {q(expr)})")
 
 
@@ -56,7 +56,7 @@ def test_unknown_file_column_still_fails_and_names_the_column_and_the_pragmas(lo
     msgs = grab(o6.logger)
     assert load("t", "id,v,old\n1,a,x\n") is False
     text = " ".join(msgs)
-    assert "not found in table: old" in text and "ignore-column" in text and "docs/fwd_ddl.md" in text
+    assert "not found in table: old" in text and "ignore-column" in text and "docs/fe_ddl.md" in text
     assert q1("SELECT count(*) FROM oo.t") == "0"
 
 

@@ -335,7 +335,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     alternate-key handling, the upsert and - for the first chunk - the delta capture set-up. `ci` is the chunk number: counters get
     the suffix `|ci` (`raw|3`, `inserted|3` ...) and are SUMMED by everything that reads them; _raw and _stg are emptied so the next
     chunk starts clean. ci=None is the single pass (counters without suffix). header_cols are TABLE columns; col_map {table column:
-    file column} and defaults {table column: SQL expression} come from the FE rules (sweep_fwd_rules).
+    file column} and defaults {table column: SQL expression} come from the FE rules (sweep_fe_rules).
     capture {run_id, layer, full, uris, downstream}: the applied rows go to the delta table - ONE registry entry and ONE sequence number
     per file (set up in the first chunk, registered by the epilogue); `row_base` keeps the delta's _row_no increasing across chunks.
     diag (chunked Step 06 loads): progress NOTICEs - the duration of every step and the plan of every alternate-key probe (see MARK_SQL).
@@ -481,7 +481,7 @@ def build_staged_script(schema, table, header_cols, stream_cmd, meta, plan, trig
       audit          sweep_audit tag of a loader ('dcc_migration') or 'copy' (promote: the six audit columns travel as data)
       stage          StageNames: TEMP staging tables (default, byte-identical to before) or UNLOGGED tables in sweep_stage (cluster volume)
       raw_cols       the columns of the FILE in file order (raw staging); col_map {table column: file column} and defaults
-                     {table column: SQL expression} come from the FE loader rules (sweep_fwd_rules): header_cols are TABLE columns
+                     {table column: SQL expression} come from the FE loader rules (sweep_fe_rules): header_cols are TABLE columns
     A chunked Step 06 load assembles the same pieces (staged_prologue / staged_chunk per chunk / staged_epilogue) in oracle_06_load_data.
     """
     col_map, defaults = col_map or {}, defaults or {}

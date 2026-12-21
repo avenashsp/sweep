@@ -78,7 +78,7 @@ Two phases of work:
 | **Delta** | the rows a load really inserted or changed. The loader keeps a copy so the next layer only has to move those rows. |
 | **Promote** | copy one layer's new data (the deltas) to the next layer. One hop at a time. |
 | **Chain** | one command that loads bronze and promotes through all layers (and applies FE files and runs models on the way). |
-| **FE file** | "forward engineering": a `.sql` file in `fwd_ddl/` that changes table structure (add/drop/rename column, new table...). Applied in silver, then moved on. |
+| **FE file** | "forward engineering": a `.sql` file in `fe_ddl/` that changes table structure (add/drop/rename column, new table...). Applied in silver, then moved on. |
 | **Data model** | a Python script in `data_models/` that builds a table from other tables (for example `bcs.waterfall`). Runs in silver. |
 | **Manifest** | a CSV in `layers/` listing which tables each layer is allowed to touch. |
 | **Reject** | a row that could not be loaded (bad value, missing mandatory value...). It is stored in `sweep_ctl.load_rejects`, the rest of the file still loads. |
@@ -124,7 +124,7 @@ for l in bronze silver gold_backup gold; do cp env/sweep.$l.env.sample env/sweep
 | VSAM | the COBOL copybooks | `track_vsam/inputs/copybooks/` |
 | VSAM | `vsam_master_mapping.xlsx` (copybook -> schema/table mapping, `pkey` column = primary key, `schema_mapping` sheet = which company/KORG goes to which schema) | `track_vsam/inputs/` |
 | VSAM | `vsam_master_overrides.xlsx` (optional human decisions: column mapping, keys, type overrides) | `track_vsam/inputs/` |
-| FE | the `FE<number>_<name>.sql` files | `fwd_ddl/` |
+| FE | the `FE<number>_<name>.sql` files | `fe_ddl/` |
 
 ### 3.4 First commands (once per environment)
 
@@ -133,6 +133,10 @@ python3 sweep.py check                 # pre-flight: Python packages, database, 
 python3 sweep.py migrate --all-layers  # creates/updates the control tables (sweep_ctl, sweep_delta, sweep_stage) in all four databases
 python3 sweep.py layers check          # per layer: reachable? PostgreSQL >= 16? privileges? migrated? (read-only)
 ```
+
+> **Upgrading from a version before 8.12?** Run `python3 sweep.py migrate --all-layers` once before anything else: migration 7 renames the FE control tables
+> (`sweep_ctl.fwd_ddl_*` became `fe_ddl_*`, rows kept). The folder is now `fe_ddl/`, the command `fe-ddl` and the VSAM keys step `load-obj`; the old names
+> `fwd-ddl`, `vsam apply-obj` and the env variable `SWEEP_FWD_DDL_DIR` still work as aliases.
 
 If `check` reports a problem, fix it before going on. `--dry-run` exists on almost every command and writes nothing: use it whenever you are
 unsure.
@@ -179,7 +183,7 @@ the next one run. `python3 sweep.py oracle run-all` / `vsam run-all` run the who
 | 03 | `type-gate` | checks that the planned primary keys are unique in the data, detects the columns |
 | 04 | `gen-ddl` | writes `all_tables.sql` and `all_pk.sql` |
 | 05 | `apply-ddl` | creates the schemas and (keyless) tables |
-| 06 | `apply-obj` | creates the primary keys (from the `pkey` column of the mapping sheet or the overrides sheet) |
+| 06 | `load-obj` | creates the primary keys (from the `pkey` column of the mapping sheet or the overrides sheet) |
 | 07 | `load-data` | streams the files into bronze: keyed tables are upserted, keyless tables are replaced by the newest snapshot |
 | 08 | `validate` | row counts / columns / types / keys audit |
 
@@ -247,7 +251,7 @@ like; targeted runs (`--tables`, `--schemas`) merge their results into the exist
 # 1. create the bare tables
 python3 sweep.py oracle apply-ddl --layer bronze
 python3 sweep.py vsam   apply-ddl --layer bronze
-python3 sweep.py vsam   apply-obj --layer bronze        # VSAM primary keys (optional; a table without a key is replaced by each snapshot)
+python3 sweep.py vsam   load-obj --layer bronze        # VSAM primary keys (optional; a table without a key is replaced by each snapshot)
 
 # 2. load the data
 python3 sweep.py oracle load-data --layer bronze --workers 4 --bg
@@ -305,9 +309,9 @@ python3 sweep.py layers reconcile --from bronze --to silver          # row count
 Then the structure changes and the models (sections 8 and 9):
 
 ```bash
-python3 sweep.py fwd-ddl status --layer silver           # which FE files are pending
-python3 sweep.py fwd-ddl check  --layer silver           # dry-run of every pending file with the compatibility check
-python3 sweep.py fwd-ddl apply  --layer silver           # apply them in numeric order
+python3 sweep.py fe-ddl status --layer silver           # which FE files are pending
+python3 sweep.py fe-ddl check  --layer silver           # dry-run of every pending file with the compatibility check
+python3 sweep.py fe-ddl apply  --layer silver           # apply them in numeric order
 python3 sweep.py models list                             # the models in run order
 python3 sweep.py models run --dry-run                    # preconditions only
 python3 sweep.py models run                              # run the models (DM01 ... DM11) in silver
@@ -323,7 +327,7 @@ and only then for gold.
 # gold_backup
 python3 sweep.py oracle apply-ddl --layer gold_backup --allow-ddl           # tables
 python3 sweep.py oracle load-obj  --layer gold_backup --stage pk --allow-ddl
-python3 sweep.py fwd-ddl promote  --from silver --to gold_backup --allow-ddl   # the FE files silver applied
+python3 sweep.py fe-ddl promote  --from silver --to gold_backup --allow-ddl   # the FE files silver applied
 python3 sweep.py promote --from silver --to gold_backup --allow-ddl --dry-run  # then without --dry-run
 python3 sweep.py oracle load-obj  --layer gold_backup --stage all --allow-ddl
 python3 sweep.py layers schema-obj --layer gold_backup
@@ -333,7 +337,7 @@ python3 sweep.py validate --layer gold_backup
 # gold  (only after gold_backup was reviewed)
 python3 sweep.py oracle apply-ddl --layer gold --allow-ddl
 python3 sweep.py oracle load-obj  --layer gold --stage pk --allow-ddl
-python3 sweep.py fwd-ddl promote  --from gold_backup --to gold --allow-ddl
+python3 sweep.py fe-ddl promote  --from gold_backup --to gold --allow-ddl
 python3 sweep.py promote --from gold_backup --to gold --allow-ddl --dry-run    # then without --dry-run
 python3 sweep.py oracle load-obj  --layer gold --stage all --allow-ddl
 python3 sweep.py layers schema-obj --layer gold
@@ -377,7 +381,7 @@ If an Oracle table or a VSAM copybook is **new** (not just new data), also run S
 
 ### 6.2 Put new FE files in place (if any)
 
-Copy the new `fwd_ddl/FE<number>_<description>.sql` files into `fwd_ddl/`. Never edit a file that was already applied (a correction is a new file).
+Copy the new `fe_ddl/FE<number>_<description>.sql` files into `fe_ddl/`. Never edit a file that was already applied (a correction is a new file).
 
 ### 6.3 Run the chain - the normal Day-2 command
 
@@ -396,8 +400,8 @@ What `chain` does, in this order, **stopping at the first failure**:
 2. check manifest completeness, promote bronze -> silver (the FE rules of silver are applied while staging the delta)
 3. apply pending FE files in silver (never goes past silver while silver has pending FE files)
 4. run the data models in silver (only the ones whose inputs changed)
-5. fwd-ddl promote + promote silver -> gold_backup (data deltas and model outputs together)
-6. fwd-ddl promote + promote gold_backup -> gold
+5. fe-ddl promote + promote silver -> gold_backup (data deltas and model outputs together)
+6. fe-ddl promote + promote gold_backup -> gold
 After each layer's data step it also creates that layer's schema-level objects (views etc.).
 ```
 
@@ -426,11 +430,11 @@ The bronze loaders in a chain use their defaults; Step 06 options such as `--pla
 python3 sweep.py oracle load-data --layer bronze --workers 4        # 1 load Oracle
 python3 sweep.py vsam   load-data --layer bronze --workers 4        #   and VSAM
 python3 sweep.py promote --from bronze --to silver                   # 2
-python3 sweep.py fwd-ddl apply --layer silver                        # 3
+python3 sweep.py fe-ddl apply --layer silver                        # 3
 python3 sweep.py models run                                          # 4
-python3 sweep.py fwd-ddl promote --from silver --to gold_backup --allow-ddl
+python3 sweep.py fe-ddl promote --from silver --to gold_backup --allow-ddl
 python3 sweep.py promote --from silver --to gold_backup --allow-ddl  # 5
-python3 sweep.py fwd-ddl promote --from gold_backup --to gold --allow-ddl
+python3 sweep.py fe-ddl promote --from gold_backup --to gold --allow-ddl
 python3 sweep.py promote --from gold_backup --to gold --allow-ddl    # 6
 ```
 
@@ -498,11 +502,11 @@ python3 sweep.py layers sync-manifests             # lists tables/partitions/obj
 ### 8.1 What and why
 
 Forward engineering means the business wants the target to differ from the source: new tables, extra columns, dropped or renamed columns,
-retyped columns, new constraints/indexes/views/triggers. These changes are written as **SQL files** in `fwd_ddl/`:
+retyped columns, new constraints/indexes/views/triggers. These changes are written as **SQL files** in `fe_ddl/`:
 
 ```
-fwd_ddl/FE1_create_program_bank_capacity.sql
-fwd_ddl/FE2_drop_legacy_column.sql
+fe_ddl/FE1_create_program_bank_capacity.sql
+fe_ddl/FE2_drop_legacy_column.sql
 ```
 
 Rules:
@@ -531,22 +535,22 @@ table (an unexpected change is never hidden). A new `NOT NULL` column without a 
 ### 8.3 How they are applied
 
 ```bash
-python3 sweep.py fwd-ddl status [--layer silver]                 # APPLIED / PENDING / FAILED / CHANGED per layer
-python3 sweep.py fwd-ddl check  [--layer silver]                 # read-only dry-run of every pending file + compatibility check
-python3 sweep.py fwd-ddl apply  --layer silver [--file F] [--dry-run]
-python3 sweep.py fwd-ddl promote --from silver --to gold_backup --allow-ddl
-python3 sweep.py fwd-ddl promote --from gold_backup --to gold --allow-ddl
+python3 sweep.py fe-ddl status [--layer silver]                 # APPLIED / PENDING / FAILED / CHANGED per layer
+python3 sweep.py fe-ddl check  [--layer silver]                 # read-only dry-run of every pending file + compatibility check
+python3 sweep.py fe-ddl apply  --layer silver [--file F] [--dry-run]
+python3 sweep.py fe-ddl promote --from silver --to gold_backup --allow-ddl
+python3 sweep.py fe-ddl promote --from gold_backup --to gold --allow-ddl
 ```
 
 * `apply` runs the pending files of silver in order. After each file the tool records what really changed (before/after catalog snapshot) in
-  `sweep_ctl.fwd_ddl_changes` and adds the six audit columns and the audit trigger to every table the file created or altered.
+  `sweep_ctl.fe_ddl_changes` and adds the six audit columns and the audit trigger to every table the file created or altered.
 * The **compatibility check** blocks a file when the next load would fail: (a) a source column is neither kept nor covered by a rule, (b) a
   `NOT NULL` column without default is not in the source, (c) a table was dropped without a `skip-table` rule. `--force` applies it anyway
   (rarely a good idea; add the missing pragma in a new file instead).
-* `fwd-ddl promote` replays the files silver applied in the next layer (each layer is its own database). On gold_backup and gold it needs
+* `fe-ddl promote` replays the files silver applied in the next layer (each layer is its own database). On gold_backup and gold it needs
   `--allow-ddl`.
 * A **data promote** from silver to gold_backup (or gold_backup to gold) is refused while the target layer still has pending FE files that
-  the source layer applied: apply them first (`--ignore-pending-fwd` overrides, only for repairs).
+  the source layer applied: apply them first (`--ignore-pending-fe` overrides, only for repairs).
 * A foreign key in an FE file needs the referenced table to have a primary/unique key in that layer; if not, the tool stops *before* running
   anything and tells you to run `oracle load-obj --layer <L> --stage pk`. The chain does this automatically.
 
@@ -672,7 +676,7 @@ review gold_backup (`validate --layer gold_backup`), then move to gold.
 | `python3 sweep.py validate --layer L [--exact]` | one Excel report and a verdict for a layer (exit 0 = PASS) |
 | `python3 sweep.py oracle validate` / `vsam validate` | the track audits (Step 08): row counts, columns, types, keys against the source description |
 | `python3 sweep.py promote --status` | which deltas reached which layer |
-| `python3 sweep.py fwd-ddl status` | which FE files are applied where |
+| `python3 sweep.py fe-ddl status` | which FE files are applied where |
 | `python3 sweep.py models status` | when each model last ran and whether it is due |
 
 Differences an applied FE file explains show as `FE_ADDED` / `FE_CHANGED` / `FE_DROPPED` (counted as PASS) and are listed in the `FE_Changes`
@@ -691,7 +695,7 @@ All Excel reports are in `track_oracle/reports/`, `track_vsam/reports/` and the 
 | "No space left on device" during a big load or promote | Use cluster staging: `--staging cluster` (or leave `auto`). Remove leftovers with `python3 sweep.py layers cleanup-stage --layer X`. |
 | A background job runs too long / must stop | `python3 sweep.py stop` (add `--kill-db` to also end the database sessions the tool opened). |
 | `promote` says a table failed with schema drift | A column differs. If an FE change is meant, add the missing pragma in a **new** FE file (`ignore-column`, `rename-column`, `default-column`) and apply it; otherwise fix the source/DDL. |
-| `promote` refuses because of pending FE files | `python3 sweep.py fwd-ddl status`; apply them (`fwd-ddl apply` in silver, `fwd-ddl promote ... --allow-ddl` for the next layer). |
+| `promote` refuses because of pending FE files | `python3 sweep.py fe-ddl status`; apply them (`fe-ddl apply` in silver, `fe-ddl promote ... --allow-ddl` for the next layer). |
 | `promote` refuses a model output | The model has no SUCCESS newer than its inputs: `python3 sweep.py models run`, or look at `models status` for the failure. |
 | A model is refused ("precondition") | Message names the cause: pending FE files, a pending bronze -> silver delta, a missing input/output table, or no DDL capture trigger. Fix that, run again. A model output table must be created by an FE file **with a primary key**. |
 | A model failed | Read `data_models/logs/<db>_<model>_<time>.log`. Fix the cause and run `models run` again (a failed model only blocks the models after it). |
@@ -733,11 +737,11 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 | `--force-truncate` (VSAM) | allow replacing a populated keyless table in a partial run |
 
 **`promote`:** `--from`, `--to`, `--tables`, `--schemas`, `--full`, `--dry-run`, `--workers`, `--transport auto|program|stream`, `--staging`,
-`--status`, `--purge`, `--ignore-pending-fwd`, `--allow-ddl`, `--ignore-model-status`
+`--status`, `--purge`, `--ignore-pending-fe`, `--allow-ddl`, `--ignore-model-status`
 
 **`chain`:** see section 6.3.
 
-**`fwd-ddl`:** `status | check | apply | promote`, with `--layer`, `--from`, `--to`, `--file`, `--dry-run`, `--allow-data`, `--force`, `--allow-ddl`
+**`fe-ddl`:** `status | check | apply | promote`, with `--layer`, `--from`, `--to`, `--file`, `--dry-run`, `--allow-data`, `--force`, `--allow-ddl`
 
 **`models`:** `list | status | run`, with `--models`, `--with-deps`, `--full`, `--force`, `--workers`, `--dry-run`, `--skip-promote-check`
 
@@ -758,20 +762,20 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 1. `check`, `migrate --all-layers`, `layers check`
 2. Inputs in place: DDL dump, copybooks, mapping/overrides sheets, FE files
 3. Oracle `extract`, `inventory`, `gate`, `gen-ddl`; VSAM `extract`, `inventory`, `type-gate`, `gen-ddl`; review the reports
-4. Bronze: `apply-ddl --layer bronze` (both tracks), VSAM `apply-obj`, `load-data --layer bronze` (both tracks), Oracle `load-obj --stage all`, `validate`
+4. Bronze: `apply-ddl --layer bronze` (both tracks), VSAM `load-obj`, `load-data --layer bronze` (both tracks), Oracle `load-obj --stage all`, `validate`
 5. Manifests: `layers init-manifests`, `scan-models`, `accept-drafts`, review `layers/*.csv`, `layers check`
 6. Silver: `apply-ddl --layer silver`, `load-obj --stage pk`, `promote --from bronze --to silver`, `load-obj --stage all`, `schema-obj`, `reconcile`
-7. `fwd-ddl apply --layer silver`, `models run`, `models status`
-8. gold_backup (all with `--allow-ddl`): `apply-ddl`, `load-obj --stage pk`, `fwd-ddl promote`, `promote`, `load-obj --stage all`, `schema-obj`, `reconcile`, `validate`
+7. `fe-ddl apply --layer silver`, `models run`, `models status`
+8. gold_backup (all with `--allow-ddl`): `apply-ddl`, `load-obj --stage pk`, `fe-ddl promote`, `promote`, `load-obj --stage all`, `schema-obj`, `reconcile`, `validate`
 9. gold: the same sequence, after gold_backup was reviewed
 10. `promote --status` all SUCCESS; `validate` for the four layers
 
 ### DAY 2
 
 1. `oracle inventory`, `vsam inventory` (and `vsam type-gate` if keys may have changed)
-2. New FE files copied into `fwd_ddl/`; new tables/copybooks: Steps 01/04, `apply-ddl`, manifests
+2. New FE files copied into `fe_ddl/`; new tables/copybooks: Steps 01/04, `apply-ddl`, manifests
 3. `chain --until gold_backup`
-4. `validate --layer gold_backup`, `promote --status`, `models status`, `fwd-ddl status`
+4. `validate --layer gold_backup`, `promote --status`, `models status`, `fe-ddl status`
 5. `chain --until gold --skip-load`
 6. `validate --layer gold`; `layers reconcile --from gold_backup --to gold`
 7. `promote --purge` (occasionally)
@@ -786,11 +790,11 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 | `sweep_layers.json` | the four layers: names, databases, upstream, manifest file, `allow_ddl`, lock/timeout settings (no secrets) |
 | `env/sweep.<layer>.env` | per-layer credentials and settings (git-ignored; samples end in `.sample`) |
 | `layers/*.csv` | manifests (tables and objects) |
-| `fwd_ddl/` | FE SQL files |
+| `fe_ddl/` | FE SQL files |
 | `data_models/` | the models, `analysis/` notes, `config/` (files people edit), `work/` and `logs/` (generated) |
 | `track_oracle/` | Oracle steps, `inputs/`, `outputs/`, `reports/`, `logs/` |
 | `track_vsam/` | VSAM steps, `inputs/`, `outputs/`, `reports/`, `logs/` |
-| `docs/` | the detailed references: `commands_oracle.md`, `commands_vsam.md`, `layers_and_promote.md`, `fwd_ddl.md`, `data_models.md`, `audit_columns.md`, `flag_arguments.md` |
+| `docs/` | the detailed references: `commands_oracle.md`, `commands_vsam.md`, `layers_and_promote.md`, `fe_ddl.md`, `data_models.md`, `audit_columns.md`, `flag_arguments.md` |
 
 Control tables (in every layer's database):
 
@@ -801,7 +805,7 @@ Control tables (in every layer's database):
 | `sweep_ctl.load_rejects` | rejected rows with reason and detail |
 | `sweep_ctl.delta_registry` | every delta: table, sequence, rows, source |
 | `sweep_ctl.promote_log` | every promote hop per table |
-| `sweep_ctl.fwd_ddl_log`, `fwd_ddl_changes`, `fwd_ddl_rules` | applied FE files, what each changed, the pragma rules |
+| `sweep_ctl.fe_ddl_log`, `fe_ddl_changes`, `fe_ddl_rules` | applied FE files, what each changed, the pragma rules |
 | `sweep_ctl.model_run_log`, `model_ddl_history` | model runs and the DDL they ran |
 | `sweep_ctl.object_log` | every object (key, index, view...) a run looked at, with the outcome |
 | `sweep_delta."<schema>__<table>"` | the stored delta rows (removed by `promote --purge`) |

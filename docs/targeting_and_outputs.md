@@ -41,7 +41,7 @@ Layer-dependent outputs (generated DDL) live under per-layer folders (`outputs/<
 
 ## 3. Log tables
 
-> **6.1.0:** every load attempt (Oracle Step 06 / VSAM Step 07 and `promote`) is also one append-only row of `sweep_ctl.load_history`, written in the load transaction (failed attempts get a FAILED row). Oracle Step 08, VSAM Step 08 and `validate` compare each table with it (`count == rows_before + sum(rows_inserted)`; a keyless VSAM table with its latest snapshot). FE rules from `fwd_ddl/` (`ignore-column`, `rename-column`, `default-column`, `skip-table`) apply to the targeted loads too. See [fwd_ddl.md](fwd_ddl.md).
+> **6.1.0:** every load attempt (Oracle Step 06 / VSAM Step 07 and `promote`) is also one append-only row of `sweep_ctl.load_history`, written in the load transaction (failed attempts get a FAILED row). Oracle Step 08, VSAM Step 08 and `validate` compare each table with it (`count == rows_before + sum(rows_inserted)`; a keyless VSAM table with its latest snapshot). FE rules from `fe_ddl/` (`ignore-column`, `rename-column`, `default-column`, `skip-table`) apply to the targeted loads too. See [fe_ddl.md](fe_ddl.md).
 
 | Table | Key | Content |
 |---|---|---|

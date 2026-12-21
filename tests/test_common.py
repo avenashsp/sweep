@@ -155,7 +155,7 @@ def test_one_shared_list_of_schemas_that_are_out_of_scope():
     assert set(sc.EXCLUDED_SCHEMAS) == {"pg_catalog", "information_schema", "pg_toast", "public", "sweep_ctl", "sweep_delta", "sweep_meta", "sweep_stage"}
     assert sc.EXCLUDED_SCHEMAS_SQL.startswith("('pg_catalog'") and "'public'" in sc.EXCLUDED_SCHEMAS_SQL
     import engine.pipeline.sweep_objects as so
-    import engine.evolution.sweep_fwd_ddl as fd
+    import engine.evolution.sweep_fe_ddl as fd
     assert so.SYSTEM_SCHEMAS == sc.EXCLUDED_SCHEMAS == fd.SYSTEM_SCHEMAS                   # no private copy any more
 
 

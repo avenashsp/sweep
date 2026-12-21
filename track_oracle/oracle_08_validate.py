@@ -83,7 +83,7 @@ from engine.core.sweep_common import (
     PGPORT,
     PGUSER,
 )
-from engine.evolution.sweep_fwd_ddl import FeIndex, load_fe_changes
+from engine.evolution.sweep_fe_ddl import FeIndex, load_fe_changes
 from engine.checks.sweep_validate import FE_STATUSES, LEDGER_BASELINE_UNKNOWN, LEDGER_MISMATCH, FeLog, drop_discrepancies, ledger_check
 from engine.pipeline.sweep_s3meta import has_meta, make_meta, meta_equal, meta_from_row
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit

@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """
-sweep_fwd_ddl.py - `sweep.py fwd-ddl`: the forward-engineering (FE) SQL files, applied by the Database team in SILVER and then moved on to gold_backup and gold. They never run in bronze,
+sweep_fe_ddl.py - `sweep.py fe-ddl`: the forward-engineering (FE) SQL files, applied by the Database team in SILVER and then moved on to gold_backup and gold. They never run in bronze,
 which stays the raw mirror of the source; `promote` bridges the difference (the rules below are applied while bronze deltas enter silver).
 
 FE asks for tables to be created and Oracle / VSAM tables to be altered (add / drop / rename columns, retype ...). The changes are
-SQL files in `fwd_ddl/` (STRUCTURE ONLY) named `FE<number>_<description>.sql`, applied in numeric order, once per database:
+SQL files in `fe_ddl/` (STRUCTURE ONLY) named `FE<number>_<description>.sql`, applied in numeric order, once per database:
 
-  * a file that was applied is IMMUTABLE (SHA-256 in sweep_ctl.fwd_ddl_log); a changed file is refused - a correction is a new file;
+  * a file that was applied is IMMUTABLE (SHA-256 in sweep_ctl.fe_ddl_log); a changed file is refused - a correction is a new file;
   * ONE transaction per file (`-- sweep:no-transaction` for statements that cannot run in one); the catalog of the database is
-    snapshotted before and after the file inside the same transaction and the difference is stored in sweep_ctl.fwd_ddl_changes;
+    snapshotted before and after the file inside the same transaction and the difference is stored in sweep_ctl.fe_ddl_changes;
   * data statements (INSERT / UPDATE / DELETE / COPY / TRUNCATE / MERGE, CREATE TABLE AS with data) are refused without --allow-data;
   * pragmas (`-- sweep:layers`, `ignore-column`, `rename-column`, `default-column`, `skip-table`, `no-transaction`) register the
-    rules `promote` reads from sweep_ctl.fwd_ddl_rules of the target layer, so a bronze delta keeps loading into silver after the change;
+    rules `promote` reads from sweep_ctl.fe_ddl_rules of the target layer, so a bronze delta keeps loading into silver after the change;
   * the compatibility check compares, for every table the file touches, the SOURCE columns (Oracle: the Step 01 metadata; VSAM: the
     Step 02 column map) with the table after the file and BLOCKs the apply when the next delta load would fail;
-  * `fwd-ddl promote` applies to the next layer the files the previous layer applied (the layers are separate databases).
+  * `fe-ddl promote` applies to the next layer the files the previous layer applied (the layers are separate databases).
 """
 import hashlib
 import json
@@ -30,9 +30,9 @@ from engine.core.sweep_common import EXCLUDED_SCHEMAS, CTL_SCHEMA, clip_error, g
 from engine.pipeline.sweep_layers import LayerError, chain, ensure_layer, get_layer, use_layer, verify_database
 from engine.core.sweep_targeting import Selector
 
-logger = get_logger("sweep_fwd_ddl", "sweep_fwd_ddl")
+logger = get_logger("sweep_fe_ddl", "sweep_fe_ddl")
 
-FWD_DIR = Path(os.environ.get("SWEEP_FWD_DDL_DIR") or (c.BASE_DIR / "fwd_ddl"))
+FE_DIR = Path(os.environ.get("SWEEP_FE_DDL_DIR") or os.environ.get("SWEEP_FWD_DDL_DIR") or (c.BASE_DIR / "fe_ddl"))      # SWEEP_FWD_DDL_DIR: the name before 8.12
 FILE_RE = re.compile(r"^FE(\d+)_(.+)\.sql$")      # FE<number>_<description>.sql (6.3.1; capital FE only; was V<number>__<description>.sql)
 PRAGMA_RE = re.compile(r"^\s*--\s*sweep:([\w-]+)\s*(.*?)\s*$")
 DATA_WORDS = {"INSERT", "UPDATE", "DELETE", "COPY", "TRUNCATE", "MERGE"}
@@ -42,7 +42,7 @@ RULE_KINDS = ("ignore-column", "rename-column", "default-column", "skip-table")
 LOCK_RETRIES = 5
 
 
-class FwdError(RuntimeError):
+class FeError(RuntimeError):
     """A refused or failed FE operation (the message says why)."""
 
 
@@ -181,12 +181,12 @@ def classify_statement(stmt):
 def _name_parts(text, expect):
     parts = [p.strip().strip('"').lower() for p in text.strip().split(".")]
     if len(parts) != expect or any(not p for p in parts):
-        raise FwdError(f"expected {expect} dotted names (schema.table{'.column' if expect == 3 else ''}), got {text!r}")
+        raise FeError(f"expected {expect} dotted names (schema.table{'.column' if expect == 3 else ''}), got {text!r}")
     return parts
 
 
 @dataclass
-class FwdFile:
+class FeFile:
     name: str
     order: int
     path: Path
@@ -202,15 +202,15 @@ def parse_file(path):
     path = Path(path)
     m = FILE_RE.match(path.name)
     if not m:
-        raise FwdError(f"{path.name}: file names must be FE<number>_<description>.sql")
+        raise FeError(f"{path.name}: file names must be FE<number>_<description>.sql")
     raw = path.read_bytes()
     text = raw.decode("utf-8")
-    f = FwdFile(path.name, int(m.group(1)), path, text, hashlib.sha256(raw).hexdigest())
+    f = FeFile(path.name, int(m.group(1)), path, text, hashlib.sha256(raw).hexdigest())
     for ln, line in enumerate(text.splitlines(), 1):
         pm = PRAGMA_RE.match(line)
         if not pm:
             if re.match(r"^\s*\\", line):
-                raise FwdError(f"{path.name}:{ln}: psql meta-commands are not allowed in FE files")
+                raise FeError(f"{path.name}:{ln}: psql meta-commands are not allowed in FE files")
             continue
         kind, arg = pm.group(1), pm.group(2)
         try:
@@ -219,7 +219,7 @@ def parse_file(path):
                 known = [l.name for l in chain()]
                 bad = [x for x in names if x not in known]
                 if not names or bad:
-                    raise FwdError(f"unknown layer(s) {', '.join(bad) or arg!r}: choose from {', '.join(known)}")
+                    raise FeError(f"unknown layer(s) {', '.join(bad) or arg!r}: choose from {', '.join(known)}")
                 f.layers = names
             elif kind == "ignore-column":
                 s, t, col = _name_parts(arg, 3)
@@ -227,13 +227,13 @@ def parse_file(path):
             elif kind == "rename-column":
                 left, sep, new = arg.partition("->")
                 if not sep or not new.strip():
-                    raise FwdError("use: -- sweep:rename-column schema.table.old_name -> new_name")
+                    raise FeError("use: -- sweep:rename-column schema.table.old_name -> new_name")
                 s, t, col = _name_parts(left, 3)
                 f.rules.append(("rename-column", s, t, col, new.strip().strip('"').lower(), None))
             elif kind == "default-column":
                 left, sep, expr = arg.partition("=")
                 if not sep or not expr.strip():
-                    raise FwdError("use: -- sweep:default-column schema.table.column = <SQL expression>")
+                    raise FeError("use: -- sweep:default-column schema.table.column = <SQL expression>")
                 s, t, col = _name_parts(left, 3)
                 f.rules.append(("default-column", s, t, col, None, expr.strip()))
             elif kind == "skip-table":
@@ -242,21 +242,21 @@ def parse_file(path):
             elif kind == "no-transaction":
                 f.no_transaction = True
             else:
-                raise FwdError(f"unknown pragma sweep:{kind}")
-        except FwdError as e:
-            raise FwdError(f"{path.name}:{ln}: {e}")
+                raise FeError(f"unknown pragma sweep:{kind}")
+        except FeError as e:
+            raise FeError(f"{path.name}:{ln}: {e}")
     f.statements = split_statements(text)
     if not f.no_transaction:
         for stmt, ln in f.statements:
             if classify_statement(stmt)[0] == "transaction":
-                raise FwdError(f"{path.name}:{ln}: transaction control (BEGIN / COMMIT ...) is not allowed: the tool wraps every file in one "
+                raise FeError(f"{path.name}:{ln}: transaction control (BEGIN / COMMIT ...) is not allowed: the tool wraps every file in one "
                                f"transaction (use -- sweep:no-transaction for statements that cannot run in one)")
     return f
 
 
 def list_files(directory=None):
     """Parsed FE files in numeric order. Duplicate numbers are an error."""
-    d = Path(directory or FWD_DIR)
+    d = Path(directory or FE_DIR)
     if not d.is_dir():
         return []
     skipped = [p.name for p in sorted(d.glob("*.sql")) if not FILE_RE.match(p.name)]
@@ -270,7 +270,7 @@ def list_files(directory=None):
     for f in files:
         key = digits(f)               # the number as written: FE1 and FE0001 do not clash, two files FE1_* do
         if key in seen:
-            raise FwdError(f"{f.name} and {seen[key]} have the same number FE{key}")
+            raise FeError(f"{f.name} and {seen[key]} have the same number FE{key}")
         seen[key] = f.name
     return files
 
@@ -279,9 +279,9 @@ def list_files(directory=None):
 # state of a layer
 # -----------------------------------------------------------------------------
 def layer_log(layer):
-    """{file_name: row} of sweep_ctl.fwd_ddl_log of the layer's database; None when the database is not migrated to version 2."""
+    """{file_name: row} of sweep_ctl.fe_ddl_log of the layer's database; None when the database is not migrated to version 2."""
     try:
-        rows = query_db_dicts(f"SELECT file_name, order_no, checksum, status, applied_by, applied_at, message FROM {CTL_SCHEMA}.fwd_ddl_log",
+        rows = query_db_dicts(f"SELECT file_name, order_no, checksum, status, applied_by, applied_at, message FROM {CTL_SCHEMA}.fe_ddl_log",
                               dbname=layer.database)
     except RuntimeError:
         return None
@@ -308,11 +308,11 @@ def layer_state(layer, files):
 
 
 def check_immutable(layer, files):
-    """Refuses (FwdError) when a file that was applied in this layer changed on disk."""
+    """Refuses (FeError) when a file that was applied in this layer changed on disk."""
     st = layer_state(layer, files) or []
     changed = [f.name for f, s, _ in st if s == "CHANGED"]
     if changed:
-        raise FwdError(f"layer {layer.name}: {', '.join(changed)} was applied and has changed since (an applied FE file is immutable: "
+        raise FeError(f"layer {layer.name}: {', '.join(changed)} was applied and has changed since (an applied FE file is immutable: "
                        f"put the correction in a NEW file V<next number>__...sql)")
 
 
@@ -320,7 +320,7 @@ def pending_files(layer, files=None):
     files = list_files() if files is None else files
     st = layer_state(layer, files)
     if st is None:
-        raise FwdError(f"layer {layer.name} ({layer.database}) is not migrated to schema version 2: run `python3 sweep.py migrate --layer {layer.name}`")
+        raise FeError(f"layer {layer.name} ({layer.database}) is not migrated to schema version 2: run `python3 sweep.py migrate --layer {layer.name}`")
     return [f for f, s, _ in st if s in ("PENDING", "FAILED")]
 
 
@@ -328,7 +328,7 @@ def pending_count(layer_name):
     """Number of pending FE files of a layer (None when the layer cannot be read) - used by promote, chain and the monitor."""
     try:
         return len(pending_files(get_layer(layer_name)))
-    except (FwdError, LayerError):
+    except (FeError, LayerError):
         return None
 
 
@@ -373,7 +373,7 @@ def check_fk_parent_keys(files, layer):
                 have[(s, t)] = (exists, keyed)
             exists, keyed = have[(s, t)]
             if exists and not keyed:
-                raise FwdError(f"{f.name}: a FOREIGN KEY references {s}.{t}, which has no primary / unique key in {layer.name} yet. Nothing was applied. "
+                raise FeError(f"{f.name}: a FOREIGN KEY references {s}.{t}, which has no primary / unique key in {layer.name} yet. Nothing was applied. "
                                f"Create the keys first: python3 sweep.py oracle load-obj --layer {layer.name} --stage pk [--allow-ddl]")
 
 
@@ -459,7 +459,7 @@ def _values(rows, width):
 
 def compat_sql(n, src_cols, rules):
     """
-    Statements that run AFTER the file inside its transaction and emit one @@FWDCHK@@ line per touched table that is loaded from
+    Statements that run AFTER the file inside its transaction and emit one @@FECHK@@ line per touched table that is loaded from
     source files: OK, or BLOCK with the reason (a) a source column is neither in the table nor covered by ignore-column / rename-column,
     (b) a NOT NULL column without default is absent from the source and has no default-column rule, (c) the table was dropped and no
     skip-table rule exists.
@@ -501,7 +501,7 @@ SELECT t.s, t.t, 'BLOCK', 'NOT NULL column ' || g.col || ' without default is ab
    AND NOT EXISTS (SELECT 1 FROM _rl{n} r WHERE r.rule = 'default-column' AND r.t = t.t AND r.col = g.col AND r.s IN (t.s, '*'));
 INSERT INTO _chk{n} SELECT t.s, t.t, 'OK', '' FROM _touched{n} t
  WHERE NOT EXISTS (SELECT 1 FROM _chk{n} k WHERE k.s = t.s AND k.t = t.t);
-SELECT '@@FWDCHK@@' || json_build_object('schema', s, 't', t, 'status', status, 'reason', reason) FROM _chk{n} ORDER BY s, t, status;
+SELECT '@@FECHK@@' || json_build_object('schema', s, 't', t, 'status', status, 'reason', reason) FROM _chk{n} ORDER BY s, t, status;
 """)
     return "".join(out)
 
@@ -519,25 +519,25 @@ SELECT coalesce(a.kind, b.kind) AS kind, coalesce(a.schema, b.schema) AS schema,
        jsonb_build_object('before', b.detail, 'after', a.detail) AS detail
   FROM _fa{n} a FULL JOIN _fb{n} b ON a.kind = b.kind AND a.schema = b.schema AND a.object = b.object
  WHERE b.kind IS NULL OR a.kind IS NULL OR a.detail IS DISTINCT FROM b.detail;
-SELECT '@@FWDCHG@@' || json_build_object('kind', kind, 'action', action, 'schema', schema, 'object', object, 'detail', detail) FROM _fd{n} ORDER BY kind, schema, object;
+SELECT '@@FECHG@@' || json_build_object('kind', kind, 'action', action, 'schema', schema, 'object', object, 'detail', detail) FROM _fd{n} ORDER BY kind, schema, object;
 """)
     # audit post-step (6.3.0): every table the file created or altered carries the six canonical audit columns and the audit trigger
     # (the FE file itself stays untouched; it runs in silver only). It runs after the diff, so the columns are not listed as FE changes.
     s.append(sweep_audit.ensure_for_query_sql(f"SELECT schema AS s, tbl AS t FROM _fd{n} WHERE kind IN ('table', 'column') AND action <> 'dropped' AND tbl IS NOT NULL", normalize=layer.name == "silver"))      # silver: an existing audit-named column is normalised
     s.append(compat_sql(n, src_cols, rules))
     if not force and apply_:
-        s.append(f"DO $blk$ BEGIN IF EXISTS (SELECT 1 FROM _chk{n} WHERE status = 'BLOCK') THEN RAISE EXCEPTION 'FWD_BLOCK: compatibility check failed for {f.name}'; END IF; END $blk$;\n")
+        s.append(f"DO $blk$ BEGIN IF EXISTS (SELECT 1 FROM _chk{n} WHERE status = 'BLOCK') THEN RAISE EXCEPTION 'FE_BLOCK: compatibility check failed for {f.name}'; END IF; END $blk$;\n")
     if apply_:
-        s.append(f"""INSERT INTO {CTL_SCHEMA}.fwd_ddl_changes (file_name, kind, action, schema_name, object_name, detail)
+        s.append(f"""INSERT INTO {CTL_SCHEMA}.fe_ddl_changes (file_name, kind, action, schema_name, object_name, detail)
 SELECT {lit(f.name)}, kind, action, schema, object, detail FROM _fd{n};
 """)
         for r in f.rules:
-            s.append(f"INSERT INTO {CTL_SCHEMA}.fwd_ddl_rules (file_name, rule, schema_name, table_name, column_name, new_name, expression) "
+            s.append(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_rules (file_name, rule, schema_name, table_name, column_name, new_name, expression) "
                      f"VALUES ({lit(f.name)}, {lit(r[0])}, {lit(r[1])}, {lit(r[2])}, {lit(r[3])}, {lit(r[4])}, {lit(r[5])});\n")
-            s.append(f"INSERT INTO {CTL_SCHEMA}.fwd_ddl_changes (file_name, kind, action, schema_name, object_name, detail) VALUES "
+            s.append(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_changes (file_name, kind, action, schema_name, object_name, detail) VALUES "
                      f"({lit(f.name)}, 'rule', 'added', {lit(r[1])}, {lit(r[2] + ('.' + r[3] if r[3] else ''))}, "
                      f"{lit(json.dumps({'rule': r[0], 'new_name': r[4], 'expression': r[5]}))}::jsonb);\n")
-        s.append(f"INSERT INTO {CTL_SCHEMA}.fwd_ddl_log (file_name, order_no, checksum, status, message, duration_sec) VALUES "
+        s.append(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_log (file_name, order_no, checksum, status, message, duration_sec) VALUES "
                  f"({lit(f.name)}, {f.order}, {lit(f.checksum)}, 'APPLIED', NULL, "
                  f"extract(epoch from clock_timestamp() - (SELECT t FROM _t0_{n}))) "
                  f"ON CONFLICT (file_name) DO UPDATE SET order_no = EXCLUDED.order_no, checksum = EXCLUDED.checksum, status = 'APPLIED', "
@@ -557,7 +557,7 @@ def timeout_options(layer):
 def registered_rules():
     """Rules already registered in the connected database (used together with the pragmas of the file being applied)."""
     try:
-        rows = query_db_dicts(f"SELECT rule, schema_name, table_name, column_name, new_name, expression FROM {CTL_SCHEMA}.fwd_ddl_rules")
+        rows = query_db_dicts(f"SELECT rule, schema_name, table_name, column_name, new_name, expression FROM {CTL_SCHEMA}.fe_ddl_rules")
     except RuntimeError:
         return []
     return [(r["rule"], r["schema_name"], r["table_name"], r["column_name"] or None, r["new_name"] or None, r["expression"] or None) for r in rows]
@@ -566,10 +566,10 @@ def registered_rules():
 def parse_markers(stdout):
     changes, checks = [], []
     for line in (stdout or "").splitlines():
-        if line.startswith("@@FWDCHG@@"):
-            changes.append(json.loads(line[10:]))
-        elif line.startswith("@@FWDCHK@@"):
-            checks.append(json.loads(line[10:]))
+        if line.startswith("@@FECHG@@"):
+            changes.append(json.loads(line[len("@@FECHG@@"):]))
+        elif line.startswith("@@FECHK@@"):
+            checks.append(json.loads(line[len("@@FECHK@@"):]))
     return changes, checks
 
 
@@ -580,7 +580,7 @@ def refuse_data(f, allow_data):
     for stmt, ln in f.statements:
         if classify_statement(stmt)[0] == "data":
             first = " ".join(strip_comments(stmt).split())[:70]
-            raise FwdError(f"{f.name}:{ln}: FE files are STRUCTURE ONLY - this statement inserts or changes data: {first!r} "
+            raise FeError(f"{f.name}:{ln}: FE files are STRUCTURE ONLY - this statement inserts or changes data: {first!r} "
                            f"(--allow-data overrides; data belongs to the application in gold, not to FE files)")
 
 
@@ -616,7 +616,7 @@ def apply_file(f, layer, *, dry_run, force=False, allow_data=False, selector=Non
         res["status"] = "NOT_APPLICABLE"
         res["message"] = f"layers pragma ({', '.join(f.layers)}) does not include {layer.name}"
         if not dry_run:
-            run_psql(f"INSERT INTO {CTL_SCHEMA}.fwd_ddl_log (file_name, order_no, checksum, status, message, duration_sec) VALUES "
+            run_psql(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_log (file_name, order_no, checksum, status, message, duration_sec) VALUES "
                      f"({lit(f.name)}, {f.order}, {lit(f.checksum)}, 'APPLIED', {lit('not applicable: ' + res['message'])}, 0) "
                      f"ON CONFLICT (file_name) DO UPDATE SET checksum = EXCLUDED.checksum, status = 'APPLIED', message = EXCLUDED.message, applied_at = now()")
         return res
@@ -633,7 +633,7 @@ def apply_file(f, layer, *, dry_run, force=False, allow_data=False, selector=Non
     blocks = [k for k in res["checks"] if k["status"] == "BLOCK"]
     if out.returncode != 0:
         err = clip_error(out.stderr or out.stdout or "psql failed")
-        if "FWD_BLOCK" in err:
+        if "FE_BLOCK" in err:
             res.update(status="BLOCKED", message="compatibility check: " + "; ".join(f"{k['schema']}.{k['t']}: {k['reason']}" for k in blocks))
         else:
             res.update(status="FAILED", message=err)
@@ -676,7 +676,7 @@ def _apply_no_transaction(f, layer, res, rules, src_cols, *, dry_run, force):
 
 def _record_failure(f, message):
     try:
-        run_psql(f"INSERT INTO {CTL_SCHEMA}.fwd_ddl_log (file_name, order_no, checksum, status, message) VALUES "
+        run_psql(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_log (file_name, order_no, checksum, status, message) VALUES "
                  f"({lit(f.name)}, {f.order}, {lit(f.checksum)}, 'FAILED', {lit(message)}) "
                  f"ON CONFLICT (file_name) DO UPDATE SET checksum = EXCLUDED.checksum, status = 'FAILED', message = EXCLUDED.message, applied_at = now()")
     except RuntimeError as e:
@@ -705,13 +705,13 @@ def dry_run_files(files, layer, *, force=False, allow_data=False):
     # one transaction; every section prints its own markers after a separator line so they can be told apart
     script = "\\set ON_ERROR_STOP on\n\\pset tuples_only on\n\\pset format unaligned\nBEGIN;\n" + timeout_options(layer)
     for n, body in sections:
-        script += f"SELECT '@@FWDFILE@@{n}';\n" + body
+        script += f"SELECT '@@FEFILE@@{n}';\n" + body
     script += "ROLLBACK;\n"
     out = _run(script, layer)
     current, buckets = None, {}
     for line in (out.stdout or "").splitlines():
-        if line.startswith("@@FWDFILE@@"):
-            current = int(line[11:])
+        if line.startswith("@@FEFILE@@"):
+            current = int(line[len("@@FEFILE@@"):])
             buckets[current] = []
         elif current is not None:
             buckets[current].append(line)
@@ -756,7 +756,7 @@ def print_results(layer, results, sel=None):
 
 
 NOT_IN_BRONZE = ("FE files are never applied in {name}: bronze is the raw mirror of the source. Apply them in silver "
-                 "(`python3 sweep.py fwd-ddl apply --layer silver`); `fwd-ddl promote` moves them silver -> gold_backup -> gold")
+                 "(`python3 sweep.py fe-ddl apply --layer silver`); `fe-ddl promote` moves them silver -> gold_backup -> gold")
 
 
 def fe_layers():
@@ -772,10 +772,10 @@ def cmd_status(args):
     layers = [get_layer(args.layer)] if getattr(args, "layer", None) else fe_layers()
     try:
         files = list_files()
-    except FwdError as e:
+    except FeError as e:
         print(f"Error: {e}")
         return 2
-    print(f"{len(files)} FE file(s) in {FWD_DIR}")
+    print(f"{len(files)} FE file(s) in {FE_DIR}")
     behind, changed_total, unreachable = [], 0, 0
     for lay in layers:
         st = layer_state(lay, files)
@@ -803,13 +803,13 @@ def _selected_files(args, files):
     if sel.files:
         wanted = [f for f in files if sel.matches_file(f.name)]
         if not wanted:
-            raise FwdError(f"no FE file matches {', '.join(sel.files)}")
+            raise FeError(f"no FE file matches {', '.join(sel.files)}")
         return wanted, sel
     return files, sel
 
 
 def cmd_apply(args):
-    layer = ensure_layer(args, logger, required=True, db=False, ddl_what="fwd-ddl apply")
+    layer = ensure_layer(args, logger, required=True, db=False, ddl_what="fe-ddl apply")
     if layer.upstream is None:
         print(f"Error: {NOT_IN_BRONZE.format(name=layer.name)}")
         return 2
@@ -825,7 +825,7 @@ def cmd_apply(args):
                 names = {f.name for f in chosen}
                 earlier = [f.name for f in todo if f.name not in names and any(f.order < g.order for g in chosen if g.name in {x.name for x in todo})]
                 if earlier:
-                    raise FwdError(f"{', '.join(earlier)} must be applied first (files are applied in numeric order)")
+                    raise FeError(f"{', '.join(earlier)} must be applied first (files are applied in numeric order)")
                 todo = [f for f in todo if f.name in names]
             if not todo:
                 print(f"layer {layer.name}: no pending FE files")
@@ -844,7 +844,7 @@ def cmd_apply(args):
                     print(f"stopped at {f.name}: later files are not applied")
                     return 1
             return 0
-    except (FwdError, LayerError) as e:
+    except (FeError, LayerError) as e:
         print(f"Error: {e}")
         return 1
 
@@ -854,17 +854,17 @@ def cmd_promote(args):
     try:
         src, tgt = get_layer(args.from_layer), get_layer(args.to_layer)
         if tgt.upstream != src.name:
-            raise LayerError(f"fwd-ddl promote moves ONE hop: {tgt.name!r} follows {tgt.upstream!r}, not {src.name!r}")
+            raise LayerError(f"fe-ddl promote moves ONE hop: {tgt.name!r} follows {tgt.upstream!r}, not {src.name!r}")
         if src.upstream is None:
             print(f"Error: {NOT_IN_BRONZE.format(name=src.name)}")
             return 2
         from engine.pipeline.sweep_layers import require_ddl
-        require_ddl(tgt, args, logger, "fwd-ddl promote")
+        require_ddl(tgt, args, logger, "fe-ddl promote")
         files = list_files()
         with use_layer(src):
             src_state = layer_state(src, files)
         if src_state is None:
-            raise FwdError(f"layer {src.name} is not migrated to schema version 2")
+            raise FeError(f"layer {src.name} is not migrated to schema version 2")
         applied_in_src = [f for f, s, _ in src_state if s == "APPLIED"]
         dry = bool(getattr(args, "dry_run", False))
         with use_layer(tgt):
@@ -891,7 +891,7 @@ def cmd_promote(args):
                     print(f"stopped at {f.name}")
                     return 1
         return 0
-    except (FwdError, LayerError) as e:
+    except (FeError, LayerError) as e:
         print(f"Error: {e}")
         return 1
 
@@ -904,7 +904,7 @@ def cmd_check(args):
     layers = [get_layer(args.layer)] if getattr(args, "layer", None) else fe_layers()
     try:
         files = list_files()
-    except FwdError as e:
+    except FeError as e:
         print(f"Error: {e}")
         return 2
     sel = Selector.from_args(args)
@@ -922,7 +922,7 @@ def cmd_check(args):
                     print(f"== {lay.name}: no pending FE files")
                     continue
                 results = dry_run_files(todo, lay, force=True, allow_data=getattr(args, "allow_data", False))
-        except (FwdError, LayerError, SystemExit) as e:
+        except (FeError, LayerError, SystemExit) as e:
             print(f"== {lay.name}: {e}")
             bad += 1
             continue
@@ -937,7 +937,7 @@ def cmd_check(args):
 # -----------------------------------------------------------------------------
 @dataclass
 class FeIndex:
-    rows: list = field(default_factory=list)                 # fwd_ddl_changes rows (dicts), oldest first
+    rows: list = field(default_factory=list)                 # fe_ddl_changes rows (dicts), oldest first
     dropped_tables: dict = field(default_factory=dict)       # (schema, table) -> file
     added_tables: dict = field(default_factory=dict)
     changed_tables: dict = field(default_factory=dict)       # any change on the table -> last file
@@ -956,7 +956,7 @@ class FeIndex:
 def load_fe_changes(dbname=None):
     """FeIndex of the connected (or named) database; empty when the FE tables do not exist yet. A table dropped and added again is not dropped."""
     try:
-        rows = query_db_dicts(f"SELECT file_name, kind, action, schema_name, object_name, detail::text AS detail FROM {CTL_SCHEMA}.fwd_ddl_changes "
+        rows = query_db_dicts(f"SELECT file_name, kind, action, schema_name, object_name, detail::text AS detail FROM {CTL_SCHEMA}.fe_ddl_changes "
                               f"WHERE kind <> 'rule' ORDER BY id", dbname=dbname)
     except RuntimeError:
         return FeIndex()

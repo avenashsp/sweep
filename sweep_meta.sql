@@ -147,8 +147,8 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.schema_version (
     applied_by  text NOT NULL DEFAULT CURRENT_USER
 );
 
--- Forward-engineering (FE) SQL files applied to this database (`sweep.py fwd-ddl`)
-CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_log (
+-- Forward-engineering (FE) SQL files applied to this database (`sweep.py fe-ddl`)
+CREATE TABLE IF NOT EXISTS sweep_ctl.fe_ddl_log (
     file_name     text PRIMARY KEY,
     order_no      bigint NOT NULL,
     checksum      text NOT NULL,
@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_log (
     message       text
 );
 -- Structured before / after catalog diff of every applied file
-CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_changes (
+CREATE TABLE IF NOT EXISTS sweep_ctl.fe_ddl_changes (
     id            bigserial PRIMARY KEY,
     file_name     text NOT NULL,
     kind          text NOT NULL,                 -- table / column / constraint / index / view / trigger / sequence / rule
@@ -169,9 +169,9 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_changes (
     detail        jsonb,
     recorded_at   timestamp NOT NULL DEFAULT localtimestamp
 );
-CREATE INDEX IF NOT EXISTS idx_sweep_fwd_ddl_changes_file ON sweep_ctl.fwd_ddl_changes (file_name);
+CREATE INDEX IF NOT EXISTS idx_sweep_fe_ddl_changes_file ON sweep_ctl.fe_ddl_changes (file_name);
 -- Loader rules registered from the pragmas of FE files
-CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_rules (
+CREATE TABLE IF NOT EXISTS sweep_ctl.fe_ddl_rules (
     id            bigserial PRIMARY KEY,
     file_name     text NOT NULL,
     rule          text NOT NULL,                 -- ignore-column / rename-column / default-column / skip-table
@@ -182,7 +182,7 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_rules (
     expression    text,
     created_at    timestamp NOT NULL DEFAULT localtimestamp
 );
-CREATE INDEX IF NOT EXISTS idx_sweep_fwd_ddl_rules_table ON sweep_ctl.fwd_ddl_rules (table_name);
+CREATE INDEX IF NOT EXISTS idx_sweep_fe_ddl_rules_table ON sweep_ctl.fe_ddl_rules (table_name);
 -- Append-only load history: one row per load attempt (the load log keeps ONE row per file and is overwritten on a reload)
 CREATE TABLE IF NOT EXISTS sweep_ctl.load_history (
     id               bigserial PRIMARY KEY,

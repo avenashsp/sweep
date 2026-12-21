@@ -7,7 +7,7 @@ import pytest
 import engine.core.sweep_common as c
 from track_oracle import oracle_06_load_data as o6
 from track_oracle import oracle_06_order as order
-from engine.evolution.sweep_fwd_ddl import FeIndex
+from engine.evolution.sweep_fe_ddl import FeIndex
 from engine.pipeline.sweep_s3meta import head_object
 from engine.checks.sweep_validate import FeLog, ledger_check
 
@@ -48,7 +48,7 @@ def q1(sql):
 
 
 def _fe_row(kind, action, schema, obj, file="FE3_x.sql"):
-    c.run_psql(f"INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) "
+    c.run_psql(f"INSERT INTO sweep_ctl.fe_ddl_changes (file_name, kind, action, schema_name, object_name) "
                f"VALUES ('{file}', '{kind}', '{action}', '{schema}', '{obj}')")
 
 
@@ -85,7 +85,7 @@ def test_ledger_reports_an_fe_dropped_table_instead_of_a_mismatch(load):
     assert load("t", "id\n1\n") is True
     c.run_psql("DROP TABLE oo.t")
     assert ledger_check()[0]["ledger_status"] == "LEDGER_MISMATCH"                        # nothing explains it yet
-    from engine.evolution.sweep_fwd_ddl import load_fe_changes
+    from engine.evolution.sweep_fe_ddl import load_fe_changes
     _fe_row("table", "dropped", "oo", "t")
     r = ledger_check(fe=load_fe_changes())[0]
     assert r["ledger_status"] == "FE_DROPPED" and "FE3_x.sql" in r["note"]
@@ -196,7 +196,7 @@ def test_step_08_fails_when_the_parent_holds_more_than_its_children_and_is_quiet
 def test_the_validators_and_catalog_lists_ignore_sweep_stage(load):
     import engine.checks.sweep_validate as sv
     import engine.pipeline.sweep_objects as so
-    import engine.evolution.sweep_fwd_ddl as fd
+    import engine.evolution.sweep_fe_ddl as fd
     c.run_psql("CREATE UNLOGGED TABLE sweep_stage._stg_val0001 (a int); CREATE VIEW sweep_stage.v_val0001 AS SELECT 1 AS x;")
     assert "sweep_stage" in sv._NOT_USER_SCHEMAS and "sweep_stage" in so.SYSTEM_SCHEMAS and "sweep_stage" in fd.SYSTEM_SCHEMAS
     assert not any(o[1] == "sweep_stage" for o in so.db_objects())

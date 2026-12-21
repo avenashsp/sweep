@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **End-to-end guide** (`docs/end_to_end_guide.md`): Day 1 and Day 2 runbooks, manifests, FE DDL, data models, promote, gold_backup / gold handling, troubleshooting, flag cheat sheet and the web UI.
 
+### Changed (renames; run `python3 sweep.py migrate --all-layers` once after upgrading)
+- **`fwd_ddl/` is now `fe_ddl/`** (the 17 FE files keep their names and checksums); the doc is `docs/fe_ddl.md`; the env variable is `SWEEP_FE_DDL_DIR` (the old `SWEEP_FWD_DDL_DIR` is still read when the new one is not set).
+- **`fwd-ddl` is now `fe-ddl`** (same subcommands `status`, `check`, `apply`, `promote`; `fwd-ddl` still works as an alias). `promote --ignore-pending-fwd` is now `--ignore-pending-fe` (old flag kept as alias).
+- **Control tables renamed** by migration 7 (`fe_ddl_tables_renamed`): `sweep_ctl.fwd_ddl_log / fwd_ddl_changes / fwd_ddl_rules` -> `fe_ddl_log / fe_ddl_changes / fe_ddl_rules` (rows and applied-file history kept; indexes renamed; safe to run twice). Until a layer is migrated, the commands refuse to run on it with the usual "not at schema version 7" message. `sweep_meta.sql` creates the new names.
+- **Modules** `engine/evolution/sweep_fwd_ddl.py` / `sweep_fwd_rules.py` are now `sweep_fe_ddl.py` / `sweep_fe_rules.py` (and the identifiers inside: `FeError`, `FeFile`, `FE_DIR` ...); the web UI route `/api/fwd` is `/api/fe`.
+- **VSAM Step 06 `apply-obj` is now `load-obj`** (`apply-obj` and `apply-pk` still work as aliases); module `track_vsam/vsam_06_load_obj.py`, log / report prefix `vsam_06_load_obj`; `run-all --skip-apply-obj` is now `--skip-load-obj` (old flag kept). The legacy VSAM `load-obj` alias of Step 07 is gone (`load-objects` / `post-load` remain).
+
 ### Changed
 - Release that merges the data-model branch (DM01-DM11, 8.03; Oracle XMLTYPE quote repair, 8.04) with the web UI line (8.05-8.11) into main. No behaviour change beyond those entries.
 

@@ -311,7 +311,7 @@ Every step ends its log with one compact summary block (a single log record, ali
 | Object | Purpose |
 |---|---|
 | `sweep_ctl.load_history` | (ledger status `LEDGER_BASELINE_UNKNOWN` = informational: a fast-bulk load into a non-empty table, no empty-table baseline) append-only row per load attempt (Oracle / VSAM Step 07, promote): run id, track, layer, source (`s3` / `promote`), uri, table, status, rows read / inserted / updated / unchanged / rejected / duplicates, `rows_before` (ledger baseline), S3 metadata, message |
-| `sweep_ctl.fwd_ddl_log` / `fwd_ddl_changes` / `fwd_ddl_rules` | applied FE files (SHA-256, status), the catalog changes each file made, the loader rules from its pragmas |
+| `sweep_ctl.fe_ddl_log` / `fe_ddl_changes` / `fe_ddl_rules` | applied FE files (SHA-256, status), the catalog changes each file made, the loader rules from its pragmas |
 | `sweep_ctl.model_run_log` | one row per model run: status (`SUCCESS` / `FAILED` / `SKIPPED`), mode, exit code, log file, input sequences, result line, `ddl_capture` (the DDL the model ran, replayed by promote) |
 | `sweep_ctl.model_ddl_history` | DDL commands captured in a model session (event trigger `sweep_capture_ddl`), keyed by `<run_id>:<model>` (6.3.0) |
 | `data_models/logs/<db>_<model>_<ts>.log`, `data_models/work/<model>/<run_id>/` | output and generated files of a model run (git-ignored) |

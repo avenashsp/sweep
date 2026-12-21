@@ -279,13 +279,13 @@ ORACLE_STEPS = [
 ]
 VSAM_STEPS = [
     "vsam_01_extract_copybooks", "vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl",
-    "vsam_05_apply_ddl", "vsam_06_apply_obj", "vsam_07_load_data", "vsam_08_validate",
+    "vsam_05_apply_ddl", "vsam_06_load_obj", "vsam_07_load_data", "vsam_08_validate",
 ]
 
 
 def vsam_steps(args):
-    """VSAM_STEPS, without Step 06 (apply-obj) when --skip-apply-obj is given: every table then stays keyless."""
-    return [m for m in VSAM_STEPS if not (m == "vsam_06_apply_obj" and getattr(args, "skip_apply_obj", False))]
+    """VSAM_STEPS, without Step 06 (load-obj) when --skip-load-obj is given: every table then stays keyless."""
+    return [m for m in VSAM_STEPS if not (m == "vsam_06_load_obj" and getattr(args, "skip_load_obj", False))]
 
 
 def step(track, module, *args):
@@ -326,12 +326,12 @@ _TBL = ("tables", "schemas", "exclude_tables")
 RUNALL_FLAGS = {
     "vsam_01_extract_copybooks": ("copybook",),
     "vsam_02_inventory": _TBL + ("company",), "vsam_03_type_gate": _TBL + ("company",), "vsam_04_generate_ddl": _TBL + ("company",),
-    "vsam_05_apply_ddl": _TBL, "vsam_06_apply_obj": _TBL, "vsam_07_load_data": _TBL + ("company",), "vsam_08_validate": _TBL + ("company",),
+    "vsam_05_apply_ddl": _TBL, "vsam_06_load_obj": _TBL, "vsam_07_load_data": _TBL + ("company",), "vsam_08_validate": _TBL + ("company",),
 }
 
 
 DB_STEPS = {"oracle_04_generate_ddl", "oracle_05_apply_ddl", "oracle_06_load_data", "oracle_07_load_objects", "oracle_08_validate",
-            "vsam_04_generate_ddl", "vsam_05_apply_ddl", "vsam_06_apply_obj", "vsam_07_load_data", "vsam_08_validate"}
+            "vsam_04_generate_ddl", "vsam_05_apply_ddl", "vsam_06_load_obj", "vsam_07_load_data", "vsam_08_validate"}
 
 
 def runall_targeting(args, module):
@@ -489,7 +489,7 @@ def handle_vsam(args):
     cmd = args.vsam_cmd
     if not cmd:
         print("Usage: python3 sweep.py vsam <command> [options]")
-        print("Commands: extract, inventory, type-gate, gen-ddl, apply-ddl, apply-obj, load-data, validate, run-all")
+        print("Commands: extract, inventory, type-gate, gen-ddl, apply-ddl, load-obj, load-data, validate, run-all")
         sys.exit(0)
 
     # Step 01: Extract copybook metadata
@@ -534,15 +534,15 @@ def handle_vsam(args):
         run_or_bg("vsam_05_apply_ddl", c, getattr(args, "bg", False))
 
     # Step 06: Apply the primary keys (copybook pkey column + korg_overrides); a table whose key is not applied stays keyless
-    elif cmd in ("apply-obj", "apply-pk"):
-        c = step("vsam", "vsam_06_apply_obj")
+    elif cmd in ("load-obj", "apply-obj", "apply-pk"):
+        c = step("vsam", "vsam_06_load_obj")
         c.extend(targeting(args, skip=("file", "filename", "company")))
         c.extend(layer_flags(args))
         if getattr(args, "dry_run", False) and "--dry-run" not in c: c.append("--dry-run")
-        run_or_bg("vsam_06_apply_obj", c, getattr(args, "bg", False))
+        run_or_bg("vsam_06_load_obj", c, getattr(args, "bg", False))
 
     # Step 07: Load data with dynamic upsert and schema segregation (load only: tables come from Step 05, primary keys from Step 06)
-    elif cmd in ("load-data", "load", "load-obj", "load-objects", "post-load"):
+    elif cmd in ("load-data", "load", "load-objects", "post-load"):
         c = step("vsam", "vsam_07_load_data", "--workers", str(getattr(args, "workers", DEFAULT_WORKERS)))
         c.extend(targeting(args))
         c.extend(layer_flags(args))
@@ -569,7 +569,7 @@ def handle_vsam(args):
         extra = ["--force-truncate"] if getattr(args, "force_truncate", False) else []
         tbl = ["--tbl-col", args.tbl_col] if getattr(args, "tbl_col", None) else []
         commands = [step("vsam", m, *(["--workers", workers, *extra] if m == "vsam_07_load_data" else tbl + ag if m == "vsam_02_inventory" else ag if m in ("vsam_03_type_gate", "vsam_04_generate_ddl") else []), *runall_targeting(args, m)) for m in vsam_steps(args)]
-        bg_cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "vsam", "run-all", "--workers", str(workers), *extra, *ag, *tbl, *(["--skip-apply-obj"] if getattr(args, "skip_apply_obj", False) else []), *targeting(args, skip=("file", "filename")), *(["--rows", str(args.rows)] if getattr(args, "rows", None) else [])]
+        bg_cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "vsam", "run-all", "--workers", str(workers), *extra, *ag, *tbl, *(["--skip-load-obj"] if getattr(args, "skip_load_obj", False) else []), *targeting(args, skip=("file", "filename")), *(["--rows", str(args.rows)] if getattr(args, "rows", None) else [])]
         pipeline_or_bg("vsam_full_pipeline", "VSAM Full", commands, bg_cmd, getattr(args, "bg", False))
 
 
@@ -597,7 +597,7 @@ def cmd_promote(args):
         if not args.from_layer or not args.to_layer:
             return _layer_error(LayerError("--from and --to are required (promote moves data one hop, e.g. --from bronze --to silver)"))
         results, code = sp.promote(args.from_layer, args.to_layer, tables=tables or None, full=args.full, dry_run=args.dry_run,
-                                   workers=args.workers, transport=args.transport, ignore_pending_fwd=getattr(args, "ignore_pending_fwd", False),
+                                   workers=args.workers, transport=args.transport, ignore_pending_fe=getattr(args, "ignore_pending_fe", False),
                                    ignore_model_status=getattr(args, "ignore_model_status", False),
                                    allow_ddl=getattr(args, "allow_ddl", False),
                                    staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None),
@@ -612,19 +612,19 @@ def cmd_promote(args):
         return _layer_error(e)
 
 
-def cmd_fwd_ddl(args):
-    import engine.evolution.sweep_fwd_ddl as fd
+def cmd_fe_ddl(args):
+    import engine.evolution.sweep_fe_ddl as fd
     from engine.pipeline.sweep_layers import LayerError
     try:
-        if args.fwd_cmd == "status":
+        if args.fe_cmd == "status":
             return fd.cmd_status(args)
-        if args.fwd_cmd == "check":
+        if args.fe_cmd == "check":
             return fd.cmd_check(args)
-        if args.fwd_cmd == "apply":
+        if args.fe_cmd == "apply":
             return fd.cmd_apply(args)
-        if args.fwd_cmd == "promote":
+        if args.fe_cmd == "promote":
             return fd.cmd_promote(args)
-        print("Usage: python3 sweep.py fwd-ddl {status,apply,promote,check} ...")
+        print("Usage: python3 sweep.py fe-ddl {status,apply,promote,check} ...")
         return 0
     except LayerError as e:
         return _layer_error(e)
@@ -755,7 +755,7 @@ def cmd_run_all(args):
         tbl = ["--tbl-col", args.tbl_col] if getattr(args, "tbl_col", None) else []
         oracle_cmds = [step("oracle", m, *(["--workers", workers] if m == "oracle_06_load_data" else [])) for m in ORACLE_STEPS]
         vsam_cmds = [step("vsam", m, *(["--workers", workers, *extra] if m == "vsam_07_load_data" else tbl + ag if m == "vsam_02_inventory" else ag if m in ("vsam_03_type_gate", "vsam_04_generate_ddl") else [])) for m in vsam_steps(args)]
-        bg_cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "run-all", "--track", "all", "--workers", str(workers), *extra, *ag, *tbl, *(["--skip-apply-obj"] if getattr(args, "skip_apply_obj", False) else []), *(["--rows", str(args.rows)] if getattr(args, "rows", None) else [])]
+        bg_cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "run-all", "--track", "all", "--workers", str(workers), *extra, *ag, *tbl, *(["--skip-load-obj"] if getattr(args, "skip_load_obj", False) else []), *(["--rows", str(args.rows)] if getattr(args, "rows", None) else [])]
         pipeline_or_bg("sweep_all_tracks", "Oracle + VSAM", oracle_cmds + vsam_cmds, bg_cmd, getattr(args, "bg", False))
 
 
@@ -781,7 +781,7 @@ def main():
     p_all.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help=f"Parallel workers (default: {DEFAULT_WORKERS})")
     p_all.add_argument("--force-truncate", action="store_true", help="Pass --force-truncate to the VSAM load step")
     add_agile_arg(p_all)
-    p_all.add_argument("--skip-apply-obj", action="store_true", help="VSAM: skip Step 06 (primary keys): every VSAM table is loaded keyless")
+    p_all.add_argument("--skip-load-obj", "--skip-apply-obj", action="store_true", help="VSAM: skip Step 06 (primary keys): every VSAM table is loaded keyless")
     p_all.add_argument("--tbl-col", choices=["headers", "copybook"], help="VSAM table column names: S3 file headers (default) or copybook column names")
     p_all.add_argument("--rows", metavar="N|all", help="Rows per file for the VSAM type gate (Step 03): a number or 'all'")
     p_all.add_argument("--bg", action="store_true", help="Run full pipeline as detached background daemon")
@@ -823,7 +823,7 @@ def main():
     add_staging_args(p_prom)
     p_prom.add_argument("--status", action="store_true", help="Print the delta x layer status matrix and exit")
     p_prom.add_argument("--purge", action="store_true", help="Remove delta tables every layer applied (plus SWEEP_DELTA_RETENTION_DAYS) and exit")
-    p_prom.add_argument("--ignore-pending-fwd", action="store_true", help="Promote data even when the target layer has pending FE (fwd-ddl) files")
+    p_prom.add_argument("--ignore-pending-fe", "--ignore-pending-fwd", action="store_true", help="Promote data even when the target layer has pending FE (fe-ddl) files")
     p_prom.add_argument("--allow-ddl", action="store_true",
                         help="Replay the DDL a data model ran in silver (new table / column / index) on a layer with allow_ddl=false (gold_backup, gold) before the rows are copied")
     p_prom.add_argument("--ignore-model-status", action="store_true", help="Promote model output tables even when their model has no SUCCESS on the current inputs")
@@ -833,7 +833,7 @@ def main():
     p_chain.add_argument("--until", help="Stop after this stage: bronze, silver, models, gold_backup or gold (e.g. gold_backup, to review before gold)")
     p_chain.add_argument("--skip-models", action="store_true", help="Promote without running the data models")
     p_chain.add_argument("--skip-objects", action="store_true", help="Do not run `layers schema-obj` after each layer's data step (views and other objects)")
-    p_chain.add_argument("--allow-ddl", action="store_true", help="Also apply pending FE (fwd-ddl) files to gold_backup / gold")
+    p_chain.add_argument("--allow-ddl", action="store_true", help="Also apply pending FE (fe-ddl) files to gold_backup / gold")
     p_chain.add_argument("--tracks", default="oracle,vsam", help="Tracks to load into bronze: oracle, vsam or both (default both)")
     p_chain.add_argument("--skip-load", action="store_true", help="Do not load bronze (promote what bronze already holds)")
     p_chain.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel workers")
@@ -850,23 +850,23 @@ def main():
     p_mig.add_argument("--all-layers", action="store_true", help="Migrate every layer, in chain order")
     p_mig.add_argument("--dry-run", action="store_true", help="Show the pending migrations; change nothing")
 
-    p_fwd = subparsers.add_parser("fwd-ddl", help="Forward-engineering (FE) SQL files: status / apply / promote / check across the layers")
-    f_sub = p_fwd.add_subparsers(dest="fwd_cmd", help="fwd-ddl subcommands")
-    def _fwd_common(sp, layer_required=False):
+    p_fe = subparsers.add_parser("fe-ddl", aliases=["fwd-ddl"], help="Forward-engineering (FE) SQL files: status / apply / promote / check across the layers")
+    f_sub = p_fe.add_subparsers(dest="fe_cmd", help="fe-ddl subcommands")
+    def _fe_common(sp, layer_required=False):
         add_targeting_args(sp, file=True)
         add_layer_arg(sp)
         sp.add_argument("--allow-data", action="store_true", help="Allow statements that insert or change data (FE files are structure only)")
         sp.add_argument("--force", action="store_true", help="Apply even when the compatibility check reports a BLOCK")
     f_st = f_sub.add_parser("status", help="Pending / applied / failed FE files per layer (read-only; silver, gold_backup and gold without --layer; bronze never has FE files)")
-    _fwd_common(f_st)
+    _fe_common(f_st)
     f_ap = f_sub.add_parser("apply", help="Apply the pending FE files of silver (gold_backup / gold: --allow-ddl) in order, one transaction per file; never bronze")
-    _fwd_common(f_ap)
+    _fe_common(f_ap)
     f_pr = f_sub.add_parser("promote", help="Apply to the next layer the files the previous layer applied")
-    _fwd_common(f_pr)
+    _fe_common(f_pr)
     f_pr.add_argument("--from", dest="from_layer", required=True)
     f_pr.add_argument("--to", dest="to_layer", required=True)
     f_ck = f_sub.add_parser("check", help="Dry-run every pending file with the compatibility check; nothing is written (read-only)")
-    _fwd_common(f_ck)
+    _fe_common(f_ck)
 
     p_val = subparsers.add_parser("validate", help="Validate one layer: one Excel report and a verdict (bronze: Oracle 08 + VSAM 07 + ledger; others: reconcile + schema)")
     add_layer_arg(p_val)
@@ -1041,13 +1041,13 @@ def main():
     add_layer_arg(v_ddl)
     v_ddl.add_argument("--bg", action="store_true", help="Run in background")
 
-    v_apply = v_sub.add_parser("apply-ddl", help="Step 05: Apply the table DDL to PostgreSQL (no keys: see apply-obj)")
+    v_apply = v_sub.add_parser("apply-ddl", help="Step 05: Apply the table DDL to PostgreSQL (no keys: see load-obj)")
     v_apply.add_argument("--skip-meta", action="store_true", help="Skip sweep_meta.sql")
     add_targeting_args(v_apply)
     add_layer_arg(v_apply)
     v_apply.add_argument("--bg", action="store_true", help="Run in background")
 
-    v_aobj = v_sub.add_parser("apply-obj", aliases=["apply-pk"], help="Step 06: Apply the primary keys (copybook pkey column + overrides excel) to the tables")
+    v_aobj = v_sub.add_parser("load-obj", aliases=["apply-obj", "apply-pk"], help="Step 06: Apply the primary keys (copybook pkey column + overrides excel) to the tables")
     v_aobj.add_argument("--exclude", dest="exclude_tables", help="Alias of --exclude-tables: tables left keyless")
     add_targeting_args(v_aobj, schema_alias=True)
     add_layer_arg(v_aobj)
@@ -1067,7 +1067,7 @@ def main():
     add_staging_args(v_load)
     v_load.add_argument("--bg", action="store_true", help="Run in background daemon")
 
-    v_lobj = v_sub.add_parser("load-obj", aliases=["load-objects", "post-load"], help="Legacy alias: Merged into Step 06 (load-data)")
+    v_lobj = v_sub.add_parser("load-objects", aliases=["post-load"], help="Legacy alias: Merged into Step 06 (load-data)")
     v_lobj.add_argument("--schema", help="Apply PK only for this schema")
     add_targeting_args(v_lobj, company=True, file=True)
     add_layer_arg(v_lobj)
@@ -1085,7 +1085,7 @@ def main():
     v_runall.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel workers")
     v_runall.add_argument("--force-truncate", action="store_true", help="Pass --force-truncate to the VSAM load step")
     add_agile_arg(v_runall)
-    v_runall.add_argument("--skip-apply-obj", action="store_true", help="Skip Step 06 (primary keys): every table is loaded keyless")
+    v_runall.add_argument("--skip-load-obj", "--skip-apply-obj", action="store_true", help="Skip Step 06 (primary keys): every table is loaded keyless")
     v_runall.add_argument("--tbl-col", choices=["headers", "copybook"], help="Table column names: S3 file headers (default) or copybook column names")
     v_runall.add_argument("--rows", metavar="N|all", help="Rows per file for the VSAM type gate (Step 03): a number or 'all'")
     v_runall.add_argument("--bg", action="store_true", help="Run full pipeline in background")
@@ -1100,8 +1100,8 @@ def main():
 
     if args.command == "check":
         sys.exit(0 if cmd_check(args) else 1)
-    elif args.command == "fwd-ddl":
-        sys.exit(cmd_fwd_ddl(args))
+    elif args.command in ("fe-ddl", "fwd-ddl"):
+        sys.exit(cmd_fe_ddl(args))
     elif args.command == "promote":
         sys.exit(cmd_promote(args))
     elif args.command == "chain":

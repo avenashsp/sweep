@@ -62,7 +62,7 @@ from engine.core.sweep_common import (
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer, require_bronze, restrict_to_manifest
 from engine.pipeline.sweep_delta import ensure_delta_table
-from engine.evolution.sweep_fwd_rules import resolve_columns, rules_for
+from engine.evolution.sweep_fe_rules import resolve_columns, rules_for
 from engine.core.sweep_merge import current_run_id
 from engine.evolution.sweep_migrate import require_migrated
 from engine.pipeline.sweep_loadpipe import (REJECT_TABLE, add_staging_args, choose_staging, require_stage_schema, staging_settings, ensure_reject_table, load_table_meta, parse_output, probe_trigger_mode,
@@ -213,9 +213,9 @@ def expected_key(task, tg):
 _M_WARNED_VSAM = set()
 
 
-def apply_fwd_rules(spec, table_cols, tr, worker_id=0):
+def apply_fe_rules(spec, table_cols, tr, worker_id=0):
     """
-    FE loader rules for one file (sweep_fwd_rules): ignored columns stay in the raw table but leave the typed one (`_skip<n>`), renamed
+    FE loader rules for one file (sweep_fe_rules): ignored columns stay in the raw table but leave the typed one (`_skip<n>`), renamed
     columns load into the table column, default columns get their expression, and a column that is neither in the table nor covered by a
     rule FAILS the file (it used to be dropped silently). Sets spec["present"] and spec["defaults"]; raises RuntimeError on a problem.
     """
@@ -328,7 +328,7 @@ def table_has_rows(schema, table):
 
 def resolve_table(table, specs):
     """
-    Returns {dests, cols, arbiter ([] = keyless), has_data}. Step 05 creates the tables, Step 06 (apply-obj) applies the primary keys. A table
+    Returns {dests, cols, arbiter ([] = keyless), has_data}. Step 05 creates the tables, Step 06 (load-obj) applies the primary keys. A table
     that does not exist is an error that names Step 05. A table WITHOUT a live primary key (Step 06 skipped, or the data could not carry the
     key) is keyless: it is loaded whole (all records but the ones that are entirely NULL / sentinel / zero) as a snapshot replace.
     """
@@ -480,7 +480,7 @@ def run_unit(table, specs, worker_id, run, tg_prof):
     info = None
     try:
         dests0 = destinations(specs)
-        tr = rules_for(run.get("fwd_rules") or [], dests0, table)
+        tr = rules_for(run.get("fe_rules") or [], dests0, table)
         if tr.skip:        # the table was dropped by an FE file: the files are skipped, not failed - and the table is NOT recreated
             reason = f"table {table} was dropped by an FE file (skip-table rule)"
             logger.info(f"[Worker {worker_id}] SKIPPED {names}: {reason}")
@@ -489,16 +489,16 @@ def run_unit(table, specs, worker_id, run, tg_prof):
         dropped = [d for d in dests0 if fe and fe.table_dropped(d, table)]
         if dropped:
             raise RuntimeError(f"table {dropped[0]}.{table} was dropped by FE file {fe.dropped_tables[(dropped[0], table)]}; it is not recreated "
-                               f"- add a `-- sweep:skip-table {dropped[0]}.{table}` pragma to an FE file (docs/fwd_ddl.md)")
+                               f"- add a `-- sweep:skip-table {dropped[0]}.{table}` pragma to an FE file (docs/fe_ddl.md)")
         info = resolve_table(table, specs)
         if not info["arbiter"] and info["has_data"] and PARTIAL_RUN and not FORCE_TRUNCATE:
             raise RuntimeError(
                 f"{table} already contains rows and has no primary key; this partial run (--company/--tables/--limit-files) "
                 f"cannot replace it safely because other source files of the table may be missing. "
                 f"Run without filters, or pass --force-truncate.")
-        tr = rules_for(run.get("fwd_rules") or [], info["dests"], table)
+        tr = rules_for(run.get("fe_rules") or [], info["dests"], table)
         for s in specs:
-            apply_fwd_rules(s, info["cols"], tr, worker_id)
+            apply_fe_rules(s, info["cols"], tr, worker_id)
             if not s["present"]:
                 raise RuntimeError(f"No column of {s['name']} matches the columns of {table}")
             missing_key = [k for k in info["arbiter"] if k not in s["present"]]
@@ -826,7 +826,7 @@ def main():
                         logger.error(f"[DRY-RUN] PROBLEM {label}: {msg}")
                     continue
                 meta = load_table_meta(dests[0], t["target_table"])
-                apply_fwd_rules(spec, meta["columns"], tr)
+                apply_fe_rules(spec, meta["columns"], tr)
                 required = [n_ for n_, c_ in meta["columns"].items() if c_["notnull"] and not c_["hasdef"] and not c_["identity"]
                             and not c_["generated"] and n_ not in spec["present"]]
                 if required:
@@ -869,7 +869,7 @@ def main():
 
     # HEAD right before loading: the load_log rows store exactly what was loaded
     heads = head_many([t["full_path"] for t in tasks])
-    run = {"fwd_rules": [], "fe": None, "max_rejects": args.max_rejects, "heads": heads, "replica": probe_trigger_mode() == "replica",
+    run = {"fe_rules": [], "fe": None, "max_rejects": args.max_rejects, "heads": heads, "replica": probe_trigger_mode() == "replica",
            "staging": args.staging, "staging_min_mb": args.staging_min_mb,
            "capture": {"run_id": current_run_id(), "layer": "bronze", "full": args.full}}
 

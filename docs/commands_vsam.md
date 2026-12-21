@@ -4,7 +4,7 @@
 
 > **6.0.0:** Steps 05-07 need `--layer` (Step 06 only `--layer bronze`); VSAM 04 / 05 refuse gold / gold_backup without `--allow-ddl`; VSAM 01 has `--copybook`, VSAM 04 / 05 accept `--tables` / `--schemas`, VSAM 06 accepts `--file` / `--filename` / `--exclude-tables`; every step accepts `--dry-run`; targeted runs merge their outputs. Step 06 writes `sweep_ctl.vsam_load_log` (PK `uri, target_schema`, real URI), registers a delta per destination schema (a keyless snapshot replace is registered as a full copy) and loads again when a table it loaded into is empty. Step 04 never applies a key taken from the Step 03 profile. See [layers_and_promote.md](layers_and_promote.md) and [targeting_and_outputs.md](targeting_and_outputs.md).
 >
-> **FE files and validation (6.1.0):** Step 06 loads bronze, which never has FE files and therefore no loader rules (the FE rules are applied by `promote` bronze -> silver); an unknown column fails the file and the message points to docs/fwd_ddl.md; `--dry-run` reads each file header and checks table, columns and rules; every load attempt is a row of `sweep_ctl.load_history`. Steps 05 reports `FE_CHANGED` for a table an applied FE file dropped and does not recreate it. Step 07 adds the ledger check (`ledger_*` columns in `RowCounts`, sheet `Ledger`, a keyless table is compared with its latest snapshot) and the `FE_Changes` sheet. See [fwd_ddl.md](fwd_ddl.md) and [layers_and_promote.md](layers_and_promote.md).
+> **FE files and validation (6.1.0):** Step 06 loads bronze, which never has FE files and therefore no loader rules (the FE rules are applied by `promote` bronze -> silver); an unknown column fails the file and the message points to docs/fe_ddl.md; `--dry-run` reads each file header and checks table, columns and rules; every load attempt is a row of `sweep_ctl.load_history`. Steps 05 reports `FE_CHANGED` for a table an applied FE file dropped and does not recreate it. Step 07 adds the ledger check (`ledger_*` columns in `RowCounts`, sheet `Ledger`, a keyless table is compared with its latest snapshot) and the `FE_Changes` sheet. See [fe_ddl.md](fe_ddl.md) and [layers_and_promote.md](layers_and_promote.md).
 
 Complete command reference for the **VSAM Migration Track** of the SWEEP Unified Data Migration Framework.
 
@@ -83,7 +83,7 @@ Executes the VSAM pipeline end-to-end (Steps 01 through 07) in sequence:
 # Run VSAM pipeline end-to-end in background daemon with 4 workers
 python3 sweep.py vsam run-all --workers 4 --bg
 
-# AGILETIC sources inferred from the data instead of the copybook (passed to steps 02, 03 and 04); `--skip-apply-obj` leaves out Step 06 (every table keyless)
+# AGILETIC sources inferred from the data instead of the copybook (passed to steps 02, 03 and 04); `--skip-load-obj` leaves out Step 06 (every table keyless)
 python3 sweep.py vsam run-all --agile-mode infer
 ```
 
@@ -203,7 +203,7 @@ Each match carries a score and a status: **ACCEPTED** (score >= 0.70, exact, ove
 The default can also be set with `VSAM_TBL_COL`. The choice is stored in `track_vsam/outputs/vsam_02_column_map.csv`, which Steps 03, 04, 07 and 08 read, so they cannot disagree. Switching later means re-running Steps 02-05 on fresh tables (existing tables are not renamed).
 
 #### Keys
-Since 7.60 the key is **written by a person**: the `pkey` column of the `copybook_mapping` sheet of `vsam_master_mapping.xlsx` (blank = keyless), or the `korg_overrides` sheet of `vsam_master_overrides.xlsx`, which wins over `pkey`. The copybook `KEY` / `KEM` groups are not read and unique columns are no longer discovered (only `--agile-mode infer` discovers keys from the data). Every key column must be an ACCEPTED match of the file; otherwise the key is dropped and reported (`KEY_COLUMN_*`). Step 04 plans the key, **Step 06 (`apply-obj`) creates it**. Tables without a key are replaced by each new snapshot (see Step 07).
+Since 7.60 the key is **written by a person**: the `pkey` column of the `copybook_mapping` sheet of `vsam_master_mapping.xlsx` (blank = keyless), or the `korg_overrides` sheet of `vsam_master_overrides.xlsx`, which wins over `pkey`. The copybook `KEY` / `KEM` groups are not read and unique columns are no longer discovered (only `--agile-mode infer` discovers keys from the data). Every key column must be an ACCEPTED match of the file; otherwise the key is dropped and reported (`KEY_COLUMN_*`). Step 04 plans the key, **Step 06 (`load-obj`) creates it**. Tables without a key are replaced by each new snapshot (see Step 07).
 
 ```bash
 # Standard discovery and inventory mapping
@@ -302,7 +302,7 @@ python3 -m track_vsam.vsam_04_generate_ddl --execute
 ---
 
 ### Step 05: Apply Table DDL (`apply-ddl`)
-Deploys `sweep_meta.sql` (from the repository root: `sweep_ctl`, `sweep_delta`, `sweep_stage` and `sweep_meta`) and provisions all target schemas and **tables** in PostgreSQL from the Step 04 table fragments (`track_vsam/outputs/gen_ddl/all_tables.sql`). Since 7.60 Step 05 creates **no keys**: primary keys are created by Step 06 (`apply-obj`), and Step 07 only loads data.
+Deploys `sweep_meta.sql` (from the repository root: `sweep_ctl`, `sweep_delta`, `sweep_stage` and `sweep_meta`) and provisions all target schemas and **tables** in PostgreSQL from the Step 04 table fragments (`track_vsam/outputs/gen_ddl/all_tables.sql`). Since 7.60 Step 05 creates **no keys**: primary keys are created by Step 06 (`load-obj`), and Step 07 only loads data.
 
 Idempotent. `--tables`, `--schemas`, `--dry-run` and `--layer` work as for every step; gold and gold_backup refuse the step without `--allow-ddl`.
 
@@ -328,7 +328,7 @@ python3 -m track_vsam.vsam_05_apply_ddl
 
 ---
 
-### Step 06: Apply Primary Keys (`apply-obj`)
+### Step 06: Apply Primary Keys (`load-obj`)
 **New in 7.60, optional.** Creates the primary keys of the tables Step 05 made. The keys come from:
 
 1. the `korg_overrides` sheet of `vsam_master_overrides.xlsx` (**wins** over the copybook key), or
@@ -337,21 +337,21 @@ python3 -m track_vsam.vsam_05_apply_ddl
 Nothing else is a key: the copybook `KEY` / `KEM` groups are no longer read and unique columns are never guessed (the only exception is `--agile-mode infer`, which still discovers keys from the data for AGILETIC sources).
 
 Rules:
-* **Skip Step 06 and every table stays keyless** (`run-all --skip-apply-obj` does that in one command).
+* **Skip Step 06 and every table stays keyless** (`run-all --skip-load-obj` does that in one command).
 * A key is **not applied** when the data cannot carry it: the S3 data holds duplicate or blank key values (Step 03 `PK_ERROR`), a key column is not in the file, or the table already holds such rows. The table stays keyless, the reason is logged as `PK_NOT_APPLIED` and in the report; it is a warning, not a failure, and the other tables continue.
 * `--tables a,b` creates the keys of those tables only; `--exclude t1,t2` (alias `--exclude-tables`) leaves those tables keyless. `--schemas` (alias `--schema`, `--owners`), `--dry-run` and `--layer` work as for every step.
 * Idempotent: a table that already has the planned key is `EXISTS`; a table with a different key is reported `DIFFERENT_KEY` and left alone (exit 1).
 * Every key is recorded in `sweep_ctl.object_log` (`object_type = 'PK'`, track `vsam`, stage `pk`).
 
 ```bash
-python3 sweep.py vsam apply-obj --layer bronze
-python3 sweep.py vsam apply-obj --layer bronze --tables stg_achfile_v,stg_ddmast_v
-python3 sweep.py vsam apply-obj --layer bronze --exclude stg_notefile_v
-python3 sweep.py vsam apply-obj --layer bronze --dry-run
-python3 -m track_vsam.vsam_06_apply_obj --layer bronze
+python3 sweep.py vsam load-obj --layer bronze
+python3 sweep.py vsam load-obj --layer bronze --tables stg_achfile_v,stg_ddmast_v
+python3 sweep.py vsam load-obj --layer bronze --exclude stg_notefile_v
+python3 sweep.py vsam load-obj --layer bronze --dry-run
+python3 -m track_vsam.vsam_06_load_obj --layer bronze
 ```
 
-* **Outputs**: `track_vsam/reports/<db>_vsam_06_apply_obj_report_<timestamp>.xlsx` (sheet `PrimaryKeys`: schema, table, columns, status `APPLIED` / `EXISTS` / `BLOCKED` / `DIFFERENT_KEY` / `FAILED` / `TABLE_MISSING`, message) and the end-of-log summary (`keys created`, `keys already in place`, `keys not applied`, `keys failed`).
+* **Outputs**: `track_vsam/reports/<db>_vsam_06_load_obj_report_<timestamp>.xlsx` (sheet `PrimaryKeys`: schema, table, columns, status `APPLIED` / `EXISTS` / `BLOCKED` / `DIFFERENT_KEY` / `FAILED` / `TABLE_MISSING`, message) and the end-of-log summary (`keys created`, `keys already in place`, `keys not applied`, `keys failed`).
 
 ---
 
@@ -368,7 +368,7 @@ Per file, inside one `BEGIN ... COMMIT`:
 5. row-count check `read = inserted + updated + unchanged + rejected + duplicates`, otherwise the file rolls back;
 6. rejected rows go to `sweep_ctl.load_rejects`, the `sweep_ctl.vsam_load_log` rows (with the S3 metadata) are written and the applied delta is registered, `COMMIT`.
 
-**Keys (7.60).** The loader follows the key that exists in the table: Step 06 (`apply-obj`) creates it, Step 07 never creates a table or a key. A table that does not exist fails with "run Step 05 first".
+**Keys (7.60).** The loader follows the key that exists in the table: Step 06 (`load-obj`) creates it, Step 07 never creates a table or a key. A table that does not exist fails with "run Step 05 first".
 * **Table has a primary key:** only the **valid** records are loaded and upserted; every record that violates the key is **rejected to `sweep_ctl.load_rejects`** (a blank / NULL / placeholder key column: `PK_BLANK` / `PK_SENTINEL`; an entirely empty record: `ALL_NULL`; a duplicate key inside the file: the **last** record wins and the earlier ones are `DUP_IN_FILE`). A file without a key column fails.
 * **Table has no primary key** (Step 06 skipped, the table excluded, no `pkey`, or the data could not carry the key): **all** the data is loaded (snapshot replace) and only the records that are **entirely NULL / blank / sentinel / zero** are rejected (`ALL_NULL`). Duplicates are kept.
 * `--force-pk` and the Step 03 `pk_error` refusal are gone.

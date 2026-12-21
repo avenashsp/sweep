@@ -331,7 +331,7 @@ def apply_objects(layer, only=None, dry_run=False):
     for r in order:
         res = {"object_type": r["object_type"], "schema": r["schema"], "name": r["name"], "status": "", "message": ""}
         results.append(res)
-        if r["source"] == "fe":                                    # created by an FE file (fwd-ddl): only checked here
+        if r["source"] == "fe":                                    # created by an FE file (fe-ddl): only checked here
             res.update(status="FE_PRESENT" if object_exists(r) else "FE_MISSING", message="created by an FE file; schema-obj never executes FE files")
             continue
         p = ddl_path(r)

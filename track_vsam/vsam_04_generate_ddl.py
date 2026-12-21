@@ -368,7 +368,7 @@ def main():
         write_text_file(all_post_file, empty_note)
         write_text_file(VSAM_GEN_DDL_DIR / "vsam_04_all_pk.sql", empty_note)
 
-    # 8.01: the planned keys as a table (schema, table, key_columns), for a quick look and for scripts; Step 06 apply-obj creates them
+    # 8.01: the planned keys as a table (schema, table, key_columns), for a quick look and for scripts; Step 06 load-obj creates them
     pk_re = re.compile(r'ALTER TABLE\s+"([^"]+)"\."([^"]+)"\s+ADD CONSTRAINT\s+"[^"]+"\s+PRIMARY KEY\s*\(([^)]*)\)')
     plan = [{"schema": m.group(1), "table": m.group(2), "key_columns": ", ".join(c.strip().strip('"') for c in m.group(3).split(","))}
             for text in all_post_sql for m in pk_re.finditer(text)]

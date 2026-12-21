@@ -15,7 +15,7 @@ from conftest import layer_env, set_pkey
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parent.parent
 STEPS = ["vsam_01_extract_copybooks", "vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl",
-         "vsam_05_apply_ddl", "vsam_06_apply_obj", "vsam_07_load_data", "vsam_08_validate"]
+         "vsam_05_apply_ddl", "vsam_06_load_obj", "vsam_07_load_data", "vsam_08_validate"]
 ACH_COPYBOOK = """\
        01  ACH-REC.                                                     00010001
            05  ACH-KEY.                                                 00020001
@@ -261,7 +261,7 @@ def _fe_sql(sql):
 
 def _rule(rule, col=None, new=None, expr=None, table="stg_achfile_v"):
     f = lambda v: "NULL" if v is None else "'" + v.replace("'", "''") + "'"
-    _q(f"INSERT INTO sweep_ctl.fwd_ddl_rules (file_name, rule, schema_name, table_name, column_name, new_name, expression) VALUES "
+    _q(f"INSERT INTO sweep_ctl.fe_ddl_rules (file_name, rule, schema_name, table_name, column_name, new_name, expression) VALUES "
        f"('FE1_t.sql', '{rule}', '*', '{table}', {f(col)}, {f(new)}, {f(expr)})")
 
 
@@ -291,7 +291,7 @@ def test_vsam_bronze_loader_has_no_fe_rules_unknown_column_fails_and_dry_run_say
     _fe_sql("ALTER TABLE @S@.stg_achfile_v DROP COLUMN effective_date")
     _newer_snapshot(d, data)
     r = run(d, env, "vsam_07_load_data", check=False)
-    assert "not found in table: effective_date" in (r.stdout + r.stderr) and "docs/fwd_ddl.md" in (r.stdout + r.stderr)
+    assert "not found in table: effective_date" in (r.stdout + r.stderr) and "docs/fe_ddl.md" in (r.stdout + r.stderr)
     assert _q("SELECT status_code FROM bss01104.stg_achfile_v WHERE account_number = '1001'") == "A"           # nothing changed
     r = run(d, env, "vsam_07_load_data", "--dry-run", check=False)
     assert r.returncode != 0 and "PROBLEM" in r.stdout and "effective_date" in r.stdout
@@ -300,7 +300,7 @@ def test_vsam_bronze_loader_has_no_fe_rules_unknown_column_fails_and_dry_run_say
     assert run(d, env, "vsam_07_load_data", check=False).returncode != 0
 
 
-# ================================================================ 7.60: Step 05 tables, Step 06 keys (apply-obj), Step 07 loads, the end-of-log summaries
+# ================================================================ 7.60: Step 05 tables, Step 06 keys (load-obj), Step 07 loads, the end-of-log summaries
 import re  # noqa: E402
 
 import engine.core.sweep_common as sc  # noqa: E402
@@ -353,11 +353,11 @@ def test_step_05_creates_tables_only_step_06_applies_the_pkey_and_step_07_only_l
     assert _pks(env, "stg_achfile_v") == 0                                                       # Step 05 never creates a key
     s5 = summary_of(outs[5], 5)
     assert int(s5["tables applied"]) >= 2 and int(s5["schemas applied"]) >= 1 and not any(k.startswith("PKs") for k in s5)
-    r6 = run(d, env, "vsam_06_apply_obj")
+    r6 = run(d, env, "vsam_06_load_obj")
     assert _pks(env, "stg_achfile_v") >= 1 and _pks(env, "stg_bcsxref_rec_v") == 0               # the pkey column of copybook_mapping; a source without a key stays keyless
     s6 = summary_of(r6.stdout, 6)
     assert int(s6["keys created"]) >= 1 and s6["keys failed"] == "0"
-    again = summary_of(run(d, env, "vsam_06_apply_obj").stdout, 6)
+    again = summary_of(run(d, env, "vsam_06_load_obj").stdout, 6)
     assert again["keys created"] == "0" and int(again["keys already in place"]) >= 1            # re-running changes nothing
     r = run(d, env, "vsam_07_load_data")
     assert _count(env, "stg_achfile_v") == 10 and _count(env, "stg_bcsxref_rec_v") == 5
@@ -378,9 +378,9 @@ def test_step_04_writes_the_key_plan_and_apply_obj_takes_schema_as_an_alias_of_s
     assert list(rows_[0]) == ["schema", "table", "key_columns"]
     assert any(r["table"] == "stg_achfile_v" and r["key_columns"] for r in rows_) and not any(r["table"] == "stg_bcsxref_rec_v" for r in rows_)   # only planned keys
     schema = next(r["schema"] for r in rows_ if r["table"] == "stg_achfile_v")
-    r = run(d, env, "vsam_06_apply_obj", "--schema", "no_such_schema_xyz", check=False)
+    r = run(d, env, "vsam_06_load_obj", "--schema", "no_such_schema_xyz", check=False)
     assert _pks(env, "stg_achfile_v") == 0, r.stdout + r.stderr                                  # another schema selected: nothing is created
-    run(d, env, "vsam_06_apply_obj", "--schema", schema)
+    run(d, env, "vsam_06_load_obj", "--schema", schema)
     assert _pks(env, "stg_achfile_v") >= 1
 
 
@@ -419,7 +419,7 @@ def test_apply_obj_does_not_apply_a_key_the_data_cannot_carry_and_the_table_is_l
     _ach_with_duplicates(data)
     _steps_to(d, env, 4)
     run(d, env, "vsam_05_apply_ddl")
-    r6 = run(d, env, "vsam_06_apply_obj")
+    r6 = run(d, env, "vsam_06_load_obj")
     assert _pks(env, "stg_achfile_v") == 0 and "PK_NOT_APPLIED" in r6.stdout + r6.stderr
     s6 = summary_of(r6.stdout, 6)
     assert any(k.startswith("keys not applied") and v != "0" for k, v in s6.items())
@@ -444,11 +444,11 @@ def test_a_keyed_load_loads_only_the_valid_records_and_rejects_the_rest(repo):
 def test_apply_obj_tables_and_exclude_and_dry_run(repo):
     d, data, env = repo
     _steps_to(d, env, 5)
-    dry = run(d, env, "vsam_06_apply_obj", "--dry-run")
+    dry = run(d, env, "vsam_06_load_obj", "--dry-run")
     assert _pks(env, "stg_achfile_v") == 0 and "dry run" in dry.stdout.lower()
-    run(d, env, "vsam_06_apply_obj", "--exclude", "stg_achfile_v")
+    run(d, env, "vsam_06_load_obj", "--exclude", "stg_achfile_v")
     assert _pks(env, "stg_achfile_v") == 0                                                       # excluded: stays keyless
-    run(d, env, "vsam_06_apply_obj", "--tables", "stg_achfile_v")
+    run(d, env, "vsam_06_load_obj", "--tables", "stg_achfile_v")
     assert _pks(env, "stg_achfile_v") >= 1
 
 

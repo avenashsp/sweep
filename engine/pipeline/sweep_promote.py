@@ -35,7 +35,7 @@ from engine.pipeline.sweep_delta import REGISTRY, ensure_delta_table
 from engine.pipeline.sweep_layers import (DATA_KINDS, KINDS, LayerError, chain, get_layer, layer_conn, manifest_rows, read_manifest, same_credentials, use_layer, validate_manifest_rows)
 from engine.pipeline.sweep_loadpipe import (ensure_reject_table, history_insert_sql, load_table_meta, parse_output, persist_failed_file_rejects,
                             probe_trigger_mode, record_history_failure, sequence_sql)
-from engine.evolution.sweep_fwd_rules import load_rules, resolve_columns, rules_for
+from engine.evolution.sweep_fe_rules import load_rules, resolve_columns, rules_for
 from engine.core.sweep_merge import current_run_id
 from engine.pipeline.sweep_s3meta import canon_time
 from engine.core.sweep_platform import group_popen_kwargs, kill_process_group
@@ -376,7 +376,7 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     mode, policy = mrow["promote_mode"], mrow["conflict_policy"]
     if mode == "replace" and not tgt.allow_ddl:
         raise PromoteError(f"promote_mode=replace is refused on layer {tgt.name}: nothing is ever truncated or replaced there")
-    rules = rules_for(opts.get("fwd_rules") or [], schema, table)       # the FE rules of the TARGET layer (sweep_ctl.fwd_ddl_rules)
+    rules = rules_for(opts.get("fe_rules") or [], schema, table)       # the FE rules of the TARGET layer (sweep_ctl.fe_ddl_rules)
     tmeta = meta_cache.get((schema, table)) or load_table_meta(schema, table)
     meta_cache[(schema, table)] = tmeta
     would_add = (opts.get("dry_added") or {}).get((schema, table)) if opts.get("dry_run") else None
@@ -407,7 +407,7 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     if missing:
         raise PromoteError(f"schema drift: column(s) {', '.join(missing)} of {src.name}.{schema}.{table} are missing in {tgt.name}; "
                            f"no automatic ALTER is ever made - the Database team adds them with a controlled migration, "
-                           f"or an FE file maps them (`-- sweep:ignore-column` / `rename-column`, docs/fwd_ddl.md)")
+                           f"or an FE file maps them (`-- sweep:ignore-column` / `rename-column`, docs/fe_ddl.md)")
     resolution = resolve_columns(file_cols, tmeta["columns"], rules)
     if resolution.problem:
         raise PromoteError(f"schema drift: {resolution.problem}")
@@ -601,7 +601,7 @@ def promote_table(src, tgt, mrow, opts, meta_cache):
     name = f"{mrow['schema']}.{mrow['table']}"
     res = {"table": name, "track": mrow["track"], "mode": mrow["promote_mode"], "inserted": 0, "updated": 0, "unchanged": 0,
            "rejected": 0, "deltas": 0, "status": "UP_TO_DATE", "message": ""}
-    if rules_for(opts.get("fwd_rules") or [], mrow["schema"], mrow["table"]).skip:     # dropped by an FE file of the target layer
+    if rules_for(opts.get("fe_rules") or [], mrow["schema"], mrow["table"]).skip:     # dropped by an FE file of the target layer
         res.update(status="SKIPPED", message=f"table {name} was dropped by an FE file in {tgt.name} (skip-table rule)")
         logger.warning(f"{name}: {res['message']}")
         return res
@@ -704,9 +704,9 @@ def select_rows(src, tgt, tables, logger_=logger, schemas=None):
     return rows
 
 
-def fwd_pending_between(src, tgt):
+def fe_pending_between(src, tgt):
     """Names of the FE files the source layer applied that the target layer has not applied yet (None when a log cannot be read)."""
-    from engine.evolution.sweep_fwd_ddl import layer_log
+    from engine.evolution.sweep_fe_ddl import layer_log
     a, b = layer_log(src), layer_log(tgt)
     if a is None or b is None:
         return None
@@ -715,7 +715,7 @@ def fwd_pending_between(src, tgt):
 
 
 def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, workers=4, transport=None, force_full_without_delta=False,
-            ignore_pending_fwd=False, ignore_model_status=False, allow_ddl=False, staging=None, staging_min_mb=None, schemas=None):
+            ignore_pending_fe=False, ignore_model_status=False, allow_ddl=False, staging=None, staging_min_mb=None, schemas=None):
     """
     Moves data one hop (`schemas` / `tables` narrow it; every selected schema must be in the target manifest). Returns (results, exit_code). Tables are processed parent-first, level by level (all tables of a level
     finish before the next level starts, workers in parallel inside a level); every table is its own transaction.
@@ -724,12 +724,12 @@ def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, worker
     from engine.evolution.sweep_migrate import LATEST_VERSION
     src, tgt = check_hop(from_layer, to_layer)
     rows = select_rows(src, tgt, tables, schemas=schemas)
-    if not ignore_pending_fwd and src.upstream is not None:   # schema first, then data: the FE files of an FE layer (silver ->) must be in the next layer. bronze has none
-        pending = fwd_pending_between(src, tgt)
+    if not ignore_pending_fe and src.upstream is not None:   # schema first, then data: the FE files of an FE layer (silver ->) must be in the next layer. bronze has none
+        pending = fe_pending_between(src, tgt)
         if pending:
             raise LayerError(f"{tgt.name} has {len(pending)} pending FE file(s) that {src.name} already applied: {', '.join(pending[:5])}"
-                             f"{' ...' if len(pending) > 5 else ''}. Run `python3 sweep.py fwd-ddl promote --from {src.name} --to {tgt.name}"
-                             f"{' --allow-ddl' if not tgt.allow_ddl else ''}` first (--ignore-pending-fwd overrides).")
+                             f"{' ...' if len(pending) > 5 else ''}. Run `python3 sweep.py fe-ddl promote --from {src.name} --to {tgt.name}"
+                             f"{' --allow-ddl' if not tgt.allow_ddl else ''}` first (--ignore-pending-fe overrides).")
     if not ignore_model_status and src.name == "silver" and any(r["track"] == "model_output" for r in rows):   # K10: a model output is promoted only after its model succeeded on the current inputs
         import engine.evolution.sweep_models as sweep_models
         stale = sweep_models.stale_outputs(src)
@@ -762,7 +762,7 @@ def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, worker
                 raise LayerError(f"{dbname} (layer {lay.name}) is not migrated: run `python3 sweep.py migrate --layer {lay.name}` first")
         opts["transport"] = pick_transport(transport)
         ensure_reject_table()
-        opts["fwd_rules"] = load_rules()
+        opts["fe_rules"] = load_rules()
         logger.info(f"promote {src.name} -> {tgt.name}: {len(rows)} table(s), transport {opts['transport']}, run {opts['run_id']}"
                     + (" [DRY RUN]" if dry_run else "") + (" [FULL]" if full else ""))
         jobs = [{"target_schema": r["schema"], "target_table": r["table"], "size_bytes": 0, "filename": f"{r['schema']}.{r['table']}", "row": r}
@@ -925,7 +925,7 @@ def purge_deltas(dry_run=False, retention_days=None):
 CHAIN_STAGES = ("bronze", "silver", "models", "gold_backup", "gold")
 
 
-def _fwd_args(layer=None, **kw):
+def _fe_args(layer=None, **kw):
     import argparse
     ns = dict(layer=layer, dry_run=False, allow_ddl=False, allow_data=False, force=False, file=None, filename=None, tables=None, schemas=None,
               exclude_tables=None, from_layer=None, to_layer=None)
@@ -976,15 +976,15 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
               models_args=None, skip_objects=False, staging=None, staging_min_mb=None, schemas=None):
     """
     The order of a Day-2 run (schema first, then data, per layer):
-      load bronze from S3 (raw, no FE files ever) -> data promote bronze -> silver -> fwd-ddl apply (silver) -> RUN THE DATA MODELS in silver ->
-      fwd-ddl promote + data promote (gold_backup: Oracle deltas AND model outputs) -> fwd-ddl promote + data promote (gold)
+      load bronze from S3 (raw, no FE files ever) -> data promote bronze -> silver -> fe-ddl apply (silver) -> RUN THE DATA MODELS in silver ->
+      fe-ddl promote + data promote (gold_backup: Oracle deltas AND model outputs) -> fe-ddl promote + data promote (gold)
     The FE rules of silver (ignore / rename / default / skip) are applied by the bronze -> silver promote.
     It stops at the first failure. `until` is one of bronze, silver, models, gold_backup, gold. It never continues past silver while silver
     has pending FE files (the models read the FE-changed tables). `skip_models` promotes without running the models.
     FE files for gold_backup / gold are applied only with `allow_ddl` (they are DDL on live layers).
     Returns the exit code.
     """
-    import engine.evolution.sweep_fwd_ddl as fd
+    import engine.evolution.sweep_fe_ddl as fd
     layers = chain()
     names = [l.name for l in layers]
     if until and until not in CHAIN_STAGES:
@@ -1020,7 +1020,7 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
                 if pend:
                     logger.error(f"chain stopped: silver has {pend} pending FE file(s); apply them before the models run")
                     return EXIT_FAILED
-        pending = fwd_pending_between(src, tgt) if src.upstream is not None else []     # FE files start in silver
+        pending = fe_pending_between(src, tgt) if src.upstream is not None else []     # FE files start in silver
         if pending:
             if not tgt.allow_ddl and not allow_ddl:
                 logger.error(f"chain stopped: {len(pending)} FE file(s) must be applied to {tgt.name} ({', '.join(pending[:3])}); "
@@ -1029,9 +1029,9 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
             if not _key_stage(tgt, allow_ddl, dry_run):
                 logger.error(f"chain stopped: the key stage of {tgt.name} (oracle load-obj --stage pk) failed; its FE files were not applied")
                 return EXIT_FAILED
-            logger.info(f"chain: FE (fwd-ddl) files {src.name} -> {tgt.name}")
-            if fd.cmd_promote(_fwd_args(tgt.name, from_layer=src.name, to_layer=tgt.name, allow_ddl=allow_ddl or tgt.allow_ddl, dry_run=dry_run)) != 0:
-                logger.error(f"chain stopped: fwd-ddl promote {src.name} -> {tgt.name} failed")
+            logger.info(f"chain: FE (fe-ddl) files {src.name} -> {tgt.name}")
+            if fd.cmd_promote(_fe_args(tgt.name, from_layer=src.name, to_layer=tgt.name, allow_ddl=allow_ddl or tgt.allow_ddl, dry_run=dry_run)) != 0:
+                logger.error(f"chain stopped: fe-ddl promote {src.name} -> {tgt.name} failed")
                 return EXIT_FAILED
         from engine.checks.sweep_reconcile import manifest_completeness       # the same completeness rules as `layers check`, before a hop starts
         try:
@@ -1045,7 +1045,7 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
                 logger.error(f"  {pr}")
             return EXIT_FAILED
         results, code = promote(src.name, tgt.name, tables=tables, dry_run=dry_run, workers=workers, transport=transport,
-                                ignore_pending_fwd=dry_run, ignore_model_status=skip_models or dry_run, allow_ddl=allow_ddl,
+                                ignore_pending_fe=dry_run, ignore_model_status=skip_models or dry_run, allow_ddl=allow_ddl,
                                 staging=staging, staging_min_mb=staging_min_mb, schemas=schemas)
         if code != 0:
             logger.error(f"chain stopped at {tgt.name}: {src.name} -> {tgt.name} had failures (later layers are not touched)")
@@ -1053,9 +1053,9 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
         if tgt.name != layers[1].name and not skip_objects:
             _objects_stage(tgt, dry_run)                      # gold_backup / gold: after their promote
         if src.upstream is None:           # data reached the first FE layer (silver): now its FE files, schema AFTER the raw data of bronze
-            logger.info(f"chain: FE (fwd-ddl) files of {tgt.name}")
-            if fd.cmd_apply(_fwd_args(tgt.name, dry_run=dry_run, allow_ddl=allow_ddl or tgt.allow_ddl)) != 0:
-                logger.error(f"chain stopped: fwd-ddl apply on {tgt.name} failed (nothing was promoted further)")
+            logger.info(f"chain: FE (fe-ddl) files of {tgt.name}")
+            if fd.cmd_apply(_fe_args(tgt.name, dry_run=dry_run, allow_ddl=allow_ddl or tgt.allow_ddl)) != 0:
+                logger.error(f"chain stopped: fe-ddl apply on {tgt.name} failed (nothing was promoted further)")
                 return EXIT_FAILED
             pend = 0 if dry_run else fd.pending_count(tgt.name)
             summary = "none" if not pend else f"{pend} pending - apply them before data modelling"

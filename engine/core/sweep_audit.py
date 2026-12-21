@@ -182,7 +182,7 @@ def ensure_for_query_sql(query, normalize=False):
     """
     An idempotent DO block that gives every table returned by `query` (columns: s = schema, t = table; duplicates and tables that do not exist,
     views, partition children and sweep_ctl / sweep_delta / system schemas are skipped) the six audit columns and the audit trigger. The
-    post-step of fwd-ddl (tables an FE file created or altered) and of the models runner (tables a model wrote) is built from it.
+    post-step of fe-ddl (tables an FE file created or altered) and of the models runner (tables a model wrote) is built from it.
     normalize=True (silver, where FE files and models run): a column that ALREADY has the name of one of the six is first brought to the canonical
     definition (see _normalise_block); otherwise an existing column is left as it is.
     """

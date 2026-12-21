@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-sweep_fwd_rules.py - the loader rules registered by FE files (`-- sweep:ignore-column | rename-column | default-column | skip-table`).
+sweep_fe_rules.py - the loader rules registered by FE files (`-- sweep:ignore-column | rename-column | default-column | skip-table`).
 
-FE files are applied in silver (never in bronze). `promote` reads the rules of the table from sweep_ctl.fwd_ddl_rules of the TARGET layer
+FE files are applied in silver (never in bronze). `promote` reads the rules of the table from sweep_ctl.fe_ddl_rules of the TARGET layer
 and applies them while staging the delta of the previous layer (the Step 06 loaders load bronze and have no rules):
   ignore-column   the file still carries the column, the table no longer has it: it stays in the raw staging table and is left out of the typed one
   rename-column   the file column old_name loads into the table column new_name
@@ -15,14 +15,14 @@ from dataclasses import dataclass, field
 
 from engine.core.sweep_common import CTL_SCHEMA, query_db_dicts
 
-FWD_HELP = ("bronze mirrors the source: fix the source file or the table; a deliberate change is made in silver with an FE file "
-            "(`-- sweep:ignore-column` / `rename-column`, see docs/fwd_ddl.md), which `promote` applies")
+FE_HELP = ("bronze mirrors the source: fix the source file or the table; a deliberate change is made in silver with an FE file "
+            "(`-- sweep:ignore-column` / `rename-column`, see docs/fe_ddl.md), which `promote` applies")
 
 
 def load_rules():
     """[(rule, schema, table, column, new_name, expression)] of the connected database ([] when the table does not exist yet)."""
     try:
-        rows = query_db_dicts(f"SELECT rule, schema_name, table_name, column_name, new_name, expression FROM {CTL_SCHEMA}.fwd_ddl_rules")
+        rows = query_db_dicts(f"SELECT rule, schema_name, table_name, column_name, new_name, expression FROM {CTL_SCHEMA}.fe_ddl_rules")
     except RuntimeError:
         return []
     return [(r["rule"], r["schema_name"].lower(), r["table_name"].lower(), (r["column_name"] or "").lower(), (r["new_name"] or "").lower(),
@@ -86,7 +86,7 @@ def resolve_columns(file_cols, table_cols, rules):
         res.col_map[target] = fc
     if unknown:
         res.problem = (f"Columns in S3 file not found in table: {', '.join(unknown[:5])}"
-                       f" (an unexpected source change is never hidden: {FWD_HELP})")
+                       f" (an unexpected source change is never hidden: {FE_HELP})")
     elif bad_rename:
         res.problem = f"rename-column target does not exist in the table: {', '.join(bad_rename[:5])}"
     for col, expr in rules.default.items():

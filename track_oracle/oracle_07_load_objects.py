@@ -44,7 +44,7 @@ from engine.core.sweep_common import (
 
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import KINDS, add_layer_arg, ensure_layer, read_manifest
-from engine.evolution.sweep_fwd_ddl import fe_reason, load_fe_changes
+from engine.evolution.sweep_fe_ddl import fe_reason, load_fe_changes
 from track_oracle.oracle_07_parser import parse_sql_file_blocks, simplify_case_to_coalesce
 
 from engine.pipeline.sweep_objlog import log_objects

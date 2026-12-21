@@ -22,7 +22,7 @@ pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parent.parent
 COPYBOOK = Path(__file__).parent / "data" / "copybooks"
 STEPS = ["vsam_01_extract_copybooks", "vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl",
-         "vsam_05_apply_ddl", "vsam_06_apply_obj", "vsam_07_load_data", "vsam_08_validate"]
+         "vsam_05_apply_ddl", "vsam_06_load_obj", "vsam_07_load_data", "vsam_08_validate"]
 
 ACH_COPYBOOK = """\
        01  ACH-REC.                                                     00010001
@@ -305,13 +305,13 @@ def test_vsam_loads_write_history_and_step_7_checks_the_ledger(repo):
 
 
 def test_step_6_logs_every_primary_key_in_the_object_log(repo):
-    """7.60: VSAM Step 06 (apply-obj) writes one sweep_ctl.object_log row per key (track vsam, stage pk), skipped ones too; a re-run logs them as already existing."""
+    """7.60: VSAM Step 06 (load-obj) writes one sweep_ctl.object_log row per key (track vsam, stage pk), skipped ones too; a re-run logs them as already existing."""
     repo_dir, data, env = repo
     write_snapshot(data, "20240101", "A", range(1, 4), "x", 2)
     run_steps(repo_dir, env, STEPS[:6])
     n = int(q("SELECT count(*) FROM sweep_ctl.object_log WHERE track = 'vsam' AND object_type = 'PK' AND stage = 'pk' AND table_name IS NOT NULL"))
     assert n >= 1
-    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_06_apply_obj"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_06_load_obj"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
     assert int(q("SELECT count(*) FROM sweep_ctl.object_log WHERE track = 'vsam' AND status = 'SKIPPED_ALREADY_EXISTS'")) >= 1
 
@@ -322,7 +322,7 @@ def test_step_5_does_not_recreate_a_table_an_fe_file_dropped_and_reports_fe_chan
     run_steps(repo_dir, env, STEPS[:5])
     assert q("SELECT to_regclass('bcs.stg_bcsxref_rec_v') IS NOT NULL") == "t"
     q("DROP TABLE bcs.stg_bcsxref_rec_v")
-    q("INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) VALUES ('FE9_drop.sql', 'table', 'dropped', 'bcs', 'stg_bcsxref_rec_v')")
+    q("INSERT INTO sweep_ctl.fe_ddl_changes (file_name, kind, action, schema_name, object_name) VALUES ('FE9_drop.sql', 'table', 'dropped', 'bcs', 'stg_bcsxref_rec_v')")
     r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_05_apply_ddl"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
     assert "FE_CHANGED: bcs.stg_bcsxref_rec_v was dropped by FE9_drop.sql; it is not recreated" in r.stdout + r.stderr

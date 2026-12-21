@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 =============================================================================
-track_vsam/vsam_06_apply_obj.py - Step 06: Apply Primary Keys (apply-obj)
+track_vsam/vsam_06_load_obj.py - Step 06: Apply Primary Keys (load-obj)
 =============================================================================
 Creates the primary keys of the VSAM tables. OPTIONAL: skip this step and every table stays keyless (Step 07 then replaces each table by the
 new snapshot, rejecting only records that are completely empty). Run it later, for the tables you choose, to key them.
@@ -22,7 +22,7 @@ Once a table has its key, Step 07 loads only the valid records and upserts them 
 are rejected; of a repeated key the last record wins).
 
 Generates:
-  - reports/vsam/<db>_vsam_06_apply_obj_report_<ts>.xlsx
+  - reports/vsam/<db>_vsam_06_load_obj_report_<ts>.xlsx
 =============================================================================
 """
 import argparse
@@ -34,12 +34,12 @@ from engine.core.sweep_common import (
 )
 from engine.core.sweep_ddlfrag import FragmentStore
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
-from engine.evolution.sweep_fwd_ddl import load_fe_changes
+from engine.evolution.sweep_fe_ddl import load_fe_changes
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer, restrict_to_manifest
 from engine.pipeline.sweep_objlog import log_objects
 from track_vsam.common_pk import apply_primary_keys
 
-logger = get_logger("vsam_06_apply_obj", "vsam_06_apply_obj")
+logger = get_logger("vsam_06_load_obj", "vsam_06_load_obj")
 
 
 def main():
@@ -70,7 +70,7 @@ def main():
     excluded = len(known) - len(candidates)
 
     logger.info("=" * 75)
-    logger.info("SWEEP VSAM MIGRATION - STEP 06: APPLY PRIMARY KEYS (apply-obj)")
+    logger.info("SWEEP VSAM MIGRATION - STEP 06: APPLY PRIMARY KEYS (load-obj)")
     logger.info("=" * 75)
     logger.info(f"{len(known)} table(s) have a planned key (Step 04); {len(targets)} selected" + (f", {excluded} left keyless by the selection" if excluded else "")
                 + ("  [dry run: nothing is created]" if sel.dry_run else ""))
@@ -91,7 +91,7 @@ def main():
                     "vsam", layer.name if layer is not None else None)
 
     failed = [r for r in results if r["status"] in ("FAILED", "TABLE_MISSING", "DIFFERENT_KEY")]
-    report_file = VSAM_REPORTS_DIR / f"{get_db_name()}_vsam_06_apply_obj_report_{get_timestamp()}.xlsx"
+    report_file = VSAM_REPORTS_DIR / f"{get_db_name()}_vsam_06_load_obj_report_{get_timestamp()}.xlsx"
     VSAM_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     generate_excel_report(report_file, {"PrimaryKeys": results or [{"schema": "", "table": "", "columns": "", "status": "no key planned / selected", "message": ""}]})
     logger.info(f"Excel Report: {report_file}")

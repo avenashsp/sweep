@@ -571,7 +571,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                     result["issues"].append(comp_msg)
                     result["pk_error"] = f"korg_overrides primary key ({', '.join(key_cols)}) cannot be applied: {comp_msg}"
                     result["status"] = "PK_ERROR"
-                    logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. apply-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
+                    logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. load-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
             else:
                 missing = [k for k in key_cols if k not in col_map]
                 result["pk_valid"] = False
@@ -580,7 +580,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                 result["issues"].append(f"KEY_COLS_MISSING_IN_DATA:{','.join(missing)}")
                 result["pk_error"] = f"korg_overrides primary key column(s) not found in the file: {', '.join(missing)}"
                 result["status"] = "PK_ERROR"
-                logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. apply-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
+                logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. load-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
         else:
             discovered = find_unique_key_columns_sequential(df, max_cols=8)
             result["extracted_pk_cols"] = []
@@ -629,7 +629,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                         result["issues"].append(comp_msg)
                         result["pk_error"] = f"Copybook primary key ({', '.join(key_cols)}) cannot be applied: {comp_msg}"
                         result["status"] = "PK_ERROR"
-                        logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. apply-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
+                        logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. load-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
                 else:
                     missing = [k for k in key_cols_df if k not in col_map]
                     result["pk_valid"] = False
@@ -638,7 +638,7 @@ def profile_source(source_key, rows, key_cols, target_schemas, columns_meta, mod
                     result["issues"].append(f"KEY_COLS_MISSING_IN_DATA:{','.join(missing)}")
                     result["pk_error"] = f"Copybook primary key column(s) not found in the file: {', '.join(missing)}"
                     result["status"] = "PK_ERROR"
-                    logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. apply-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
+                    logger.error(f"  [PK ERROR] {source_key}: {result['pk_error']}. load-obj (Step 06) would not create this key: the table stays keyless until the data is fixed.")
             else:
                 result["pk_valid"] = False
                 result["pk_cols"] = []

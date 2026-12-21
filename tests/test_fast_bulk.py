@@ -129,10 +129,10 @@ def test_every_blocker_on_a_real_table_uses_the_staged_path_and_the_log_names_th
     assert _load(gz_file, "bad.gz", _body(1, 3), "bad").path == "staged" and any("ix_bad (invalid" in m for m in msgs)
     # FE column rules and GENERATED ALWAYS in the file
     _t("fe", "id int, v text")
-    monkeypatch.setattr(o6, "fwd_rules", lambda: [("ignore-column", "fb", "fe", "old", "", "")])
+    monkeypatch.setattr(o6, "fe_rules", lambda: [("ignore-column", "fb", "fe", "old", "", "")])
     msgs = grab(o6.logger)
     assert _load(gz_file, "fe.gz", "id,v,old\n1,a,x\n", "fe").path == "staged" and any("FE column rules" in m for m in msgs)
-    monkeypatch.setattr(o6, "fwd_rules", lambda: [])
+    monkeypatch.setattr(o6, "fe_rules", lambda: [])
     _t("ga", "id bigint GENERATED ALWAYS AS IDENTITY, v text")
     msgs = grab(o6.logger)
     o = _load(gz_file, "ga.gz", "id,v\n1,a\n", "ga")

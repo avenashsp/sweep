@@ -1,4 +1,4 @@
-"""6.3.0: the six canonical audit columns - DDL, trigger, loader session setting, upsert rules, fwd-ddl post-step, checks (needs PostgreSQL)."""
+"""6.3.0: the six canonical audit columns - DDL, trigger, loader session setting, upsert rules, fe-ddl post-step, checks (needs PostgreSQL)."""
 import re
 from pathlib import Path
 

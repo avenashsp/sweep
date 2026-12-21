@@ -303,7 +303,7 @@ def fe_changed_since(schema, table, since, layer=None):
     """Name of the latest FE file that touched the table after `since` (a timestamp text), else ''."""
     try:
         rows = query_db_dicts(
-            f"SELECT file_name FROM {CTL_SCHEMA}.fwd_ddl_changes WHERE kind <> 'rule' AND recorded_at > {lit(since)}::timestamp AND schema_name = {lit(schema)} "
+            f"SELECT file_name FROM {CTL_SCHEMA}.fe_ddl_changes WHERE kind <> 'rule' AND recorded_at > {lit(since)}::timestamp AND schema_name = {lit(schema)} "
             f"AND (object_name = {lit(table)} OR object_name LIKE {lit(table + '.%')}) ORDER BY id DESC LIMIT 1", dbname=_db(layer))
     except RuntimeError:
         return ""
@@ -390,7 +390,7 @@ def promote_problems(models, layer=None):
 
 def check_preconditions(models, skip_promote_check=False, layer=None):
     """Problems that stop the whole run before any model starts: (a) pending FE files, (b) pending / failed deltas, (c) inputs + guard, (d) outputs."""
-    from engine.evolution.sweep_fwd_ddl import pending_count
+    from engine.evolution.sweep_fe_ddl import pending_count
     layer = layer or silver_layer()
     problems = []
     try:
@@ -409,7 +409,7 @@ def check_preconditions(models, skip_promote_check=False, layer=None):
     if pend is None:
         problems.append(f"(a) the FE state of {layer.name} cannot be read: run `python3 sweep.py migrate --layer {layer.name}`")
     elif pend:
-        problems.append(f"(a) {layer.name} has {pend} pending FE file(s): run `python3 sweep.py fwd-ddl apply --layer {layer.name}` first")
+        problems.append(f"(a) {layer.name} has {pend} pending FE file(s): run `python3 sweep.py fe-ddl apply --layer {layer.name}` first")
     if not skip_promote_check:
         problems += [f"(b) {p}" for p in promote_problems(models, layer)]
     for m in models:

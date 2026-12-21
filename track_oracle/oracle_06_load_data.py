@@ -71,7 +71,7 @@ from engine.core.sweep_platform import atomic_write_json
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer, require_bronze, restrict_to_manifest
 from engine.pipeline.sweep_delta import ensure_delta_table, fast_registry_sql
-from engine.evolution.sweep_fwd_rules import resolve_columns, rules_for
+from engine.evolution.sweep_fe_rules import resolve_columns, rules_for
 from engine.pipeline.sweep_loadpipe import discard_audit_m_columns, history_insert_sql, record_history_failure, sequence_sql, tables_with_rows
 from engine.evolution.sweep_migrate import require_migrated
 from engine.core.sweep_merge import current_run_id
@@ -269,10 +269,10 @@ def _failed(error, sec=0.0, **extra):
     return LoadOutcome("FAILED", 0, sec, error, **extra)
 
 
-FWD_RULES = None
+FE_RULES = None
 
 
-def fwd_rules():
+def fe_rules():
     """
     Step 06 loads BRONZE, the raw mirror of the source: FE files are never applied there (they run in silver and move on to gold_backup and
     gold), so a bronze load has no loader rules. The FE rules are applied by `promote` (bronze -> silver). Always empty; the file header is
@@ -288,7 +288,7 @@ def plan_file(job, region):
     that would make the real load fail (unknown column, missing required column, missing table).
     """
     schema, table = job["target_schema"].lower(), job["target_table"].lower()
-    rules = rules_for(fwd_rules(), schema, table)
+    rules = rules_for(fe_rules(), schema, table)
     if rules.skip:
         return f"table {schema}.{table} was dropped by an FE file (skip-table rule)", [], None, None, None, ""
     file_cols = extract_file_header(job["uri"], region)
@@ -505,8 +505,8 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
     ts = get_timestamp()
     sel = selector or _legacy_selector(tables_filter, exclude_tables, file_uri, filename, dry_run)
     dry_run = dry_run or sel.dry_run
-    global FWD_RULES
-    FWD_RULES = None                       # the FE loader rules and the table layouts are read again for every run
+    global FE_RULES
+    FE_RULES = None                       # the FE loader rules and the table layouts are read again for every run
     META_CACHE.clear()
     COL_CACHE.clear()
     if not has_db_auth():

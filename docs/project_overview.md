@@ -2,7 +2,7 @@
 
 > **7.2.0 - the VSAM datatype standard, the `type_overrides` sheet and `--agile-mode cpy|infer`.** 7.1.0 - staging of big files and big promotes in UNLOGGED cluster-volume tables (`--staging`, `sweep_stage`, `layers cleanup-stage`). 7.0.0 - repository layout (engine/, track_oracle/, track_vsam/), partition and object manifests, validators that count them, plain-INSERT promote, FE file names and audit columns.** FE SQL files are named `FE<number>_<description>.sql`; every table carries the six canonical audit columns (`docs/audit_columns.md`); the real data models DM01-DM11 run in silver and their DDL is replayed to gold backup / gold (`docs/data_models.md`).
 >
-> **6.1.0 - FE SQL files, validation and data models.** `sweep.py fwd-ddl` applies the forward-engineering SQL files of `fwd_ddl/` in silver and moves them on to gold_backup and gold - never in bronze, the raw source mirror (immutable, one transaction per file, pragmas the loaders obey); every load attempt is a row of `sweep_ctl.load_history` and the ledger check compares each table with it; `sweep.py validate --layer L` gives one report and a verdict per layer; the data models are scripts of `data_models/` that `sweep.py models run` runs in silver (only silver credentials, delta mode, update in place) between the silver and gold_backup promotes. See `fwd_ddl.md` and `data_models.md`.
+> **6.1.0 - FE SQL files, validation and data models.** `sweep.py fe-ddl` applies the forward-engineering SQL files of `fe_ddl/` in silver and moves them on to gold_backup and gold - never in bronze, the raw source mirror (immutable, one transaction per file, pragmas the loaders obey); every load attempt is a row of `sweep_ctl.load_history` and the ledger check compares each table with it; `sweep.py validate --layer L` gives one report and a verdict per layer; the data models are scripts of `data_models/` that `sweep.py models run` runs in silver (only silver credentials, delta mode, update in place) between the silver and gold_backup promotes. See `fe_ddl.md` and `data_models.md`.
 
 > **6.0.0 - medallion layers.** The target is four databases in one Aurora cluster (bronze SWEEPB -> silver SWEEPS -> gold_backup SWEEPGB -> gold SWEEPG). S3 is read once, into bronze; `sweep.py promote` / `chain` move the applied deltas one hop at a time (strict sequence order, gated by gold_backup, never deleting rows, never touching gold's schema). Every step takes `--layer`, the uniform targeting flags and writes merge-safe outputs. See [layers_and_promote.md](layers_and_promote.md) and [targeting_and_outputs.md](targeting_and_outputs.md).
 
@@ -53,7 +53,7 @@ To achieve maximum ingestion velocity, heavy database constraints and indexes ar
 - **Phase C (Post-Load)**: Secondary indexes, unique constraints, foreign keys, views, and triggers are compiled in parallel across available workers once data ingestion is complete.
 
 ### 3. Merged Ingestion Step in VSAM
-In the VSAM pipeline, Step 06 (`vsam apply-obj`, optional) creates the primary keys and Step 07 (`vsam load-data`) loads with the same staged, one-transaction-per-file workflow as the Oracle track: bad rows (`BAD_VALUE`, `NOT_NULL`, `PK_BLANK`, `PK_SENTINEL`, `ALL_NULL`) are rejected and reported, and valid rows are upserted via `ON CONFLICT (pk_cols) DO UPDATE ... WHERE ... IS DISTINCT FROM ...`. Only the newest file version per (company, source file) is loaded.
+In the VSAM pipeline, Step 06 (`vsam load-obj`, optional) creates the primary keys and Step 07 (`vsam load-data`) loads with the same staged, one-transaction-per-file workflow as the Oracle track: bad rows (`BAD_VALUE`, `NOT_NULL`, `PK_BLANK`, `PK_SENTINEL`, `ALL_NULL`) are rejected and reported, and valid rows are upserted via `ON CONFLICT (pk_cols) DO UPDATE ... WHERE ... IS DISTINCT FROM ...`. Only the newest file version per (company, source file) is loaded.
 - **VSAM files are full snapshots.** A table **with** a primary key is upserted in place (rows missing from a newer snapshot are not deleted). A table **without** one is **replaced** by each new snapshot: all files of the table are loaded in a single transaction on one connection (temp staging, `TRUNCATE` + `INSERT`, `vsam_load_log` rows, `COMMIT`); if any file fails the table keeps its old data. Partial runs (`--company`, `--tables`, `--limit-files`) need `--force-truncate` to replace a populated table, because other source files of a shared table may be missing.
 - **Keys are never guessed.** A primary key comes only from a person: the `pkey` column of the `copybook_mapping` sheet or the `korg_overrides` sheet (which wins); a blank `pkey` is a keyless table. A key the data cannot carry is not applied (warning); the table is then loaded keyless.
 - **A failed VSAM file leaves no partial data** (one transaction per file); a file is reloaded only when its S3 LastModified / ETag / size changed (or with `--reload`).
@@ -139,7 +139,7 @@ sweep/
 │   │   ├── sweep_delta.py       #   delta capture and registry
 │   │   └── sweep_promote.py     #   promote / chain / status / purge
 │   ├── evolution/               # schema and model evolution
-│   │   ├── sweep_fwd_ddl.py / sweep_fwd_rules.py   # fwd-ddl: FE SQL files, compatibility check, loader rules
+│   │   ├── sweep_fe_ddl.py / sweep_fe_rules.py   # fe-ddl: FE SQL files, compatibility check, loader rules
 │   │   ├── sweep_models.py      #   data-model runner: models list / run / status
 │   │   └── sweep_migrate.py     #   versioned sweep_ctl migrations
 │   ├── checks/                  # validation
@@ -177,7 +177,7 @@ sweep/
 │   ├── vsam_03_type_gate.py     # Step 03: Verify PK uniqueness & extract schema_col (korg)
 │   ├── vsam_04_generate_ddl.py  # Step 04: Generate PostgreSQL DDL in gen_ddl/
 │   ├── vsam_05_apply_ddl.py     # Step 05: Provision target schemas and bare tables
-│   ├── vsam_06_apply_obj.py     # Step 06: Create the primary keys (optional)
+│   ├── vsam_06_load_obj.py     # Step 06: Create the primary keys (optional)
 │   ├── vsam_07_load_data.py     # Step 07: Schema-segregated staged ingestion & upsert (one transaction per file)
 │   ├── vsam_07_pipeline.py      #   - SQL pipeline: staging, routing, validation, upsert / snapshot replace
 │   ├── vsam_08_validate.py      # Step 08: Post-migration catalog & parity validation
@@ -196,7 +196,7 @@ sweep/
 │   ├── reports/                 # Formatted Excel audit reports (git-ignored)
 │   └── logs/                    # Timestamped execution logs (git-ignored)
 │
-├── fwd_ddl/                     # FE SQL files FE<n>_<description>.sql (applied by `sweep.py fwd-ddl`)
+├── fe_ddl/                     # FE SQL files FE<n>_<description>.sql (applied by `sweep.py fe-ddl`)
 ├── data_models/                 # data models (DM01-DM11 + _dm_support.py), config/ (edited by people), work/ + logs/ (git-ignored)
 ├── layers/                      # layer manifests <layer>_tables.csv, drafts
 ├── tests/                       # pytest suite (unit + PostgreSQL integration tests)
@@ -209,7 +209,7 @@ sweep/
 │   ├── sweep_outputs.md         # Operational monitoring sample outputs & Excel structures
 │   ├── layers_and_promote.md    # Layers, manifests, delta capture, promote, chain, migrate, reconcile, validate
 │   ├── targeting_and_outputs.md # Uniform targeting flags, merge-safe outputs, log tables
-│   ├── fwd_ddl.md               # FE SQL files: fwd-ddl, pragmas, compatibility check
+│   ├── fe_ddl.md               # FE SQL files: fe-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
 └── CHANGELOG_v8.12.md                 # Release changelog and version history (newest first)
@@ -251,7 +251,7 @@ sweep/
 | Stage | Command | What |
 | :--- | :--- | :--- |
 | Promote | `python3 sweep.py promote --from bronze --to silver` | the captured deltas; the FE rules of silver are applied here |
-| FE files | `python3 sweep.py fwd-ddl apply --layer silver`, then `fwd-ddl promote --from silver --to gold_backup` and `--from gold_backup --to gold` | structure, never in bronze |
+| FE files | `python3 sweep.py fe-ddl apply --layer silver`, then `fe-ddl promote --from silver --to gold_backup` and `--from gold_backup --to gold` | structure, never in bronze |
 | Models | `python3 sweep.py models run` | the `data_models/` scripts in silver (only when an input changed) |
 | Promote | `promote --from silver --to gold_backup`, then `--to gold` | deltas and model outputs |
 | Validate | `python3 sweep.py validate --layer L` | one report and a verdict per layer |

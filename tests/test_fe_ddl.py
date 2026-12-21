@@ -1,11 +1,11 @@
-"""FE SQL files (`sweep.py fwd-ddl`): order, immutability, transactions, data refusal, pragmas, compatibility check, promote."""
+"""FE SQL files (`sweep.py fe-ddl`): order, immutability, transactions, data refusal, pragmas, compatibility check, promote."""
 import argparse
 import csv
 
 import pytest
 
 import engine.core.sweep_common as c
-import engine.evolution.sweep_fwd_ddl as fd
+import engine.evolution.sweep_fe_ddl as fd
 import engine.pipeline.sweep_layers as sl
 from chain_support import day1, psql
 
@@ -47,9 +47,9 @@ def test_pragmas_and_file_name_rules(tmp_path):
     for bad, msg in (("-- sweep:layers platinum\n", "unknown layer"), ("-- sweep:rename-column app.t.a b\n", "rename-column"),
                      ("-- sweep:nothing x\n", "unknown pragma"), ("\\i other.sql\n", "meta-commands"), ("BEGIN;\nSELECT 1;\n", "transaction control")):
         p.write_text(bad)
-        with pytest.raises(fd.FwdError, match=msg):
+        with pytest.raises(fd.FeError, match=msg):
             fd.parse_file(p)
-    with pytest.raises(fd.FwdError, match="FE<number>_<description>"):
+    with pytest.raises(fd.FeError, match="FE<number>_<description>"):
         fd.parse_file(tmp_path / "bad_name.sql")
 
 
@@ -64,7 +64,7 @@ def test_the_name_pattern_is_fe_number_underscore_description_capital_fe_only(tm
     assert _names(tmp_path) == ["FE1_drop_legacy_column.sql", "FE2_b.sql", "FE0003_d.sql", "FE10_c.sql"]       # numeric order, FE10 after FE2
     assert fd.parse_file(tmp_path / "FE0003_d.sql").order == 3
     for bad in ("V4__old_style.sql", "fe5_lower.sql", "FE_nonumber.sql", "FE6.sql"):
-        with pytest.raises(fd.FwdError, match="FE<number>_<description>"):
+        with pytest.raises(fd.FeError, match="FE<number>_<description>"):
             fd.parse_file(tmp_path / bad)
 
 
@@ -81,16 +81,16 @@ def test_fe1_and_fe0001_do_not_clash_but_the_same_number_twice_does(tmp_path):
     (tmp_path / "FE0001_b.sql").write_text("SELECT 1;\n")
     assert sorted(_names(tmp_path)) == ["FE0001_b.sql", "FE1_a.sql"] and len(_names(tmp_path)) == 2
     (tmp_path / "FE1_other.sql").write_text("SELECT 1;\n")
-    with pytest.raises(fd.FwdError, match="same number FE1"):
+    with pytest.raises(fd.FeError, match="same number FE1"):
         fd.list_files(tmp_path)
 
 
 # ---------------------------------------------------------------- against databases
 @pytest.fixture()
 def fwd(chain_env, tmp_path, monkeypatch):
-    d = tmp_path / "fwd_ddl"
+    d = tmp_path / "fe_ddl"
     d.mkdir()
-    monkeypatch.setattr(fd, "FWD_DIR", d)
+    monkeypatch.setattr(fd, "FE_DIR", d)
     day1(chain_env)
     meta = tmp_path / "tables.csv"
     with open(meta, "w", newline="") as fh:
@@ -130,7 +130,7 @@ def test_files_apply_in_numeric_order_once_and_are_immutable(fwd, capsys):
     fwd.write("FE1_first.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
     assert fd.cmd_apply(fwd.args()) == 0
     assert _cols(fwd.env, "silver") == "id,name,qty,modifieddate,a,b,c"                        # V1, V2, V10 (numeric, not alphabetical)
-    log = psql(fwd.env.dbs["silver"], "SELECT string_agg(file_name || ':' || status, ',' ORDER BY order_no) FROM sweep_ctl.fwd_ddl_log")
+    log = psql(fwd.env.dbs["silver"], "SELECT string_agg(file_name || ':' || status, ',' ORDER BY order_no) FROM sweep_ctl.fe_ddl_log")
     assert log == "FE1_first.sql:APPLIED,FE2_second.sql:APPLIED,FE10_tenth.sql:APPLIED"
     assert fd.cmd_apply(fwd.args()) == 0 and "no pending FE files" in capsys.readouterr().out    # idempotent
     fwd.write("FE2_second.sql", "ALTER TABLE app.customer ADD COLUMN b bigint;\n")              # an applied file was edited
@@ -150,9 +150,9 @@ def test_one_transaction_per_file_and_rollback_on_error(fwd, capsys):
     out = capsys.readouterr().out
     assert "stopped at FE2_bad.sql" in out
     assert _cols(fwd.env, "silver") == "id,name,qty,modifieddate,a"                             # V1 committed; V2 rolled back completely; V3 not tried
-    log = psql(fwd.env.dbs["silver"], "SELECT string_agg(file_name || ':' || status, ',' ORDER BY file_name) FROM sweep_ctl.fwd_ddl_log")
+    log = psql(fwd.env.dbs["silver"], "SELECT string_agg(file_name || ':' || status, ',' ORDER BY file_name) FROM sweep_ctl.fe_ddl_log")
     assert log == "FE1_ok.sql:APPLIED,FE2_bad.sql:FAILED"
-    assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.fwd_ddl_changes WHERE file_name = 'FE2_bad.sql'") == "0"
+    assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.fe_ddl_changes WHERE file_name = 'FE2_bad.sql'") == "0"
     fwd.write("FE2_bad.sql", "ALTER TABLE app.customer ADD COLUMN b int;\n")                    # a FAILED file may be corrected and retried
     assert fd.cmd_apply(fwd.args()) == 0 and _cols(fwd.env, "silver").endswith("a,b,c")
 
@@ -167,10 +167,10 @@ def test_dry_run_rolls_back_and_prints_the_catalog_diff_and_warnings(fwd, capsys
         assert needle in out, needle
     assert _cols(fwd.env, "silver") == "id,name,qty,modifieddate"                                # nothing changed
     assert psql(fwd.env.dbs["silver"], "SELECT to_regclass('app.fe_new') IS NULL") == "t"
-    assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.fwd_ddl_log") == "0"
+    assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.fe_ddl_log") == "0"
     assert fd.cmd_apply(fwd.args()) == 0
     changes = psql(fwd.env.dbs["silver"], "SELECT string_agg(kind || ':' || action || ':' || object_name, ',' ORDER BY kind, object_name) "
-                                          "FROM sweep_ctl.fwd_ddl_changes WHERE kind IN ('column', 'table')")
+                                          "FROM sweep_ctl.fe_ddl_changes WHERE kind IN ('column', 'table')")
     assert changes == "column:added:customer.a,column:dropped:customer.qty,column:added:fe_new.id,table:added:fe_new"
 
 
@@ -187,7 +187,7 @@ def test_layer_pragma_scopes_a_file_and_gold_needs_allow_ddl(fwd, capsys):
     assert fd.cmd_apply(fwd.args("silver")) == 0 and _cols(fwd.env, "silver").endswith("a")
     assert fd.cmd_apply(fwd.args("gold_backup")) == 0 and _cols(fwd.env, "gold_backup") == "id,name,qty,modifieddate"      # not applicable there
     assert "NOT_APPLICABLE" in capsys.readouterr().out
-    assert psql(fwd.env.dbs["gold_backup"], "SELECT status || ':' || message FROM sweep_ctl.fwd_ddl_log").startswith("APPLIED:not applicable")
+    assert psql(fwd.env.dbs["gold_backup"], "SELECT status || ':' || message FROM sweep_ctl.fe_ddl_log").startswith("APPLIED:not applicable")
     assert fd.cmd_apply(fwd.args("silver")) == 0 and "no pending" in capsys.readouterr().out
     with pytest.raises(SystemExit) as e:
         fd.cmd_apply(fwd.args("gold", allow_ddl=False))
@@ -204,8 +204,8 @@ def test_compatibility_check_blocks_and_rules_clear_the_blocks(fwd, capsys):
     # ... covered by ignore-column
     fwd.write("FE1_drop.sql", "-- sweep:ignore-column app.customer.qty\nALTER TABLE app.customer DROP COLUMN qty;\n")
     assert fd.cmd_apply(fwd.args()) == 0 and "compatibility OK" in capsys.readouterr().out
-    assert psql(fwd.env.dbs["silver"], "SELECT rule || ':' || column_name FROM sweep_ctl.fwd_ddl_rules") == "ignore-column:qty"
-    assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.fwd_ddl_changes WHERE kind = 'rule'") == "1"
+    assert psql(fwd.env.dbs["silver"], "SELECT rule || ':' || column_name FROM sweep_ctl.fe_ddl_rules") == "ignore-column:qty"
+    assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.fe_ddl_changes WHERE kind = 'rule'") == "1"
     # (b) a new NOT NULL column without default is absent from the source
     fwd.write("FE2_nn.sql", "ALTER TABLE app.customer ADD COLUMN must text NOT NULL DEFAULT 'x';\nALTER TABLE app.customer ALTER COLUMN must DROP DEFAULT;\n")
     assert fd.cmd_apply(fwd.args()) == 1 and "NOT NULL column must without default is absent from the source" in capsys.readouterr().out
@@ -240,10 +240,10 @@ def test_no_transaction_files_run_statement_by_statement(fwd, capsys):
     assert fd.cmd_apply(fwd.args(dry_run=True)) == 0 and "not rehearsed" in capsys.readouterr().out
     assert fd.cmd_apply(fwd.args()) == 0
     assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_cust_name'") == "1"
-    assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.fwd_ddl_changes WHERE kind = 'index'") == "1"
+    assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.fe_ddl_changes WHERE kind = 'index'") == "1"
 
 
-def test_fwd_ddl_promote_goes_one_hop_in_order_and_gold_follows_gold_backup(fwd, capsys):
+def test_fe_ddl_promote_goes_one_hop_in_order_and_gold_follows_gold_backup(fwd, capsys):
     fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
     fwd.write("FE2_b.sql", "ALTER TABLE app.customer ADD COLUMN b int;\n")
     assert fd.cmd_apply(fwd.args("silver")) == 0
@@ -261,7 +261,7 @@ def test_fe_files_never_run_in_bronze(fwd, capsys):
     fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
     assert fd.cmd_apply(fwd.args("bronze")) == 2
     assert "FE files are never applied in bronze" in capsys.readouterr().out and _cols(fwd.env, "bronze") == "id,name,qty,modifieddate"
-    assert psql(fwd.env.dbs["bronze"], "SELECT count(*) FROM sweep_ctl.fwd_ddl_log") == "0"
+    assert psql(fwd.env.dbs["bronze"], "SELECT count(*) FROM sweep_ctl.fe_ddl_log") == "0"
     assert fd.cmd_promote(fwd.args(from_layer="bronze", to_layer="silver")) == 2 and "never applied in bronze" in capsys.readouterr().out
     assert _cols(fwd.env, "silver") == "id,name,qty,modifieddate"
     assert fd.cmd_check(argparse.Namespace(layer="bronze", allow_ddl=True, allow_data=False, tables=None, schemas=None, exclude_tables=None,
@@ -302,10 +302,10 @@ def test_data_promote_between_fe_layers_refuses_a_hop_while_the_target_has_pendi
     fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
     assert fd.cmd_apply(fwd.args("silver")) == 0
     assert sp.promote("bronze", "silver", transport="program")[1] == 0                                    # bronze has no FE files: no gate there
-    with pytest.raises(sl.LayerError, match="pending FE file.*FE1_a.sql.*fwd-ddl promote --from silver --to gold_backup"):
+    with pytest.raises(sl.LayerError, match="pending FE file.*FE1_a.sql.*fe-ddl promote --from silver --to gold_backup"):
         sp.promote("silver", "gold_backup", transport="program")
     assert psql(fwd.env.dbs["gold_backup"], "SELECT name FROM app.customer WHERE id = 2") == "b"          # nothing applied
-    assert sp.promote("silver", "gold_backup", transport="program", ignore_pending_fwd=True)[1] == 0       # explicit override
+    assert sp.promote("silver", "gold_backup", transport="program", ignore_pending_fe=True)[1] == 0       # explicit override
     assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold_backup")) == 0
     assert sp.promote("silver", "gold_backup", transport="program")[1] == 0                               # gate open now
 
@@ -323,7 +323,7 @@ def test_promote_applies_the_fe_rules_of_silver_to_the_bronze_delta(fwd):
     results, code = sp.promote("bronze", "silver", transport="program")
     assert code == 0 and results[0]["status"] == "SUCCESS", results
     assert psql(fwd.env.dbs["silver"], "SELECT string_agg(id || ':' || full_name || ':' || must, ',' ORDER BY id) FROM app.customer") == "1:a:old,2:b2:old,3:c:old,4:d:dflt"
-    assert sp.promote("silver", "gold_backup", transport="program", ignore_pending_fwd=True)[1] == 1       # gold_backup lacks the FE files: drift is reported
+    assert sp.promote("silver", "gold_backup", transport="program", ignore_pending_fe=True)[1] == 1       # gold_backup lacks the FE files: drift is reported
     assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold_backup")) == 0
     assert sp.promote("silver", "gold_backup", transport="program")[1] == 0
     assert psql(fwd.env.dbs["gold_backup"], "SELECT string_agg(id || ':' || full_name || ':' || must, ',' ORDER BY id) FROM app.customer") == "1:a:x,2:b2:old,3:c:x,4:d:dflt"
@@ -384,7 +384,7 @@ def test_the_audit_post_step_adds_missing_columns_skips_existing_ones_and_create
     for t in ("fresh", "customer"):
         assert psql(db, f"SELECT count(*) FROM pg_trigger WHERE tgrelid = 'app.{t}'::regclass AND tgname = 'trg_sweep_audit'") == "1"
     # the audit columns are not listed as FE changes, and a table the file did not touch is left alone
-    assert psql(db, "SELECT count(*) FROM sweep_ctl.fwd_ddl_changes WHERE object_name LIKE 'fresh.created%' OR object_name LIKE 'customer.created%'") == "0"
+    assert psql(db, "SELECT count(*) FROM sweep_ctl.fe_ddl_changes WHERE object_name LIKE 'fresh.created%' OR object_name LIKE 'customer.created%'") == "0"
     # idempotent: the next file touching the table does not duplicate anything
     fwd.write("FE2_more.sql", "ALTER TABLE app.fresh ADD COLUMN more int;\n")
     assert fd.cmd_apply(fwd.args()) == 0
@@ -428,8 +428,8 @@ def test_the_post_step_stops_a_file_when_createdby_has_overlong_values_and_names
 
 def test_fk_parent_tables_are_found_in_an_fe_file():
     """7.4.2: the tables a FOREIGN KEY references are checked for a key before the file is applied."""
-    import engine.evolution.sweep_fwd_ddl as fd
-    f = fd.FwdFile.__new__(fd.FwdFile)
+    import engine.evolution.sweep_fe_ddl as fd
+    f = fd.FeFile.__new__(fd.FeFile)
     f.statements = [('CREATE TABLE bcs.bank_contact (id int, bankid int, CONSTRAINT fk FOREIGN KEY (bankid) REFERENCES bcs.bank(bankid));', 1),
                     ('ALTER TABLE "bss01001"."x" ADD FOREIGN KEY (a) REFERENCES "bss01001"."customer" (a);', 2),
                     ("-- REFERENCES bcs.ignored(id)\nSELECT 'REFERENCES bcs.text(id)';", 3)]

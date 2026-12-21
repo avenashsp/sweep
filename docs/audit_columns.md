@@ -50,7 +50,7 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
 * UPDATE: `createdby` / `createddate` keep their old values; the two `_m` columns keep their old values unless the session is a loader / model session
   (`sweep.loader` set); `modifiedby := SESSION_USER`, `modifieddate := now()`.
 
-The trigger is created idempotently on every table the code creates or alters: the Oracle step 04 / VSAM step 04 DDL, the post-step of `fwd-ddl`
+The trigger is created idempotently on every table the code creates or alters: the Oracle step 04 / VSAM step 04 DDL, the post-step of `fe-ddl`
 (after every FE file, on each table the file created or altered; the FE file itself stays untouched and FE runs in silver only) and the post-step of
 the models runner (every output table and every table a model created or altered). Control tables of `sweep_ctl` / `sweep_delta` are excluded.
 

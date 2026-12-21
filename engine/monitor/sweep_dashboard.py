@@ -35,7 +35,7 @@ C_WHITE  = "\033[97m"    # All Row Items & Data Values
 def layer_info_lines(layer):
     """Header lines of `monitor --layer L`: layer + database, the last promote into the layer (compact) and the pending FE files."""
     from engine.core.sweep_common import CTL_SCHEMA, clip_error, query_db_dicts
-    from engine.evolution.sweep_fwd_ddl import FwdError, list_files, pending_files
+    from engine.evolution.sweep_fe_ddl import FeError, list_files, pending_files
     from engine.pipeline.sweep_layers import LayerError, use_layer
     out = [f"LAYER: {layer.name}    DATABASE: {layer.database}"]
     try:
@@ -57,7 +57,7 @@ def layer_info_lines(layer):
             try:
                 pend = pending_files(layer, list_files())
                 out.append("pending FE files: " + (f"{len(pend)} ({', '.join(f.name for f in pend[:5])}{' ...' if len(pend) > 5 else ''})" if pend else "0"))
-            except FwdError as e:
+            except FeError as e:
                 out.append(f"pending FE files: unknown ({e})")
     except (RuntimeError, LayerError) as e:
         out.append(f"layer database not readable: {clip_error(e)}")

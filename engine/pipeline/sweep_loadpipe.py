@@ -390,7 +390,7 @@ _M_WARNED = set()
 def discard_audit_m_columns(res, schema, table, log):
     """
     Step 06 loaders: a source column named createddate_m / createdby_m is DISCARDED (the code is the only writer of the two _m columns). The
-    columns leave the typed staging like an FE ignore-column rule; one warning per table. `res` is a sweep_fwd_rules.Resolution (changed in place).
+    columns leave the typed staging like an FE ignore-column rule; one warning per table. `res` is a sweep_fe_rules.Resolution (changed in place).
     """
     dropped = [c for c in sweep_audit.DISCARD_COLUMNS if c in res.col_map]
     for c in dropped:

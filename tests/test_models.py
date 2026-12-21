@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-import engine.evolution.sweep_fwd_ddl as fd
+import engine.evolution.sweep_fe_ddl as fd
 import engine.pipeline.sweep_layers as sl
 import engine.evolution.sweep_models as sm
 import engine.pipeline.sweep_promote as sp
@@ -123,7 +123,7 @@ def mdl(chain_env, tmp_path, monkeypatch):
     d = tmp_path / "data_models"
     d.mkdir()
     monkeypatch.setenv("SWEEP_MODELS_DIR", str(d))
-    monkeypatch.setattr(fd, "FWD_DIR", tmp_path / "fwd_ddl")
+    monkeypatch.setattr(fd, "FE_DIR", tmp_path / "fe_ddl")
     monkeypatch.setenv("SWEEP_BRONZE_SECRET", "must-not-leak")
     day1(chain_env)
     chain_env.everywhere("CREATE TABLE app.m1_out (id int PRIMARY KEY, n int)")
@@ -221,10 +221,10 @@ def test_independent_models_run_in_parallel_with_workers(mdl):
 
 def test_preconditions_pending_fe_files_and_missing_tables_refuse_the_whole_run(mdl, tmp_path, capsys):
     mdl.write("10_m1.py", mdl.hdr(), INSERT_ONE)
-    (tmp_path / "fwd_ddl").mkdir()
-    (tmp_path / "fwd_ddl" / "FE3_x.sql").write_text("ALTER TABLE app.customer ADD COLUMN x int;\n")
+    (tmp_path / "fe_ddl").mkdir()
+    (tmp_path / "fe_ddl" / "FE3_x.sql").write_text("ALTER TABLE app.customer ADD COLUMN x int;\n")
     assert sm.run_models_cmd() == 1 and mdl.runs() == ""                                              # (a)
-    (tmp_path / "fwd_ddl" / "FE3_x.sql").unlink()
+    (tmp_path / "fe_ddl" / "FE3_x.sql").unlink()
     psql(mdl.env.dbs["silver"], "DROP TABLE app.m1_out")
     assert sm.run_models_cmd() == 1 and mdl.runs() == ""                                              # (d)
     psql(mdl.env.dbs["silver"], "CREATE TABLE app.m1_out (id int PRIMARY KEY, n int)")

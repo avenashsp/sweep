@@ -46,7 +46,7 @@ def post(base, kind, params, **extra):
 def test_no_login_needed(base):
     r = call(base, "/api/me")
     assert r.status_code == 200 and r.json()["gold_phrase"] == ui.GOLD_PHRASE
-    for p in ("overview", "monitor", "promote/matrix", "tables", "fwd", "models", "settings", "logs", "jobs", "reports"):
+    for p in ("overview", "monitor", "promote/matrix", "tables", "fe", "models", "settings", "logs", "jobs", "reports"):
         assert call(base, "/api/" + p).status_code == 200, p
 
 
@@ -98,7 +98,7 @@ def test_only_relevant_flags_per_track_and_step():
         with pytest.raises(ui.ActionError):
             step(track, name, **{bad: "1" if bad != "--layer" else "bronze"})
     assert step("oracle", "load-data", **{"--layer": "bronze", "--fast-bulk": True})
-    assert step("vsam", "apply-obj", **{"--layer": "bronze", "--exclude": "s.t"})
+    assert step("vsam", "load-obj", **{"--layer": "bronze", "--exclude": "s.t"})
     assert step("oracle", "gate", **{"--rows": "500"}) and step("vsam", "type-gate", **{"--rows": "all"})
     with pytest.raises(ui.ActionError):
         step("oracle", "load-data")                                                         # layer is required
@@ -145,7 +145,7 @@ def test_static_assets_and_traversal(base):
 
 def test_log_and_report_paths_are_confined():
     assert ui.log_range({"file": "/etc/passwd"})["error"] == "log file not allowed"
-    assert ui.file_path("pre-oracle:../../../etc/passwd") is None and ui.file_path("nope:x.sql") is None and ui.file_path("fwd:../sweep.py") is None
+    assert ui.file_path("pre-oracle:../../../etc/passwd") is None and ui.file_path("nope:x.sql") is None and ui.file_path("fe:../sweep.py") is None
     assert ui.report_path("../../etc/passwd") is None
 
 

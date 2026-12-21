@@ -8,7 +8,7 @@ pytestmark = pytest.mark.integration
 
 LEGACY_DDL = """
 DROP TABLE IF EXISTS sweep_ctl.oracle_load_log, sweep_ctl.vsam_load_log, sweep_ctl.delta_registry, sweep_ctl.promote_log,
-  sweep_ctl.schema_version, sweep_ctl.fwd_ddl_log, sweep_ctl.fwd_ddl_changes, sweep_ctl.fwd_ddl_rules, sweep_ctl.load_history,
+  sweep_ctl.schema_version, sweep_ctl.fe_ddl_log, sweep_ctl.fe_ddl_changes, sweep_ctl.fe_ddl_rules, sweep_ctl.load_history,
   sweep_ctl.model_run_log CASCADE;
 ALTER TABLE sweep_ctl.load_rejects DROP COLUMN IF EXISTS track;
 ALTER TABLE sweep_ctl.load_audit DROP COLUMN IF EXISTS track;
@@ -31,23 +31,23 @@ def _cols(table):
 
 def test_migration_copies_legacy_rows_and_renames(pg_db):
     c.run_psql(LEGACY_DDL)
-    assert m.migrate_current_database() == [1, 2, 3, 4, 5, 6]
+    assert m.migrate_current_database() == [1, 2, 3, 4, 5, 6, 7]
     assert c.run_psql("SELECT uri || '|' || loaded_rows FROM sweep_ctl.oracle_load_log", tuples_only=True) == "s3://b/oracle/a.csv.gz|10"
     vs = c.query_db_rows("SELECT uri || '|' || target_schema || '|' || loaded_rows FROM sweep_ctl.vsam_load_log ORDER BY 1")
     assert vs == ["s3://b/vsam/x#y.csv|bcs|3", "s3://b/vsam/x#y.csv|bss01104|4"]      # split at the LAST '#'
     assert c.run_psql("SELECT count(*) FROM sweep_ctl.load_log_legacy", tuples_only=True) == "3"   # kept, not dropped
     assert c.run_psql("SELECT to_regclass('sweep_ctl.load_log') IS NULL", tuples_only=True) == "t"
-    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "6"
+    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "7"
     for t in ("load_rejects", "load_audit"):
         assert any(x.startswith("track:") for x in _cols(t))
 
 
 def test_migration_is_idempotent(pg_db):
     c.run_psql(LEGACY_DDL)
-    assert m.migrate_current_database() == [1, 2, 3, 4, 5, 6]
+    assert m.migrate_current_database() == [1, 2, 3, 4, 5, 6, 7]
     assert m.migrate_current_database() == []
     assert c.run_psql("SELECT count(*) FROM sweep_ctl.oracle_load_log", tuples_only=True) == "1"
-    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "6"
+    assert c.run_psql("SELECT count(*) FROM sweep_ctl.schema_version", tuples_only=True) == "7"
 
 
 def test_dry_run_changes_nothing(pg_db):
@@ -68,8 +68,8 @@ def test_failed_migration_rolls_back(pg_db, monkeypatch):
 
 def test_fresh_install_and_migrated_database_have_the_same_columns(pg_db):
     fresh = {t: _cols(t) for t in ("oracle_load_log", "vsam_load_log", "load_rejects", "load_audit",
-                                    "delta_registry", "promote_log", "schema_version", "fwd_ddl_log", "fwd_ddl_changes",
-                                    "fwd_ddl_rules", "load_history", "model_run_log", "object_log")}
+                                    "delta_registry", "promote_log", "schema_version", "fe_ddl_log", "fe_ddl_changes",
+                                    "fe_ddl_rules", "load_history", "model_run_log", "object_log")}
     c.run_psql(LEGACY_DDL)
     m.migrate_current_database()
     assert fresh == {t: _cols(t) for t in fresh}
@@ -89,10 +89,10 @@ def test_migration_2_adds_the_fe_and_history_tables_to_a_version_1_database(pg_d
         assert m.migrate_current_database() == [1]
     finally:
         m.MIGRATIONS[:] = monkey_all
-    c.run_psql("DROP TABLE IF EXISTS sweep_ctl.fwd_ddl_log, sweep_ctl.fwd_ddl_changes, sweep_ctl.fwd_ddl_rules, sweep_ctl.load_history, sweep_ctl.model_run_log")
-    assert m.migrate_current_database() == [2, 3, 4, 5, 6]                 # only the new migrations run
+    c.run_psql("DROP TABLE IF EXISTS sweep_ctl.fe_ddl_log, sweep_ctl.fe_ddl_changes, sweep_ctl.fe_ddl_rules, sweep_ctl.load_history, sweep_ctl.model_run_log")
+    assert m.migrate_current_database() == [2, 3, 4, 5, 6, 7]                 # only the new migrations run
     assert m.migrate_current_database() == []
-    assert c.run_psql("SELECT string_agg(version::text, ',' ORDER BY version) FROM sweep_ctl.schema_version", tuples_only=True) == "1,2,3,4,5,6"
+    assert c.run_psql("SELECT string_agg(version::text, ',' ORDER BY version) FROM sweep_ctl.schema_version", tuples_only=True) == "1,2,3,4,5,6,7"
     assert c.run_psql("SELECT count(*) FROM sweep_ctl.oracle_load_log", tuples_only=True) == "1"     # data of migration 1 untouched
 
 
@@ -139,3 +139,30 @@ def test_migration_6_converts_timestamptz_columns_of_the_meta_schemas_without_a_
     assert q("SELECT data_type FROM information_schema.columns WHERE table_name = 'old_tz'") == "timestamp without time zone"
     assert q("SELECT t::text FROM sweep_ctl.old_tz") == "2026-01-02 03:04:05"
     c.run_psql("DROP TABLE sweep_ctl.old_tz")
+
+
+def test_migration_7_renames_the_old_fwd_ddl_tables_keeps_their_rows_and_handles_both_names(pg_db):
+    """8.12: sweep_ctl.fwd_ddl_* -> fe_ddl_*. Rows stay; a leftover empty twin is dropped; two populated twins stop the migration."""
+    q = lambda sql: c.run_psql(sql, tuples_only=True)
+    assert m.LATEST_VERSION >= 7 and q("SELECT to_regclass('sweep_ctl.fe_ddl_log') IS NOT NULL AND to_regclass('sweep_ctl.fwd_ddl_log') IS NULL") == "t"
+    # a database migrated before 8.12: old names with data
+    q("ALTER TABLE sweep_ctl.fe_ddl_log RENAME TO fwd_ddl_log; ALTER TABLE sweep_ctl.fe_ddl_changes RENAME TO fwd_ddl_changes; "
+      "ALTER TABLE sweep_ctl.fe_ddl_rules RENAME TO fwd_ddl_rules; ALTER INDEX sweep_ctl.idx_sweep_fe_ddl_rules_table RENAME TO idx_sweep_fwd_ddl_rules_table; "
+      "INSERT INTO sweep_ctl.fwd_ddl_log (file_name, order_no, checksum, status) VALUES ('FE1_a.sql', 1, 'x', 'APPLIED'); "
+      "DELETE FROM sweep_ctl.schema_version WHERE version = 7")
+    assert m.migrate_current_database() == [7]
+    assert q("SELECT file_name FROM sweep_ctl.fe_ddl_log") == "FE1_a.sql"
+    assert q("SELECT to_regclass('sweep_ctl.fwd_ddl_log') IS NULL AND to_regclass('sweep_ctl.fwd_ddl_rules') IS NULL AND to_regclass('sweep_ctl.idx_sweep_fe_ddl_rules_table') IS NOT NULL") == "t"
+    assert m.migrate_current_database() == []
+    c.run_psql(m.CTL_OBJECTS_V7_SQL)                                      # the SQL itself can be run again
+    # both names exist, the new one is empty (old sweep_meta.sql install + migrate): the empty one goes, the rows stay
+    q("CREATE TABLE sweep_ctl.fwd_ddl_log (LIKE sweep_ctl.fe_ddl_log INCLUDING ALL); DELETE FROM sweep_ctl.fe_ddl_log; "
+      "INSERT INTO sweep_ctl.fwd_ddl_log (file_name, order_no, checksum, status) VALUES ('FE2_b.sql', 2, 'y', 'APPLIED'); DELETE FROM sweep_ctl.schema_version WHERE version = 7")
+    assert m.migrate_current_database() == [7]
+    assert q("SELECT file_name FROM sweep_ctl.fe_ddl_log") == "FE2_b.sql"
+    # both populated: nothing is renamed, the message says what to do
+    q("CREATE TABLE sweep_ctl.fwd_ddl_log (LIKE sweep_ctl.fe_ddl_log INCLUDING ALL); "
+      "INSERT INTO sweep_ctl.fwd_ddl_log (file_name, order_no, checksum, status) VALUES ('FE3_c.sql', 3, 'z', 'APPLIED'); DELETE FROM sweep_ctl.schema_version WHERE version = 7")
+    with pytest.raises(RuntimeError, match="both hold rows"):
+        m.migrate_current_database()
+    assert q("SELECT count(*) FROM sweep_ctl.fe_ddl_log") == "1" and q("SELECT count(*) FROM sweep_ctl.fwd_ddl_log") == "1"

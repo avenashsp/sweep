@@ -183,7 +183,7 @@ def _chunked(gz_file, name, text, schema, table, rows=3, **kw):
 
 def _rules(monkeypatch, *rules):
     """FE loader rules for the Step 06 loader (bronze has none in 6.2; the plumbing is shared with promote and tested here)."""
-    monkeypatch.setattr(o6, "fwd_rules", lambda: [tuple(r) for r in rules])
+    monkeypatch.setattr(o6, "fe_rules", lambda: [tuple(r) for r in rules])
 
 
 # ---------------------------------------------------------------- fast bulk eligibility
@@ -235,7 +235,7 @@ def test_fast_bulk_is_skipped_for_fe_rules_and_generated_always_identity(gz_file
     o = _load(gz_file, "a.csv.gz", "id,v,old\n1,a,x\n", "pq", "t", fast_bulk=True)
     assert (o.status, o.path) == ("SUCCESS", "staged"), o.error
     assert any("FE column rules" in m for m in msgs)
-    monkeypatch.setattr(o6, "fwd_rules", lambda: [])
+    monkeypatch.setattr(o6, "fe_rules", lambda: [])
     _t("pq", "t2", "id bigint GENERATED ALWAYS AS IDENTITY, v text")
     o = _load(gz_file, "b.csv.gz", "v\nx\n", "pq", "t2", fast_bulk=True)
     assert o.path == "fast bulk"                                           # the file does not carry the ALWAYS column: fine

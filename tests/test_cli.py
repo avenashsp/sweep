@@ -143,21 +143,21 @@ def test_vsam_apply_obj_is_step_06_force_pk_is_gone_and_run_all_can_skip_it(monk
         assert out.returncode == 0 and "--force-pk" not in out.stdout, argv
     for argv in (["vsam", "run-all"], ["run-all"]):
         out = subprocess.run([sys.executable, "sweep.py", *argv, "--help"], cwd=sweep.BASE_DIR, capture_output=True, text=True)
-        assert "--skip-apply-obj" in out.stdout, argv
-    out = subprocess.run([sys.executable, "sweep.py", "vsam", "apply-obj", "--help"], cwd=sweep.BASE_DIR, capture_output=True, text=True)
+        assert "--skip-load-obj" in out.stdout, argv
+    out = subprocess.run([sys.executable, "sweep.py", "vsam", "load-obj", "--help"], cwd=sweep.BASE_DIR, capture_output=True, text=True)
     assert out.returncode == 0 and "--tables" in out.stdout and "--exclude" in out.stdout
-    assert sweep.VSAM_STEPS.index("vsam_06_apply_obj") == sweep.VSAM_STEPS.index("vsam_05_apply_ddl") + 1 < sweep.VSAM_STEPS.index("vsam_07_load_data")
+    assert sweep.VSAM_STEPS.index("vsam_06_load_obj") == sweep.VSAM_STEPS.index("vsam_05_apply_ddl") + 1 < sweep.VSAM_STEPS.index("vsam_07_load_data")
     seen = []
     monkeypatch.setattr(sweep, "run_or_bg", lambda name, cmd, bg=False: seen.append((name, cmd)))
     monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "sweep_layers.json"))
-    monkeypatch.setattr(sys, "argv", ["sweep.py", "vsam", "apply-obj", "--layer", "bronze", "--tables", "a", "--exclude", "b"])
+    monkeypatch.setattr(sys, "argv", ["sweep.py", "vsam", "load-obj", "--layer", "bronze", "--tables", "a", "--exclude", "b"])
     try:
         sweep.main()
     except SystemExit:
         pass
-    assert seen[-1][0] == "vsam_06_apply_obj" and "--tables" in seen[-1][1] and "--exclude-tables" in seen[-1][1]
-    assert "vsam_06_apply_obj" not in sweep.vsam_steps(type("A", (), {"skip_apply_obj": True})())
-    assert "vsam_06_apply_obj" in sweep.vsam_steps(type("A", (), {})())
+    assert seen[-1][0] == "vsam_06_load_obj" and "--tables" in seen[-1][1] and "--exclude-tables" in seen[-1][1]
+    assert "vsam_06_load_obj" not in sweep.vsam_steps(type("A", (), {"skip_load_obj": True})())
+    assert "vsam_06_load_obj" in sweep.vsam_steps(type("A", (), {})())
 
 
 def test_agile_mode_flag_is_on_inventory_type_gate_gen_ddl_and_both_run_all_commands_and_forwarded(monkeypatch):

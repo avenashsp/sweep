@@ -32,7 +32,7 @@ from engine.core.sweep_common import (
 )
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer
-from engine.evolution.sweep_fwd_ddl import load_fe_changes
+from engine.evolution.sweep_fe_ddl import load_fe_changes
 from engine.checks.sweep_validate import FE_STATUSES, LEDGER_MISMATCH, FeLog, ledger_check
 from track_vsam.common_colmap import effective_columns_meta
 from track_vsam.common_mapping import resolve_type_overrides
@@ -325,7 +325,7 @@ def main():
         elif not expected_pk:
             pk_status = "KEYLESS_OK"                       # no key expected (a source without a copybook key) and none present: correct, not an issue
         else:
-            pk_status = "KEYLESS_NOT_APPLIED"              # a key is planned but Step 06 (apply-obj) did not apply it (skipped, or the data could not carry it): loaded keyless, not an error
+            pk_status = "KEYLESS_NOT_APPLIED"              # a key is planned but Step 06 (load-obj) did not apply it (skipped, or the data could not carry it): loaded keyless, not an error
 
         pk_audit_rows.append({
             "schema": schema, "table": table,

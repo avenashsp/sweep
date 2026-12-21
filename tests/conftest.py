@@ -139,10 +139,10 @@ def _objects_ddl_dir(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_real_fe_files(tmp_path, monkeypatch):
-    """The tests never read the FE files of the repository's own fwd_ddl/ folder (it holds the Database team's real files); a test that
-    exercises FE files points `sweep_fwd_ddl.FWD_DIR` at its own folder."""
-    import engine.evolution.sweep_fwd_ddl as fd
-    monkeypatch.setattr(fd, "FWD_DIR", tmp_path / "no_fe_files")
+    """The tests never read the FE files of the repository's own fe_ddl/ folder (it holds the Database team's real files); a test that
+    exercises FE files points `sweep_fe_ddl.FE_DIR` at its own folder."""
+    import engine.evolution.sweep_fe_ddl as fd
+    monkeypatch.setattr(fd, "FE_DIR", tmp_path / "no_fe_files")
 
 
 def set_pkey(inputs_dir, copybook, pkey):

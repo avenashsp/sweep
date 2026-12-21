@@ -54,7 +54,7 @@ def test_reconcile_compares_only_same_type_columns_and_reports_type_differences(
     out = capsys.readouterr().out
     assert "TYPE_DIFFERENCE" in out and "qty" in out
     # an applied FE file that changed the column explains it: FE_CHANGED counts as PASS and is listed in FE_Changes
-    psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) "
+    psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fe_ddl_changes (file_name, kind, action, schema_name, object_name) "
                             "VALUES ('FE5_qty.sql', 'column', 'changed', 'app', 'customer.qty')")
     assert rc.reconcile_cmd("bronze", "silver", exact=True) == 0
     assert "FE_CHANGED" in capsys.readouterr().out
@@ -72,7 +72,7 @@ def test_reconcile_a_table_dropped_by_an_fe_file_is_fe_dropped_not_an_error(chai
     psql(env.dbs["silver"], "DROP TABLE app.customer")
     assert rc.reconcile_cmd("bronze", "silver") == 1
     assert "ERROR" in capsys.readouterr().out
-    psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) "
+    psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fe_ddl_changes (file_name, kind, action, schema_name, object_name) "
                             "VALUES ('FE6_drop.sql', 'table', 'dropped', 'app', 'customer')")
     assert rc.reconcile_cmd("bronze", "silver") == 0
     assert "FE_DROPPED" in capsys.readouterr().out
@@ -156,7 +156,7 @@ def test_promote_cli_status_and_errors(chain_env, capsys):
     env = chain_env
     day1(env)
     env.bronze_load("id,name,qty\n2,b2,20\n")
-    ns = dict(from_layer="bronze", to_layer="silver", tables=None, full=False, dry_run=False, workers=2, transport="program", status=False,
+    ns = dict(from_layer="bronze", to_layer="silver", tables=None, schemas=None, full=False, dry_run=False, workers=2, transport="program", status=False,
               purge=False, limit=10)
     assert sweep.cmd_promote(argparse.Namespace(**ns)) == 0
     assert "SUCCESS" in capsys.readouterr().out
@@ -207,7 +207,7 @@ def test_validate_gives_one_report_and_a_verdict_per_layer_with_fe_differences_e
     psql(env.dbs["silver"], "ALTER TABLE app.customer DROP COLUMN qty")
     assert rc.validate_layer_cmd("silver") == 1                                    # column missing: not explained
     assert "FAIL" in capsys.readouterr().out
-    psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) "
+    psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fe_ddl_changes (file_name, kind, action, schema_name, object_name) "
                             "VALUES ('FE7_qty.sql', 'column', 'dropped', 'app', 'customer.qty')")
     assert rc.validate_layer_cmd("silver") == 0                                    # explained by an applied FE file
     reports = sorted((env.tmp / "reports").glob("*_validate_silver_*.xlsx"))
@@ -238,7 +238,7 @@ def test_layers_check_does_not_call_an_fe_dropped_column_drift(chain_env, capsys
     psql(env.dbs["silver"], "ALTER TABLE app.customer DROP COLUMN qty")
     rc.check_cmd("silver")
     assert "lack source columns" in capsys.readouterr().out
-    psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fwd_ddl_changes (file_name, kind, action, schema_name, object_name) "
+    psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fe_ddl_changes (file_name, kind, action, schema_name, object_name) "
                             "VALUES ('FE7_qty.sql', 'column', 'dropped', 'app', 'customer.qty')")
     rc.check_cmd("silver")
     out = capsys.readouterr().out

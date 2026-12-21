@@ -71,8 +71,8 @@ python3 sweep.py layers reconcile --from bronze --to silver    # counts + key ha
 python3 sweep.py oracle load-data --layer bronze               # S3 is read into bronze only (also: vsam load-data)
 python3 sweep.py promote --from bronze --to silver             # one hop, applying the captured deltas in sequence order
 python3 sweep.py promote --from silver --to gold_backup --dry-run
-python3 sweep.py fwd-ddl status                                 # FE SQL files (fwd_ddl/) applied / pending per layer
-python3 sweep.py fwd-ddl apply --layer silver                   # FE files run in silver only; then: fwd-ddl promote --from silver --to gold_backup ...
+python3 sweep.py fe-ddl status                                 # FE SQL files (fe_ddl/) applied / pending per layer
+python3 sweep.py fe-ddl apply --layer silver                   # FE files run in silver only; then: fe-ddl promote --from silver --to gold_backup ...
 python3 sweep.py models run                                     # the data models (data_models/) in silver, when an input changed
 python3 sweep.py validate --layer silver                        # one report and a verdict per layer
 python3 sweep.py chain --until gold_backup                     # load bronze, promote to silver, FE files, models, gold_backup, review ...
@@ -107,7 +107,7 @@ metadata, per-table DDL fragments) and leaves every other entry untouched; a run
 | 7 | `load-obj` (PK, indexes, FK, views, triggers) | `validate` |
 | 8 | `validate` | n/a |
 
-VSAM (7.60): Step 05 `apply-ddl` creates the tables (no keys); Step 06 `apply-obj` (optional) creates the primary keys named in the `pkey` column of the `copybook_mapping` sheet (or `korg_overrides`), for the tables you choose (`--tables`, `--exclude`); Step 07 `load-data` only loads data; Step 08 `validate`. Skip Step 06 (`run-all --skip-apply-obj`) and every table stays keyless. A key the data cannot carry (duplicates / NULLs) is not applied. With a key: only valid records are loaded and upserted, the rest is rejected; without a key: all data is loaded and only the records that are entirely NULL / sentinel / zero are rejected.
+VSAM (7.60): Step 05 `apply-ddl` creates the tables (no keys); Step 06 `load-obj` (optional) creates the primary keys named in the `pkey` column of the `copybook_mapping` sheet (or `korg_overrides`), for the tables you choose (`--tables`, `--exclude`); Step 07 `load-data` only loads data; Step 08 `validate`. Skip Step 06 (`run-all --skip-load-obj`) and every table stays keyless. A key the data cannot carry (duplicates / NULLs) is not applied. With a key: only valid records are loaded and upserted, the rest is rejected; without a key: all data is loaded and only the records that are entirely NULL / sentinel / zero are rejected.
 
 VSAM datatypes (7.4.0, raw bronze): the type of a column always comes from the matched copybook field (`PIC X(n)`, plain `PIC 9(n)` / `S9(n)` and packed `S9(n) COMP-3` integers -> `varchar(n)`, leading zeros kept; packed `COMP-3` and zoned digits with a decimal part -> `numeric(p+s, s)`; binary `COMP` -> `smallint` / `integer` / `bigint` / `numeric(p,0)`; `COMP-1` / `COMP-2` -> `real` / `double precision`; edited pictures -> `text`); the data only widens a `varchar(n)` to the longest value + 2, promotes a big `COMP` to `bigint` and sets a `POSSIBLE_BYTEA` review flag; there is no date / timestamp conversion (do it in silver); the `type_overrides` sheet wins over both. `--agile-mode cpy|infer` (env `SWEEP_AGILE_MODE`, Steps 02-04) controls the AGILETIC source company: `cpy` (default) = like every other company, `infer` = copybook ignored (columns, types and key from the file, the key applied as `AUTO_DISCOVERED`). Details: docs/commands_vsam.md.
 
@@ -126,13 +126,13 @@ engine/                 the shared engine used by both tracks
                         selectors (sweep_targeting), merge-safe outputs (sweep_merge), DDL fragments (sweep_ddlfrag), S3 streaming (sweep_streaming)
   pipeline/             layers + manifests + objects (sweep_layers, sweep_layer_cmds, sweep_objects), shared load pipeline (sweep_loadpipe),
                         delta capture (sweep_delta), promote / chain (sweep_promote), S3 metadata (sweep_s3meta)
-  evolution/            FE SQL files and loader rules (sweep_fwd_ddl, sweep_fwd_rules), data-model runner (sweep_models), migrations (sweep_migrate)
+  evolution/            FE SQL files and loader rules (sweep_fe_ddl, sweep_fe_rules), data-model runner (sweep_models), migrations (sweep_migrate)
   checks/               reconcile / check / validate (sweep_reconcile), ledger + FE overlay (sweep_validate)
   monitor/              background jobs and the live dashboard (sweep_bg, sweep_jobs, sweep_metrics, sweep_dashboard, sweep_format)
 track_oracle/           Oracle track (steps 01-08) + inputs/
 track_vsam/             VSAM track (steps 01-07) + inputs/ (mapping and override workbooks)
 data_models/            the data models (Python scripts, config/, work/, logs/)
-fwd_ddl/                FE SQL files (FE<number>_<description>.sql)
+fe_ddl/                FE SQL files (FE<number>_<description>.sql)
 layers/                 per-layer table and object manifests
 tests/                  pytest suite (integration tests need a reachable PostgreSQL)
 docs/                   overview, command and flag references, output descriptions
@@ -157,7 +157,7 @@ python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ 
 - [Oracle commands](docs/commands_oracle.md)
 - [VSAM commands](docs/commands_vsam.md)
 - [Layers, promote, migrate](docs/layers_and_promote.md)
-- [FE SQL files (fwd-ddl)](docs/fwd_ddl.md)
+- [FE SQL files (fe-ddl)](docs/fe_ddl.md)
 - [Data models](docs/data_models.md)
 - [Audit columns](docs/audit_columns.md)
 - [Targeted runs, merge-safe outputs, log tables](docs/targeting_and_outputs.md)

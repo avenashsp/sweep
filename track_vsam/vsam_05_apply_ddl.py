@@ -4,7 +4,7 @@
 track_vsam/vsam_05_apply_ddl.py - Step 05: Apply the DDL (tables only)
 =============================================================================
 Applies the control schema (sweep_ctl, sweep_meta) and creates the target tables from Step 04. No primary key is created here: keys are Step 06
-(apply-obj), which is optional - skip it and every table stays keyless.
+(load-obj), which is optional - skip it and every table stays keyless.
 
 Generates:
   - reports/vsam/<db>_vsam_05_apply_ddl_report_<ts>.xlsx
@@ -24,7 +24,7 @@ from engine.core.sweep_common import (
 from engine.core.sweep_common import layer_dir
 from engine.core.sweep_ddlfrag import FragmentStore
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
-from engine.evolution.sweep_fwd_ddl import load_fe_changes
+from engine.evolution.sweep_fe_ddl import load_fe_changes
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer, restrict_to_manifest
 
 logger = get_logger("vsam_05_apply_ddl", "vsam_05_apply_ddl")
@@ -131,7 +131,7 @@ def main():
     summary = [("schemas applied", len({sc for sc, _ in applied_tables})),
                ("tables applied", len(applied_tables))]
     log_summary(logger, f"VSAM step 5 ({Path(__file__).name})", summary)
-    logger.info("Primary keys are created by Step 06 (python3 sweep.py vsam apply-obj); skip it and every table stays keyless.")
+    logger.info("Primary keys are created by Step 06 (python3 sweep.py vsam load-obj); skip it and every table stays keyless.")
     return True
 
 

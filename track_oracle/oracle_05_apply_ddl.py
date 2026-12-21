@@ -13,7 +13,7 @@ from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import layer_dir, ORACLE_OUTPUTS_DIR
 from engine.core.sweep_ddlfrag import FragmentStore
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
-from engine.evolution.sweep_fwd_ddl import load_fe_changes
+from engine.evolution.sweep_fe_ddl import load_fe_changes
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer, restrict_to_manifest
 from engine.core.sweep_common import (
     log_summary,

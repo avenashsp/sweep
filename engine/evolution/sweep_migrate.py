@@ -6,7 +6,8 @@ sweep_migrate.py - versioned, idempotent, transactional migrations of the sweep_
 does not list yet. Each migration runs in ONE transaction together with its schema_version row, so a failure leaves
 the database exactly as it was. Re-running is a no-op.
 
-Migration 2 (v6.0.0): sweep_ctl.fwd_ddl_log / fwd_ddl_changes / fwd_ddl_rules (FE SQL), load_history, model_run_log.
+Migration 7 (v8.12): the FE tables are renamed fwd_ddl_* -> fe_ddl_* (rows kept).
+Migration 2 (v6.0.0): sweep_ctl.fe_ddl_log / fe_ddl_changes / fe_ddl_rules (FE SQL), load_history, model_run_log.
 
 Migration 1 (v6.0.0)
   * sweep_ctl.oracle_load_log (PK uri) and sweep_ctl.vsam_load_log (PK uri, target_schema) with the s3_* columns
@@ -156,8 +157,8 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.schema_version (
 
 # Migration 2 (FE SQL, load history, model runs)
 CTL_OBJECTS_V2_SQL = """
--- Forward-engineering (FE) SQL files applied to this database (`sweep.py fwd-ddl`)
-CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_log (
+-- Forward-engineering (FE) SQL files applied to this database (`sweep.py fe-ddl`)
+CREATE TABLE IF NOT EXISTS sweep_ctl.fe_ddl_log (
     file_name     text PRIMARY KEY,
     order_no      bigint NOT NULL,
     checksum      text NOT NULL,
@@ -168,7 +169,7 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_log (
     message       text
 );
 -- Structured before / after catalog diff of every applied file
-CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_changes (
+CREATE TABLE IF NOT EXISTS sweep_ctl.fe_ddl_changes (
     id            bigserial PRIMARY KEY,
     file_name     text NOT NULL,
     kind          text NOT NULL,                 -- table / column / constraint / index / view / trigger / sequence / rule
@@ -178,9 +179,9 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_changes (
     detail        jsonb,
     recorded_at   timestamp NOT NULL DEFAULT localtimestamp
 );
-CREATE INDEX IF NOT EXISTS idx_sweep_fwd_ddl_changes_file ON sweep_ctl.fwd_ddl_changes (file_name);
+CREATE INDEX IF NOT EXISTS idx_sweep_fe_ddl_changes_file ON sweep_ctl.fe_ddl_changes (file_name);
 -- Loader rules registered from the pragmas of FE files
-CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_rules (
+CREATE TABLE IF NOT EXISTS sweep_ctl.fe_ddl_rules (
     id            bigserial PRIMARY KEY,
     file_name     text NOT NULL,
     rule          text NOT NULL,                 -- ignore-column / rename-column / default-column / skip-table
@@ -191,7 +192,7 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.fwd_ddl_rules (
     expression    text,
     created_at    timestamp NOT NULL DEFAULT localtimestamp
 );
-CREATE INDEX IF NOT EXISTS idx_sweep_fwd_ddl_rules_table ON sweep_ctl.fwd_ddl_rules (table_name);
+CREATE INDEX IF NOT EXISTS idx_sweep_fe_ddl_rules_table ON sweep_ctl.fe_ddl_rules (table_name);
 -- Append-only load history: one row per load attempt (the load log keeps ONE row per file and is overwritten on a reload)
 CREATE TABLE IF NOT EXISTS sweep_ctl.load_history (
     id               bigserial PRIMARY KEY,
@@ -418,6 +419,44 @@ END
 $mig$;
 """
 
+# Migration 7 (v8.12): the FE tables were called fwd_ddl_* before the rename to fe_ddl_*. A database migrated earlier keeps its rows: the tables and
+# their indexes are renamed in place. Where both names exist (an old sweep_meta.sql install followed by `migrate`) the empty one is dropped; two
+# populated tables stop the migration with a clear message (nothing is lost, nothing is renamed).
+CTL_OBJECTS_V7_SQL = """
+DO $mig$
+DECLARE
+    t text;
+    old_rows bigint;
+    new_rows bigint;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['log', 'changes', 'rules'] LOOP
+        IF to_regclass('sweep_ctl.fwd_ddl_' || t) IS NULL THEN
+            CONTINUE;
+        END IF;
+        IF to_regclass('sweep_ctl.fe_ddl_' || t) IS NOT NULL THEN
+            EXECUTE format('SELECT count(*) FROM sweep_ctl.fwd_ddl_%s', t) INTO old_rows;
+            EXECUTE format('SELECT count(*) FROM sweep_ctl.fe_ddl_%s', t) INTO new_rows;
+            IF new_rows = 0 THEN
+                EXECUTE format('DROP TABLE sweep_ctl.fe_ddl_%s', t);
+            ELSIF old_rows = 0 THEN
+                EXECUTE format('DROP TABLE sweep_ctl.fwd_ddl_%s', t);
+                CONTINUE;
+            ELSE
+                RAISE EXCEPTION 'sweep_ctl.fwd_ddl_% and sweep_ctl.fe_ddl_% both hold rows: merge them by hand, then run migrate again', t, t;
+            END IF;
+        END IF;
+        EXECUTE format('ALTER TABLE sweep_ctl.fwd_ddl_%s RENAME TO fe_ddl_%s', t, t);
+    END LOOP;
+    IF to_regclass('sweep_ctl.idx_sweep_fwd_ddl_changes_file') IS NOT NULL THEN
+        ALTER INDEX sweep_ctl.idx_sweep_fwd_ddl_changes_file RENAME TO idx_sweep_fe_ddl_changes_file;
+    END IF;
+    IF to_regclass('sweep_ctl.idx_sweep_fwd_ddl_rules_table') IS NOT NULL THEN
+        ALTER INDEX sweep_ctl.idx_sweep_fwd_ddl_rules_table RENAME TO idx_sweep_fe_ddl_rules_table;
+    END IF;
+END
+$mig$;
+"""
+
 # (version, name, sql) - append new migrations here; never edit one that has been released.
 MIGRATIONS = [
     (1, "log_tables_delta_registry_promote_log", CTL_OBJECTS_SQL + LEGACY_COPY_SQL),
@@ -426,8 +465,9 @@ MIGRATIONS = [
     (4, "object_log", CTL_OBJECTS_V4_SQL),
     (5, "sweep_stage_schema", CTL_OBJECTS_V5_SQL),
     (6, "object_log_all_objects_timestamp", CTL_OBJECTS_V6_SQL),
+    (7, "fe_ddl_tables_renamed", CTL_OBJECTS_V7_SQL),
 ]
-CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL      # the state a fresh install (sweep_meta.sql) creates
+CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL + CTL_OBJECTS_V7_SQL      # the state a fresh install (sweep_meta.sql) creates
 LATEST_VERSION = MIGRATIONS[-1][0]
 
 _VERSION_TABLE_SQL = """
