@@ -502,7 +502,7 @@ def fast_bulk_blockers(meta, header_cols, has_rules=False):
     Reasons why a table cannot take the direct-COPY path (empty list = it can). The fast path is for BARE tables only - empty or not (the
     part files of one table load one after the other into the same table). The staged load is used when the table has ANY of: a primary
     key or unique constraint, a foreign key, a CHECK constraint, ANY index (unique or not, partial, expression, valid or invalid, also on
-    child partitions), ANY user trigger (enabled or disabled; the tool's own audit trigger trg_sweep_audit does not count), FE column rules, or a GENERATED ALWAYS identity column in the file. NOT NULL
+    child partitions), ANY user trigger (enabled or disabled; the tool's own audit trigger trg_sweep_audit does not count), FE column rules, a GENERATED ALWAYS identity column in the file, or any of the four audit columns (createdby / createddate / modifiedby / modifieddate: a NULL needs the default). NOT NULL
     columns (COPY enforces them: a NULL fails the file), identity BY DEFAULT and serial / sequence defaults do NOT block it. Every reason
     names the object that forces the staged path.
     """
@@ -526,6 +526,9 @@ def fast_bulk_blockers(meta, header_cols, has_rules=False):
     if trg:
         why.append("table has user trigger(s): " + ", ".join(f"{t['name']}{'' if t['enabled'] else ' (disabled)'} on {t['on']}" for t in trg[:3])
                    + (" ..." if len(trg) > 3 else ""))
+    aud = [c for c in header_cols if c in sweep_audit.AUDIT_SET and c not in sweep_audit.DISCARD_COLUMNS]
+    if aud:                       # the audit trigger is off in the direct COPY: a NULL in a NOT NULL audit column would fail the whole file, the staged load fills it in
+        why.append("file carries audit column(s) (" + ", ".join(aud) + "): a NULL needs the default (staged load)")
     always = [c for c in header_cols if meta["columns"][c]["identity"] == "a"]
     if always:
         why.append("file carries GENERATED ALWAYS identity column(s) (" + ", ".join(always) + ")")

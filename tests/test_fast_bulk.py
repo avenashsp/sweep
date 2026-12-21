@@ -323,3 +323,27 @@ def test_collapse_keeps_captured_deltas_and_a_lone_full_copy_untouched():
     assert sp.collapse_full_copies([]) == []
     assert "covered by the full copy of delta 1" in sp.covered_registry_sql("s", "t", "r", "u", ["a"], "bronze", 1, [1, 2, 3])
     assert sp.covered_registry_sql("s", "t", "r", "u", ["a"], "bronze", 1, [1]) == ""
+
+
+def test_a_file_with_one_of_the_four_audit_columns_takes_the_staged_path_but_the_two_m_columns_do_not_block():
+    """8.14: the direct COPY has no trigger and no staging, so a NULL in a NOT NULL audit column would fail the file."""
+    meta = {**META, "columns": {"id": {"identity": ""}, "modifieddate": {"identity": ""}, "createdby_m": {"identity": ""}}}
+    why = pl.fast_bulk_blockers(meta, ["id", "modifieddate"])
+    assert len(why) == 1 and "audit column(s) (modifieddate)" in why[0] and "staged" in why[0]
+    for c in ("createdby", "createddate", "modifiedby", "modifieddate"):
+        assert pl.fast_bulk_blockers({**META, "columns": {"id": {"identity": ""}, c: {"identity": ""}}}, ["id", c])
+    assert pl.fast_bulk_blockers(meta, ["id", "createdby_m"]) == []         # discarded before the load; never in the COPY
+    assert pl.fast_bulk_blockers(META, ["id", "v"]) == []                   # no audit column: still the fast path
+
+
+@pytest.mark.integration
+def test_fast_bulk_file_with_a_null_modifieddate_is_loaded_by_the_staged_path_and_gets_the_default(gz_file, grab):
+    """8.14 (the reported failure): null value in column "modifieddate" violates not-null constraint. A table whose file carries an audit column is not loaded by the direct COPY."""
+    _t("aud", "id int, v text, createdby varchar(40) NOT NULL DEFAULT SESSION_USER, createddate timestamp NOT NULL DEFAULT now(), "
+              "modifiedby varchar(40) NOT NULL DEFAULT SESSION_USER, modifieddate timestamp NOT NULL DEFAULT now()")
+    msgs = grab(o6.logger)
+    o = _load(gz_file, "aud.gz", "id,v,modifieddate\n1,a,\n2,b,2020-01-15 10:30:00\n", "aud")
+    assert (o.status, o.path) == ("SUCCESS", "staged"), o.error
+    assert any("--fast-bulk skipped" in m and "audit column(s) (modifieddate)" in m for m in msgs), msgs
+    assert _q("SELECT count(*) FROM fb.aud WHERE modifieddate IS NULL") == "0"
+    assert _q("SELECT modifieddate::text FROM fb.aud WHERE id = 2") == "2020-01-15 10:30:00"

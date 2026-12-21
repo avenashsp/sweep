@@ -69,7 +69,7 @@ the models runner (every output table and every table a model created or altered
 | Writer | createdby / modifiedby | createddate / modifieddate | createddate_m | createdby_m |
 |---|---|---|---|---|
 | Oracle / VSAM loader (staged, explicit INSERT list) | `SESSION_USER` | one `now()` | `now()` | `'dcc_migration'` |
-| Oracle fast bulk (defaults) | `SESSION_USER` | `now()` | `now()` | `'dcc_migration'` (from the session setting) |
+| Oracle fast bulk (defaults; only for files WITHOUT audit columns, 8.14) | `SESSION_USER` | `now()` | `now()` | `'dcc_migration'` (from the session setting) |
 | Loader UPDATE of an existing row | `modifiedby = SESSION_USER` | `modifieddate = now()` | unchanged | unchanged |
 | Promote | copies the six as data (never writes a literal into the four mandatory ones) | | copied | copied (`dcc_migration` / `fe_migration` as loaded) |
 | Data model INSERT | `SESSION_USER` | one `now()` | `now()` | `'fe_migration'` |

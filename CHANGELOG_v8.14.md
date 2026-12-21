@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.14] - 2026-12-21
+
+### Fixed
+- **`--fast-bulk` failed a whole file when a NOT NULL audit column held a NULL** (`null value in column "modifieddate" ... violates not-null constraint`): the direct COPY has the audit trigger off and no staging step, so nothing could fill the default. A table whose file carries any of `createdby`, `createddate`, `modifiedby`, `modifieddate` now takes the **staged load automatically** (the log says `--fast-bulk skipped for <table> - using the staged load: file carries audit column(s) (...)`); the staged load fills a NULL with the default (`modifieddate` falls back to `createddate`, then `now()`). Tables whose files have no audit column keep the fast path.
+
 ## [8.13] - 2026-12-21
 
 ### Added
