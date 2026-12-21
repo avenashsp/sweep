@@ -239,7 +239,7 @@ function mountViewer(el, o) {
 const JP = { page: 1, size: 20, q: "", hlUntil: 0 };
 let JOBS = [];
 const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" ? "LAYERS" : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}</div>`;
-const plBindTabs = () => document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; PL.step = ""; render(); });
+const plBindTabs = () => document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; render(); });
 function openLog(j) {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="card wide" style="width:min(1100px,94vw)"><h3><span>${esc(j.name)} ${pill(j.status, sc(j.status))} <span class="mut mono" style="text-transform:none">${esc(j.started_at || "")}</span></span><span class="acts"><button class="btn g" id="lg-x">✕ Close</button></span></h3><div id="lg-v"></div></div>`;
@@ -321,14 +321,14 @@ async function openFile() {
   load();
 }
 
-let PL = { track: "oracle", step: "", vals: {}, spec: null };
+let PL = { track: "oracle", step: "", vals: {}, spec: null, steps: (() => { try { return JSON.parse(localStorage.getItem("sweep.plsteps") || "{}"); } catch (e) { return {}; } })() };
 V.pipeline = async () => {
   if (!PL.spec) PL.spec = await api("/api/spec");
   PL.edit = false;
   const allJobs = await api("/api/jobs").catch(() => []), running = Array.isArray(allJobs) ? allJobs.filter(j => j.alive).length : 0;
   if (PL.track === "jobs") return jobsTab(plTabs(running), allJobs);
   const sp = PL.spec, steps = sp.steps[PL.track];
-  if (!steps.includes(PL.step)) PL.step = steps[0];
+  PL.step = steps.includes(PL.steps[PL.track]) ? PL.steps[PL.track] : steps[0];      // remembered per tab; step 1 only the first time
   const key = `${PL.track} ${PL.step}`, fields = (sp.fields[key] || []).filter(f => f.flag !== "--owners");     // --owners is an alias of --schemas
   const vals = PL.vals[key] = PL.vals[key] || { "--layer": "bronze", "--dry-run": true };
   const show = f => !f.when || f.when.includes(vals["--layer"]);
@@ -355,13 +355,13 @@ V.pipeline = async () => {
     }); return o;
   };
   const preview = () => {
-    const o = collect(), parts = ["python3 sweep.py", PL.track, PL.step];
+    const o = collect(), parts = ["python3 sweep.py"].concat(PL.track === "layers" && PL.step === "migrate" ? ["migrate"] : [PL.track, PL.step]);
     fields.forEach(f => { if (o[f.flag] === undefined) return; parts.push(f.flag); if (f.kind !== "flag") parts.push(String(o[f.flag]).replace(/\s*,\s*/g, ",")); });
     const el = $("#pl-prev"); if (el) el.textContent = parts.join(" ");
   };
   setTimeout(() => {
     plBindTabs();
-    document.querySelectorAll("[data-step]").forEach(e => e.onclick = () => { PL.step = e.dataset.step; render(); });
+    document.querySelectorAll("[data-step]").forEach(e => e.onclick = () => { PL.steps[PL.track] = PL.step = e.dataset.step; try { localStorage.setItem("sweep.plsteps", JSON.stringify(PL.steps)); } catch (x) { } render(); });
     const form = $("#pl-form");
     const sync = () => {
       const le = document.querySelector('[data-flag="--layer"]'), layer = le ? le.value : "";
@@ -382,7 +382,7 @@ V.pipeline = async () => {
   }, 0);
   const lay = PL.track === "layers";
   return plTabs(running) + `
-  <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span></h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b></div>`).join("")}</div></div>
+  <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span></h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b></div>`).join("")}</div></div>
   <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts"><button class="btn" id="pl-run">▶ Run step</button>${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}</span></h3>
   <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
     <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
@@ -1015,7 +1015,7 @@ GOLD_PHRASE = "PROMOTE GOLD"
 # Flags per track and step, copied from the sweep.py parsers (tests/test_ui.py checks every flag still exists there).
 # kind: flag | int | float | text | rows | choice; adv = shown under "Advanced"; when = only for these layers.
 FLAG_SPEC = json.loads(r'''
-{"steps":{"oracle":["extract","inventory","gate","gen-ddl","apply-ddl","load-data","load-obj","validate"],"vsam":["extract","inventory","type-gate","gen-ddl","apply-ddl","load-obj","load-data","validate"],"layers":["init-manifests","scan-models","accept-drafts","sync-manifests","schema-obj","cleanup-stage"]},"fields":{
+{"steps":{"oracle":["extract","inventory","gate","gen-ddl","apply-ddl","load-data","load-obj","validate"],"vsam":["extract","inventory","type-gate","gen-ddl","apply-ddl","load-obj","load-data","validate"],"layers":["migrate","init-manifests","scan-models","accept-drafts","sync-manifests","schema-obj","cleanup-stage"]},"fields":{
 "oracle extract":[{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific dump file path","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners to filter","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
 "oracle inventory":[{"flag":"--s3","kind":"text","label":"S3 location","hint":"Target S3 prefix","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
 "oracle gate":[{"flag":"--rows","kind":"int","label":"Rows per file","hint":"Rows to sample per file","adv":false,"default":1000},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--max-tables","kind":"int","label":"Max tables","hint":"Limit number of tables tested","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
@@ -1035,6 +1035,7 @@ FLAG_SPEC = json.loads(r'''
 "run-all oracle":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
 "run-all vsam":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Pass --force-truncate to the VSAM load step","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--skip-load-obj","kind":"flag","label":"Skip keys (load-obj)","hint":"VSAM: skip Step 06 (primary keys): every VSAM table is loaded keyless","adv":false},{"flag":"--tbl-col","kind":"choice","label":"Column names from","hint":"VSAM table column names: S3 file headers (default) or copybook column names","adv":false,"choices":["headers","copybook"]},{"flag":"--rows","kind":"rows","label":"Rows per file","hint":"Rows per file for the VSAM type gate (Step 03): a number or 'all'","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
 "run-all all":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Pass --force-truncate to the VSAM load step","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--skip-load-obj","kind":"flag","label":"Skip keys (load-obj)","hint":"VSAM: skip Step 06 (primary keys): every VSAM table is loaded keyless","adv":false},{"flag":"--tbl-col","kind":"choice","label":"Column names from","hint":"VSAM table column names: S3 file headers (default) or copybook column names","adv":false,"choices":["headers","copybook"]},{"flag":"--rows","kind":"rows","label":"Rows per file","hint":"Rows per file for the VSAM type gate (Step 03): a number or 'all'","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)","adv":false,"when":["gold_backup","gold"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"layers migrate":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Layer whose sweep_ctl schema is migrated","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Migrate every layer, in chain order","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (show pending)","hint":"Show the pending migrations; change nothing","adv":false}],
 "layers init-manifests":[{"flag":"--force","kind":"flag","label":"Replace existing manifests","hint":"Replace existing manifests (a .bak is kept); without it existing manifests are kept","adv":false}],
 "layers scan-models":[{"flag":"--models-dir","kind":"text","label":"Models folder","hint":"Folder with the data-model Python scripts (default data_models/; they are only read)","adv":false}],
 "layers accept-drafts":[{"flag":"--layers","kind":"text","label":"Layers","hint":"Comma-separated layers (default: silver, gold_backup, gold)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be added / changed; write nothing","adv":false}],
@@ -1140,6 +1141,11 @@ def build_flags(key, values, a):
     return a
 
 
+def _head(track, step):
+    """The words a step's command starts with: 'layers migrate' is the top-level 'sweep.py migrate'."""
+    return ["migrate"] if (track, step) == ("layers", "migrate") else [track, step]
+
+
 def parse_command(text, track, step):
     """Turns an edited command line ('python3 sweep.py oracle load-data --layer silver --tables a.b') into {flag: value} of THAT step.
     No shell is involved: the text is only split into words, every flag is looked up in FLAG_SPEC and its value validated by build_flags()."""
@@ -1153,10 +1159,11 @@ def parse_command(text, track, step):
         raise ActionError(f"command: {e}")
     while tok and tok[0] in ("python3", "python", "sweep.py", "./sweep.py"):
         tok.pop(0)
-    if tok[:2] != [track, step]:
-        raise ActionError(f"the command must start with: python3 sweep.py {track} {step}")
+    head = _head(track, step)
+    if tok[:len(head)] != head:
+        raise ActionError(f"the command must start with: python3 sweep.py {' '.join(head)}")
     spec = {f["flag"]: f for f in FLAG_SPEC["fields"][f"{track} {step}"]}
-    vals, rest, i = {}, tok[2:], 0
+    vals, rest, i = {}, tok[len(head):], 0
     while i < len(rest):
         t = rest[i]
         flag, eq, val = t.partition("=")
@@ -1191,10 +1198,10 @@ def build(kind, p):
         key = f"{track} {step}"
         if key not in FLAG_SPEC["fields"]:
             raise ActionError("track/step not allowed")
-        a = build_flags(key, vals, [track, step])
+        a = build_flags(key, vals, _head(track, step))
         # the manifest commands only write layers/*.csv files; schema-obj and cleanup-stage change a layer's database
-        gold = vals.get("--layer") == "gold" and (track != "layers" or step in ("schema-obj", "cleanup-stage"))
-        if track == "layers" and step == "cleanup-stage" and vals.get("--all-layers"):
+        gold = vals.get("--layer") == "gold" and (track != "layers" or step in ("schema-obj", "cleanup-stage", "migrate"))
+        if track == "layers" and step in ("cleanup-stage", "migrate") and vals.get("--all-layers"):
             gold = True
         mut = not vals.get("--dry-run")
         label = f"{track} {step} --layer {vals.get('--layer', '-')}"
@@ -1286,6 +1293,42 @@ def stop_args(name=None, kill_db=False):
     if kill_db:
         a.append("--kill-db")
     return a
+
+
+def _cap(word):
+    return "".join(p[:1].upper() + p[1:] for p in re.split(r"[-_ ]+", str(word or "")) if p)
+
+
+def job_name(kind, p, after, now=None):
+    """Clean job name, e.g. ORACLE_04_Genddl_Bronze_1797860301 (track, step number in its track, step, layer, epoch seconds)."""
+    p, ts, parts = p or {}, int(now or time.time()), []
+    vals = p.get("values") or {}
+    layer = vals.get("--layer") or ""
+    if kind in ("step", "command"):
+        track, step = p.get("track"), p.get("step")
+        steps = FLAG_SPEC["steps"].get(track, [])
+        n = steps.index(step) + 1 if step in steps else 0
+        parts = [str(track).upper(), f"{n:02d}", _cap(step) if track == "layers" else str(step).replace("-", "").capitalize()]      # ORACLE_04_Genddl, LAYERS_03_AcceptDrafts
+        if kind == "command":
+            layer = after[after.index("--layer") + 1] if "--layer" in after else ""
+        if "--all-layers" in after:
+            layer = "all-layers"
+        if layer and any(f["flag"] == "--layer" for f in FLAG_SPEC["fields"].get(f"{track} {step}", [])):
+            parts.append(_cap(layer))
+    elif kind == "run_all":
+        parts = [str(p.get("track")).upper(), "RunAll"] + ([_cap(layer)] if layer else [])
+    elif kind == "promote":
+        parts = ["PROMOTE", _cap(p.get("from")), _cap(p.get("to"))]
+    elif kind == "chain":
+        parts = ["CHAIN", _cap(p.get("until", "gold_backup"))]
+    elif kind == "fe":
+        parts = ["FWD", _cap(p.get("op"))] + ([_cap(p.get("layer"))] if p.get("layer") else [])
+    elif kind == "models":
+        parts = ["MODELS", _cap(p.get("op", "run"))]
+    else:
+        parts = [re.sub(r"[^A-Za-z0-9]", "", str(kind).upper()) or "JOB"] + [_cap(a) for a in after[1:2] if re.match(r"^[a-z_-]+$", a)]
+    name = re.sub(r"[^A-Za-z0-9_]", "", "_".join(parts))
+    return f"{name}_{ts}"[:80]
 
 
 def argv(after):
@@ -2363,7 +2406,7 @@ def run_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.12
+    txt = """[+] Framework Version ------- SWEEP v8.13
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -3005,7 +3048,7 @@ def api_post(path, body, who):
         if STATE["demo"]:
             return {"started": True, "demo": True, "job": "demo_" + str(int(time.time())), "command": shown}
         from engine.monitor.sweep_jobs import start_background_job
-        job = f"ui_{label.replace(' ', '_').replace('>', '')}_{int(time.time())}"[:80]
+        job = job_name(body.get("kind"), body.get("params"), after)
         track = "vsam" if "vsam" in after[0] else ("oracle" if "oracle" in after[0] else None)
         start_background_job(job, argv(after), track=track)
         return {"started": True, "job": job, "command": shown}

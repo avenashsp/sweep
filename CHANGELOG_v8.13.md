@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.13] - 2026-12-21
+
+### Added
+- **Web UI: `migrate` step** (first step of the Pipelines LAYERS tab): `python3 sweep.py migrate` with Layer, Every layer and Dry run (on by default). A real run on `gold` or on every layer asks for the typed `PROMOTE GOLD`.
+
+### Changed
+- **Web UI: the Pipelines page remembers the last clicked step of each tab** (ORACLE, VSAM, LAYERS), also after the browser is closed. Step 1 is selected only the first time a tab is opened.
+- **Web UI: clean job names**, e.g. `ORACLE_04_Genddl_Bronze_1797860301`, `VSAM_02_Inventory_1797861367`, `LAYERS_03_AcceptDrafts_<epoch>`, `PROMOTE_Bronze_Silver_<epoch>`, `CHAIN_Silver_<epoch>`. Jobs started earlier keep their old names. LAYERS steps are renumbered because migrate is step 01.
+
+---
+
 ## [8.12] - 2026-12-18
 
 ### Added

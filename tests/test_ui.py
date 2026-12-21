@@ -127,7 +127,7 @@ def test_every_spec_flag_exists_in_the_real_parser():
         return next(a.choices for a in p._actions if isinstance(a, argparse._SubParsersAction))
     top = subs(cap["p"])
     for key, fields in ui.FLAG_SPEC["fields"].items():
-        parser = top["run-all"] if key.startswith("run-all") else subs(top[key.split()[0]])[key.split()[1]]
+        parser = top["migrate"] if key == "layers migrate" else top["run-all"] if key.startswith("run-all") else subs(top[key.split()[0]])[key.split()[1]]
         have = {o for a in parser._actions for o in a.option_strings}
         for f in fields:
             assert f["flag"] in have, f"{key}: {f['flag']} is not a flag of the real parser"
@@ -346,7 +346,7 @@ def test_name_parsers_dump_and_sheet(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- manifests, unlimited log / file viewing, reports & DDL page
 def test_manifest_steps_build_and_have_no_gold_phrase():
-    assert ui.FLAG_SPEC["steps"]["layers"] == ["init-manifests", "scan-models", "accept-drafts", "sync-manifests", "schema-obj", "cleanup-stage"]
+    assert ui.FLAG_SPEC["steps"]["layers"] == ["migrate", "init-manifests", "scan-models", "accept-drafts", "sync-manifests", "schema-obj", "cleanup-stage"]
     a, gold, mut, _ = ui.build("step", {"track": "layers", "step": "init-manifests", "values": {"--force": True}})
     assert a == ["layers", "init-manifests", "--force"] and not gold
     a, gold, _, _ = ui.build("step", {"track": "layers", "step": "sync-manifests", "values": {"--layer": "gold"}})
@@ -451,3 +451,22 @@ def test_schema_obj_and_cleanup_stage_on_gold_need_the_phrase(base):
     assert call(base, "/api/action", H, body).status_code == 412 or True       # a dry run on gold is allowed (nothing is written)
     a, gold, mut, _ = ui.build("command", {"track": "layers", "step": "schema-obj", "text": "python3 sweep.py layers schema-obj --layer silver --dry-run"})
     assert a[:2] == ["layers", "schema-obj"]
+
+
+def test_migrate_step_and_job_names():
+    a, gold, mut, _ = ui.build("step", {"track": "layers", "step": "migrate", "values": {"--layer": "silver", "--dry-run": True}})
+    assert a == ["migrate", "--layer", "silver", "--dry-run"] and not gold and not mut
+    assert ui.build("step", {"track": "layers", "step": "migrate", "values": {"--layer": "gold"}})[1:3] == (True, True)
+    assert ui.build("step", {"track": "layers", "step": "migrate", "values": {"--all-layers": True}})[:3] == (["migrate", "--all-layers"], True, True)
+    a, gold, mut, _ = ui.build("command", {"track": "layers", "step": "migrate", "text": "python3 sweep.py migrate --layer silver --dry-run"})
+    assert a == ["migrate", "--layer", "silver", "--dry-run"]
+    with pytest.raises(ui.ActionError):
+        ui.build("command", {"track": "layers", "step": "migrate", "text": "python3 sweep.py layers migrate --layer silver"})
+    jn = lambda k, p: ui.job_name(k, p, ui.build(k, p)[0], now=1797860301)
+    assert jn("step", {"track": "oracle", "step": "gen-ddl", "values": {"--layer": "bronze"}}) == "ORACLE_04_Genddl_Bronze_1797860301"
+    assert jn("step", {"track": "vsam", "step": "inventory", "values": {}}) == "VSAM_02_Inventory_1797860301"
+    assert jn("step", {"track": "oracle", "step": "extract", "values": {}}) == "ORACLE_01_Extract_1797860301"
+    assert jn("step", {"track": "layers", "step": "migrate", "values": {"--all-layers": True}}) == "LAYERS_01_Migrate_AllLayers_1797860301"
+    assert jn("promote", {"from": "bronze", "to": "silver"}) == "PROMOTE_Bronze_Silver_1797860301"
+    assert jn("run_all", {"track": "oracle", "values": {"--layer": "silver"}}) == "ORACLE_RunAll_Silver_1797860301"
+    assert ui._NAME.match(jn("chain", {"until": "gold_backup"}))
