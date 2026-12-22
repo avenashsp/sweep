@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [8.15] - 2026-12-22
 
 ### Changed
+- **Package**: the docx package no longer contains the FE SQL files (`fe_ddl/*.sql`); the `fe_ddl/` folder with its README is still packaged and the SQL files stay in git. `SWEEP_FWD_DDL_DIR` (deprecated alias) is now in the env registry.
 - **Web UI: the typed confirmation is now `CONFIRM PROMOTE`** (was `PROMOTE GOLD`) and is asked **only when promoting data into gold**: Promote `gold_backup -> gold` and Chain `--until gold` (real runs; dry runs never ask). No other action asks for it any more: pipeline steps and run-all on gold, `migrate`, `schema-obj`, `cleanup-stage`, `fe-ddl apply` and `fe-ddl promote`. The audit log still records every run with its command line.
 
 ---

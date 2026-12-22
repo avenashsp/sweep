@@ -12,6 +12,7 @@ Needs python-docx (requirements-dev.txt).
 """
 import argparse
 import base64
+import fnmatch
 import os
 import re
 import subprocess
@@ -33,12 +34,13 @@ PYTHON = 'python3 -c "import zipfile,re,base64,glob,os;d=sorted(glob.glob(\'fdic
 
 
 EXCLUDE_DIRS = ("tests",)          # tracked folders that are NOT put into the package (the repository itself still has them)
+EXCLUDE_FILES = ("fe_ddl/*.sql",)   # the FE SQL files stay in git but are not packaged (the fe_ddl folder and its README are)
 EXCLUDE_NAMES = ("inputs",)        # a folder of this name anywhere is never packaged (input files are added locally; 7.60)
 
 
 def excluded(path):
     parts = path.split("/")
-    return any(path == d or path.startswith(d + "/") for d in EXCLUDE_DIRS) or any(p in EXCLUDE_NAMES for p in parts[:-1])
+    return any(path == d or path.startswith(d + "/") for d in EXCLUDE_DIRS) or any(fnmatch.fnmatch(path, g) for g in EXCLUDE_FILES) or any(p in EXCLUDE_NAMES for p in parts[:-1])
 
 
 def version():
@@ -58,7 +60,7 @@ def build(out_dir, ref="HEAD"):
     name = f"fdicsweep_package_v{v}.docx"
     with tempfile.TemporaryDirectory() as tmp:
         zpath = Path(tmp) / "s.zip"
-        git("archive", "--format=zip", "-9", "-o", str(zpath), ref, "--", ".", *[f":(exclude){d}" for d in EXCLUDE_DIRS], *[f":(exclude,glob)**/{n}/**" for n in EXCLUDE_NAMES])
+        git("archive", "--format=zip", "-9", "-o", str(zpath), ref, "--", ".", *[f":(exclude){d}" for d in EXCLUDE_DIRS], *[f":(exclude,glob)**/{n}/**" for n in EXCLUDE_NAMES], *[f":(exclude,glob){g}" for g in EXCLUDE_FILES])
         payload = base64.b64encode(zpath.read_bytes()).decode()
     doc = Document()
     doc.add_heading(TITLE, 1)

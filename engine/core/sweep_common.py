@@ -252,6 +252,7 @@ ENV_REGISTRY = [
     ("Layers, promote & models", "SWEEP_MODEL_PGPASSWORD", "", "Password of that user (shown as ****)"),
     ("Layers, promote & models", "SWEEP_OBJECTS_DDL_DIR", "", "Folder of the Oracle object DDL (blank = track_oracle/outputs/objects)"),
     ("Layers, promote & models", "SWEEP_FE_DDL_DIR", "", "Folder of the forward DDL files (blank = fe_ddl in the repository folder)"),
+    ("Layers, promote & models", "SWEEP_FWD_DDL_DIR", "", "Deprecated alias of SWEEP_FE_DDL_DIR (read only when that one is not set)"),
     ("VSAM track", "SWEEP_AGILE_MODE", "cpy", "Default of --agile-mode: cpy (copybook) | infer (types, columns and keys from the data)"),
     ("VSAM track", "VSAM_TBL_COL", "headers", "Table column names: headers (S3 file headers) | copybook"),
     ("VSAM track", "VSAM_DELIM", "auto", "Delimiter of the S3 files (auto = detect)"),
