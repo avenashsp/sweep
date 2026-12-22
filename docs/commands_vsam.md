@@ -134,7 +134,7 @@ Bronze holds the data **as the file has it**. The type of a column **always come
 | `COMP-1` / `COMP-2` | `real` / `double precision` |
 | anything else (edited pictures `Z` / `$` / comma / point, unknown) | `text` |
 
-**Data-driven decisions (Step 03 reads ALL rows by default, `--rows N` fewer; Step 04 applies them through the Step 03 output `type_overrides`; no column name is ever looked at).** Listed in the `TypeDecisions` sheet of the Step 03 report with the reason:
+**Data-driven decisions (Step 03 reads 1000 rows per file by default, `--rows N|all` to change it; Step 04 applies them through the Step 03 output `type_overrides`; no column name is ever looked at).** Listed in the `TypeDecisions` sheet of the Step 03 report with the reason:
 1. **Widening:** when a value is longer than `n` (trailing spaces ignored), the `varchar(n)` column becomes `varchar(longest value + 2)` - for `PIC X(n)` and for plain `PIC 9(n)` alike (a `PIC 9(7)` field holding `2003_01_13` becomes `varchar(12)`). Never `char(n)`: everything stays `varchar`.
 2. **`POSSIBLE_BYTEA` (review only, never applied automatically):** every non-empty value of a `PIC X(n)` column is exactly `2n` hex digits and at least one contains a letter A-F. The flag is in the report (`TypeReview` sheet, the profile `issues`); `bytea` is applied only through the `type_overrides` sheet.
 3. **`bigint` promotion:** a `COMP` field of 5-9 digits becomes `bigint` when an observed value is greater than 2147483647 (an unsigned `9(9)`).

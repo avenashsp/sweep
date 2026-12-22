@@ -103,3 +103,10 @@ The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps:
 - **`migrate`** is the first step of the LAYERS tab (`python3 sweep.py migrate`, flags `--layer`, `--all-layers`, `--dry-run`; dry run on by default). It asks for no typed confirmation (since 8.15). The other LAYERS steps are numbered 02-07.
 - The Pipelines page **remembers the last clicked step of each tab** (stored in the browser, `localStorage`); step 1 is selected only the first time.
 - Jobs are named `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Other actions: `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `FWD_Apply_Silver_<ts>`, `MODELS_Run_<ts>`. The word ORACLE / VSAM stays in the name so the Live Monitor still finds the job.
+
+## Background run, step status and times (8.16)
+
+- `python3 sweep_ui.py --bg` starts the UI detached from the terminal (add `--port` / `--host` / `--demo` as usual); `--status` and `--stop` manage it. PID: `logs/sweep_ui.pid`, output: `logs/sweep_ui.out`. Stopping the UI does not stop jobs.
+- The ORACLE and VSAM step cards show **running / completed / failed** for the layer chosen in "status for layer". The source is the job registry (jobs started from the UI or with `--bg`); commands run in a terminal without `--bg` are not shown. Steps without a `--layer` flag (extract, inventory, gate) count for every layer. A dry run never marks a step completed.
+- All times are shown in **IST**; log files are written in IST too.
+- `--exclude-tables` takes `schema.table` or a bare `table` name.

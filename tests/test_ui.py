@@ -98,7 +98,7 @@ def test_only_relevant_flags_per_track_and_step():
         with pytest.raises(ui.ActionError):
             step(track, name, **{bad: "1" if bad != "--layer" else "bronze"})
     assert step("oracle", "load-data", **{"--layer": "bronze", "--fast-bulk": True})
-    assert step("vsam", "load-obj", **{"--layer": "bronze", "--exclude": "s.t"})
+    assert step("vsam", "load-obj", **{"--layer": "bronze", "--exclude-tables": "s.t"})
     assert step("oracle", "gate", **{"--rows": "500"}) and step("vsam", "type-gate", **{"--rows": "all"})
     with pytest.raises(ui.ActionError):
         step("oracle", "load-data")                                                         # layer is required
@@ -478,3 +478,36 @@ def test_typed_confirmation_only_for_promoting_into_gold(base):
     assert post(base, "fe", {"op": "apply", "layer": "gold"}).status_code == 200
     assert post(base, "fe", {"op": "promote", "from": "gold_backup", "to": "gold"}).status_code == 200
     assert ui.build("run_all", {"track": "oracle", "values": {"--layer": "gold"}})[1] is False
+
+
+def test_step_states_are_per_layer_and_ignore_dry_runs(tmp_path):
+    log = tmp_path / "runall.log"
+    log.write_text("=== EXECUTING: py -m track_oracle.oracle_01_extract_mtd ===\n=== EXECUTING: py -m track_oracle.oracle_02_inventory ===\n")
+
+    def job(cmd, **k):
+        return {"name": "j", "command": "python3 sweep.py " + cmd, "started_at": "2026-01-01T00:00:00", "alive": False, "exit_code": 0,
+                "status": "FINISHED", "log_file": "", **k}
+
+    st = ui.step_states([job("oracle gen-ddl --layer silver"), job("oracle apply-ddl --layer bronze"),
+                         job("oracle load-data --layer silver --dry-run"), job("oracle extract")], "oracle", "silver")
+    assert {k: v["state"] for k, v in st.items()} == {"gen-ddl": "done", "extract": "done"}
+    st = ui.step_states([job("run-all --track oracle --layer silver", alive=True, exit_code=None, status="RUNNING", log_file=str(log))], "oracle", "silver")
+    assert {k: v["state"] for k, v in st.items()} == {"extract": "done", "inventory": "running"}
+    assert ui.step_states([job("vsam load-obj --layer silver", exit_code=1)], "vsam", "silver")["load-obj"]["state"] == "failed"
+
+
+def test_times_are_converted_to_ist():
+    assert ui.to_ist("2026-01-01T00:00:00", 0) == "2026-01-01 05:30:00"
+    assert ui.to_ist("2026-01-01 10:00:00.5+00", 19800) == "2026-01-01 15:30:00"
+    assert ui.to_ist("2026-01-01 10:00:00", ui.IST) == "2026-01-01 10:00:00"
+    assert ui.ist_times({"rows": [{"loaded_at": "2026-01-01 00:00:00", "note": "2026-01-01 00:00:00"}]}, 0) == \
+        {"rows": [{"loaded_at": "2026-01-01 05:30:00", "note": "2026-01-01 00:00:00"}]}
+
+
+def test_exclude_alias_is_gone_from_the_form_and_type_gate_reads_1000():
+    assert "--exclude" not in [f["flag"] for f in ui.FLAG_SPEC["fields"]["vsam load-obj"]]
+    assert [f for f in ui.FLAG_SPEC["fields"]["vsam type-gate"] if f["flag"] == "--rows"][0]["default"] == 1000
+
+
+def test_steps_endpoint(base):
+    assert get(base, "/api/steps?track=vsam&layer=silver").json()["extract"]["state"] == "done"

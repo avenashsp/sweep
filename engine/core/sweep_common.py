@@ -21,7 +21,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.15"
+__version__ = "8.16"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -500,6 +500,11 @@ def log_summary(logger, title, items):
     logger.info(format_summary(title, items))
 
 
+def ist_time(*args):
+    """logging.Formatter converter: IST (UTC+05:30)."""
+    return time.gmtime((args[-1] if args and isinstance(args[-1], (int, float)) else time.time()) + 19800)
+
+
 def get_logger(name, step_name=None, to_file=None, track=None):
     """Configures and returns a dual console/file logger with track segregation and duplicate suppression."""
     logger = logging.getLogger(name)
@@ -509,7 +514,8 @@ def get_logger(name, step_name=None, to_file=None, track=None):
         return logger
 
     logger.setLevel(logging.INFO)
-    fmt = logging.Formatter("[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+    fmt = logging.Formatter("[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S IST")
+    fmt.converter = ist_time                     # log times are IST whatever the clock of the host is
 
     # Determine execution context (daemon runner vs interactive terminal)
     is_daemon = os.getenv("SWEEP_DAEMON") == "1"

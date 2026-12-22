@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.16] - 2026-12-22
+
+### Changed
+- **VSAM Step 03 (type gate) reads 1000 rows per file by default** (CLI and web UI; was all rows). `--rows all` reads every row. PK uniqueness and types are then checked within the rows read only.
+- **Times are IST**: log lines are written as `YYYY-MM-DD HH:MM:SS IST`, and the web UI shows job, database and file times in IST.
+- **Web UI**: tab names are upper case; the VSAM load-obj form no longer offers the `--exclude` alias (use `--exclude-tables`; the CLI still accepts the alias); name suggestions offer bare table names first and only the names of the selected track.
+
+### Added
+- **Web UI in the background**: `python3 sweep_ui.py --bg` (also `--stop`, `--status`); PID in `logs/sweep_ui.pid`, output in `logs/sweep_ui.out`.
+- **Web UI: step status** on the Pipelines page (ORACLE and VSAM), per layer: running, completed or failed, taken from the newest job of each step (run-all included; a dry run is only shown while it runs).
+
+---
+
 ## [8.15] - 2026-12-22
 
 ### Changed

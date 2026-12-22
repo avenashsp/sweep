@@ -68,7 +68,7 @@ from track_vsam.vsam_common import (
 
 logger = get_logger("vsam_03_type_gate", "vsam_03_type_gate")
 
-MAX_ROWS = None      # rows read per file: ALL by default (7.3.0); `--rows N` reads only the first N (the env variable VSAM_ANALYZE_MAX_ROWS is no longer used)
+MAX_ROWS = 1000      # rows read per file: 1000 by default (8.16); `--rows all` reads every row (the env variable VSAM_ANALYZE_MAX_ROWS is no longer used)
 
 
 def parse_rows(value):
@@ -788,7 +788,7 @@ def main():
     parser = argparse.ArgumentParser(description="Step 03: Type Gate, PK verification and schema column detection.")
     parser.add_argument("--workers", type=int, default=int(os.getenv("VSAM_WORKERS", str(min(4, os.cpu_count() or 1)))))
     parser.add_argument("--rows", default=None, metavar="N|all",
-                        help="Rows to read per file: a number, or 'all'. Default: ALL rows. With a number only the first N rows are checked, so a key "
+                        help="Rows to read per file: a number, or 'all'. Default: 1000. With a number only the first N rows are checked, so a key "
                              "that is unique there may still have duplicates later and the type decisions are made on that sample.")
     parser.add_argument("--bg", action="store_true", help="Run in background")
     add_agile_arg(parser)
@@ -809,7 +809,7 @@ def main():
             sys.exit(2)
     logger.info(f"AGILETIC mode: {agile_mode} ({'copybook columns, keys and types, like every other company' if agile_mode == 'cpy' else 'copybook ignored: columns, types and key come from the file'})")
     if os.getenv("VSAM_ANALYZE_MAX_ROWS"):
-        logger.warning("VSAM_ANALYZE_MAX_ROWS is no longer used: Step 03 reads ALL rows by default; use --rows N to read fewer")
+        logger.warning("VSAM_ANALYZE_MAX_ROWS is no longer used: Step 03 reads 1000 rows per file by default; use --rows N|all to change it")
     logger.info(f"Rows read per file: {MAX_ROWS if MAX_ROWS else 'all'}"
                 + (" (sampled: PK uniqueness and types are only checked within these rows)" if MAX_ROWS else ""))
 
