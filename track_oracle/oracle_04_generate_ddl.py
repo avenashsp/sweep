@@ -352,6 +352,50 @@ def simplify_case_to_coalesce(sql):
     return sql
 
 
+_SQL_TOKEN = re.compile(r"""(?P<skip>\s+|--[^\n]*|/\*.*?\*/)|(?P<str>'(?:[^']|'')*')|(?P<name>"[^"]*"|[A-Za-z_][\w$#]*)|(?P<other>.)""", re.S)
+_FROM_LIST_ENDS = {"WHERE", "GROUP", "ORDER", "HAVING", "UNION", "INTERSECT", "MINUS", "EXCEPT", "SELECT", "CONNECT", "START", "WITH", "FETCH", "WINDOW"}
+_FROM_IS_AN_ARGUMENT = {"EXTRACT", "TRIM", "SUBSTRING", "SUBSTR", "OVERLAY"}        # EXTRACT(YEAR FROM col): no table follows
+
+
+def qualify_base_tables(sql, schema, tables):
+    """
+    Puts `schema` in front of the unqualified base tables of the FROM / JOIN clauses (comma lists and parenthesised joins included).
+    Only a name in table position is touched: never a column of a column list or SELECT list, a string, a comment or the name of a CTE.
+    A quoted name keeps both of its quotes.
+    """
+    known = {t.lower() for t in tables}
+    known -= {m.group(1).lower() for m in re.finditer(r'(?:\bWITH|,)\s*"?([\w$#]+)"?\s*(?:\([^()]*\))?\s+AS\s*\(', sql, re.I)}
+    toks = [(m.lastgroup, m.group()) for m in _SQL_TOKEN.finditer(sql)]
+    code = [i for i, (kind, _) in enumerate(toks) if kind != "skip"]
+    out = [text for _, text in toks]
+    # one entry per parenthesis level: in a FROM list / the next name is a table / FROM is only a function argument here
+    levels = [{"from": False, "table": False, "arg": False}]
+    prev = ""
+    for n, i in enumerate(code):
+        kind, text = toks[i]
+        word = text.upper() if kind == "name" else text
+        cur = levels[-1]
+        if word == "(":
+            levels.append({"from": cur["table"], "table": cur["table"], "arg": prev in _FROM_IS_AN_ARGUMENT})
+            cur["table"] = False
+        elif word == ")":
+            if len(levels) > 1:
+                levels.pop()
+        elif word == ",":
+            cur["table"] = cur["from"]
+        elif word == "JOIN" or (word == "FROM" and not cur["arg"] and prev != "DISTINCT"):
+            cur["from"] = cur["table"] = True
+        elif kind == "name" and word in _FROM_LIST_ENDS:
+            cur["from"] = cur["table"] = False
+        elif cur["table"]:
+            cur["table"] = False
+            following = toks[code[n + 1]][1] if n + 1 < len(code) else ""
+            if kind == "name" and text.strip('"').lower() in known and following != ".":
+                out[i] = f"{q(schema)}.{text}"
+        prev = word
+    return "".join(out)
+
+
 def translate_view_ddl(owner, view_name, raw_ddl, known_tables=None):
     """Translates Oracle VIEW DDL statement to PostgreSQL syntax."""
     v_clean = norm_col(view_name)
@@ -412,13 +456,7 @@ def translate_view_ddl(owner, view_name, raw_ddl, known_tables=None):
 
     # Qualify unqualified base tables in FROM / JOIN clauses if known_tables provided
     if known_tables and base_schema != s_clean:
-        for tbl in sorted(known_tables, key=len, reverse=True):
-            pat_from = re.compile(rf'(\bFROM\s+)(?!\"?\w+\"?\.)\"?({re.escape(tbl)})\"?\b', re.I)
-            ddl = pat_from.sub(rf'\1{q(base_schema)}.\2', ddl)
-            pat_join = re.compile(rf'(\bJOIN\s+)(?!\"?\w+\"?\.)\"?({re.escape(tbl)})\"?\b', re.I)
-            ddl = pat_join.sub(rf'\1{q(base_schema)}.\2', ddl)
-            pat_comma = re.compile(rf'(,\s*)(?!\"?\w+\"?\.)\"?({re.escape(tbl)})\"?\b', re.I)
-            ddl = pat_comma.sub(rf'\1{q(base_schema)}.\2', ddl)
+        ddl = qualify_base_tables(ddl, base_schema, known_tables)
 
     # Lowercase quoted schema references: "OWNER"."TABLE" -> "owner"."table"
     ddl = re.sub(r'"([A-Za-z0-9_$#]+)"', lambda m: f'"{m.group(1).lower()}"', ddl)
