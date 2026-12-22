@@ -110,3 +110,7 @@ The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps:
 - The ORACLE and VSAM step cards show **running / completed / failed** for the layer chosen in "status for layer". The source is the job registry (jobs started from the UI or with `--bg`); commands run in a terminal without `--bg` are not shown. Steps without a `--layer` flag (extract, inventory, gate) count for every layer. A dry run never marks a step completed.
 - All times are shown in **IST**; log files are written in IST too.
 - `--exclude-tables` takes `schema.table` or a bare `table` name.
+
+## Step descriptions (8.17)
+
+A line below the step cards on the ORACLE, VSAM and LAYERS tabs describes the selected step; it changes when another step is clicked.

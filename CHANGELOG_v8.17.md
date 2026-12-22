@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Oracle views of a `_code` schema were translated into broken SQL** (`syntax error at or near "."`): the step that puts the data schema in front of base tables treated every comma as a table list, so a column with a table's name (`CUSIP`) was qualified too, and it dropped the opening quote of a quoted name. Now only the names in table position of `FROM` / `JOIN` clauses (comma lists, parenthesised joins and subqueries included) are qualified; column lists, `SELECT` lists, strings, comments and CTE names are left alone. After upgrading, run `oracle gen-ddl` and `layers init-manifests` to regenerate the view files, then `layers schema-obj --layer <layer>`.
 
+### Added (web UI)
+- **Step descriptions** on the Pipelines page: a line below the step cards (ORACLE, VSAM, LAYERS) says what the selected step does.
+
+---
+
 ## [8.16] - 2026-12-22
 
 ### Changed

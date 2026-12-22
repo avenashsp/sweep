@@ -511,3 +511,8 @@ def test_exclude_alias_is_gone_from_the_form_and_type_gate_reads_1000():
 
 def test_steps_endpoint(base):
     assert get(base, "/api/steps?track=vsam&layer=silver").json()["extract"]["state"] == "done"
+
+
+def test_every_pipeline_step_has_a_description():
+    steps = {f"{t} {s}" for t, ss in ui.FLAG_SPEC["steps"].items() for s in ss}
+    assert set(ui.FLAG_SPEC["help"]) == steps and all(ui.FLAG_SPEC["help"].values())

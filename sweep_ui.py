@@ -127,6 +127,7 @@ aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.min
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}.tabs div{text-transform:uppercase;padding:8px 14px;color:var(--mut);border-bottom:2px solid transparent;cursor:pointer}.tabs .on{color:var(--fg);border-color:var(--run)}
 .steps{display:flex;gap:8px;flex-wrap:wrap}.step{flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:12px;cursor:pointer}.step.on{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card2));color:var(--fg)}.step.on .c{background:var(--ok);color:#fff}
 .step.done .c{background:var(--ok);color:#fff}.step.done .c::after{content:" ✓"}.step.running{border-color:var(--warn)}.step.running .c{background:var(--warn);color:#fff;animation:pulse 1s infinite alternate}.step.failed{border-color:var(--err)}.step.failed .c{background:var(--err);color:#fff}@keyframes pulse{to{opacity:.35}}.step .st{display:block;font-size:10px;color:var(--mut);min-height:13px}
+.stephelp{margin-top:12px;font-size:13px;color:var(--mut)}.stephelp b{color:var(--fg);margin-right:6px}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
 .modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:20}.modal .card{width:520px;max-width:92vw}
 .toast{position:fixed;right:20px;bottom:20px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--run);padding:12px 16px;border-radius:8px;z-index:30;max-width:480px}
@@ -400,7 +401,7 @@ V.pipeline = async () => {
   }, 0);
   const lay = PL.track === "layers";
   return plTabs(running) + `
-  <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">status for layer</span> <select id="pl-layer">${LAYERS.map(l => `<option ${l === (PL.layer || vals["--layer"]) ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div></div>
+  <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">status for layer</span> <select id="pl-layer">${LAYERS.map(l => `<option ${l === (PL.layer || vals["--layer"]) ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div>
   <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts"><button class="btn" id="pl-run">▶ Run step</button>${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}</span></h3>
   <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
     <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
@@ -1117,6 +1118,33 @@ def _opt(argv, p, key, flag, kind="flag"):
             if v not in ("auto", "cluster", "temp"):
                 raise ActionError(f"{key}: auto|cluster|temp")
             argv += [flag, v]
+
+# One-line description of each step, shown below the step cards on the Pipelines page.
+FLAG_SPEC["help"] = {
+    "oracle extract": "Reads the master Oracle SQL dump and extracts the table metadata (columns, types, keys).",
+    "oracle inventory": "Finds the data files in S3, maps them to tables and orders them from small to large.",
+    "oracle gate": "Pre-flight check: samples rows from the files to confirm they fit the column types.",
+    "oracle gen-ddl": "Generates the table and partition DDL for the layer.",
+    "oracle apply-ddl": "Creates the tables in PostgreSQL from that DDL.",
+    "oracle load-data": "Streams the S3 files into the tables.",
+    "oracle load-obj": "After the load, adds keys, checks, indexes, foreign keys and triggers.",
+    "oracle validate": "Reconciles the loaded data with the source and writes the audit report.",
+    "vsam extract": "Reads the copybooks and extracts the fields, types and keys.",
+    "vsam inventory": "Finds the files in S3 and maps each source file to its target table.",
+    "vsam type-gate": "Checks primary key uniqueness and detects columns and types from the data.",
+    "vsam gen-ddl": "Generates the table DDL, including the planned primary keys.",
+    "vsam apply-ddl": "Creates the tables in PostgreSQL, without keys.",
+    "vsam load-obj": "Adds the primary keys from the copybooks and the override sheet. A table whose key is not applied stays keyless.",
+    "vsam load-data": "Streams the S3 files into the tables, updating rows by key. A table with no key is replaced by the new snapshot.",
+    "vsam validate": "Checks row counts, columns, types and keys against the source and writes the audit report.",
+    "layers migrate": "Creates or updates the control tables (sweep_ctl) in a layer's database. Safe to run again.",
+    "layers init-manifests": "Drafts the table list of each layer (layers/<layer>_tables.csv) from the inventory. Existing lists are kept unless you choose to replace them.",
+    "layers scan-models": "Reads the data model scripts and drafts the silver VSAM table list and the model output tables for your review.",
+    "layers accept-drafts": "Adds the reviewed drafts from scan-models to the table lists, keeping a .bak copy.",
+    "layers sync-manifests": "Finds partitions and objects that exist in the database but are missing from the lists, and writes them to separate files for review. It does not edit the lists.",
+    "layers schema-obj": "Creates the schema-level objects in a layer: types, sequences, functions, procedures, views and materialized views.",
+    "layers cleanup-stage": "Drops leftover staging tables after a failed or stopped load or promote, and reports the space freed.",
+}
 
 
 def build_flags(key, values, a):
