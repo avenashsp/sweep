@@ -8,7 +8,7 @@ sweep_ui.py - the SWEEP web UI in ONE file (HTML, CSS, JS and server inside). Py
     python3 sweep_ui.py --host 127.0.0.1     # reachable from this host only
 
 No login: whoever can reach the port can use the UI, including starting and stopping jobs. The network (security group / VPC) is the access
-control. What stays: a typed confirmation (PROMOTE GOLD) for anything that writes to gold, a command whitelist with validated arguments (no shell,
+control. What stays: a typed confirmation (CONFIRM PROMOTE) only when promoting data into gold, a command whitelist with validated arguments (no shell,
 no free text), a CSRF header, and an audit log of every action with the client IP (logs/ui_audit.jsonl).
 Reads: the sweep_ctl tables of each layer (read-only) and the job registry. Actions: `python3 sweep.py ...` started as background jobs.
 """
@@ -165,12 +165,12 @@ const can = need => ({ viewer: 0, operator: 1, admin: 2 }[ME.role] >= { viewer: 
 function runAction(kind, params, label, opts = {}) {
   const pv = params.values || {}, txt = params.text || "";
   const dry = params.dry_run || pv["--dry-run"] || opts.readonly || /(^|\s)--dry-run(\s|$)/.test(txt);
-  const gold = (pv["--layer"] === "gold" || JSON.stringify(params).includes('"gold"') || /--layer[ =]+gold\b/.test(txt)) && !dry;
+  const gold = ((kind === "promote" && params.to === "gold") || (kind === "chain" && params.until === "gold")) && !dry;     // typed confirmation: promoting data into gold only
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="card"><h3>${esc(label)}</h3>
     <p class="mut" style="margin-bottom:10px">${dry ? "Read-only / dry run: nothing is written." : "This starts a background job."}</p>
     <div class="log" id="cmd">${esc(kind)} ${esc(JSON.stringify(params))}</div>
-    ${gold ? `<p class="err" style="margin:12px 0 6px"><b>This touches GOLD, the live database.</b> Admin role required. Type <b>${esc(ME.gold_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
+    ${gold ? `<p class="err" style="margin:12px 0 6px"><b>This promotes data into GOLD, the live database.</b> Admin role required. Type <b>${esc(ME.gold_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
     <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn g" id="cx">Cancel</button><button class="btn ${gold ? "d" : ""}" id="go">Run</button></div></div>`;
   document.body.appendChild(m);
   const go = $("#go", m);
@@ -1011,7 +1011,7 @@ INDEX_HTML = """<!doctype html>
 # Actions: structured request -> argv of `python3 sweep.py ...` (whitelisted, validated, never a shell string)
 # =====================================================================================================================
 LAYERS = ("bronze", "silver", "gold_backup", "gold")
-GOLD_PHRASE = "PROMOTE GOLD"
+GOLD_PHRASE = "CONFIRM PROMOTE"
 # Flags per track and step, copied from the sweep.py parsers (tests/test_ui.py checks every flag still exists there).
 # kind: flag | int | float | text | rows | choice; adv = shown under "Advanced"; when = only for these layers.
 FLAG_SPEC = json.loads(r'''
@@ -1199,10 +1199,7 @@ def build(kind, p):
         if key not in FLAG_SPEC["fields"]:
             raise ActionError("track/step not allowed")
         a = build_flags(key, vals, _head(track, step))
-        # the manifest commands only write layers/*.csv files; schema-obj and cleanup-stage change a layer's database
-        gold = vals.get("--layer") == "gold" and (track != "layers" or step in ("schema-obj", "cleanup-stage", "migrate"))
-        if track == "layers" and step in ("cleanup-stage", "migrate") and vals.get("--all-layers"):
-            gold = True
+        # the typed confirmation is only for promoting data into gold (promote / chain), not for pipeline steps or layer commands
         mut = not vals.get("--dry-run")
         label = f"{track} {step} --layer {vals.get('--layer', '-')}"
     elif kind == "run_all":
@@ -1210,7 +1207,6 @@ def build(kind, p):
         if track not in ("oracle", "vsam", "all"):
             raise ActionError("track: oracle|vsam|all")
         a = build_flags(f"run-all {track}", vals, ["run-all", "--track", track])
-        gold = vals.get("--layer") == "gold"
         mut = not vals.get("--dry-run")
         label = f"run-all {track}"
     elif kind == "promote":
@@ -1245,11 +1241,9 @@ def build(kind, p):
         if op == "promote":
             frm, to = _a_layer(p.get("from"), "from"), _a_layer(p.get("to"), "to")
             a += ["--from", frm, "--to", to]
-            gold = to == "gold"
         elif p.get("layer"):
             a += ["--layer", _a_layer(p["layer"])]
-            gold = p["layer"] == "gold"
-        if op in ("apply", "promote") and (gold or p.get("layer") in ("gold_backup",) or p.get("to") == "gold_backup"):
+        if op in ("apply", "promote") and (p.get("layer") in ("gold", "gold_backup") or p.get("to") in ("gold", "gold_backup")):
             a.append("--allow-ddl")
         mut = op in ("apply", "promote")
         label = "fe-ddl " + op
@@ -2406,7 +2400,7 @@ def run_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.14
+    txt = """[+] Framework Version ------- SWEEP v8.15
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -3042,7 +3036,7 @@ def api_post(path, body, who):
         except ActionError as e:
             raise HttpError(400, str(e))
         if gold and mutating and body.get("confirm") != GOLD_PHRASE:
-            raise HttpError(412, f"type {GOLD_PHRASE!r} to confirm an action on gold")
+            raise HttpError(412, f"type {GOLD_PHRASE!r} to confirm promoting data into gold")
         audit(who, "run", action=label, argv=after, gold=gold, dry=not mutating)
         shown = " ".join(["python3", "sweep.py"] + after)
         if STATE["demo"]:

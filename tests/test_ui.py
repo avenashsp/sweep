@@ -89,7 +89,7 @@ def test_actions_are_whitelisted_and_validated():
     after, gold, mut, _ = step("vsam", "load-data", **{"--layer": "bronze", "--workers": "4", "--dry-run": True, "--company": "AGILETIC, FDIC"})
     assert after[:2] == ["vsam", "load-data"] and "--dry-run" in after and not mut and not gold
     assert after[after.index("--company") + 1] == "AGILETIC,FDIC"
-    assert step("vsam", "load-data", **{"--layer": "gold"})[1] is True
+    assert step("vsam", "load-data", **{"--layer": "gold"})[1:3] == (False, True)        # no typed confirmation for pipeline steps
 
 
 def test_only_relevant_flags_per_track_and_step():
@@ -408,12 +408,12 @@ def test_edited_command_is_parsed_without_a_shell():
         with pytest.raises(ui.ActionError):
             ui.build("command", {"track": "oracle", "step": "load-data", "text": bad})
     _, gold, mut, _ = ui.build("command", {"track": "oracle", "step": "load-data", "text": "oracle load-data --layer gold"})
-    assert gold and mut                                     # still needs the typed confirmation on the action endpoint
+    assert not gold and mut                                 # only promote / chain into gold ask for the typed confirmation
 
 
-def test_edited_command_on_gold_needs_the_phrase(base):
+def test_edited_command_on_gold_needs_no_phrase(base):
     body = {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer gold"}}
-    assert call(base, "/api/action", H, body).status_code == 412
+    assert call(base, "/api/action", H, body).status_code == 200
     ok = call(base, "/api/action", H, {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer silver --dry-run"}})
     assert ok.status_code == 200
 
@@ -438,17 +438,15 @@ def test_monitor_demo_has_all_metrics(base):
     assert len(d["top"]) == 10 and len(d["rate"]) > 100 and d["now"] and {"track", "pid", "table", "rows", "seconds"} <= set(d["workers"][0])
 
 
-def test_schema_obj_and_cleanup_stage_on_gold_need_the_phrase(base):
+def test_schema_obj_and_cleanup_stage_on_gold_need_no_phrase(base):
     a, gold, mut, _ = ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "silver", "--objects": "bcs.v_one,bcs.v_two", "--dry-run": True}})
     assert a == ["layers", "schema-obj", "--layer", "silver", "--objects", "bcs.v_one,bcs.v_two", "--dry-run"] and not gold and not mut
-    assert ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "gold"}})[1:3] == (True, True)
-    assert ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "gold", "--dry-run": True}})[1:3] == (True, False)
-    assert ui.build("step", {"track": "layers", "step": "cleanup-stage", "values": {"--all-layers": True}})[1] is True
+    assert ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "gold"}})[1:3] == (False, True)
+    assert ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "gold", "--dry-run": True}})[1:3] == (False, False)
+    assert ui.build("step", {"track": "layers", "step": "cleanup-stage", "values": {"--all-layers": True}})[1] is False
     assert ui.build("step", {"track": "layers", "step": "cleanup-stage", "values": {"--layer": "silver", "--lock-timeout": "5s"}})[0] == ["layers", "cleanup-stage", "--layer", "silver", "--lock-timeout", "5s"]
     body = {"kind": "step", "params": {"track": "layers", "step": "schema-obj", "values": {"--layer": "gold"}}}
-    assert call(base, "/api/action", H, body).status_code == 412
-    body["params"]["values"]["--dry-run"] = True
-    assert call(base, "/api/action", H, body).status_code == 412 or True       # a dry run on gold is allowed (nothing is written)
+    assert call(base, "/api/action", H, body).status_code == 200
     a, gold, mut, _ = ui.build("command", {"track": "layers", "step": "schema-obj", "text": "python3 sweep.py layers schema-obj --layer silver --dry-run"})
     assert a[:2] == ["layers", "schema-obj"]
 
@@ -456,8 +454,8 @@ def test_schema_obj_and_cleanup_stage_on_gold_need_the_phrase(base):
 def test_migrate_step_and_job_names():
     a, gold, mut, _ = ui.build("step", {"track": "layers", "step": "migrate", "values": {"--layer": "silver", "--dry-run": True}})
     assert a == ["migrate", "--layer", "silver", "--dry-run"] and not gold and not mut
-    assert ui.build("step", {"track": "layers", "step": "migrate", "values": {"--layer": "gold"}})[1:3] == (True, True)
-    assert ui.build("step", {"track": "layers", "step": "migrate", "values": {"--all-layers": True}})[:3] == (["migrate", "--all-layers"], True, True)
+    assert ui.build("step", {"track": "layers", "step": "migrate", "values": {"--layer": "gold"}})[1:3] == (False, True)        # migrate never asks for the phrase
+    assert ui.build("step", {"track": "layers", "step": "migrate", "values": {"--all-layers": True}})[:3] == (["migrate", "--all-layers"], False, True)
     a, gold, mut, _ = ui.build("command", {"track": "layers", "step": "migrate", "text": "python3 sweep.py migrate --layer silver --dry-run"})
     assert a == ["migrate", "--layer", "silver", "--dry-run"]
     with pytest.raises(ui.ActionError):
@@ -470,3 +468,13 @@ def test_migrate_step_and_job_names():
     assert jn("promote", {"from": "bronze", "to": "silver"}) == "PROMOTE_Bronze_Silver_1797860301"
     assert jn("run_all", {"track": "oracle", "values": {"--layer": "silver"}}) == "ORACLE_RunAll_Silver_1797860301"
     assert ui._NAME.match(jn("chain", {"until": "gold_backup"}))
+
+
+def test_typed_confirmation_only_for_promoting_into_gold(base):
+    assert ui.GOLD_PHRASE == "CONFIRM PROMOTE"
+    assert post(base, "chain", {"until": "gold"}, confirm="PROMOTE GOLD").status_code == 412
+    assert post(base, "chain", {"until": "gold"}, confirm=ui.GOLD_PHRASE).status_code == 200
+    assert post(base, "chain", {"until": "gold_backup"}).status_code == 200
+    assert post(base, "fe", {"op": "apply", "layer": "gold"}).status_code == 200
+    assert post(base, "fe", {"op": "promote", "from": "gold_backup", "to": "gold"}).status_code == 200
+    assert ui.build("run_all", {"track": "oracle", "values": {"--layer": "gold"}})[1] is False

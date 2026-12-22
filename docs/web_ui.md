@@ -19,7 +19,7 @@ Data Models (dependency graph), Validate & Reconcile, Reports & DDL, Settings & 
 * **Actions:** each button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job, so `sweep.py status` / `monitor` see it.
   Dry run is on by default in the forms.
 * **No login.** Whoever can reach the port can start and stop jobs; the network (security group / VPC) is the access control.
-  Kept: the typed confirmation `PROMOTE GOLD` (enforced by the server, HTTP 412 otherwise) for anything that writes to gold; validated arguments (no shell,
+  Kept: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into gold (Promote `gold_backup -> gold`, Chain `--until gold`; never for a dry run); validated arguments (no shell,
   no free text); a CSRF header; log / report paths confined to the logs / reports folders; an audit log of every action with the client IP in
   `logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
 
@@ -96,10 +96,10 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 
 ## LAYERS tab: schema-obj and cleanup-stage (8.11)
 
-The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps: `init-manifests`, `scan-models`, `accept-drafts`, `sync-manifests`, **`schema-obj`** (creates the schema-level objects of `layers/<layer>_objects.csv` in a layer: types, sequences, functions, procedures, views, materialized views; flags `--layer`, `--objects`, `--dry-run`) and **`cleanup-stage`** (drops leftover `sweep_stage` staging tables after a failed or killed load / promote; flags `--layer`, `--all-layers`, `--dry-run`, `--lock-timeout`). Dry run is on by default. A real run of `schema-obj` or `cleanup-stage` on `gold` (or `--all-layers`) asks for the typed `PROMOTE GOLD`; the manifest steps only write `layers/*.csv` and do not.
+The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps: `init-manifests`, `scan-models`, `accept-drafts`, `sync-manifests`, **`schema-obj`** (creates the schema-level objects of `layers/<layer>_objects.csv` in a layer: types, sequences, functions, procedures, views, materialized views; flags `--layer`, `--objects`, `--dry-run`) and **`cleanup-stage`** (drops leftover `sweep_stage` staging tables after a failed or killed load / promote; flags `--layer`, `--all-layers`, `--dry-run`, `--lock-timeout`). Dry run is on by default. None of the LAYERS steps asks for a typed confirmation (since 8.15).
 
 ## Migrate step, step memory and job names (8.13)
 
-- **`migrate`** is the first step of the LAYERS tab (`python3 sweep.py migrate`, flags `--layer`, `--all-layers`, `--dry-run`; dry run on by default). A real run on `gold` or `--all-layers` asks for the typed `PROMOTE GOLD`. The other LAYERS steps are numbered 02-07.
+- **`migrate`** is the first step of the LAYERS tab (`python3 sweep.py migrate`, flags `--layer`, `--all-layers`, `--dry-run`; dry run on by default). It asks for no typed confirmation (since 8.15). The other LAYERS steps are numbered 02-07.
 - The Pipelines page **remembers the last clicked step of each tab** (stored in the browser, `localStorage`); step 1 is selected only the first time.
 - Jobs are named `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Other actions: `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `FWD_Apply_Silver_<ts>`, `MODELS_Run_<ts>`. The word ORACLE / VSAM stays in the name so the Live Monitor still finds the job.
