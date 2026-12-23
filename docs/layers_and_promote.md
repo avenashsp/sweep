@@ -215,4 +215,4 @@ python3 sweep.py layers reset-table --tables bss.account --layers bronze,silver,
 * A VSAM file that feeds several schemas is loaded again as a whole. `--confirm <tables>` replaces the typed answer in scripts.
 * In the UI: **Table Explorer > Reset table** or **Pipelines > LAYERS > reset-table** (one table at a time, never gold).
 
-> **Known issue (also in 8.20).** When a delta changes nothing in the next layer (typically: several loads into an empty table before the first promote), its number is not recorded there and the table's NEXT delta fails with "sequence gap". Run `promote --full --tables <table>` once for that hop and the following ones; later deltas work again.
+**A delta that changes nothing in the next layer (8.22)** (typically: several loads into an empty table before the first promote) is recorded there with 0 rows, so the next delta can follow. Up to 8.21 its number was missing and the table's next delta failed with "sequence gap"; such a table goes on by itself with the next promote. Data models do not run because of a 0-row delta.

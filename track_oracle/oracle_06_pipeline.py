@@ -462,7 +462,8 @@ def staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql
     if capture:
         add(registry_sql(schema, table, capture["run_id"], capture.get("uris", uri), header_cols, capture.get("layer"),
                          csum('inserted'), csum('updated'),
-                         keep_delta=capture.get("downstream", True), message=capture.get("message")))
+                         keep_delta=capture.get("downstream", True), message=capture.get("message"),
+                         always=capture.get("seq") is not None))       # a promote hop records the number even when no row changed: the next delta must follow it
     add(post_sql)
     add(on)
     add(S.drop_sql())

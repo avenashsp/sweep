@@ -295,8 +295,9 @@ def silver_seq(schema, table, layer=None):
 
 
 def silver_deltas_since(schema, table, seq, layer=None):
+    """Deltas after `seq` that changed rows (promote also records the number of a delta that changed nothing: no reason to run a model)."""
     return query_db_dicts(f"SELECT seq, full_copy, delta_table, purged_at FROM {CTL_SCHEMA}.delta_registry WHERE target_schema = {lit(schema)} "
-                          f"AND target_table = {lit(table)} AND status = 'SUCCESS' AND seq > {int(seq)} ORDER BY seq", dbname=_db(layer))
+                          f"AND target_table = {lit(table)} AND status = 'SUCCESS' AND seq > {int(seq)} AND COALESCE(rows_total, 1) > 0 ORDER BY seq", dbname=_db(layer))
 
 
 def fe_changed_since(schema, table, since, layer=None):

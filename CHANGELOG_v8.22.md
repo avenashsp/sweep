@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.22] - 2026-12-23
+
+### Fixed
+- **Promote: "sequence gap" after a delta that changed nothing.** When a delta changed no row in the next layer (typically: several loads into an empty table before the first promote, also after a reset and reload), its number was not recorded there and the table's next delta failed. Promote now always records the number, with 0 rows. The copied data is the same. Tables that are stuck go on by themselves with the next promote.
+- Data models do not run because of such a 0-row delta.
+
 ## [8.21] - 2026-12-23
 
 ### Added
@@ -22,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A column whose type was changed in a table** (e.g. a longer `varchar`) kept its old type in the delta table, and the next load failed with "value too long". The delta table follows now.
 - The inventory summary said files load "small to large"; since 8.20 they load in filename order.
 
-### Known issue (also in 8.20)
+### Known issue (also in 8.20; fixed in 8.22)
 - When a delta changes nothing in the next layer, its number is not recorded there and the table's next delta fails with "sequence gap". `promote --full --tables <table>` repairs it (docs/layers_and_promote.md).
 
 ## [8.20] - 2026-12-23
