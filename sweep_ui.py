@@ -99,8 +99,9 @@ label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--re
 tr.sel td{background:var(--line)}details.env-more{margin:6px 0 10px;border:1px dashed var(--line);border-radius:8px;padding:2px 10px}details.env-more>summary{cursor:pointer;color:var(--run);font-weight:600;padding:6px 0}.vpre div{min-height:1em}
 .sgbox{position:fixed;z-index:60;display:none;max-height:340px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}.sgi{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;cursor:pointer}.sgi.on,.sgi:hover{background:var(--line)}.sgi.off{opacity:.5}.sgn,.sgf{padding:6px 10px;color:var(--mut);font-size:12px}.sgf{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.sgf a{cursor:pointer;color:var(--run);white-space:nowrap}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
-/* every page: the search bar (.ts) on the left, dropdowns / filters / paging (.tr) on the right */
-.ts{align-self:flex-start;flex:1 1 280px;min-width:min(260px,100%);max-width:520px;font-size:14px;padding:9px 12px}.tr{flex:2 1 320px;align-self:flex-start;margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+/* every page: the search bar (.ts) fills the row up to the filters / paging (.tr) on its right; filters that do not fit get their own row and share its full width */
+.ts{flex:1000 1 280px;min-width:min(260px,100%);font-size:14px;padding:9px 12px}.tr{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.ts~.tr{flex:1 1 auto}.ts~.tr>select,.ts~.tr>.dr{flex:1 1 auto}.ts~.tr>input{flex:2 1 72px;min-width:72px}.ts~.tr>span:empty{display:none}.dr{display:inline-flex;gap:8px;align-items:center}.dr input,.dr select{flex:1 1 auto}
 th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}.pager .mut{margin-right:auto}
 .hbar{display:flex;gap:10px;align-items:center;margin:4px 0}.hbar .lbl{width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.hbar .track{flex:1;background:var(--card2);border-radius:4px;height:12px;overflow:hidden}.hbar .track b{display:block;height:100%;background:var(--run)}
@@ -813,9 +814,9 @@ async function mountTable(el, cfg) {
     ? `<select data-f="${f.k}" title="${esc(f.label)}"><option value="">${esc(f.label)}: any</option>${f.options.map(o => `<option ${S.f[f.k] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
     : `<input data-f="${f.k}" placeholder="${esc(f.label)}…" value="${esc(S.f[f.k] || "")}" style="width:130px">`).join("");
   el.innerHTML = `<div class="toolbar"><input data-q placeholder="🔍 search…" value="${esc(S.q)}" class="ts"><span class="tr">${filt}
-    ${meta.date ? `<span style="display:inline-flex;gap:8px;align-items:center"><span class="mut">from</span><input type="date" data-from value="${esc(S.from)}"><span class="mut">to</span><input type="date" data-to value="${esc(S.to)}"></span>` : ""}
-    <select data-size>${[25, 50, 100, 200, 500].map(n => `<option ${n === S.size ? "selected" : ""}>${n}</option>`).join("")}</select>
-    <button class="btn g" data-clear>Clear</button><a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a></span></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
+    ${meta.date ? `<span class="dr"><span class="mut">from</span><input type="date" data-from value="${esc(S.from)}"><span class="mut">to</span><input type="date" data-to value="${esc(S.to)}"></span>` : ""}
+    <span class="dr"><select data-size>${[25, 50, 100, 200, 500].map(n => `<option ${n === S.size ? "selected" : ""}>${n}</option>`).join("")}</select>
+    <button class="btn g" data-clear>Clear</button><a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a></span></span></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
   const body = el.querySelector(".dt-body");
   const draw = async () => {
     el.querySelector("[data-export]").href = "/api/export?" + qs({ ds: cfg.exportKey || cfg.ds, page: 0 });

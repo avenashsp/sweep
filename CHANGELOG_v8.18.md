@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed (web UI)
 - **Reports** are now a tab of the Pipelines page. The former Reports & DDL page is **DDLs & Scripts**: tabs instead of buttons, a bigger search bar, page controls at the top right.
-- **Search bars are on the left and dropdowns, filters and page controls on the right**, on every page.
+- **Search bars are on the left and dropdowns, filters and page controls on the right**, on every page. The search bar fills the row; filters that do not fit get their own full-width row.
 - Pipelines options: value fields are spread over both sides; switches stay on the right.
 - LAYERS steps have no numbers, also in job names (`LAYERS_AcceptDrafts_<epoch>`).
 
