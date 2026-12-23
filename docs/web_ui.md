@@ -122,3 +122,4 @@ A line below the step cards on the ORACLE, VSAM and LAYERS tabs describes the se
 - Options: value fields on both sides, switches always on the right.
 - LAYERS steps and their jobs have no step number (`LAYERS_AcceptDrafts_<epoch>`).
 - Live Monitor: RUNNING needs a job or a real Python load process; one that is not in the job list is labelled "not started from the UI".
+- On every page the search bar is on the left; dropdowns, filters and page controls are on the right.

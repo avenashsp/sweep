@@ -99,6 +99,8 @@ label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--re
 tr.sel td{background:var(--line)}details.env-more{margin:6px 0 10px;border:1px dashed var(--line);border-radius:8px;padding:2px 10px}details.env-more>summary{cursor:pointer;color:var(--run);font-weight:600;padding:6px 0}.vpre div{min-height:1em}
 .sgbox{position:fixed;z-index:60;display:none;max-height:340px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}.sgi{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;cursor:pointer}.sgi.on,.sgi:hover{background:var(--line)}.sgi.off{opacity:.5}.sgn,.sgf{padding:6px 10px;color:var(--mut);font-size:12px}.sgf{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.sgf a{cursor:pointer;color:var(--run);white-space:nowrap}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+/* every page: the search bar (.ts) on the left, dropdowns / filters / paging (.tr) on the right */
+.ts{align-self:flex-start;flex:1 1 280px;min-width:min(260px,100%);max-width:520px;font-size:14px;padding:9px 12px}.tr{flex:2 1 320px;align-self:flex-start;margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}.pager .mut{margin-right:auto}
 .hbar{display:flex;gap:10px;align-items:center;margin:4px 0}.hbar .lbl{width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.hbar .track{flex:1;background:var(--card2);border-radius:4px;height:12px;overflow:hidden}.hbar .track b{display:block;height:100%;background:var(--run)}
@@ -272,8 +274,7 @@ function jobsTab(tabs, js) {
     jobsDraw(); vClear(); VT.push(setInterval(jobsRefresh, 4000));
   }, 0);
   return tabs + `<div class="card"><h3>Jobs <span class="mut" style="text-transform:none">newest first · click a job to open its log</span></h3>
-  <div class="toolbar"><input id="jb-q" placeholder="🔍 search jobs by name or status…" value="${esc(JP.q)}" style="flex:1;min-width:320px;font-size:14px;padding:9px 12px"><span style="flex:0"></span>
-    <span class="mut">Rows</span><select id="jb-size">${[10, 20, 50, 100].map(n => `<option ${n === JP.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="jb-prev">‹ Prev</button><span class="mut" id="jb-info" style="white-space:nowrap"></span><button class="btn g" id="jb-next">Next ›</button></div>
+  <div class="toolbar"><input id="jb-q" placeholder="🔍 search jobs by name or status…" value="${esc(JP.q)}" class="ts"><span class="tr"><span class="mut">Rows</span><select id="jb-size">${[10, 20, 50, 100].map(n => `<option ${n === JP.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="jb-prev">‹ Prev</button><span class="mut" id="jb-info" style="white-space:nowrap"></span><button class="btn g" id="jb-next">Next ›</button></span></div>
   <div id="jb-body"></div></div>`;
 }
 document.addEventListener("jobstarted", () => { if ((location.hash || "").startsWith("#pipeline")) { PL.track = "jobs"; JP.page = 1; JP.hlUntil = Date.now() + 20000; setTimeout(render, 1200); } });
@@ -299,10 +300,9 @@ async function filesPane(S, title, note, empty) {
   }, 0);
   const tabs = rep ? "" : `<div class="tabs">${FTABS.map(([k, t]) => `<div class="${S.group === k ? "on" : ""}" data-fg="${k}">${t}${k ? ` <span class="mut">${fmt(d.counts[k])}</span>` : ""}</div>`).join("")}</div>`;
   return tabs + `<div class="card"><h3>${title} <span class="mut" style="text-transform:none">${note}</span></h3>
-  <div class="toolbar">${noTrack ? "" : `<select id="fs-t"><option value="">track: any</option>${["oracle", "vsam"].concat(rep ? ["all"] : []).map(t => `<option ${t === S.track ? "selected" : ""}>${t}</option>`).join("")}</select>`}
+  <div class="toolbar"><input id="fs-q" placeholder="🔍 search files by name…" value="${esc(S.q)}" class="ts"><span class="tr">${noTrack ? "" : `<select id="fs-t"><option value="">track: any</option>${["oracle", "vsam"].concat(rep ? ["all"] : []).map(t => `<option ${t === S.track ? "selected" : ""}>${t}</option>`).join("")}</select>`}
   ${noLayer ? "" : `<select id="fs-l"><option value="">layer: any</option>${LAYERS.map(t => `<option ${t === S.layer ? "selected" : ""}>${t}</option>`).join("")}</select>`}
-  <span style="flex:1"></span><input id="fs-q" placeholder="🔍 search files by name…" value="${esc(S.q)}" style="width:380px;max-width:100%;font-size:14px;padding:9px 12px">
-  <button class="btn g" id="fs-prev">‹ Prev</button><span class="mut" style="white-space:nowrap">page ${d.page} of ${pages} · ${fmt(d.total)} file(s)</span><button class="btn g" id="fs-next">Next ›</button></div>
+  <button class="btn g" id="fs-prev">‹ Prev</button><span class="mut" style="white-space:nowrap">page ${d.page} of ${pages} · ${fmt(d.total)} file(s)</span><button class="btn g" id="fs-next">Next ›</button></span></div>
   ${d.rows.length ? `<table><tr><th>File</th><th>Type</th><th>Track</th><th>Layer</th><th class="n">Size</th><th>Modified</th></tr>${d.rows.map(r => `<tr class="click ${S.sel && S.sel.id === r.id ? "sel" : ""}" data-fid="${esc(r.id)}"><td class="mono">${esc(r.name)}</td><td>${esc(FTYPE[r.group] || r.group)}</td><td>${esc(r.track || "—")}</td><td>${esc(r.layer || "—")}</td><td class="n">${bytes(r.size)}</td><td class="mono">${esc(new Date((r.mtime + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16))}</td></tr>`).join("")}</table>` : `<span class="mut">${empty}</span>`}</div>`;
 }
 V.files = () => filesPane(FS, "DDLs &amp; scripts", "read-only · click a file to open it", "No files here. Pre-load and post-load DDL appear after gen-ddl; input files are read from track_oracle/inputs and track_vsam/inputs.");
@@ -457,7 +457,7 @@ V.promote = async () => {
    <div class="toolbar"><span class="mut">Chain until</span><select id="ch-until">${["bronze", "silver", "models", "gold_backup", "gold"].map(x => `<option ${x === "gold_backup" ? "selected" : ""}>${x}</option>`).join("")}</select>
     <label class="f" style="margin-left:14px"><input type="checkbox" id="ch-sm" aria-label="Skip models"><span><b>Skip models</b><div class="mono mut" style="font-size:11px">--skip-models</div></span></label></div>
    <div class="row"><div class="pcol"><h4>Dry-run <span class="mut" style="text-transform:none">· writes nothing</span></h4>${prow(true)}</div><div class="pcol"><h4>Promote <span class="mut" style="text-transform:none">· writes data</span></h4>${prow(false)}</div></div></div>
-  <div class="card" id="pm-wrap"><h3>Delta × layer status matrix<input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" style="float:right;width:200px;margin-top:-4px"></h3>${Object.values(m.cells || {}).some(x => x && x.error) ? err(Object.values(m.cells).find(x => x.error)) : ""}
+  <div class="card" id="pm-wrap"><h3>Delta × layer status matrix</h3><div class="toolbar"><input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" class="ts"></div>${Object.values(m.cells || {}).some(x => x && x.error) ? err(Object.values(m.cells).find(x => x.error)) : ""}
    <table><tr><th>Delta seq</th>${(m.layers || []).map(l => `<th>${esc(l)}</th>`).join("")}</tr>${(m.seqs || []).map(s => `<tr><td class="mono">#${esc(s)}</td>${m.layers.map(l => `<td>${cell((m.cells[l] || {})[s])}</td>`).join("")}</tr>`).join("")}</table>
    ${fails.map(f => `<div class="err mono" style="margin-top:8px">${esc(f)}</div>`).join("")}</div>`;
 };
@@ -471,8 +471,7 @@ V.tables = async () => {
     document.querySelectorAll("[data-tbl]").forEach(r => r.onclick = () => { TB.sel = r.dataset.tbl.split("."); render(); });
     document.querySelectorAll("[data-tab]").forEach(r => r.onclick = () => { TB.tab = r.dataset.tab; render(); });
   }, 0);
-  return `<div class="row"><div class="card" style="flex:1.6"><div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><input id="tb-q" placeholder="search schema.table…" value="${esc(TB.q)}" style="flex:1">
-   <select id="tb-l">${LAYERS.map(l => `<option ${l === TB.layer ? "selected" : ""}>${l}</option>`).join("")}</select><select id="tb-s"><option value="">any status</option><option ${TB.status === "FAILED" ? "selected" : ""}>FAILED</option><option ${TB.status === "SUCCESS" ? "selected" : ""}>SUCCESS</option></select></div>
+  return `<div class="row"><div class="card" style="flex:1.6"><div class="toolbar"><input id="tb-q" placeholder="🔍 search schema.table…" value="${esc(TB.q)}" class="ts"><span class="tr"><select id="tb-l">${LAYERS.map(l => `<option ${l === TB.layer ? "selected" : ""}>${l}</option>`).join("")}</select><select id="tb-s"><option value="">any status</option><option ${TB.status === "FAILED" ? "selected" : ""}>FAILED</option><option ${TB.status === "SUCCESS" ? "selected" : ""}>SUCCESS</option></select></span></div>
    ${err(rows)}${Array.isArray(rows) ? `<table><tr><th></th><th>Table</th><th>Track</th><th class="n">Rows</th><th class="n">Rejects</th><th>Last load</th></tr>${rows.map(r => `<tr class="click" data-tbl="${esc(r.schema)}.${esc(r.table)}"><td><span class="dot ${sc(r.status)}"></span></td><td class="mono">${esc(r.schema)}.${esc(r.table)}</td><td>${esc(r.track)}</td><td class="n">${fmt(r.rows_inserted || r.rows_read)}</td><td class="n">${fmt(r.rows_rejected)}</td><td class="mono">${esc(r.at)}</td></tr>`).join("")}</table>` : ""}</div>
    <div class="card">${det || '<span class="mut">Select a table to see its load history, columns and rejects.</span>'}</div></div>`;
 };
@@ -495,7 +494,7 @@ V.fe = async () => {
   }, 0);
   const cnt = l => d.files.filter(f => f[l] === "PENDING").length;
   return `<div class="row">${d.layers.map(l => `<div class="card kpi"><h3>${esc(l)}</h3><div class="v">${d.files.filter(f => f[l] === "APPLIED").length} <span class="mut" style="font-size:14px">applied</span></div><div class="s">${cnt(l)} pending · ${d.files.filter(f => f[l] === "FAILED").length} failed</div></div>`).join("")}</div>
-  <div class="row"><div class="card" id="fe-wrap" style="flex:1.5"><h3>Files × layers <span class="mut" style="text-transform:none">bronze never receives FE files</span><input data-filter="#fe-wrap" placeholder="🔍 filter files…" style="float:right;width:200px;margin-top:-4px"></h3>
+  <div class="row"><div class="card" id="fe-wrap" style="flex:1.5"><h3>Files × layers <span class="mut" style="text-transform:none">bronze never receives FE files</span></h3><div class="toolbar"><input data-filter="#fe-wrap" placeholder="🔍 filter files…" class="ts"></div>
   <table><tr><th>File</th>${d.layers.map(l => `<th>${esc(l)}</th>`).join("")}</tr>${d.files.map(f => `<tr class="click" data-fe="${esc(f.file)}"><td class="mono">${esc(f.file)}</td>${d.layers.map(l => `<td><div class="cell ${({ APPLIED: "ok", FAILED: "err", error: "warn" })[f[l]] || ""}">${esc(f[l] === "APPLIED" ? "applied" : String(f[l]).toLowerCase())}</div></td>`).join("")}</tr>`).join("")}</table>
   <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn g" id="fe-check">Check pending (dry-run)</button><button class="btn" id="fe-apply">Apply to silver</button><button class="btn g" id="fe-p1">Promote → gold_backup</button><button class="btn d" id="fe-p2">Promote → gold</button></div></div>
   <div class="card" id="fe-sql"><span class="mut">Click a file to read its SQL.</span></div></div>`;
@@ -644,11 +643,11 @@ function colTab() {
     colView();
   }, 0);
   return `<div class="card"><h3>Column lineage <span class="mut" style="text-transform:none">documented mapping read from the model scripts (data_models/lineage) · hover to highlight, click to focus</span></h3>
-  <div class="toolbar"><select id="cl-t" style="min-width:300px"><option value="">— choose a table —</option>${tabs.map(t => `<option ${t === CLS.table ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+  <div class="toolbar"><input id="cl-q" placeholder="🔍 column name…" value="${esc(CLS.q)}" class="ts"><span class="tr"><select id="cl-t" style="min-width:300px"><option value="">— choose a table —</option>${tabs.map(t => `<option ${t === CLS.table ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
   <select id="cl-d"><option value="both" ${CLS.dir === "both" ? "selected" : ""}>upstream + downstream</option><option value="up" ${CLS.dir === "up" ? "selected" : ""}>upstream only (where it comes from)</option><option value="down" ${CLS.dir === "down" ? "selected" : ""}>downstream only (what it feeds)</option></select>
-  <input id="cl-q" placeholder="🔍 column name…" value="${esc(CLS.q)}" style="width:170px"><input id="cl-s" data-suggest="schema" placeholder="Schema (for &lt;schema&gt; tables)" value="${esc(CLS.schema)}" style="width:210px"><button class="btn g" id="cl-chk" style="width:auto">Check against database</button><span id="cl-msg" class="mut"></span></div>
+  <input id="cl-s" data-suggest="schema" placeholder="Schema (for &lt;schema&gt; tables)" value="${esc(CLS.schema)}" style="width:210px"><button class="btn g" id="cl-chk" style="width:auto">Check against database</button><span id="cl-msg" class="mut"></span></span></div>
   <div id="cl-g"></div><div class="mut" style="font-size:12px;margin-top:8px">Colour: <span style="color:var(--run)">■</span> key · <span style="color:var(--s)">■</span> copied · <span style="color:var(--gb)">■</span> derived · <span style="color:var(--mut)">■</span> constant / audit · <span style="color:var(--b)">■</span> source column · <span style="color:var(--err)">■</span> not found in silver</div>${miss}</div>
-  <div id="dm-info"></div><div class="card" id="cl-wrap"><h3>Mapping table<input data-filter="#cl-wrap" placeholder="🔍 filter rows…" style="float:right;width:200px;margin-top:-4px"></h3><div id="cl-map"></div></div>`;
+  <div id="dm-info"></div><div class="card" id="cl-wrap"><h3>Mapping table</h3><div class="toolbar"><input data-filter="#cl-wrap" placeholder="🔍 filter rows…" class="ts"></div><div id="cl-map"></div></div>`;
 }
 let DMS = { tab: "graph" };
 V.models = async () => {
@@ -678,7 +677,7 @@ V.models = async () => {
   return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>` + (DMS.tab === "columns" ? colTab() : DMS.tab === "lineage"
     ? `<div class="card"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold backup → gold · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`
     : `<div class="row"><div class="card" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">tables → models → tables (run in silver)</span></h3><div id="dm-g"></div></div>
-  <div class="card" id="md-wrap"><h3>Models<input data-filter="#md-wrap" placeholder="🔍 filter models…" style="float:right;width:200px;margin-top:-4px"></h3><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
+  <div class="card" id="md-wrap"><h3>Models</h3><div class="toolbar"><input data-filter="#md-wrap" placeholder="🔍 filter models…" class="ts"></div><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
   <div style="margin-top:14px"><label class="f"><input type="checkbox" id="dm-deps"> --with-deps</label><label class="f"><input type="checkbox" id="dm-full"> --full</label><label class="f"><input type="checkbox" id="dm-dry" checked> --dry-run</label></div>
   <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div></div><div id="dm-info"></div>`);
 };
@@ -781,9 +780,8 @@ V.settings = async () => {
   }, 0);
   return `<div class="card"><h3>Pre-flight check</h3><button class="btn" id="pf">▶ Run check</button><p class="mut" style="margin-top:12px;font-size:12px">Opens in a pop-up. Checks Python modules, psql, the database connection, S3 access and the input files.</p></div>
   <div class="card"><h3>Layer profiles <span class="mut" style="text-transform:none">sweep_layers.json · no secrets</span></h3>${err(d)}<table><tr><th>Layer</th><th>DB</th><th>DDL</th><th>Lock</th><th>Stmt timeout</th></tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${esc(l.database)}</td><td>${pill(l.allow_ddl ? "allowed" : "refused", l.allow_ddl ? "ok" : "err")}</td><td class="mono">${esc(l.lock_timeout)}</td><td class="mono">${esc(l.statement_timeout)}</td></tr>`).join("")}</table></div>
-  <div class="card"><h3>Environment file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><span class="mut">File</span><select id="env-file">${ef.files.map(f => `<option value="${f.name}" ${f.name === EV.file ? "selected" : ""}>${esc(f.name)}${f.exists ? "" : " (not created yet)"}</option>`).join("")}</select>
-    <input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" style="flex:1;min-width:180px">
-    <button class="btn g" id="env-edit" title="Unlock the fields to change them">✎ Edit</button><button class="btn" id="env-save" style="display:none">Save</button><button class="btn g" id="env-cancel" style="display:none">Cancel</button></div>
+  <div class="card"><h3>Environment file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" class="ts"><span class="tr"><span class="mut">File</span><select id="env-file">${ef.files.map(f => `<option value="${f.name}" ${f.name === EV.file ? "selected" : ""}>${esc(f.name)}${f.exists ? "" : " (not created yet)"}</option>`).join("")}</select>
+    <button class="btn g" id="env-edit" title="Unlock the fields to change them">✎ Edit</button><button class="btn" id="env-save" style="display:none">Save</button><button class="btn g" id="env-cancel" style="display:none">Cancel</button></span></div>
     <p class="mut" style="font-size:12px;margin:0 0 10px">Read-only until you click Edit. Pick the file first. Saving makes a timestamped backup, never shows passwords, and applies to jobs started afterwards.</p><div id="env-body"></div>`}</div>`;
 };
 
@@ -814,10 +812,10 @@ async function mountTable(el, cfg) {
   const filt = meta.filters.map(f => f.options
     ? `<select data-f="${f.k}" title="${esc(f.label)}"><option value="">${esc(f.label)}: any</option>${f.options.map(o => `<option ${S.f[f.k] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
     : `<input data-f="${f.k}" placeholder="${esc(f.label)}…" value="${esc(S.f[f.k] || "")}" style="width:130px">`).join("");
-  el.innerHTML = `<div class="toolbar"><input data-q placeholder="🔍 search…" value="${esc(S.q)}" style="min-width:200px;flex:1">${filt}
-    ${meta.date ? `<span class="mut">from</span><input type="date" data-from value="${esc(S.from)}"><span class="mut">to</span><input type="date" data-to value="${esc(S.to)}">` : ""}
+  el.innerHTML = `<div class="toolbar"><input data-q placeholder="🔍 search…" value="${esc(S.q)}" class="ts"><span class="tr">${filt}
+    ${meta.date ? `<span style="display:inline-flex;gap:8px;align-items:center"><span class="mut">from</span><input type="date" data-from value="${esc(S.from)}"><span class="mut">to</span><input type="date" data-to value="${esc(S.to)}"></span>` : ""}
     <select data-size>${[25, 50, 100, 200, 500].map(n => `<option ${n === S.size ? "selected" : ""}>${n}</option>`).join("")}</select>
-    <button class="btn g" data-clear>Clear</button><a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
+    <button class="btn g" data-clear>Clear</button><a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a></span></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
   const body = el.querySelector(".dt-body");
   const draw = async () => {
     el.querySelector("[data-export]").href = "/api/export?" + qs({ ds: cfg.exportKey || cfg.ds, page: 0 });
@@ -876,7 +874,7 @@ V.loads = async () => {
     : LD.tab === "time" ? `<span class="mut">Group by</span>${segBtn([["file", "File"], ["table", "Table"], ["schema", "Schema"]], LD.by, "data-by")}`
     : LD.tab === "rejects" ? segBtn([["rejects", "Rejected rows"], ["reject_summary", "Summary by reason"]], LD.rej, "data-rej") : "";
   return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === LD.tab ? "on" : ""}" data-ldtab="${k}">${t}</div>`).join("")}</div>
-  <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">${layerSel("ld-layer", LD.layer)}${sub}<span class="mut" style="font-size:12px">Logs live in each layer's own database. Rejected rows are listed without their row values.</span></div>
+  <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut" style="font-size:12px">Logs live in each layer's own database. Rejected rows are listed without their row values.</span><span class="tr">${layerSel("ld-layer", LD.layer)}${sub}</span></div>
   ${LD.tab === "deltas" ? '<div class="card" id="ld-gaps"><span class="mut">Checking sequences…</span></div>' : ""}
   <div class="card"><div id="ld-table"></div></div><div id="ld-detail"></div>`;
 };
@@ -894,14 +892,14 @@ V.data = async () => {
     rows.sort((a, b) => OVS.sort === "rows" ? ((b.bronze || {}).rows || 0) - ((a.bronze || {}).rows || 0) : OVS.sort === "size" ? ((b.bronze || {}).size || 0) - ((a.bronze || {}).size || 0) : (a.schema + a.table).localeCompare(b.schema + b.table));
     const pages = rows.slice(OVS.page * OVS.size, OVS.page * OVS.size + OVS.size), cellL = (t, l) => t[l] ? `<span class="n">${t[l].rows === null ? '<span class="mut" title="not analysed yet">?</span>' : "~" + fmt(t[l].rows)}</span> <span class="mut" style="font-size:11px">${bytes(t[l].size)}</span>` : '<span class="err">missing</span>';
     tableHtml = `${Object.entries(d.errors || {}).map(([l, e]) => `<div class="err">⚠ ${esc(l)}: ${esc(e)}</div>`).join("")}<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(d.note)}</p>
-    <div class="toolbar"><input id="ov-q" placeholder="🔍 search schema.table…" value="${esc(OVS.q)}" style="flex:1;min-width:200px"><select id="ov-s"><option value="">schema: any</option>${schemas.map(s => `<option ${s === OVS.schema ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
+    <div class="toolbar"><input id="ov-q" placeholder="🔍 search schema.table…" value="${esc(OVS.q)}" class="ts"><span class="tr"><select id="ov-s"><option value="">schema: any</option>${schemas.map(s => `<option ${s === OVS.schema ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
     <select id="ov-p"><option value="">presence: any</option><option value="all" ${OVS.presence === "all" ? "selected" : ""}>in all layers</option><option value="any_missing" ${OVS.presence === "any_missing" ? "selected" : ""}>missing somewhere</option>${L.map(l => `<option value="${l}" ${OVS.presence === l ? "selected" : ""}>missing in ${l}</option>`).join("")}</select>
-    <select id="ov-o"><option value="name">sort: name</option><option value="rows" ${OVS.sort === "rows" ? "selected" : ""}>sort: bronze rows</option><option value="size" ${OVS.sort === "size" ? "selected" : ""}>sort: bronze size</option></select><button class="btn g" id="ov-r">↻ Refresh</button></div>
+    <select id="ov-o"><option value="name">sort: name</option><option value="rows" ${OVS.sort === "rows" ? "selected" : ""}>sort: bronze rows</option><option value="size" ${OVS.sort === "size" ? "selected" : ""}>sort: bronze size</option></select><button class="btn g" id="ov-r">↻ Refresh</button></span></div>
     <table><tr><th>Table</th>${L.map(l => `<th style="color:var(${LCOL[l]})">${esc(l)}</th>`).join("")}</tr>${pages.map(t => `<tr class="click" data-t="${esc(t.schema)}.${esc(t.table)}"><td class="mono">${esc(t.schema)}.${esc(t.table)}${t.kind === "p" ? ' <span class="pill">partitioned</span>' : ""}</td>${L.map(l => `<td>${cellL(t, l)}</td>`).join("")}</tr>`).join("") || '<tr><td class="mut">No tables match.</td></tr>'}</table>
     <div class="pager"><span class="mut">${rows.length} table(s) · page ${OVS.page + 1}</span><button class="btn g" id="ov-prev" ${OVS.page ? "" : "disabled"}>‹ Prev</button><button class="btn g" id="ov-next" ${(OVS.page + 1) * OVS.size < rows.length ? "" : "disabled"}>Next ›</button></div>`;
   } else {
     const m = (await dsMeta()).ctl;
-    tableHtml = `<div class="toolbar">${layerSel("ov-layer", OVS.layer)}<select id="ov-ds">${m.map(k => `<option value="${k}" ${k === OVS.ctl ? "selected" : ""}>${k}</option>`).join("")}</select><span class="mut" style="font-size:12px">Read-only view of the sweep_ctl tables of the chosen layer.</span></div><div id="ov-ctl"></div>`;
+    tableHtml = `<div class="toolbar"><span class="mut" style="font-size:12px">Read-only view of the sweep_ctl tables of the chosen layer.</span><span class="tr">${layerSel("ov-layer", OVS.layer)}<select id="ov-ds">${m.map(k => `<option value="${k}" ${k === OVS.ctl ? "selected" : ""}>${k}</option>`).join("")}</select></span></div><div id="ov-ctl"></div>`;
   }
   setTimeout(() => {
     document.querySelectorAll("[data-ovtab]").forEach(e => e.onclick = () => { OVS.tab = e.dataset.ovtab; render(); });

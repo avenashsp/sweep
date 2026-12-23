@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Live Monitor / CLI dashboard showed RUNNING with no job running**: any process whose command line named `oracle_06_load_data` or `vsam_07_load_data` (`tail`, `vi`, `less`, `grep`) counted as a load. Only a Python process that runs the step counts now; a load that is not in the job list is labelled "not started from the UI" with its PID.
 
 ### Changed (web UI)
-- **Reports** are now a tab of the Pipelines page. The former Reports & DDL page is **DDLs & Scripts**: tabs instead of buttons, a bigger search bar and the page controls at the top right.
+- **Reports** are now a tab of the Pipelines page. The former Reports & DDL page is **DDLs & Scripts**: tabs instead of buttons, a bigger search bar, page controls at the top right.
+- **Search bars are on the left and dropdowns, filters and page controls on the right**, on every page.
 - Pipelines options: value fields are spread over both sides; switches stay on the right.
 - LAYERS steps have no numbers, also in job names (`LAYERS_AcceptDrafts_<epoch>`).
 
