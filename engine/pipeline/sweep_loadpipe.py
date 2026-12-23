@@ -28,6 +28,15 @@ STAGING_MODES = ("auto", "cluster", "temp")
 DEFAULT_STAGING_MIN_MB = 256.0
 
 
+# Tables that only ever receive NEW rows from the source (8.20): Day 2 loads and promote insert them in committed chunks - never an upsert, a sort, a
+# search for duplicates or a TRUNCATE. The table NAME counts, in every schema.
+INSERT_ONLY_TABLES = frozenset({"brokeraccountdetail"})
+
+
+def is_insert_only(table):
+    return str(table).strip().lower() in INSERT_ONLY_TABLES
+
+
 class StageNames:
     """
     The names (and the CREATE / DROP statements) of the BIG staging tables of ONE staged load or promote apply: raw rows, typed rows, the
@@ -270,6 +279,29 @@ def _cmp(expr, type_name):
     return f"{expr}::text" if type_name in ("json", "xml") or type_name.startswith("point") else expr
 
 
+def insert_items(header_cols, cols, audit=None):
+    """
+    (columns, SELECT items over the alias `s`) of an INSERT from the staging table. A loader tag adds the six audit columns explicitly (a value the
+    file carries wins unless it is NULL); audit="copy" and None copy the columns as they are.
+    """
+    header_cols = list(header_cols)
+    sel_items = [f"s.{q(c)}" for c in header_cols]
+    if audit and audit != "copy":
+        exprs = sweep_audit.insert_exprs(audit)
+        for i, c in enumerate(header_cols):
+            if c in exprs:
+                sel_items[i] = f"COALESCE(s.{q(c)}, {exprs[c]})"
+                if c == "modifieddate" and "createddate" in header_cols:        # like the trigger: modifieddate falls back to createddate, so a first insert has them equal
+                    sel_items[i] = f"COALESCE(s.{q(c)}, s.{q('createddate')}, {exprs[c]})"
+        file_cols_in = list(header_cols)
+        for c in sweep_audit.AUDIT_NAMES:
+            if c in cols and c not in header_cols:
+                header_cols.append(c)
+                # modifieddate falls back to createddate (like the trigger), so a first insert has them equal even when only createddate is in the file
+                sel_items.append(f"COALESCE(s.{q('createddate')}, {exprs[c]})" if c == "modifieddate" and "createddate" in file_cols_in else exprs[c])
+    return header_cols, sel_items
+
+
 def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_stg", where="", sfx="", existing="_existing",
                       keep_target=False, capture=None, no_update=(), audit=None, existing_head=None, plain_keys=None):
     """
@@ -301,21 +333,7 @@ def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_
     `capture` is given). What is left in `stg` (clashes, rows with a NULL key column) is applied by a normal call of this function afterwards.
     """
     out = []
-    header_cols = list(header_cols)
-    sel_items = [f"s.{q(c)}" for c in header_cols]
-    if audit and audit != "copy":
-        exprs = sweep_audit.insert_exprs(audit)
-        for i, c in enumerate(header_cols):
-            if c in exprs:
-                sel_items[i] = f"COALESCE(s.{q(c)}, {exprs[c]})"
-                if c == "modifieddate" and "createddate" in header_cols:        # like the trigger: modifieddate falls back to createddate, so a first insert has them equal
-                    sel_items[i] = f"COALESCE(s.{q(c)}, s.{q('createddate')}, {exprs[c]})"
-        file_cols_in = list(header_cols)
-        for c in sweep_audit.AUDIT_NAMES:
-            if c in cols and c not in header_cols:
-                header_cols.append(c)
-                # modifieddate falls back to createddate (like the trigger), so a first insert has them equal even when only createddate is in the file
-                sel_items.append(f"COALESCE(s.{q('createddate')}, {exprs[c]})" if c == "modifieddate" and "createddate" in file_cols_in else exprs[c])
+    header_cols, sel_items = insert_items(header_cols, cols, audit)
     head = ", ".join(q(c) for c in header_cols)
     ins_cols = f"INSERT INTO {tgt} AS t ({head})" + (" OVERRIDING SYSTEM VALUE" if identity else "")
     select = f"SELECT {', '.join(sel_items)} FROM {stg} AS s {where}"

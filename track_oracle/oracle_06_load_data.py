@@ -6,7 +6,7 @@ and zero Python memory deserialization.
 
 Features:
   - Takes GZIP files (*.gz) with priority; falls back to CSV (*.csv) if no gzip exists.
-  - Ingestion order strictly from SMALLEST to LARGEST file size.
+  - Parent tables first; inside a level small tables first. One worker per table, the files of a table in filename order.
   - Per-file transactional atomicity: atomic COPY and sweep_ctl.load_log insert.
   - Skips already completed files on re-runs or retries.
   - Multi-threaded worker pool (default: 4 workers, tuned for 2 vCPU Aurora db.t4g.large).
@@ -21,10 +21,11 @@ import csv
 import json
 import time
 import argparse
+import queue
 import threading
 from typing import NamedTuple
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import engine.core.sweep_common as sweep_common
 from engine.core.sweep_common import (
     log_summary,
@@ -61,10 +62,11 @@ from track_oracle.oracle_06_pipeline import (
     load_table_meta, parse_output, persist_failed_file_rejects, plan_load, probe_trigger_mode, staged_chunk, staged_epilogue,
     staged_prologue,
 )
-from track_oracle.oracle_06_delta import delta_applicable, delta_batch_rows, delta_names, ksum, run_delta_load
-from engine.pipeline.sweep_loadpipe import add_staging_args, choose_staging, chunked_script, require_stage_schema, staging_settings
+from track_oracle.oracle_06_delta import DEFAULT_DELTA_BATCH_ROWS, delta_applicable, delta_batch_rows, delta_names, ksum, run_delta_load
+from track_oracle.oracle_06_plain import run_insert_only_load, run_snapshot_load, snapshot_script
+from engine.pipeline.sweep_loadpipe import add_staging_args, choose_staging, chunked_script, is_insert_only, require_stage_schema, staging_settings
 from engine.pipeline.sweep_s3meta import classify_loaded, head_many, head_object, make_meta, meta_from_row
-from track_oracle.oracle_06_order import plan_levels
+from track_oracle.oracle_06_order import KEYED, KEYLESS, filename_key, oracle_key_state, plan_levels
 from engine.core.sweep_csvfix import xml_field_positions
 from engine.core.sweep_streaming import read_stream_head, stream_argv, stream_program_literal
 from engine.core.sweep_platform import atomic_write_json
@@ -317,6 +319,9 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
     A big file whose table has a primary / unique key (the chunked path) is loaded in committed batches instead - see oracle_06_delta
     (`delta_rows` rows per batch, default SWEEP_DELTA_BATCH_ROWS = 5,000,000, 0 = one transaction as before): it is then no longer
     all-or-nothing, but every batch registers its own delta for promote.
+    fast_bulk on a table without keys is the Day 1 load (8.20): direct COPY, or - when something needs staging - one staged transaction without chunks;
+    either way ONE bad row fails the file and the file is registered as a full copy. An insert-only table (brokeraccountdetail) that has its keys is
+    loaded with plain inserts in committed batches (oracle_06_plain).
     """
     uri = job["uri"]
     schema = job["target_schema"].lower()
@@ -368,15 +373,22 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         name = job.get("filename", Path(uri).name)
 
         use_fast = False
+        day1 = fast_bulk and not meta["keys"]            # Day 1 (8.20): a table without its keys yet - no chunks, one bad row fails the file, promote copies the whole table
+        if day1:
+            max_rejects = 1
+        insert_only = is_insert_only(table) and not day1
+        if insert_only and not meta["keys"] and oracle_key_state(job.get("owner") or schema, job.get("table_name") or table) != KEYLESS:
+            return _failed(f"{schema}.{table} has no primary key in PostgreSQL: use --fast-bulk for the Day 1 load, or apply the keys first "
+                           f"(python3 sweep.py oracle load-obj) for a Day 2 load")
         if fast_bulk:
             why = fast_bulk_blockers(meta, header_cols, has_rules)
             use_fast = not why
             if why:
                 logger.warning(f"[Worker {worker_id}] --fast-bulk skipped for {schema}.{table} - using the staged load: {'; '.join(why)}")
-        chunked = (not use_fast) and chunk_rows > 0 and size_mb_val >= chunk_min_mb
+        chunked = (not use_fast) and (not day1) and (not insert_only) and chunk_rows > 0 and size_mb_val >= chunk_min_mb
         delta_rows = delta_batch_rows() if delta_rows is None else delta_rows
         delta = (not use_fast) and delta_applicable(plan, chunked, delta_rows)
-        if (plain_insert or skip_batches or stop_after_batches) and not delta:
+        if (plain_insert or skip_batches or stop_after_batches) and not delta and not insert_only:
             logger.warning(f"[Worker {worker_id}] {job.get('filename', uri)}: --plain-insert / --skip-batches / --stop-after-batches only apply to batched loads "
                            f"(a big file whose table has a primary / unique key); this file is loaded the normal way")
         if use_fast:
@@ -389,6 +401,18 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
                                        fast_registry_sql(schema, table, current_run_id(), uri, header_cols, LAYER or "bronze") + log_sql
                                        + hist(read=FAST_ROWS, inserted=FAST_ROWS, updated="0", unchanged="0", rejected="0", dup="0",
                                               before_sql=fast_baseline_sql(schema, table)))
+        elif insert_only:
+            path = "plain insert, delta batches"
+            batch_rows = delta_rows if delta_rows > 0 else DEFAULT_DELTA_BATCH_ROWS
+            try:
+                stage, stage_why = choose_staging(size_mb_val, *staging_settings(staging, staging_min_mb))
+                if stage.cluster:
+                    require_stage_schema()
+            except (RuntimeError, ValueError) as e:
+                return _failed(str(e))
+            logger.info(f"[Worker {worker_id}] Started stream: {name} ({format_size_actual(size_mb_val)}) -> {schema}.{table} (insert-only table: plain insert "
+                        f"in committed batches of {batch_rows:,} rows, a row whose key is taken is rejected; triggers off via {trigger_mode}; {stage_why})")
+            ensure_delta_table(schema, table)
         else:
             how = f"upsert on {', '.join(plan['arbiter']['cols'])}" if plan["arbiter"] else "append - no key"
             path = "staged, delta batches" if delta else "staged, chunked" if chunked else "staged"
@@ -409,7 +433,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
             for skipped in plan["skipped_checks"]:
                 logger.warning(f"[Worker {worker_id}] CHECK {skipped} references columns that are not in the file; the table still enforces it")
             ensure_delta_table(schema, table)        # applied rows are captured for `promote` (unless the table is empty / --full)
-            capture = {"run_id": current_run_id(), "layer": "bronze", "full": FULL_LOAD, "uris": uri, "downstream": True}
+            capture = {"run_id": current_run_id(), "layer": "bronze", "full": FULL_LOAD or day1, "uris": uri, "downstream": True}
             log_sql += "\n" + hist(read=_c("raw"), inserted=_c("inserted"), updated=_c("updated"), unchanged=_c("unchanged"),
                                     rejected=_c("rejected"), dup=_c("dup"))
             if not chunked:
@@ -420,7 +444,13 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         # High-performance bulk load options. psql runs in its own process group, with a hard
         # timeout (SWEEP_LOAD_TIMEOUT) that also kills the S3/gzip pipeline it spawned.
         load_options = "-c synchronous_commit=off -c statement_timeout=0 -c lock_timeout=0"
-        if delta:
+        if insert_only:
+            res = run_insert_only_load(uri=uri, schema=schema, table=table, raw_cols=file_cols, header_cols=header_cols, meta=meta, plan=plan,
+                                       trigger_mode=trigger_mode, max_rejects=max_rejects, size_bytes=size_bytes, file_format=file_format, worker_id=worker_id,
+                                       s3_meta=s3_meta, argv=stream_args, batch_rows=batch_rows, options=load_options, label=f"[Worker {worker_id}] {name}",
+                                       log=logger, stage=stage, run_id=current_run_id(), layer=LAYER or "bronze", full=FULL_LOAD, col_map=resolution.col_map,
+                                       defaults=resolution.defaults, skip_batches=skip_batches, stop_after_batches=stop_after_batches)
+        elif delta:
             # committed batches: every batch is its own transaction with its own delta registry row (see oracle_06_delta)
             res = run_delta_load(uri=uri, schema=schema, table=table, raw_cols=file_cols, header_cols=header_cols, meta=meta, plan=plan,
                                  trigger_mode=trigger_mode, max_rejects=max_rejects, log_sql=log_sql, argv=stream_args,
@@ -449,7 +479,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         counts, summary, reject_rows = parse_output(res.stdout)
         extra = dict(rejected=counts.get("rejected", 0), duplicates=counts.get("dup", 0), read=counts.get("raw", 0),
                      reject_summary=tuple(summary), reject_rows=tuple(reject_rows), trigger_mode=trigger_mode, path=path, staging=stage.label() if path != "fast bulk" else "")
-        if delta:
+        if delta or insert_only:
             extra.update(skipped=counts.get("skipped", 0),
                          batch_modes=", ".join(f"{k} {v}" for k, v in (getattr(res, "batch_modes", None) or {}).items()))
 
@@ -491,6 +521,159 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         record_stream_end(worker_id)
 
 
+def load_snapshot_table(jobs, worker_id, region=AWS_REGION, max_rejects=DEFAULT_MAX_REJECTS, trigger_mode="replica", staging=None, staging_min_mb=None):
+    """
+    Day 2 of a table without a key in Oracle: TRUNCATE + ALL its files (`jobs`, in filename order) in ONE transaction. Returns [LoadOutcome] per job:
+    all SUCCESS, or all FAILED with the old rows still in the table.
+    """
+    schema, table = jobs[0]["target_schema"].lower(), jobs[0]["target_table"].lower()
+    t0 = time.time()
+    size_mb = sum(float(j.get("size_mb") or int(j.get("size_bytes") or 0) / (1024**2)) for j in jobs)
+    label = f"[Worker {worker_id}] {schema}.{table}"
+
+    def fail(error, parts=(), **extra):
+        for j in jobs:
+            record_history_failure("oracle", LAYER or "bronze", "s3", current_run_id(), j["uri"], schema, table, error)
+        sec = round(time.time() - t0, 2)
+        out = []
+        for i, j in enumerate(jobs):
+            counts, summary, rows = parts[i] if i < len(parts) else ({}, [], [])
+            if rows:
+                try:
+                    persist_failed_file_rejects(j["uri"], schema, table, rows)
+                except RuntimeError as e:
+                    logger.warning(f"{label}: could not store the rejected rows of {j['uri']}: {e}")
+            out.append(_failed(error, sec, rejected=counts.get("rejected", 0), read=counts.get("raw", 0), reject_summary=tuple(summary),
+                               reject_rows=tuple(rows), path="truncate and load", **extra))
+        return out
+
+    record_stream_start(worker_id, {**jobs[0], "filename": f"{jobs[0].get('filename', '')}{f' + {len(jobs) - 1} more' if len(jobs) > 1 else ''}"}, size_mb)
+    try:
+        files = []
+        for j in jobs:
+            _skip, file_cols, meta, resolution, plan, problem = plan_file(j, region)
+            if not problem and files and set(resolution.table_cols) != set(files[0]["header_cols"]):
+                problem = f"its columns differ from those of {jobs[0].get('filename')}"
+            if problem:
+                return fail(f"{j.get('filename', j['uri'])}: {problem} (the table was not touched)")
+            xml_cols = xml_field_positions(file_cols, meta["columns"], resolution.col_map)
+            files.append({"uri": j["uri"], "raw_cols": file_cols, "header_cols": resolution.table_cols, "plan": plan, "resolution": resolution,
+                          "stream_cmd": stream_program_literal(j["uri"], region, xml_cols, len(file_cols)), "s3_meta": head_object(j["uri"], region),
+                          "size_bytes": int(j.get("size_bytes") or 0), "file_format": j.get("file_format", "gzip")})
+        stage, stage_why = choose_staging(size_mb, *staging_settings(staging, staging_min_mb))
+        if stage.cluster:
+            require_stage_schema()
+        logger.info(f"{label}: no key in Oracle - TRUNCATE and load {len(jobs)} file(s) ({format_size_actual(size_mb)}) in one transaction ({stage_why})")
+        ensure_delta_table(schema, table)
+        script = snapshot_script(schema, table, files, meta, trigger_mode, max_rejects, current_run_id(), worker_id, stage, LAYER or "bronze")
+        res, parts = run_snapshot_load(script, "-c synchronous_commit=off -c statement_timeout=0 -c lock_timeout=0", label, logger)
+        if res.returncode != 0:
+            return fail(clip_error(res.stderr or res.stdout or "psql failed"), parts, staging=stage.label())
+        sec = round(time.time() - t0, 2)
+        out = []
+        for j, (counts, summary, rows) in zip(jobs, parts):
+            n = counts.get("inserted", 0)
+            try:
+                run_psql(f"UPDATE {ORACLE_LOAD_LOG_TABLE} SET loaded_rows = {n}, seconds = {sec} WHERE uri = {lit(j['uri'])};")
+            except RuntimeError as e:
+                logger.warning(f"{label}: could not record the row count of {j['uri']}: {e}")
+            out.append(LoadOutcome("SUCCESS", n, sec, "", inserted=n, rejected=counts.get("rejected", 0), read=counts.get("raw", 0),
+                                   reject_summary=tuple(summary), reject_rows=tuple(rows), trigger_mode=trigger_mode, path="truncate and load",
+                                   staging=stage.label()))
+        return out
+    except Exception as e:  # noqa: BLE001 - a worker must report any failure, never crash the pool
+        logger.error(f"{label}: load failed: {e}")
+        return fail(clip_error(e))
+    finally:
+        record_stream_end(worker_id)
+
+
+def table_of(job):
+    return job["target_schema"].lower(), job["target_table"].lower()
+
+
+def plan_units(jobs, map_jobs, fast_bulk, dry_run):
+    """
+    The work units of one level: [{"mode", "jobs", "error"}], one per table, small tables first, the files of a table in filename order.
+      files     one file after the other - only ONE worker loads a table at a time
+      parallel  its files may load side by side: an insert-only table on Day 1 (--fast-bulk, no keys yet)
+      snapshot  Day 2 of a table without a key in Oracle: every file of the table in the file map, one transaction
+      refuse    the table lost (or never got) the key it has in Oracle and already holds rows: appending would duplicate them, a TRUNCATE could destroy them
+    """
+    groups = {}
+    for j in jobs:
+        groups.setdefault(table_of(j), []).append(j)
+    units = []
+    for key, files in groups.items():
+        unit = {"mode": "files", "jobs": sorted(files, key=filename_key), "error": ""}
+        units.append(unit)
+        if dry_run:
+            continue
+        meta = get_table_meta(*key)
+        if meta["keys"] or not meta["columns"]:
+            continue
+        if fast_bulk:
+            unit["mode"] = "parallel" if is_insert_only(key[1]) else "files"
+            continue
+        if is_insert_only(key[1]):
+            continue
+        state = oracle_key_state(files[0].get("owner") or key[0], files[0].get("table_name") or key[1])
+        if state == KEYLESS:
+            every = sorted((dict(j) for j in map_jobs if table_of(j) == key), key=filename_key)
+            for j in every:
+                j["load_level"] = files[0].get("load_level", "")
+            unit.update(mode="snapshot", jobs=every)
+        elif not is_table_empty(*key):
+            why = "has a primary / unique key in Oracle that is missing in PostgreSQL" if state == KEYED else \
+                "has no key in PostgreSQL and the Oracle metadata does not say whether it has one (run `python3 sweep.py oracle extract`)"
+            unit.update(mode="refuse", error=f"{key[0]}.{key[1]} {why}, and the table already holds rows: nothing was loaded or truncated. Apply the keys "
+                                             f"(python3 sweep.py oracle load-obj) for a Day 2 load, or use --fast-bulk for a Day 1 load")
+    units.sort(key=lambda u: sum(int(j.get("size_bytes") or 0) for j in u["jobs"]))
+    return units
+
+
+def run_units(units, workers, load_file, load_snapshot):
+    """
+    Generator of (job, LoadOutcome) in completion order. A free worker takes the next file of a table nobody is loading; the next file of a table is
+    queued behind the other tables when its previous file is done. load_file(job, worker_id) -> LoadOutcome, load_snapshot(jobs, worker_id) -> [LoadOutcome].
+    """
+    ids = queue.Queue()
+    for i in range(1, workers + 1):
+        ids.put(i)
+
+    def work(fn, arg):
+        wid = ids.get()
+        try:
+            return fn(arg, wid)
+        finally:
+            ids.put(wid)
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        running = {}
+
+        def submit_file(job, rest):
+            running[executor.submit(work, load_file, job)] = ([job], rest)
+        for u in units:
+            if u["mode"] == "refuse":
+                for j in u["jobs"]:
+                    yield j, _failed(u["error"])
+            elif u["mode"] == "snapshot":
+                running[executor.submit(work, load_snapshot, u["jobs"])] = (u["jobs"], None)
+            elif u["mode"] == "parallel":
+                for j in u["jobs"]:
+                    submit_file(j, [])
+            elif u["jobs"]:
+                submit_file(u["jobs"][0], u["jobs"][1:])
+        while running:
+            finished, _ = wait(running, return_when=FIRST_COMPLETED)
+            for f in finished:
+                jobs, rest = running.pop(f)
+                out = f.result()
+                if rest:
+                    submit_file(rest[0], rest[1:])
+                yield from zip(jobs, out if rest is None else [out])
+
+
 def _legacy_selector(tables_filter, exclude_tables, file_uri, filename, dry_run):
     """Selector for callers that still pass the old set / string arguments."""
     ref = lambda t: (None, t.lower()) if "." not in t else tuple(t.lower().split(".", 1))
@@ -526,6 +709,8 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
     if not all_jobs:
         logger.error("No jobs found in s3_file_map.csv.")
         return False
+
+    map_jobs = list(all_jobs)               # every file of the map: a table that is replaced (snapshot) always needs ALL its files
 
     # Apply Gate-Pass filter if requested
     if gate_pass:
@@ -647,10 +832,10 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
         for j in pending_jobs:
             j["load_level"] = 0
         level_plan = [(0, pending_jobs)]
-        order_text = "Smallest to Largest File Size (--fast-bulk)"
+        order_text = "Small tables first, one worker per table, files in filename order (--fast-bulk)"
     else:
         level_plan = plan_levels(pending_jobs) if pending_jobs else []
-        order_text = "Parent tables first, level by level"
+        order_text = "Parent tables first, level by level; one worker per table, files in filename order"
         pending_jobs = [j for _, files in level_plan for j in files]
 
     logger.info("=" * 70)
@@ -695,6 +880,7 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
     reject_summary_rows = []
     reject_rows_all = []
     completed_files = 0
+    planned = len(pending_jobs)           # grows when a replaced table needs files that were already loaded
     total_loaded_rows = 0
     total_loaded_bytes = 0
     t_start = time.time()
@@ -704,71 +890,72 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
             continue
         if not fast_bulk:
             logger.info(f"--- level {level}: loading {len(level_jobs)} file(s); the next level starts when all of them are done ---")
-        with ThreadPoolExecutor(max_workers=workers) as executor:
-            futures = {}
-            for idx, job in enumerate(level_jobs):
-                worker_id = (idx % workers) + 1
-                f = executor.submit(load_with_retry, job, worker_id, dry_run=dry_run, max_rejects=max_rejects,
-                                    fast_bulk=fast_bulk, trigger_mode=trigger_mode,
-                                    chunk_rows=chunk_rows, chunk_min_mb=chunk_min_mb, staging=staging, staging_min_mb=staging_min_mb,
-                                    plain_insert=plain_insert, skip_batches=skip_batches, stop_after_batches=stop_after_batches)
-                futures[f] = job
+        units = plan_units(level_jobs, map_jobs, fast_bulk, dry_run)
+        for u in units:
+            if u["mode"] == "snapshot" and len(u["jobs"]) > sum(1 for j in level_jobs if table_of(j) == table_of(u["jobs"][0])):
+                logger.info(f"{'.'.join(table_of(u['jobs'][0]))}: the table is replaced, so all {len(u['jobs'])} file(s) of the file map are loaded")
 
-            for future in as_completed(futures):
-                job = futures[future]
-                out = future.result()
-                status, rows, sec, msg = out.status, out.rows, out.seconds, out.error
-                completed_files += 1
+        def load_file(job, worker_id):
+            return load_with_retry(job, worker_id, dry_run=dry_run, max_rejects=max_rejects, fast_bulk=fast_bulk, trigger_mode=trigger_mode,
+                                   chunk_rows=chunk_rows, chunk_min_mb=chunk_min_mb, staging=staging, staging_min_mb=staging_min_mb,
+                                   plain_insert=plain_insert, skip_batches=skip_batches, stop_after_batches=stop_after_batches)
 
-                if status == "SUCCESS":
-                    total_loaded_rows += rows
-                    total_loaded_bytes += int(job.get("size_bytes") or 0)
-                    rate = round(rows / sec) if sec > 0 else 0
-                    logger.info(f"[{completed_files}/{len(pending_jobs)}] OK: {job['filename']} -> "
-                                f"{job['target_schema']}.{job['target_table']} ({rows:,} rows in {sec}s ~ {rate:,} r/s; "
-                                f"inserted {out.inserted:,}, updated {out.updated:,}, rejected {out.rejected:,}, duplicates dropped {out.duplicates:,})")
-                elif status == "DRY_RUN":
-                    logger.info(f"[{completed_files}/{len(pending_jobs)}] DRY-RUN OK: {job['filename']} -> "
-                                f"{job['target_schema']}.{job['target_table']} ({job['size_mb']} MB){msg}")
-                elif status == "SKIPPED":
-                    logger.warning(f"[{completed_files}/{len(pending_jobs)}] SKIPPED: {job['filename']} -> {msg}")
-                else:
-                    logger.error(f"[{completed_files}/{len(pending_jobs)}] FAILED: {job['filename']} -> {msg}")
+        def load_snapshot(jobs, worker_id):
+            return load_snapshot_table(jobs, worker_id, max_rejects=max_rejects, trigger_mode=trigger_mode, staging=staging, staging_min_mb=staging_min_mb)
+        planned += sum(len(u["jobs"]) for u in units) - len(level_jobs)
+        for job, out in run_units(units, workers, load_file, load_snapshot):
+            status, rows, sec, msg = out.status, out.rows, out.seconds, out.error
+            completed_files += 1
 
-                results.append({
-                    "load_level": job.get("load_level", ""),
-                    "load_path": out.path,
-                    "staging": out.staging,
-                    "attempts": out.attempts,
-                "load_order_rank": job.get("load_order_rank", ""),
-                    "target_schema": job["target_schema"],
-                    "target_table": job["target_table"],
-                    "filename": job["filename"],
-                    "size_mb": job["size_mb"],
-                    "file_format": job.get("file_format", "gzip"),
-                    "status": status,
-                    "loaded_rows": rows,
-                    "rows_read": out.read,
-                    "rows_inserted": out.inserted,
-                    "rows_updated": out.updated,
-                    "rows_unchanged": out.unchanged,
-                    "rows_rejected": out.rejected,
-                    "duplicates_dropped": out.duplicates,
-                    "rows_in_skipped_batches": out.skipped,
-                    "batch_modes": out.batch_modes,
-                    "duration_seconds": sec,
-                    "error_message": msg,
-                    "uri": job["uri"]
-                })
-                for g in out.reject_summary:
-                    reject_summary_rows.append({"filename": job["filename"], "target_table": f"{job['target_schema']}.{job['target_table']}",
-                                                "reason": g.get("reason"), "detail": g.get("detail"), "rows": g.get("n"),
-                                                "file_status": status})
-                for r in out.reject_rows:
-                    reject_rows_all.append({"filename": job["filename"], "target_table": f"{job['target_schema']}.{job['target_table']}",
-                                            "record_no": r.get("row_no"), "reason": r.get("reason"), "detail": r.get("detail"),
-                                            "row_data": clip_error(json.dumps(r.get("row"), ensure_ascii=False, default=str)),
+            if status == "SUCCESS":
+                total_loaded_rows += rows
+                total_loaded_bytes += int(job.get("size_bytes") or 0)
+                rate = round(rows / sec) if sec > 0 else 0
+                logger.info(f"[{completed_files}/{planned}] OK: {job['filename']} -> "
+                            f"{job['target_schema']}.{job['target_table']} ({rows:,} rows in {sec}s ~ {rate:,} r/s; "
+                            f"inserted {out.inserted:,}, updated {out.updated:,}, rejected {out.rejected:,}, duplicates dropped {out.duplicates:,})")
+            elif status == "DRY_RUN":
+                logger.info(f"[{completed_files}/{planned}] DRY-RUN OK: {job['filename']} -> "
+                            f"{job['target_schema']}.{job['target_table']} ({job['size_mb']} MB){msg}")
+            elif status == "SKIPPED":
+                logger.warning(f"[{completed_files}/{planned}] SKIPPED: {job['filename']} -> {msg}")
+            else:
+                logger.error(f"[{completed_files}/{planned}] FAILED: {job['filename']} -> {msg}")
+
+            results.append({
+                "load_level": job.get("load_level", ""),
+                "load_path": out.path,
+                "staging": out.staging,
+                "attempts": out.attempts,
+            "load_order_rank": job.get("load_order_rank", ""),
+                "target_schema": job["target_schema"],
+                "target_table": job["target_table"],
+                "filename": job["filename"],
+                "size_mb": job["size_mb"],
+                "file_format": job.get("file_format", "gzip"),
+                "status": status,
+                "loaded_rows": rows,
+                "rows_read": out.read,
+                "rows_inserted": out.inserted,
+                "rows_updated": out.updated,
+                "rows_unchanged": out.unchanged,
+                "rows_rejected": out.rejected,
+                "duplicates_dropped": out.duplicates,
+                "rows_in_skipped_batches": out.skipped,
+                "batch_modes": out.batch_modes,
+                "duration_seconds": sec,
+                "error_message": msg,
+                "uri": job["uri"]
+            })
+            for g in out.reject_summary:
+                reject_summary_rows.append({"filename": job["filename"], "target_table": f"{job['target_schema']}.{job['target_table']}",
+                                            "reason": g.get("reason"), "detail": g.get("detail"), "rows": g.get("n"),
                                             "file_status": status})
+            for r in out.reject_rows:
+                reject_rows_all.append({"filename": job["filename"], "target_table": f"{job['target_schema']}.{job['target_table']}",
+                                        "record_no": r.get("row_no"), "reason": r.get("reason"), "detail": r.get("detail"),
+                                        "row_data": clip_error(json.dumps(r.get("row"), ensure_ascii=False, default=str)),
+                                        "file_status": status})
 
     total_time = round(time.time() - t_start, 2)
     success_count = sum(1 for r in results if r["status"] == "SUCCESS")
@@ -787,7 +974,7 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
         {"Metric": "Ingestion Timestamp", "Value": ts},
         {"Metric": "Gate-Pass Filter Applied", "Value": "YES (Passed Tables Only)" if gate_pass else "NO (All Ingestion Tables)"},
         {"Metric": "Total Candidate Files", "Value": total_candidates},
-        {"Metric": "Files Executed This Run", "Value": len(pending_jobs)},
+        {"Metric": "Files Executed This Run", "Value": planned},
         {"Metric": "Successfully Loaded Files", "Value": success_count},
         {"Metric": "Failed Files", "Value": failed_count},
         {"Metric": "Skipped (Already Completed)", "Value": skipped_count},
@@ -824,7 +1011,7 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
         "Files",
         ("candidate files planned", total_candidates),
         ("skipped (already loaded, unchanged)", skipped_count),
-        ("executed this run", len(pending_jobs)),
+        ("executed this run", planned),
         ("  - loaded", success_count),
         ("  - failed", failed_count),
         "Rows",

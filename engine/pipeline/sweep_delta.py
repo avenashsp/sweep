@@ -45,13 +45,15 @@ def ensure_delta_table(schema, table, dbname=None):
     return d
 
 
-def capture_setup_sql(schema, table, full_flag=False, name="_cap", seq=None, strict=True):
+def capture_setup_sql(schema, table, full_flag=False, name="_cap", seq=None, strict=True, empty_is_full=True):
     """
     Statements run inside the load transaction BEFORE the upsert: serialize the table's deltas (the advisory lock is held until
     COMMIT, so sequence numbers follow the order the data was applied in) and decide full copy vs captured delta.
     Creates the temp table `name` (default _cap) with the columns (full_copy, seq).
     `seq` fixes the sequence number (a promote hop keeps the number the delta has in the source layer); with `strict` the
     transaction fails unless it is exactly the next number of the table (deltas are applied in strict sequence order).
+    empty_is_full=False: the first rows of an empty table are captured like any others (insert-only tables, where a full copy followed by the
+    deltas it already holds would insert the same rows twice).
     """
     tgt = f"{q(schema)}.{q(table)}"
     last = (f"COALESCE((SELECT max(seq) FROM {REGISTRY} WHERE target_schema = {lit(schema)} AND target_table = {lit(table)}), 0)")
@@ -63,7 +65,7 @@ def capture_setup_sql(schema, table, full_flag=False, name="_cap", seq=None, str
     return (
         f"SELECT pg_advisory_xact_lock(hashtextextended({lit('sweep_delta:' + schema + '.' + table)}, 0));\n"
         + check +
-        f"CREATE TEMP TABLE {name} ON COMMIT DROP AS SELECT ({'true' if full_flag else 'false'} OR NOT EXISTS (SELECT 1 FROM {tgt})) AS full_copy, "
+        f"CREATE TEMP TABLE {name} ON COMMIT DROP AS SELECT ({'true' if full_flag else 'false'}{f' OR NOT EXISTS (SELECT 1 FROM {tgt})' if empty_is_full else ''}) AS full_copy, "
         f"{seq_expr} AS seq;\n")
 
 
@@ -73,10 +75,10 @@ def capture_spec(schema, table, name="_cap"):
 
 
 def registry_sql(schema, table, run_id, uris, columns, origin_layer, inserted_sql, updated_sql, seq_sql="(SELECT seq FROM _cap)",
-                 full_sql="(SELECT full_copy FROM _cap)", keep_delta=True, message=None):
+                 full_sql="(SELECT full_copy FROM _cap)", keep_delta=True, message=None, always=False):
     """
     The delta_registry row of the applied delta, written in the same transaction as the data. Skipped when nothing was applied
-    (no inserted and no updated rows: there is nothing to promote). `inserted_sql` / `updated_sql` are SQL expressions.
+    (no inserted and no updated rows: there is nothing to promote) unless `always` (a promote hop that must keep the sequence). `inserted_sql` / `updated_sql` are SQL expressions.
     """
     delta = delta_table_name(schema, table) if keep_delta else None
     delta_expr = f"CASE WHEN {full_sql} THEN NULL ELSE {lit(delta)} END" if delta else "NULL"
@@ -85,7 +87,7 @@ def registry_sql(schema, table, run_id, uris, columns, origin_layer, inserted_sq
         f"rows_total, full_copy, delta_table, columns, status, message) "
         f"SELECT {lit(run_id)}, {seq_sql}, {lit(schema)}, {lit(table)}, {lit(origin_layer)}, {lit(uris)}, {inserted_sql}, {updated_sql}, "
         f"{inserted_sql} + {updated_sql}, {full_sql}, {delta_expr}, {lit(','.join(columns))}, 'SUCCESS', {lit(message)} "
-        f"WHERE {inserted_sql} + {updated_sql} > 0;\n")
+        + (";\n" if always else f"WHERE {inserted_sql} + {updated_sql} > 0;\n"))
 
 
 def registry_rows(schema=None, table=None, dbname=None):

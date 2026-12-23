@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.20] - 2026-12-23
+
+### Changed - Day 1 and Day 2 load rules (Oracle Step 06)
+- **One worker per table.** Two workers never load files of the same table at the same time; a free worker takes a file of another table. The files of a table load in **filename order** (numbers count as numbers: `part2` before `part10`), no longer smallest first. Parent tables still load before child tables. Only exception: `brokeraccountdetail` on Day 1, whose files copy side by side.
+- **Day 1 = `--fast-bulk` on a table that has no key yet.** Files copy straight into the table. A file that needs staging (audit columns in the file, a CHECK, an index ...) is staged in temp or cluster tables by its size and inserted in **one transaction without chunks**. One bad row fails the whole file on both paths. Every Day 1 file is registered as a full copy, so promote copies each table once.
+- **Day 2, table with a key:** unchanged (staged upsert, bad rows go to `load_rejects`, big files in committed batches).
+- **Day 2, table without a key in Oracle:** the table is **truncated and loaded again** from all its files in the file map, in one transaction. If any file fails, or the files hold no loadable row, the old rows stay. Before, the rows were appended.
+- **A key that Oracle has but PostgreSQL lacks** never leads to a truncate or an append: when the table already holds rows, its files fail with a message that says to apply the keys.
+- **`brokeraccountdetail` on Day 2 (insert-only):** the file is streamed in batches of `SWEEP_DELTA_BATCH_ROWS` rows (default 5,000,000); each batch is staged, inserted and committed. No upsert, no sort, no search for duplicates. A row whose key is taken goes to `load_rejects` as `DUPLICATE_KEY`. When a file stops half way, the message gives the `--file ... --skip-batches N` command that resumes it; a lost connection is retried after the last committed batch.
+
+### Changed - promote
+- **`brokeraccountdetail`** moves with plain inserts in committed pieces, on Day 1 (full copy, resumable) and on Day 2 (one delta per batch). A full copy into a layer that already holds rows of the table is refused.
+- **Oracle tables without a key are replaced (`TRUNCATE` + insert, one transaction) in every layer, gold_backup and gold included.** Every other table keeps the rule that nothing is truncated there. An empty source never empties the target.
+
 ## [8.18] - 2026-12-23
 
 ### Fixed

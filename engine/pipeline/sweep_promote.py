@@ -13,8 +13,10 @@ S3 is read once, into bronze. Every other layer is filled from the previous one 
     row-count check, ONE transaction per table), writes sweep_ctl.promote_log and records its own delta for the next hop.
   * deltas are applied per table in strict sequence order; a layer only takes a table when the previous layer applied that
     delta successfully; a failure stops that table's chain, other tables continue; re-running is idempotent and resumable.
-  * nothing here deletes rows. `replace` (atomic TRUNCATE + INSERT) is for VSAM keyless tables in silver and is REFUSED for
-    gold and gold_backup. Model output tables (track model_output) are upserted on their key, changed rows only.
+  * nothing here deletes rows, with ONE exception: a table that has no key to match rows on is replaced (TRUNCATE + INSERT in one
+    transaction). VSAM keyless tables (`replace`) in silver only; Oracle tables without a key (full snapshots) in every layer, gold_backup and
+    gold included (8.20, is_snapshot).
+  * an insert-only table (brokeraccountdetail) is moved with plain inserts in committed chunks (8.20, apply_insert_only). Model output tables (track model_output) are upserted on their key, changed rows only.
 """
 import json
 import re
@@ -29,7 +31,7 @@ from datetime import datetime, timezone
 
 import engine.core.sweep_audit as sweep_audit
 import engine.core.sweep_common as c
-from engine.pipeline.sweep_loadpipe import choose_staging, require_stage_schema, staging_settings
+from engine.pipeline.sweep_loadpipe import choose_staging, is_insert_only, require_stage_schema, staging_settings
 from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, psql_base_args, psql_env, q, query_db_dicts, run_psql, run_psql_script
 from engine.pipeline.sweep_delta import REGISTRY, ensure_delta_table
 from engine.pipeline.sweep_layers import (DATA_KINDS, KINDS, LayerError, chain, get_layer, layer_conn, manifest_rows, read_manifest, same_credentials, use_layer, validate_manifest_rows)
@@ -212,7 +214,7 @@ def pick_transport(requested):
 def source_deltas(src, schema, table, after_seq):
     """Registry rows of the source layer with seq > after_seq (SUCCESS only), oldest first."""
     rows = query_db_dicts(
-        f"SELECT seq, run_id, columns, delta_table, full_copy, purged_at, source_uris, origin_layer FROM {REGISTRY} "
+        f"SELECT seq, run_id, columns, delta_table, full_copy, purged_at, source_uris, origin_layer, message FROM {REGISTRY} "
         f"WHERE target_schema = {lit(schema)} AND target_table = {lit(table)} AND status = 'SUCCESS' AND seq > {int(after_seq)} "
         f"ORDER BY seq", dbname=src.database)
     for r in rows:
@@ -365,17 +367,180 @@ def pick_staging(src, schema, table, delta, opts):
 # -----------------------------------------------------------------------------
 # one delta of one table
 # -----------------------------------------------------------------------------
-def apply_one(src, tgt, mrow, delta, opts, meta_cache):
+# -----------------------------------------------------------------------------
+# keyless tables: replaced as a whole (8.20)
+# -----------------------------------------------------------------------------
+def is_snapshot(src, tgt, mrow, delta):
     """
-    Applies one delta (or a full copy) of schema.table to the target layer in ONE transaction.
-    delta: {"seq": int | None, "full": bool, "columns": [..], "delta_table": str | None, "origin_layer": str}
-    Returns {"inserted", "updated", "unchanged", "rejected"}; raises PromoteError.
+    True when this apply REPLACES the table (TRUNCATE + INSERT in one transaction), in every layer, gold_backup and gold included: a full copy of an
+    Oracle table without any key in the source AND in the target layer (each delivery is the full table, there is nothing to match rows on). A key
+    that only one of the two layers has means the keys are not applied everywhere yet: never a TRUNCATE.
     """
-    from track_oracle.oracle_06_pipeline import build_staged_script, plan_load
-    schema, table, track = mrow["schema"], mrow["table"], mrow["track"]
-    mode, policy = mrow["promote_mode"], mrow["conflict_policy"]
-    if mode == "replace" and not tgt.allow_ddl:
-        raise PromoteError(f"promote_mode=replace is refused on layer {tgt.name}: nothing is ever truncated or replaced there")
+    schema, table = mrow["schema"], mrow["table"]
+    if mrow["track"] != "oracle" or mrow["promote_mode"] == "upsert" or not delta["full"] or is_insert_only(table):
+        return False
+    has_key = lambda db: bool(query_db_dicts(f"SELECT 1 AS x FROM pg_index WHERE indrelid = to_regclass({lit(q(schema) + '.' + q(table))}) AND indisunique LIMIT 1", dbname=db))
+    if has_key(src.database) or has_key(tgt.database):
+        return False
+    if not table_columns(schema, table, src.database):
+        return False
+    if not has_rows(schema, table, src.database) and has_rows(schema, table, tgt.database):
+        raise PromoteError(f"{schema}.{table} is empty in {src.name} but holds rows in {tgt.name}: it was NOT replaced (empty it by hand if the source is really empty)")
+    return True
+
+
+# -----------------------------------------------------------------------------
+# insert-only tables: plain inserts in committed chunks (8.20)
+# -----------------------------------------------------------------------------
+def copy_ranges(src, schema, table, batch_rows):
+    """[(partition, file node, first page, end page)] that cut the source table into pieces of about `batch_rows` rows: page ranges are read without a
+    sort or an index, and the same range always holds the same rows, so an interrupted copy can go on after the last committed piece."""
+    rel = lit(q(schema) + "." + q(table))
+    out = []
+    for r in query_db_dicts(f"SELECT t.relid::regclass::text AS rel, pg_relation_filenode(t.relid) AS node, "
+                            f"(pg_relation_size(t.relid) / current_setting('block_size')::int)::bigint AS pages "
+                            f"FROM pg_partition_tree(to_regclass({rel})) t WHERE t.isleaf ORDER BY t.relid::regclass::text", dbname=src.database):
+        pages = int(r["pages"])
+        if not pages:
+            continue
+        probe = min(pages, 200)
+        n = int(query_db_dicts(f"SELECT count(*) AS n FROM {r['rel']} WHERE ctid < '({probe},0)'::tid", dbname=src.database)[0]["n"])
+        step = max(1, int(batch_rows * probe / n)) if n else pages
+        out += [(r["rel"], int(r["node"]), a, min(a + step, pages)) for a in range(0, pages, step)]
+    return out
+
+
+COPY_TAG = "insert-only copy"
+
+
+def committed_ranges(uri, schema, table):
+    """{(partition, file node): end page} and the last delta number of an interrupted copy into this layer (from load_history); ({}, None) = none."""
+    done, last = {}, None
+    for r in query_db_dicts(f"SELECT message FROM {CTL_SCHEMA}.load_history WHERE uri = {lit(uri)} AND target_schema = {lit(schema)} AND target_table = {lit(table)} "
+                            f"AND status = 'SUCCESS' AND message LIKE '{COPY_TAG} %' ORDER BY id"):
+        m = re.fullmatch(COPY_TAG + r" up to delta (\S+): (.+)@(\d+) pages (\d+)-(\d+)", r["message"])
+        if m:
+            last = m.group(1)
+            key = (m.group(2), int(m.group(3)))
+            done[key] = max(done.get(key, 0), int(m.group(5)))
+    return done, last
+
+
+def apply_insert_only(src, tgt, mrow, delta, opts, meta_cache):
+    """
+    One delta - or the full copy - of an insert-only table: plain INSERTs, no upsert, no sort, no search for duplicates; a row whose key is taken goes to
+    sweep_ctl.load_rejects (DUPLICATE_KEY). A delta (one batch of the bronze load) is one transaction. A full copy (Day 1) needs an EMPTY target and is
+    committed piece by piece (about SWEEP_DELTA_BATCH_ROWS rows each); the deltas count as applied only after the last piece, and a run that was
+    interrupted goes on after the last committed piece.
+    """
+    from track_oracle.oracle_06_delta import DEFAULT_DELTA_BATCH_ROWS, delta_batch_rows
+    from track_oracle.oracle_06_plain import HEADER, chunk_apply_sql, chunk_begin_sql
+    schema, table, track, seq = mrow["schema"], mrow["table"], mrow["track"], delta["seq"]
+    name = f"{schema}.{table}"
+    tmeta, plan, raw_cols, resolution = resolve_move(src, tgt, mrow, delta, opts, meta_cache)
+    stage, stage_why = pick_staging(src, schema, table, delta, opts)
+    uri = f"promote://{src.name}/{name}#{seq if seq is not None else 'full'}"
+    origin = delta.get("origin_layer") or src.name
+    downstream = tgt.downstream is not None
+    transport = opts["transport"]
+    trig = probe_trigger_mode() if tgt.trigger_mode == "auto" else tgt.trigger_mode
+    col_list = ", ".join(q(x) for x in raw_cols)
+    fmt = "FORMAT text" if transport == "stream" else "FORMAT csv, HEADER true"
+    options = "-c synchronous_commit=off " + sweep_audit.session_options(sweep_audit.TAG_LOADER)
+    n = lambda kind: f"(SELECT COALESCE(sum(n), 0) FROM _c WHERE k = '{kind}')"
+    out = {"inserted": 0, "updated": 0, "unchanged": 0, "rejected": 0, "staging": stage.label(), "staging_why": stage_why}
+    if downstream:
+        ensure_delta_table(schema, table)
+    batch = delta_batch_rows() or DEFAULT_DELTA_BATCH_ROWS
+
+    def promote_log(inserted, rejected):
+        return (f"INSERT INTO {CTL_SCHEMA}.promote_log (run_id, source_layer, target_layer, target_schema, target_table, track, seq, mode, inserted, updated, "
+                f"unchanged, rejected, status, finished_at) VALUES ({lit(opts['run_id'])}, {lit(src.name)}, {lit(tgt.name)}, {lit(schema)}, {lit(table)}, "
+                f"{lit(track)}, {'NULL' if seq is None else int(seq)}, 'insert_only', {inserted}, 0, 0, {rejected}, 'SUCCESS', now());\n")
+
+    def piece(select_sql, message, capture, before_sql, tail):
+        """One committed transaction: the rows of `select_sql` from the source database."""
+        argv = source_argv(layer_conn(src), f"COPY ({select_sql}) TO STDOUT WITH ({fmt}, ENCODING 'UTF8')")
+        if transport == "stream":
+            copy = f"\\copy {stage.raw} ({col_list}) FROM STDIN WITH (FORMAT text, ENCODING 'UTF8');\n{STREAM_MARK}\n"
+        else:
+            copy = f"\\copy {stage.raw} ({col_list}) FROM PROGRAM '{program_literal(argv)}' WITH (FORMAT csv, HEADER true, ENCODING 'UTF8');\n"
+        script = (HEADER + chunk_begin_sql(schema, table, raw_cols, tmeta, trig, stage, pre_sql=timeout_sql(tgt)) + copy +
+                  chunk_apply_sql(schema, table, resolution.table_cols, tmeta, plan, trig, stage, uri, capture=capture, col_map=resolution.col_map,
+                                  defaults=resolution.defaults, audit="copy", track=track, message=message, always_register=True) +
+                  history_insert_sql(track, tgt.name, "promote", opts["run_id"], uri, schema, table, read=n("raw"), inserted=n("inserted"), updated="0",
+                                     unchanged="0", rejected=n("rejected"), dup="0", message=message, before_sql=before_sql) + tail +
+                  "SELECT '@@COUNTS@@' || json_object_agg(k, n) FROM _c;\nCOMMIT;\n")
+        res = run_apply_script(script, transport, argv, options)
+        if res.returncode != 0:
+            raise PromoteError(clip_error(res.stderr or res.stdout or "psql failed"))
+        counts = parse_output(res.stdout)[0]
+        sent = getattr(res, "source_lines", None)
+        if transport == "stream" and sent is not None and int(counts.get("raw", 0)) != sent:
+            raise PromoteError(f"stream transport defect on {name}: the source sent {sent} row(s) but {counts.get('raw')} were staged in {tgt.name}")
+        out["inserted"] += counts.get("inserted", 0)
+        out["rejected"] += counts.get("rejected", 0)
+        return counts
+
+    filled = has_rows(schema, table, tgt.database)
+    baseline = "NULL" if filled else "0"                          # rows before the first recorded load: 0, or not counted (never a count(*) of a big table)
+    if not delta["full"]:
+        run_psql(f"DELETE FROM {CTL_SCHEMA}.load_rejects WHERE uri = {lit(uri)} AND target_schema = {lit(schema)} AND target_table = {lit(table)}")
+        capture = {"run_id": opts["run_id"], "layer": origin, "uris": uri, "downstream": downstream, "seq": seq, "strict": delta.get("strict", True)}
+        piece(f"SELECT {col_list} FROM {delta['delta_table']} WHERE _seq = {int(seq)} ORDER BY _row_no", delta.get("message"), capture, baseline,
+              promote_log(n("inserted"), n("rejected")) + sequence_sql(schema, table, tmeta))
+        return out
+
+    # ---- full copy, piece by piece
+    covers = delta.get("covers") or ([seq] if seq is not None else [])
+    upto = str(covers[-1]) if covers else "none"
+    done, was = committed_ranges(uri, schema, table)
+    if done and not filled:                                       # somebody emptied the target to start again
+        run_psql(f"UPDATE {CTL_SCHEMA}.load_history SET status = 'DISCARDED' WHERE uri = {lit(uri)} AND target_schema = {lit(schema)} AND target_table = {lit(table)} "
+                 f"AND message LIKE '{COPY_TAG} %'")
+        done = {}
+    ranges = copy_ranges(src, schema, table, batch)
+    if done:
+        nodes = {(rel, node) for rel, node, _a, _b in ranges}
+        if was != upto or not set(done) <= nodes:
+            raise PromoteError(f"the full copy of {name} into {tgt.name} was interrupted and {src.name} changed since then (new loads or a rewritten table): it cannot be "
+                               f"resumed. TRUNCATE {name} in {tgt.name} and promote again")
+        logger.info(f"{name}: the full copy into {tgt.name} goes on after the pieces an earlier run committed")
+    elif filled:
+        raise PromoteError(f"{name} is an insert-only table and already holds rows in {tgt.name}: a full copy would insert them twice. "
+                           f"TRUNCATE it in {tgt.name} first when it really has to be copied again")
+    else:
+        run_psql(f"DELETE FROM {CTL_SCHEMA}.load_rejects WHERE uri = {lit(uri)} AND target_schema = {lit(schema)} AND target_table = {lit(table)}")
+    t0, first = time.time(), not done
+    for i, (rel, node, a, b) in enumerate(ranges, 1):
+        a = max(a, done.get((rel, node), 0))
+        if a >= b:
+            continue
+        counts = piece(f"SELECT {col_list} FROM {rel} WHERE ctid >= '({a},0)'::tid AND ctid < '({b},0)'::tid", f"{COPY_TAG} up to delta {upto}: {rel}@{node} pages {a}-{b}",
+                       None, baseline if first else "NULL", "")
+        first = False
+        logger.info(f"{name}: piece {i}/{len(ranges)} -> {tgt.name} committed: {counts.get('inserted', 0):,} inserted, {counts.get('rejected', 0):,} rejected "
+                    f"({out['inserted']:,} rows in {time.time() - t0:.0f}s)")
+    tot = lambda col: (f"(SELECT COALESCE(sum({col}), 0) FROM {CTL_SCHEMA}.load_history WHERE uri = {lit(uri)} AND target_schema = {lit(schema)} "
+                       f"AND target_table = {lit(table)} AND status = 'SUCCESS' AND message LIKE '{COPY_TAG} %')")
+    fin = f"BEGIN;\nSELECT pg_advisory_xact_lock(hashtextextended({lit('sweep_delta:' + schema + '.' + table)}, 0));\n"
+    if covers:
+        if delta.get("strict", True):
+            fin += (f"DO $chk$ DECLARE l bigint; BEGIN SELECT COALESCE(max(seq), 0) INTO l FROM {REGISTRY} WHERE target_schema = {lit(schema)} AND target_table = {lit(table)}; "
+                    f"IF l + 1 <> {int(covers[0])} THEN RAISE EXCEPTION 'sequence gap: delta {int(covers[0])} of {name} cannot be applied after delta %', l; END IF; END $chk$;\n")
+        for x in covers:
+            rows = tot("rows_inserted") if x == covers[0] else "0"
+            fin += (f"INSERT INTO {REGISTRY} (run_id, seq, target_schema, target_table, origin_layer, source_uris, rows_inserted, rows_updated, rows_total, full_copy, "
+                    f"delta_table, columns, status, message) VALUES ({lit(opts['run_id'])}, {int(x)}, {lit(schema)}, {lit(table)}, {lit(origin)}, {lit(uri)}, {rows}, 0, {rows}, "
+                    f"true, NULL, {lit(','.join(resolution.table_cols))}, 'SUCCESS', {lit(f'full copy in pieces of about {batch:,} rows')});\n")
+    run_psql(HEADER + fin + promote_log(tot("rows_inserted"), tot("rows_rejected")) + sequence_sql(schema, table, tmeta) + "COMMIT;\n", timeout=c.LOAD_TIMEOUT)
+    return out
+
+
+def resolve_move(src, tgt, mrow, delta, opts, meta_cache):
+    """(target table meta, load plan, columns read from the source, column resolution) of one move; raises PromoteError on schema drift BEFORE any data is read."""
+    from track_oracle.oracle_06_pipeline import plan_load
+    schema, table = mrow["schema"], mrow["table"]
     rules = rules_for(opts.get("fe_rules") or [], schema, table)       # the FE rules of the TARGET layer (sweep_ctl.fe_ddl_rules)
     tmeta = meta_cache.get((schema, table)) or load_table_meta(schema, table)
     meta_cache[(schema, table)] = tmeta
@@ -412,10 +577,28 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     if resolution.problem:
         raise PromoteError(f"schema drift: {resolution.problem}")
     raw_cols = [x for x in file_cols if x not in resolution.ignored]          # what is copied from the source
-    header_cols = resolution.table_cols                                       # the table columns that are loaded (incl. default columns)
-    plan, problem = plan_load(tmeta, header_cols)
+    plan, problem = plan_load(tmeta, resolution.table_cols)
     if problem:
         raise PromoteError(f"schema drift: {problem}" if "NOT NULL" in problem else problem)
+    return tmeta, plan, raw_cols, resolution
+
+
+def apply_one(src, tgt, mrow, delta, opts, meta_cache):
+    """
+    Applies one delta (or a full copy) of schema.table to the target layer in ONE transaction.
+    delta: {"seq": int | None, "full": bool, "columns": [..], "delta_table": str | None, "origin_layer": str}
+    Returns {"inserted", "updated", "unchanged", "rejected"}; raises PromoteError.
+    """
+    from track_oracle.oracle_06_pipeline import build_staged_script
+    schema, table, track = mrow["schema"], mrow["table"], mrow["track"]
+    mode, policy = mrow["promote_mode"], mrow["conflict_policy"]
+    if is_insert_only(table) and track == "oracle" and not opts["dry_run"]:
+        return apply_insert_only(src, tgt, mrow, delta, opts, meta_cache)
+    snapshot = is_snapshot(src, tgt, mrow, delta)
+    if mode == "replace" and not tgt.allow_ddl and not snapshot:
+        raise PromoteError(f"promote_mode=replace is refused on layer {tgt.name}: nothing is ever truncated or replaced there")
+    tmeta, plan, raw_cols, resolution = resolve_move(src, tgt, mrow, delta, opts, meta_cache)
+    header_cols = resolution.table_cols                                       # the table columns that are loaded (incl. default columns)
 
     stage, stage_why = pick_staging(src, schema, table, delta, opts)
     keyed = plan["arbiter"] is not None
@@ -430,7 +613,7 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
                                f"use insert_only or replace (or add the primary key first)")
         mode = "insert_only"
     keep_target = policy == "keep_target" or (mode == "insert_only" and keyed)
-    replace = mode == "replace"
+    replace = mode == "replace" or snapshot
     tgt_sql = f"{q(schema)}.{q(table)}"
     apply_pre = ""
     if replace:
@@ -520,7 +703,8 @@ def plan_deltas(src, tgt, mrow, opts):
         return [{"seq": None, "full": True, "columns": [], "delta_table": None, "origin_layer": src.name}]
     if opts["full"]:
         seq = pending[-1]["seq"] if pending else None
-        return [{"seq": seq, "full": True, "columns": [], "delta_table": None, "origin_layer": src.name, "strict": False}] \
+        return [{"seq": seq, "full": True, "columns": [], "delta_table": None, "origin_layer": src.name, "strict": False,
+                 **({"covers": [seq] if seq is not None else []} if is_insert_only(table) else {})}] \
             if (pending or opts["force_full_without_delta"]) else []
     if not pending:
         return []
@@ -533,8 +717,15 @@ def plan_deltas(src, tgt, mrow, opts):
         if d["purged_at"]:
             raise PromoteError(f"delta {d['seq']} of {schema}.{table} was purged from {src.name}; run `promote --full` to resynchronize")
         out.append({"seq": d["seq"], "full": d["full_copy"], "columns": (d["columns"] or "").split(","),
-                    "delta_table": d["delta_table"] or None, "origin_layer": d["origin_layer"] or src.name})
+                    "delta_table": d["delta_table"] or None, "origin_layer": d["origin_layer"] or src.name, "message": d["message"]})
         expect += 1
+    if is_insert_only(table):
+        # the source table already holds the rows of EVERY pending delta: with a full copy among them one copy covers them all (a delta applied after it
+        # would insert its rows twice)
+        if any(d["full"] for d in out):
+            return [dict(out[0], full=True, delta_table=None, covers=[d["seq"] for d in out])]
+        if last == 0 and out[0]["seq"] == 1 and "(empty table)" in (out[0]["message"] or ""):
+            return out                                       # the table was empty before its first delta: the deltas are the whole table
     if last == 0 and not out[0]["full"] and not has_rows(schema, table, tgt.database) and has_rows(schema, table, src.database):
         raise PromoteError(f"{schema}.{table} is empty in {tgt.name}: it needs a baseline (`promote --full`) before deltas can be applied")
     return collapse_full_copies(out)

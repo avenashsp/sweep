@@ -164,4 +164,4 @@ python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ 
 - [Flag and environment reference](docs/flag_arguments.md)
 - [Sample outputs](docs/sweep_outputs.md)
 - [Web UI](docs/web_ui.md) (`python3 sweep_ui.py`, one file, no install)
-- [Changelog](CHANGELOG_v8.18.md)
+- [Changelog](CHANGELOG_v8.20.md)

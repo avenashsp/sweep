@@ -259,7 +259,7 @@ python3 sweep.py oracle load-data --exclude-tables AUDITLOG,TRANSACTIONDETAIL
 # Ingest a specific S3 file URI directly
 python3 sweep.py oracle load-data --file "s3://your-migration-bucket/oracle-migration-qa/BSS01001.BROKERACCOUNTDETAIL_001.csv.gz"
 
-# Re-load files even though S3 shows no change since the last load (upserts on the key, appends when there is none)
+# Re-load files even though S3 shows no change since the last load (upserts on the key, replaces the table when Oracle has none)
 python3 sweep.py oracle load-data --reload --tables BROKERACCOUNTDETAIL
 
 # Ingest only small reference files (<= 100 MB)
@@ -275,6 +275,17 @@ python3 -m track_oracle.oracle_06_load_data --workers 4 --bg
 * **Inputs**: S3 CSV files, `track_oracle/outputs/oracle_02_s3_file_map.csv`, the foreign keys of `track_oracle/outputs/metadata/oracle_01_metadata_constraints.csv`, `sweep_stream.sh`
 * **Outputs**: Data committed to Aurora PostgreSQL; audit logged in `sweep_ctl.oracle_load_log`; rejected rows in `sweep_ctl.load_rejects`
 * **Load order**: parent tables first. The dependency graph comes from the foreign keys extracted in Step 01 (the target tables have none yet on Day-1) plus any live foreign keys in PostgreSQL. Tables are loaded **level by level** (level 0 = tables that reference nobody); all files of a level finish before the next level starts, with parallel workers inside a level. Self-references and cycles share one level. Foreign keys stay enabled and the `FK_MISSING` check stays; the ordering removes the false orphans. With `--fast-bulk` the files are loaded smallest to largest instead.
+* **One worker per table (8.20)**: the files of a table load one after the other in **filename order** (`part2` before `part10`); free workers take other tables. Only `brokeraccountdetail` on Day 1 loads several files side by side.
+* **Day 1 and Day 2 (8.20)**:
+
+  | Table | Day 1 (`--fast-bulk`, no keys yet) | Day 2 (no `--fast-bulk`, keys applied) |
+  |---|---|---|
+  | with a primary / unique key | direct `COPY`; a file with audit columns is staged (one transaction, no chunks). One bad row fails the file | staged upsert; bad rows go to `sweep_ctl.load_rejects`; files >= 256 MB in committed batches |
+  | `brokeraccountdetail` (insert-only) | direct `COPY`, several files at once | batches of 5,000,000 rows: stage, plain insert, commit. A row whose key is taken is rejected as `DUPLICATE_KEY` |
+  | no key in Oracle | direct `COPY` | `TRUNCATE` + all files of the table in one transaction; a failure keeps the old rows |
+
+  Do **not** use `--fast-bulk` (or `SWEEP_FAST_BULK=1`) on Day 2: a table without a key would get its snapshot appended. "No key in Oracle" comes from the Step 01 metadata; a table whose key is only missing in PostgreSQL is refused, never truncated.
+* **Resuming `brokeraccountdetail`**: a file that stops half way keeps its committed batches. Run the command in the error message (`--file <uri> --skip-batches N`, same `SWEEP_DELTA_BATCH_ROWS`). Loading the file again without `--skip-batches` sends every committed row to `load_rejects`.
 * **Alternate-key check (7.3.3):** a staged chunk is checked against the target's other unique keys (`ALT_KEY_CONFLICT`). For that one statement the loader analyzes the chunk, turns hash / merge joins off (so the unique-key index of the target is probed once per staged row; partitioned targets are pruned to the matching partition) and caps temporary files (`SWEEP_ALT_KEY_TEMP_LIMIT_GB`, default 100; 0 = no cap; skipped silently if the account may not set it - use the `temp_file_limit` parameter of the Aurora parameter group). Without this a big partitioned target is read in full and the hash batches fill the instance's local disk.
 * **Chunked load**: files of at least `--chunk-min-mb` (default 256 MB compressed) are staged in chunks of `--chunk-rows` records (default 1,000,000) **inside the same single transaction**: each chunk is validated and applied, then its staging tables are emptied. Chunking bounds **memory and sort work**; it does **not** bound the **disk** use of TEMP staging tables, because PostgreSQL deletes the file of a dropped or truncated temp table only at COMMIT, so the staging of all chunks is on the instance's local disk at once. For disk space use cluster staging (next bullet).
 * **Delta mode (8.00)**: a chunked file whose table has a primary / unique key is staged once in committed cluster tables and then loaded in **committed batches** of `SWEEP_DELTA_BATCH_ROWS` rows (default 5,000,000; `SWEEP_DELTA_WORK_MEM`, default 1GB; `0` = off, one transaction as before). The last version of a key wins across the file. Each batch logs a progress / time-left line and the duration of its steps; the alternate-key probe logs its plan and runs with sequential scans off. A failure in batch N keeps batches 1..N-1 and the file is **not** marked as loaded: run it again (an upsert is idempotent). `--plain-insert` inserts each batch with `ON CONFLICT DO NOTHING` (sorted by partition key + primary key) and probes / upserts only the clashing rows; `--skip-batches N` skips the first N batches (already committed by an earlier run); `--stop-after-batches N` stops after batch N (PARTIAL load, continue with `--skip-batches N`). These three options only apply to batched files (a warning says so otherwise). **Promote:** every batch takes its own delta sequence number and registry row (`delta batch i/N`), so promote applies the batches one after the other; the first batch into an empty table is a full copy. `load_history` and `load_log` get one row per file when the last batch is done. `SWEEP_STALL_WARN_MIN` (default 20) logs the running query when a step shows no progress.
@@ -395,7 +406,7 @@ python3 sweep.py oracle load-data --min-size-mb 1000 --workers 2 --bg
 ```bash
 python3 sweep.py oracle load-data                           # default: rejected rows never fail a file (--max-rejects 0)
 python3 sweep.py oracle load-data --max-rejects 10          # fail and roll back a file that reaches 10 rejected rows
-python3 sweep.py oracle load-data --fast-bulk               # direct COPY (no temp staging) for bare tables (no key / FK / CHECK / index / trigger), empty or not; size order
+python3 sweep.py oracle load-data --fast-bulk               # direct COPY (no temp staging) for bare tables (no key / FK / CHECK / index / trigger), empty or not; the Day 1 load
 python3 sweep.py oracle load-data --chunk-rows 1000000      # chunk size for big staged files (default 1,000,000; 0 = never chunk)
 # The defaults of --max-rejects, --trigger-mode, --fast-bulk, --plain-insert, --chunk-rows and --chunk-min-mb can be set in the env file:
 # SWEEP_MAX_REJECTS, SWEEP_TRIGGER_MODE, SWEEP_FAST_BULK, SWEEP_PLAIN_INSERT, SWEEP_CHUNK_ROWS, SWEEP_CHUNK_MIN_MB (the flag wins)

@@ -80,7 +80,7 @@ VSAM files always have a header row, but its names and column order differ from 
 - **Bad rows are reported, not fatal:** they are stored in `sweep_ctl.load_rejects` and shown in the `Reject_Summary` / `Rejected_Rows` sheets. The default (`--max-rejects 0`) never fails a file for rejected rows; `--max-rejects N` fails a file that reaches N.
 - **Upserts update only rows that differ:** `ON CONFLICT (key) DO UPDATE ... WHERE (target) IS DISTINCT FROM (file)`; identical rows are counted as `unchanged` and not touched.
 - **A file is "already loaded" only while its S3 `LastModified`, `ETag` and size still equal the values stored in its log row** (`s3_last_modified`, `s3_etag`, `s3_size`) **and its target table is not empty**. A re-delivered file with the same name and path is loaded again; `--reload` forces a reload.
-- **Oracle load order:** parent tables first, level by level, from the foreign keys extracted in Step 01 (plus live FKs); `--fast-bulk` loads smallest to largest instead. Triggers are switched off for the load.
+- **Oracle load order:** parent tables first, level by level, from the foreign keys extracted in Step 01 (plus live FKs); `--fast-bulk` ignores the foreign keys. One worker per table, the files of a table in filename order (8.20). Triggers are switched off for the load.
 - **NOT NULL (6.2.2):** Step 01 writes a `NOT_NULL` constraint row for every NOT NULL column (inline or `MODIFY`), Step 04 turns them into `SET NOT NULL` (applied after the load by Step 07), Step 08 compares Postgres with the combined nullability and treats CHECK constraints that are `NOT VALID` by policy as informational.
 - **Oracle big files:** big files are staged in chunks (default 1,000,000 records, files of 256 MB+) inside the one transaction (bounds memory and sort work; a TEMP table's file is deleted only at COMMIT, so for **disk** space the big staging tables go to UNLOGGED tables in `sweep_stage` on the cluster volume: `--staging auto|cluster|temp`, 7.1.0) (one delta sequence and one ledger total per file); `--fast-bulk` loads BARE tables (no key / FK / CHECK / index / trigger), empty or not - the part files of one table - directly with no staging at all (NOT NULL and identity columns are fine); each file is registered as a full copy and `promote` copies several of them once. A row that breaks several rules is counted once as rejected.
 - **VSAM:** a `vsam_load_log` row per destination schema (PK `uri, target_schema`, the real URI) is written inside the file's transaction. Tables without a key are replaced by the newest snapshot: all files of the table load in a single transaction, or the table keeps its old data. Rows missing from a newer snapshot of a keyed table are never deleted.
@@ -212,7 +212,7 @@ sweep/
 │   ├── fe_ddl.md               # FE SQL files: fe-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.18.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v8.20.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

@@ -459,7 +459,7 @@ A manifest is a CSV file in `layers/`, one per layer: `layers/bronze_tables.csv`
 |---|---|---|
 | `track` | `oracle`, `vsam`, `model_output` | where the table's data comes from |
 | `schema`, `table` | names | the table |
-| `promote_mode` | `upsert`, `replace`, `insert_only` | how promote writes it: `upsert` = insert new keys, update changed rows; `insert_only` = insert rows the target does not have (keyless tables); `replace` = replace the whole table (VSAM keyless tables in silver; refused on gold_backup/gold) |
+| `promote_mode` | `upsert`, `replace`, `insert_only` | how promote writes it: `upsert` = insert new keys, update changed rows; `insert_only` = insert rows the target does not have (an Oracle table without a key is replaced by each full snapshot); `replace` = replace the whole table (VSAM keyless tables in silver; refused on gold_backup/gold) |
 | `conflict_policy` | `source_wins`, `keep_target` | on the same key: overwrite the target row (only if different), or keep the target row and only insert new keys |
 | `enabled` | `true`/`false` | `false` = deliberately excluded |
 | `kind`, `parent` | `table`, `partitioned`, `partition` | partitioned tables: the parent carries the data, children are listed with `parent=schema.table` |
@@ -650,7 +650,7 @@ damage it. The rules the code enforces:
 | Rule | What it means in practice |
 |---|---|
 | **gold_backup is the gate** | gold only receives what gold_backup applied successfully. Everything is rehearsed in gold_backup first. |
-| **No deletes, no truncates** | promote only inserts and updates. A `replace` (truncate + insert) is refused on gold_backup and gold. |
+| **No deletes, no truncates** | promote only inserts and updates. One exception: an Oracle table **without a key** arrives as a full snapshot and is replaced (truncate + insert in one transaction) in every layer. Any other `replace` is refused on gold_backup and gold. |
 | **No DDL without a key** | both layers have `allow_ddl=false`: steps that create tables/keys/indexes, and FE or model DDL replay, need `--allow-ddl`. |
 | **Only manifest tables** | tables the application created in gold are not in the manifest, so they are never touched. |
 | **Schema drift fails the table** | a missing column stops that table with a clear message; there is no automatic ALTER. |
@@ -726,7 +726,7 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 | `--dry-run` | read headers, check plans, load nothing |
 | `--gate-pass` (Oracle) | only tables that passed Step 03 |
 | `--file URI` / `--filename NAME` | one specific file |
-| `--fast-bulk` (Oracle) | direct COPY into a **bare** table (no key/index/trigger); the fastest path; one bad row fails the file |
+| `--fast-bulk` (Oracle) | the **Day 1** load, never for Day 2: direct COPY into a **bare** table (no key/index/trigger); the fastest path; one bad row fails the file |
 | `--chunk-rows N`, `--chunk-min-mb N` (Oracle) | chunked loading of big files |
 | `--plain-insert` (Oracle) | batches insert first and only probe clashing rows (big keyed files) |
 | `--skip-batches N`, `--stop-after-batches N` (Oracle) | resume / test big batched loads |

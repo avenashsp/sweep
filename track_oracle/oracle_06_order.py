@@ -13,16 +13,47 @@ Dependencies come from
 Self-references are ignored; tables in a reference cycle share one level.
 """
 import csv
+import re
 from collections import defaultdict
 
 from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
-from engine.core.sweep_common import META_CONSTRAINTS_CSV, get_logger, norm_col, query_db_dicts
+from engine.core.sweep_common import META_CONSTRAINTS_CSV, META_TABLES_CSV, get_logger, norm_col, query_db_dicts
 
 logger = get_logger("oracle_06_order", "oracle_06_load_data")
 
 
 def key_of(schema, table):
     return (str(schema).strip().lower(), norm_col(str(table).strip()))
+
+
+def filename_key(job):
+    """Files of one table load in filename order; numbers count as numbers (part2 before part10)."""
+    name = str(job.get("filename") or job.get("uri") or "").lower()
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"([0-9]+)", name) if x], str(job.get("uri") or "")
+
+
+KEYED, KEYLESS, UNKNOWN = "keyed", "keyless", "unknown"
+
+
+def oracle_key_state(schema, table):
+    """
+    Does the table have a primary / unique key in ORACLE (Step 01 metadata)? KEYED | KEYLESS | UNKNOWN (no metadata, or the table is not in it).
+    A table is replaced on Day 2 only when it is KEYLESS: a key that is merely missing in PostgreSQL must never lead to a TRUNCATE.
+    """
+    key = key_of(schema, table)
+    try:
+        with open(META_TABLES_CSV, "r", encoding="utf-8", newline="") as fh:
+            known = any(key_of(r.get("owner") or "", r.get("table_name") or "") == key for r in csv.DictReader(fh))
+        with open(META_CONSTRAINTS_CSV, "r", encoding="utf-8", newline="") as fh:
+            for r in csv.DictReader(fh):
+                if key_of(r.get("owner") or "", r.get("table_name") or "") != key:
+                    continue
+                kind = (r.get("ctype") or "").strip().upper()
+                if kind in ("P", "U") or (kind == "RAW_ALTER" and re.search(r"PRIMARY\s+KEY|UNIQUE", " ".join(str(v) for v in r.values()), re.I)):
+                    return KEYED
+    except OSError:
+        return UNKNOWN
+    return KEYLESS if known else UNKNOWN
 
 
 def extracted_edges(csv_path=META_CONSTRAINTS_CSV):
