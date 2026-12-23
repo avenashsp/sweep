@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.25] - 2026-12-23
+
+### Added (web UI)
+- **Login with two groups.** *Admins* use everything. *Viewers* (clients, other teams) only read Command Center, Live Monitor, Data Overview, Load Times, Data Models and the validate / reconcile reports, without technical messages, paths or process details. The server refuses everything else.
+- **Users page** for Admins: add, change group, reset password, disable, enable, delete. New users choose their own password at the first login.
+- `sweep_ui.py --add-admin NAME` creates the first admin; `--cert` / `--key` serve the UI over https.
+- Logout after 30 minutes without activity; an account is locked for 15 minutes after 5 wrong passwords; the audit log records the user.
+- `--demo` has no login and a *Preview as Viewer* button.
+
+### Changed (web UI)
+- **The UI cannot be used until an admin exists:** run `python3 sweep_ui.py --add-admin NAME` once after updating.
+
 ## [8.24] - 2026-12-23
 
 ### Added (web UI)

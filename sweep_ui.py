@@ -2,32 +2,42 @@
 """
 sweep_ui.py - the SWEEP web UI in ONE file (HTML, CSS, JS and server inside). Python 3.9+ standard library only: nothing to install.
 
+    python3 sweep_ui.py --add-admin NAME     # first: create an admin (asks for a password)
     python3 sweep_ui.py                      # http://<this-host-ip>:8000   (run from the repository root; uses sweep.py and the engine)
     python3 sweep_ui.py --port 9090          # another port
     python3 sweep_ui.py --demo               # sample data, no database, nothing is run
     python3 sweep_ui.py --host 127.0.0.1     # reachable from this host only
+    python3 sweep_ui.py --cert c.pem --key k.pem   # https
 
-No login: whoever can reach the port can use the UI, including starting and stopping jobs. The network (security group / VPC) is the access
-control. What stays: a typed confirmation (CONFIRM PROMOTE when promoting data into gold, the table name when resetting a table), a command whitelist with validated arguments (no shell,
-no free text), a CSRF header, and an audit log of every action with the client IP (logs/ui_audit.jsonl).
+Login: two groups. Admins can use everything; Viewers only read the pages in VIEWER_GET (status, numbers, validate / reconcile reports), and the server
+refuses everything else. Users are in env/ui_users.json (salted password hashes, not in git); sessions are in memory. --demo has no login.
+Also: a typed confirmation (CONFIRM PROMOTE when promoting data into gold, the table name when resetting a table), a command whitelist with validated arguments (no shell,
+no free text), a CSRF header, and an audit log of every action with the user and client IP (logs/ui_audit.jsonl).
 Reads: the sweep_ctl tables of each layer (read-only) and the job registry. Actions: `python3 sweep.py ...` started as background jobs.
 """
 import argparse
 import ast
+import contextlib
 import csv
+import getpass
+import hashlib
+import hmac
 import io
 import json
 import math
 import os
 import random
 import re
+import secrets
 import shutil
+import ssl
 import subprocess
 import signal
 import sys
 import threading
 import time
 from datetime import datetime, timedelta
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -116,9 +126,11 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 .env-s{margin:16px 0 4px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.6px}.env-info{margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .env-row{display:grid;grid-template-columns:minmax(220px,1fr) 1.2fr 90px;gap:12px;align-items:center;padding:7px 4px;border-top:1px solid var(--line)}.env-row.dirty{background:var(--warnbg);border-radius:6px}
 
-aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf,body.mini #who{display:none}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
+aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf,body.mini #who .wt{display:none}body.mini #who{padding:6px 4px;text-align:center}body.mini #who .wb{margin:0;justify-content:center}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
 #burger{padding:5px 11px;font-size:16px}
-@media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%);transition:transform .15s}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #who{display:revert}}
+@media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%);transition:transform .15s}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #who .wt{display:revert}}
+#who .wb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}#who .btn{padding:4px 9px;font-size:12px}#who b{overflow-wrap:anywhere}
+#login{flex:1;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}#login .card{width:380px;max-width:100%;padding:28px}#login .logo{padding:0 0 4px;font-size:22px;text-align:center}#login label{display:block;font-size:12px;color:var(--mut);margin:14px 0 5px}#login input{width:100%;padding:10px 12px;font-size:14px}#login .btn{width:100%;margin-top:20px;padding:10px}#login .msg{min-height:20px;margin-top:12px;font-size:13px}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}@media(max-width:900px){.cols2{grid-template-columns:1fr}}
 .fh{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0 0 4px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .frow{display:flex;padding:9px 0;border-bottom:1px solid var(--line)}.frow.sw{gap:12px;align-items:flex-start}.frow.sw input{margin-top:2px}.frow.vl{flex-direction:column;gap:5px}.frow.vl input,.frow.vl select{width:100%}
@@ -155,14 +167,23 @@ const bytes = n => { n = Number(n) || 0; return n >= 1e12 ? (n / 1e12).toFixed(1
 const LAYERS = ["bronze", "silver", "gold_backup", "gold"], LCOL = { bronze: "--b", silver: "--s", gold_backup: "--gb", gold: "--g" };
 let ME = { role: "viewer" }, timer = null;
 
-const NAV = [["overview", "◈", "Command Center"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
+let NAV = [["overview", "◈", "Command Center"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
   ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "DDLs & Scripts"], ["settings", "⚙", "Settings & Check"]];
 NAV.splice(4, 0, ["loads", "⏱", "Loads & Deltas"], ["data", "▦", "Data Overview"]);
+NAV.push(["users", "☺", "Users"]);
+/* Viewers: read-only pages. The server decides what they may read (VIEWER_GET); this list only builds their menu. */
+const VIEWER_NAV = [["overview", "◈", "Command Center"], ["monitor", "≋", "Live Monitor"], ["data", "▦", "Data Overview"], ["loads", "⏱", "Load Times"], ["models", "⬡", "Data Models"], ["reports", "❐", "Reports"]];
+const isAdmin = () => ME.role === "admin";
+/* idle logout: requests carry X-Sweep-Active only when the person really did something (a page that refreshes itself does not count) */
+let acted = Date.now(), told = 0;
+["mousedown", "keydown", "wheel", "touchstart"].forEach(e => window.addEventListener(e, () => { acted = Date.now(); }, { capture: true, passive: true }));
 
 async function api(path, opts) {
   const o = Object.assign({ headers: { "X-Requested-With": "sweep-ui", "Content-Type": "application/json" } }, opts || {});
+  if (acted > told) { o.headers["X-Sweep-Active"] = "1"; told = Date.now(); }
   const r = await fetch(path, o);
   let body = null; try { body = await r.json(); } catch (e) { /* not json */ }
+  if (r.status === 401 && ME.user && ME.auth) { sessionStorage.setItem("sweep-msg", "You were logged out. Please log in again."); location.reload(); }
   if (!r.ok) { const e = new Error((body && body.detail) || r.statusText); e.status = r.status; throw e; }
   return body;
 }
@@ -243,13 +264,13 @@ const V = {};
 V.overview = async () => {
   const d = await api("/api/overview"), k = d.kpi || {};
   const layerBox = (l, i) => `${i ? '<div class="arrow">➜</div>' : ""}<div class="layer" style="border-top-color:var(${LCOL[l.name]})"><div class="nm" style="color:var(${LCOL[l.name]})">${esc(l.name.toUpperCase())}</div>
-    <div class="mut" style="font-size:11px">${esc(l.database)}${l.allow_ddl ? "" : " · DDL refused"}</div>
+    ${isAdmin() ? `<div class="mut" style="font-size:11px">${esc(l.database)}${l.allow_ddl ? "" : " · DDL refused"}</div>` : ""}
     ${l.error ? `<div class="err" style="margin-top:10px;font-size:12px">${esc(l.error)}</div>` : `<div style="font-size:24px;font-weight:700;margin:10px 0 2px">${big(l.rows)}</div><div class="mut" style="font-size:12px">rows · ${fmt(l.tables)} tables</div>
     <div style="margin-top:8px;font-size:12px"><span class="dot ${l.last_promote ? sc(l.last_promote.status) : ""}"></span>${l.last_promote ? "last promote " + esc(l.last_promote.at) : "no promote yet"}</div>`}</div>`;
   return `<div class="row">
    <div class="card kpi"><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables)} failed</div></div>
    <div class="card kpi"><h3>Rows loaded</h3><div class="v">${big(k.rows)}</div><div class="s">bronze, from S3</div></div>
-   <div class="card kpi"><h3>Rejected rows</h3><div class="v warn">${fmt(k.rejected)}</div><div class="s">see Table Explorer</div></div>
+   <div class="card kpi"><h3>Rejected rows</h3><div class="v warn">${fmt(k.rejected)}</div><div class="s">${isAdmin() ? "see Table Explorer" : "rows that did not pass the checks"}</div></div>
    <div class="card kpi"><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
    ${err(k)}<div class="card"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.map(layerBox).join("")}</div></div>
    <div class="row"><div class="card" style="flex:1.4"><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
@@ -353,6 +374,7 @@ async function filesPane(S, title, note, empty) {
   ${d.rows.length ? `<table><tr><th>File</th><th>Type</th><th>Track</th><th>Layer</th><th class="n">Size</th><th>Modified</th></tr>${d.rows.map(r => `<tr class="click ${S.sel && S.sel.id === r.id ? "sel" : ""}" data-fid="${esc(r.id)}"><td class="mono">${esc(r.name)}</td><td>${esc(FTYPE[r.group] || r.group)}</td><td>${esc(r.track || "—")}</td><td>${esc(r.layer || "—")}</td><td class="n">${bytes(r.size)}</td><td class="mono">${esc(new Date((r.mtime + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16))}</td></tr>`).join("")}</table>` : `<span class="mut">${empty}</span>`}</div>`;
 }
 V.files = () => filesPane(FS, "DDLs &amp; scripts", "read-only · click a file to open it", "No files here. Pre-load and post-load DDL appear after gen-ddl; input files are read from track_oracle/inputs and track_vsam/inputs.");
+V.reports = () => filesPane(RS, "Reports", "validation and reconciliation results · click a report to open it", "No validate or reconcile reports yet.");
 async function openFile(FS) {
   const f = FS.sel; if (!f) return;
   const m = document.createElement("div"); m.className = "modal";
@@ -478,14 +500,14 @@ V.monitor = async () => {
   const card = (name, x, cls) => { const m = t(x); if (!m) return `<div class="card kpi"><h3>${name}</h3>${err(x)}</div>`;
     return `<div class="card kpi"><h3>${name} <span style="float:right">${pill(m.status || (m.alive ? "RUNNING" : "IDLE"), sc(m.status || (m.alive ? "RUNNING" : "")))}</span></h3><div class="v">${pct(m)}%</div>${bar(pct(m), cls)}
       <div class="mgrid">${kv("Files loaded", fmt(m.done) + " / " + fmt(m.total))}${kv("Rows committed", fmt(m.rows_loaded))}${kv("Volume", gb(m.gb_loaded) + " / " + gb(m.gb_planned))}${kv("Average speed", fmt(m.speed) + " rows/s")}
-      ${kv("Runtime", esc(m.runtime || "—"))}${kv("Estimated time left", m.eta ? esc(m.eta) + ' <span class="mut">(estimate)</span>' : '<span class="mut">needs a few minutes of data</span>')}${kv("Daemon", esc(m.daemon || "—") + (m.pid ? " · PID " + esc(m.pid) : "") + (m.unmanaged ? ' <span class="pill warn">not started from the UI</span>' : ""))}</div></div>`; };
+      ${kv("Runtime", esc(m.runtime || "—"))}${kv("Estimated time left", m.eta ? esc(m.eta) + ' <span class="mut">(estimate)</span>' : '<span class="mut">needs a few minutes of data</span>')}${!isAdmin() ? "" : kv("Daemon", esc(m.daemon || "—") + (m.pid ? " · PID " + esc(m.pid) : "") + (m.unmanaged ? ' <span class="pill warn">not started from the UI</span>' : ""))}</div></div>`; };
   const mx = Math.max(1, ...rate), n = Math.max(2, rate.length), X = i => 50 + i * (1130 / (n - 1)), Y = r => 170 - r / mx * 140, pts = rate.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r).toFixed(1)}`).join(" ");
   const cur = rate.length ? rate[rate.length - 1] : 0, avg = rate.length ? Math.round(rate.reduce((a, b) => a + b, 0) / rate.length) : 0;
   return `<div class="mut" style="margin-bottom:10px;font-size:12px">Server time (IST) <b class="mono">${esc((d.now || "").replace("T", " "))}</b> · page refreshed <b class="mono">${new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}</b> · live, every 3 s</div>
   <div class="row">${card("Oracle track", d.oracle)}${card("VSAM track", d.vsam, "ok")}</div>
   <div class="card"><h3>Rows per second <span class="ok">● live 3 s</span> <span class="mut" style="text-transform:none">committed rows of both tracks · last ${rate.length} samples (kept while the UI runs)</span></h3>${rate.length > 1 ? `<div class="mut" style="font-size:12px;margin-bottom:4px">now <b>${fmt(cur)}</b> rows/s · average <b>${fmt(avg)}</b> · peak <b>${fmt(Math.max(...rate))}</b></div><svg viewBox="0 0 1200 190" width="100%"><text x="4" y="34" font-size="10" style="fill:var(--mut)">${fmt(mx)}</text><text x="4" y="172" font-size="10" style="fill:var(--mut)">0</text><line x1="50" y1="170" x2="1180" y2="170" stroke="var(--line)"/><path d="${pts} L${X(rate.length - 1).toFixed(1)},170 L50,170Z" fill="var(--run)" opacity=".2"/><path d="${pts}" fill="none" stroke="var(--run)" stroke-width="2.5"/></svg>` : '<span class="mut">Collecting samples… the graph fills while this page is open (a point every 3 s).</span>'}</div>
   <div class="card"><h3>Recently completed <span class="mut" style="text-transform:none">the 10 newest loads of both tracks</span></h3>${T.length ? `<table><tr><th>Track</th><th>Table</th><th class="n">Rows</th><th class="n">Duration</th><th class="n">Rows / s</th></tr>${T.slice(0, 10).map(x => `<tr><td>${esc(x.track || "")}</td><td class="mono">${esc(x.table || x.name)}</td><td class="n">${fmt(x.rows)}</td><td class="n">${esc(x.dur || x.duration || "")}</td><td class="n">${fmt(x.rate)}</td></tr>`).join("")}</table>` : '<span class="mut">Nothing completed yet.</span>'}</div>
-  <div class="card"><h3>Active workers <span class="mut" style="text-transform:none">${W.length} running</span></h3>${W.length ? `<table><tr><th>Track</th><th>PID</th><th>Table / file</th><th class="n">Volume</th><th class="n">Rows</th><th class="n">Seconds</th><th class="n">Rows / s</th><th>Progress</th></tr>${W.map(w => `<tr><td>${esc(w.track || w.id || "")}</td><td class="mono">${esc(w.pid ?? "")}</td><td class="mono">${esc(w.table)}</td><td class="n">${esc(w.unit || "")}</td><td class="n">${fmt(w.rows)}</td><td class="n">${fmt(w.seconds)}</td><td class="n">${fmt(w.rate)}</td><td style="width:110px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div>`;
+  ${!isAdmin() ? "" : `<div class="card"><h3>Active workers <span class="mut" style="text-transform:none">${W.length} running</span></h3>${W.length ? `<table><tr><th>Track</th><th>PID</th><th>Table / file</th><th class="n">Volume</th><th class="n">Rows</th><th class="n">Seconds</th><th class="n">Rows / s</th><th>Progress</th></tr>${W.map(w => `<tr><td>${esc(w.track || w.id || "")}</td><td class="mono">${esc(w.pid ?? "")}</td><td class="mono">${esc(w.table)}</td><td class="n">${esc(w.unit || "")}</td><td class="n">${fmt(w.rows)}</td><td class="n">${fmt(w.seconds)}</td><td class="n">${fmt(w.rate)}</td><td style="width:110px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div>`}`;
 };
 
 V.promote = async () => {
@@ -693,7 +715,7 @@ function colTab() {
   return `<div class="card"><h3>Column lineage <span class="mut" style="text-transform:none">documented mapping read from the model scripts (data_models/lineage) · hover to highlight, click to focus</span></h3>
   <div class="toolbar"><input id="cl-q" placeholder="🔍 column name…" value="${esc(CLS.q)}" class="ts"><span class="tr"><select id="cl-t" style="min-width:300px"><option value="">— choose a table —</option>${tabs.map(t => `<option ${t === CLS.table ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
   <select id="cl-d"><option value="both" ${CLS.dir === "both" ? "selected" : ""}>upstream + downstream</option><option value="up" ${CLS.dir === "up" ? "selected" : ""}>upstream only (where it comes from)</option><option value="down" ${CLS.dir === "down" ? "selected" : ""}>downstream only (what it feeds)</option></select>
-  <input id="cl-s" data-suggest="schema" placeholder="Schema (for &lt;schema&gt; tables)" value="${esc(CLS.schema)}" style="width:210px"><button class="btn g" id="cl-chk" style="width:auto">Check against database</button><span id="cl-msg" class="mut"></span></span></div>
+  ${!isAdmin() ? "" : `<input id="cl-s" data-suggest="schema" placeholder="Schema (for &lt;schema&gt; tables)" value="${esc(CLS.schema)}" style="width:210px"><button class="btn g" id="cl-chk" style="width:auto">Check against database</button><span id="cl-msg" class="mut"></span>`}</span></div>
   <div id="cl-g"></div><div class="mut" style="font-size:12px;margin-top:8px">Colour: <span style="color:var(--run)">■</span> key · <span style="color:var(--s)">■</span> copied · <span style="color:var(--gb)">■</span> derived · <span style="color:var(--mut)">■</span> constant / audit · <span style="color:var(--b)">■</span> source column · <span style="color:var(--err)">■</span> not found in silver</div>${miss}</div>
   <div id="dm-info"></div><div class="card" id="cl-wrap"><h3>Mapping table</h3><div class="toolbar"><input data-filter="#cl-wrap" placeholder="🔍 filter rows…" class="ts"></div><div id="cl-map"></div></div>`;
 }
@@ -705,7 +727,7 @@ V.models = async () => {
     const box = $("#dm-info"); if (!box) return; if (!n) { box.innerHTML = ""; return; }
     if (n.kind === "model") { const m = n.model; box.innerHTML = `<div class="card"><h3>Model · ${esc(m.name)}</h3><table><tr><td class="mut">File</td><td class="mono">${esc(m.file)}</td></tr><tr><td class="mut">Reads</td><td class="mono">${esc(m.inputs.join(", ") || "—")}</td></tr><tr><td class="mut">Writes</td><td class="mono">${esc(m.outputs.join(", ") || "—")}</td></tr><tr><td class="mut">Depends on</td><td class="mono">${esc((m.depends_on || []).join(", ") || "—")}</td></tr><tr><td class="mut">Last run</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) + " <span class='mut'>" + esc(m.last.mode || "") + " · " + esc(m.last.at || "") + "</span>" + (m.last.message ? `<div class="mono mut">${esc(m.last.message)}</div>` : "") : '<span class="mut">never</span>'}</td></tr></table></div>`; return; }
     if (n.kind === "src") { box.innerHTML = `<div class="card"><h3>Source · ${esc(n.table)}</h3><span class="mut">Extracted from Oracle / VSAM, written to S3, then loaded into bronze.</span></div>`; return; }
-    const [s, t] = n.table.split("."); if (!t) { box.innerHTML = ""; return; }
+    const [s, t] = n.table.split("."); if (!t || !isAdmin()) { box.innerHTML = ""; return; }
     box.innerHTML = `<div class="card"><h3>${esc(n.table)} · ${esc(n.layer)}</h3><span class="mut">Loading columns…</span></div>`;
     try { const x = await api(`/api/tables/detail?layer=${n.layer}&schema=${encodeURIComponent(s)}&table=${encodeURIComponent(t)}`);
       box.innerHTML = `<div class="card"><h3>${esc(n.table)} <span class="mut" style="text-transform:none">columns in ${esc(n.layer)} · ${esc(n.sub)}</span> <button class="btn g" data-tocol style="float:right;margin-top:-4px">Show column lineage →</button></h3>${Array.isArray(x.columns) && x.columns.length ? `<table><tr><th>Column</th><th>Type</th><th>Null</th></tr>${x.columns.map(c => `<tr><td class="mono">${esc(c.name)}${(x.pk || []).includes(c.name) ? ' <span class="pill ok">PK</span>' : ""}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table>` : `<span class="mut">${esc((x.columns && x.columns.error) || "No columns found in this layer.")}</span>`}</div>`;
@@ -726,8 +748,8 @@ V.models = async () => {
     ? `<div class="card"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold backup → gold · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`
     : `<div class="row"><div class="card" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">tables → models → tables (run in silver)</span></h3><div id="dm-g"></div></div>
   <div class="card" id="md-wrap"><h3>Models</h3><div class="toolbar"><input data-filter="#md-wrap" placeholder="🔍 filter models…" class="ts"></div><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
-  <div style="margin-top:14px"><label class="f"><input type="checkbox" id="dm-deps"> --with-deps</label><label class="f"><input type="checkbox" id="dm-full"> --full</label><label class="f"><input type="checkbox" id="dm-dry" checked> --dry-run</label></div>
-  <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div></div><div id="dm-info"></div>`);
+  ${!isAdmin() ? "</div>" : `<div style="margin-top:14px"><label class="f"><input type="checkbox" id="dm-deps"> --with-deps</label><label class="f"><input type="checkbox" id="dm-full"> --full</label><label class="f"><input type="checkbox" id="dm-dry" checked> --dry-run</label></div>
+  <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div>`}</div><div id="dm-info"></div>`);
 };
 
 
@@ -845,6 +867,42 @@ V.settings = async () => {
 };
 
 
+/* ---- Users (admins) ---- */
+function formDialog(title, body, word, run) {
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<form class="card"><h3>${esc(title)}</h3>${body}<div class="err" data-msg style="min-height:18px;margin-top:10px;font-size:13px"></div><div style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn g" data-x>Cancel</button><button class="btn" data-go>${esc(word)}</button></div></form>`;
+  document.body.appendChild(m); m.querySelector("[data-x]").onclick = () => m.remove();
+  const go = m.querySelector("[data-go]");
+  m.querySelector("form").onsubmit = async e => { e.preventDefault(); go.disabled = true; try { await run(m); m.remove(); } catch (x) { m.querySelector("[data-msg]").textContent = x.message; } go.disabled = false; };
+  const first = m.querySelector("input,select"); if (first) first.focus();
+  return m;
+}
+const field = (label, html) => `<label style="display:block;font-size:12px;color:var(--mut);margin:12px 0 5px">${label}</label>${html}`;
+const tempField = min => field(`Temporary password (at least ${min} characters; the user must choose a new one at the first login)`, `<div style="display:flex;gap:8px"><input data-pw autocomplete="off" class="mono" style="flex:1"><button type="button" class="btn g" data-gen>Generate</button></div>`);
+function bindGen(m) { const g = () => { const A = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = crypto.getRandomValues(new Uint32Array(16)); m.querySelector("[data-pw]").value = [...b].map((x, i) => (i && i % 4 === 0 ? "-" : "") + A[x % A.length]).join(""); }; m.querySelector("[data-gen]").onclick = g; g(); }
+const passwordDialog = () => formDialog("Change password", field("Current password", '<input type="password" data-old autocomplete="current-password" style="width:100%">') + field(`New password (at least ${ME.min_password} characters)`, '<input type="password" data-new autocomplete="new-password" style="width:100%">') + field("Repeat the new password", '<input type="password" data-rep autocomplete="new-password" style="width:100%">'), "Change password", async m => {
+  const v = k => m.querySelector(`[data-${k}]`).value; if (v("new") !== v("rep")) throw new Error("The new passwords are not the same."); await post("/api/password", { old: v("old"), new: v("new") }); toast("Password changed"); });
+const UQ = { q: "" };
+V.users = async () => {
+  const d = await api("/api/users"), when = t => t ? new Date((t + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16) : "never";
+  const op = async (o, msg) => { await post("/api/users", o); toast(msg); render(); };
+  const gsel = cur => `<select data-g style="width:100%">${Object.entries(d.groups).map(([k, t]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${t}${k === "admin" ? " (full access)" : " (read-only pages)"}</option>`).join("")}</select>`;
+  setTimeout(() => {
+    $("#us-add").onclick = () => bindGen(formDialog("Add user", field("Username", '<input data-n autocomplete="off" autocapitalize="off" style="width:100%">') + field("Group", gsel("viewer")) + tempField(d.min_password), "Add user", m => { const n = m.querySelector("[data-n]").value.trim().toLowerCase(); return op({ op: "add", name: n, group: m.querySelector("[data-g]").value, password: m.querySelector("[data-pw]").value }, "Added " + n); }));
+    document.querySelectorAll("[data-uop]").forEach(b => b.onclick = () => {
+      const n = b.dataset.u, u = d.users.find(x => x.name === n), k = b.dataset.uop;
+      if (k === "group") formDialog("Change group of " + n, field("Group", gsel(u.group)), "Save", m => op({ op: k, name: n, group: m.querySelector("[data-g]").value }, "Saved " + n));
+      else if (k === "reset") bindGen(formDialog("Reset password of " + n, tempField(d.min_password), "Reset password", m => op({ op: k, name: n, password: m.querySelector("[data-pw]").value }, "Password reset for " + n)));
+      else formDialog({ disable: "Disable ", enable: "Enable ", delete: "Delete " }[k] + n + "?", `<p class="mut">${{ disable: "The user is logged out and cannot log in until you enable the account again.", enable: "The user can log in again with the same password.", delete: "The user is logged out and the account is removed. The audit log keeps its entries." }[k]}</p>`, { disable: "Disable", enable: "Enable", delete: "Delete" }[k], () => op({ op: k, name: n }, "Done: " + n));
+    });
+  }, 0);
+  const btn = (k, t, c) => n => `<button class="btn ${c || "g"}" style="padding:3px 10px" data-uop="${k}" data-u="${esc(n)}">${t}</button>`;
+  return `<div class="card" id="us-wrap"><h3>Users <span class="mut" style="text-transform:none">Admins use everything · Viewers only see status, numbers and the validate / reconcile reports</span></h3>
+  <div class="toolbar"><input data-filter="#us-wrap" placeholder="🔍 search users…" class="ts"><span class="tr"><button class="btn" id="us-add">+ Add user</button></span></div>
+  <table><tr><th>Username</th><th>Group</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr>${d.users.map(u => `<tr><td><b>${esc(u.name)}</b>${u.name === ME.user ? ' <span class="mut">(you)</span>' : ""}</td><td>${pill(d.groups[u.group], u.group === "admin" ? "err" : "run")}</td><td>${u.disabled ? pill("disabled", "warn") : u.must_change ? pill("temporary password", "") : pill("active", "ok")}</td><td class="mono">${when(u.last_login)}</td><td class="mono">${when(u.created)}</td>
+    <td><span style="display:inline-flex;gap:6px">${btn("group", "Group")(u.name)}${btn("reset", "Reset password")(u.name)}${u.disabled ? btn("enable", "Enable")(u.name) : btn("disable", "Disable")(u.name)}${btn("delete", "Delete", "d")(u.name)}</span></td></tr>`).join("")}</table></div>`;
+};
+
 /* ---- shell ---- */
 /* ---- generic filterable, sortable, paged table (search, filters, date range, page size, CSV export) ---- */
 const TS = {}; let DSM = null;
@@ -874,10 +932,10 @@ async function mountTable(el, cfg) {
   el.innerHTML = `<div class="toolbar"><input data-q placeholder="🔍 search…" value="${esc(S.q)}" class="ts"><span class="tr">${filt}
     ${meta.date ? `<span class="dr"><span class="mut">from</span><input type="date" data-from value="${esc(S.from)}"><span class="mut">to</span><input type="date" data-to value="${esc(S.to)}"></span>` : ""}
     <span class="dr"><select data-size>${[25, 50, 100, 200, 500].map(n => `<option ${n === S.size ? "selected" : ""}>${n}</option>`).join("")}</select>
-    <button class="btn g" data-clear>Clear</button><a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a></span></span></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
+    <button class="btn g" data-clear>Clear</button>${isAdmin() ? '<a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a>' : ""}</span></span></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
   const body = el.querySelector(".dt-body");
   const draw = async () => {
-    el.querySelector("[data-export]").href = "/api/export?" + qs({ ds: cfg.exportKey || cfg.ds, page: 0 });
+    if (isAdmin()) el.querySelector("[data-export]").href = "/api/export?" + qs({ ds: cfg.exportKey || cfg.ds, page: 0 });
     let d; try { d = await api(cfg.endpoint + "?" + qs({ ds: cfg.ds })); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
     if (d.error) { body.innerHTML = `<div class="err">⚠ ${esc(d.error)}</div>`; return; }
     if (cfg.extra) el.querySelector(".dt-extra").innerHTML = cfg.extra(d);
@@ -905,7 +963,8 @@ const segBtn = (items, cur, attr) => `<div style="display:inline-flex;gap:0">${i
 /* ---- Loads & Deltas ---- */
 let LD = { tab: "log", layer: "bronze", src: "load_log", by: "table", rej: "rejects", sel: null };
 V.loads = async () => {
-  const tabs = [["log", "Load log"], ["time", "Load time"], ["deltas", "Delta registry"], ["runs", "Runs"], ["rejects", "Rejects"]];
+  const tabs = [["log", "Load log"], ["time", "Load time"], ["deltas", "Delta registry"], ["runs", "Runs"], ["rejects", "Rejects"]].filter(t => isAdmin() || t[0] === "time");
+  if (!isAdmin()) { LD.tab = "time"; if (LD.by === "file") LD.by = "table"; }
   setTimeout(() => {
     document.querySelectorAll("[data-ldtab]").forEach(e => e.onclick = () => { LD.tab = e.dataset.ldtab; LD.sel = null; render(); });
     $("#ld-layer").onchange = e => { LD.layer = e.target.value; LD.sel = null; render(); };
@@ -936,10 +995,10 @@ V.loads = async () => {
     }
   }, 0);
   const sub = LD.tab === "log" ? segBtn([["load_log", "Files (load logs)"], ["attempts", "All attempts (history)"]], LD.src, "data-src")
-    : LD.tab === "time" ? `<span class="mut">Group by</span>${segBtn([["file", "File"], ["table", "Table"], ["schema", "Schema"]], LD.by, "data-by")}`
+    : LD.tab === "time" ? `<span class="mut">Group by</span>${segBtn([["file", "File"], ["table", "Table"], ["schema", "Schema"]].filter(x => isAdmin() || x[0] !== "file"), LD.by, "data-by")}`
     : LD.tab === "rejects" ? segBtn([["rejects", "Rejected rows"], ["reject_summary", "Summary by reason"]], LD.rej, "data-rej") + ' <button class="btn" id="rej-go" disabled>↻ Reload rejected rows</button>' : "";
-  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === LD.tab ? "on" : ""}" data-ldtab="${k}">${t}</div>`).join("")}</div>
-  <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut" style="font-size:12px">Logs live in each layer's own database. Rejected rows are listed without their row values.</span><span class="tr">${layerSel("ld-layer", LD.layer)}${sub}</span></div>
+  return `${isAdmin() ? `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === LD.tab ? "on" : ""}" data-ldtab="${k}">${t}</div>`).join("")}</div>` : ""}
+  <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut" style="font-size:12px">${isAdmin() ? "Logs live in each layer's own database. Rejected rows are listed without their row values." : "How long the loads took, per table or schema."}</span><span class="tr">${layerSel("ld-layer", LD.layer)}${sub}</span></div>
   ${LD.tab === "deltas" ? '<div class="card" id="ld-gaps"><span class="mut">Checking sequences…</span></div>' : ""}
   <div class="card"><div id="ld-table"></div></div><div id="ld-detail"></div>`;
 };
@@ -947,7 +1006,7 @@ V.loads = async () => {
 /* ---- Data Overview ---- */
 let OVS = { tab: "tables", ctl: "promote_log", layer: "bronze", q: "", schema: "", presence: "", sort: "name", page: 0, size: 50, sel: null }, OVD = null;
 V.data = async () => {
-  const tabs = [["tables", "Tables in all layers"], ["ctl", "Control tables"]];
+  const tabs = [["tables", "Tables in all layers"], ["ctl", "Control tables"]].filter(t => isAdmin() || t[0] === "tables");
   let tableHtml = "";
   if (OVS.tab === "tables") {
     if (!OVD) OVD = await api("/api/overview_tables");
@@ -960,7 +1019,7 @@ V.data = async () => {
     <div class="toolbar"><input id="ov-q" placeholder="🔍 search schema.table…" value="${esc(OVS.q)}" class="ts"><span class="tr"><select id="ov-s"><option value="">schema: any</option>${schemas.map(s => `<option ${s === OVS.schema ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
     <select id="ov-p"><option value="">presence: any</option><option value="all" ${OVS.presence === "all" ? "selected" : ""}>in all layers</option><option value="any_missing" ${OVS.presence === "any_missing" ? "selected" : ""}>missing somewhere</option>${L.map(l => `<option value="${l}" ${OVS.presence === l ? "selected" : ""}>missing in ${l}</option>`).join("")}</select>
     <select id="ov-o"><option value="name">sort: name</option><option value="rows" ${OVS.sort === "rows" ? "selected" : ""}>sort: bronze rows</option><option value="size" ${OVS.sort === "size" ? "selected" : ""}>sort: bronze size</option></select><button class="btn g" id="ov-r">↻ Refresh</button></span></div>
-    <table><tr><th>Table</th>${L.map(l => `<th style="color:var(${LCOL[l]})">${esc(l)}</th>`).join("")}</tr>${pages.map(t => `<tr class="click" data-t="${esc(t.schema)}.${esc(t.table)}"><td class="mono">${esc(t.schema)}.${esc(t.table)}${t.kind === "p" ? ' <span class="pill">partitioned</span>' : ""}</td>${L.map(l => `<td>${cellL(t, l)}</td>`).join("")}</tr>`).join("") || '<tr><td class="mut">No tables match.</td></tr>'}</table>
+    <table><tr><th>Table</th>${L.map(l => `<th style="color:var(${LCOL[l]})">${esc(l)}</th>`).join("")}</tr>${pages.map(t => `<tr class="${isAdmin() ? "click" : ""}" data-t="${esc(t.schema)}.${esc(t.table)}"><td class="mono">${esc(t.schema)}.${esc(t.table)}${t.kind === "p" ? ' <span class="pill">partitioned</span>' : ""}</td>${L.map(l => `<td>${cellL(t, l)}</td>`).join("")}</tr>`).join("") || '<tr><td class="mut">No tables match.</td></tr>'}</table>
     <div class="pager"><span class="mut">${rows.length} table(s) · page ${OVS.page + 1}</span><button class="btn g" id="ov-prev" ${OVS.page ? "" : "disabled"}>‹ Prev</button><button class="btn g" id="ov-next" ${(OVS.page + 1) * OVS.size < rows.length ? "" : "disabled"}>Next ›</button></div>`;
   } else {
     const m = (await dsMeta()).ctl;
@@ -973,7 +1032,7 @@ V.data = async () => {
     const re = () => render(), set = (k, v) => { OVS[k] = v; OVS.page = 0; re(); };
     $("#ov-q").onchange = e => set("q", e.target.value); $("#ov-s").onchange = e => set("schema", e.target.value); $("#ov-p").onchange = e => set("presence", e.target.value); $("#ov-o").onchange = e => set("sort", e.target.value);
     $("#ov-r").onclick = () => { OVD = null; re(); }; $("#ov-prev").onclick = () => { OVS.page--; re(); }; $("#ov-next").onclick = () => { OVS.page++; re(); };
-    document.querySelectorAll("[data-t]").forEach(r => r.onclick = async () => {
+    if (isAdmin()) document.querySelectorAll("[data-t]").forEach(r => r.onclick = async () => {
       const [s, t] = r.dataset.t.split("."); OVS.sel = r.dataset.t;
       const L = OVD.layers, ly = L.find(l => (OVD.tables.find(x => x.schema === s && x.table === t) || {})[l]) || "bronze";
       const det = await api(`/api/tables/detail?layer=${ly}&schema=${s}&table=${t}`);
@@ -982,7 +1041,7 @@ V.data = async () => {
       document.querySelectorAll("[data-cnt]").forEach(b => b.onclick = async () => { const o = $("#cnt-" + b.dataset.cnt); o.textContent = "counting…"; try { const c = await api(`/api/count?layer=${b.dataset.cnt}&schema=${s}&table=${t}`); o.textContent = c.error ? c.error : `${fmt(c.count)} rows (${c.seconds}s)`; } catch (e) { o.textContent = e.message; } });
     });
   }, 0);
-  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === OVS.tab ? "on" : ""}" data-ovtab="${k}">${t}</div>`).join("")}</div><div class="card">${tableHtml}</div><div id="ov-detail"></div>`;
+  return `${isAdmin() ? `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === OVS.tab ? "on" : ""}" data-ovtab="${k}">${t}</div>`).join("")}</div>` : ""}<div class="card">${tableHtml}</div><div id="ov-detail"></div>`;
 };
 
 /* live text filter for plain tables: <input data-filter="#wrapper"> hides rows of the tables inside #wrapper that do not contain the text (kept across refreshes) */
@@ -1084,9 +1143,39 @@ $("#theme").onclick = () => applyTheme(document.documentElement.dataset.theme ==
 window.addEventListener("hashchange", () => { document.body.classList.remove("navopen"); render(); });
 if (localStorage.getItem("sweep-mini") === "1") document.body.classList.add("mini");
 $("#burger").onclick = () => { if (matchMedia("(max-width:800px)").matches) document.body.classList.toggle("navopen"); else localStorage.setItem("sweep-mini", document.body.classList.toggle("mini") ? "1" : "0"); };
+/* ---- login page (also: choose a new password after the first login with a temporary one) ---- */
+function loginPage(change) {
+  const msg = sessionStorage.getItem("sweep-msg") || ""; sessionStorage.removeItem("sweep-msg");
+  const inp = (id, label, type, ac) => `<label for="${id}">${label}</label><input id="${id}" type="${type}" autocomplete="${ac}" ${type === "text" ? 'autocapitalize="off" spellcheck="false"' : ""}>`;
+  document.body.innerHTML = `<div id="login"><form class="card"><div class="logo">DCC <span class="d">|</span> FDICSWEEP</div><p class="mut" style="text-align:center">${change ? "Choose a new password to continue" : "Log in to continue"}</p>
+    ${change ? inp("lg-o", "Temporary password", "password", "current-password") + inp("lg-n", `New password (at least ${ME.min_password} characters)`, "password", "new-password") + inp("lg-r", "Repeat the new password", "password", "new-password") : inp("lg-u", "Username", "text", "username") + inp("lg-p", "Password", "password", "current-password")}
+    <button class="btn" id="lg-go">${change ? "Save password" : "Log in"}</button><div class="msg err" id="lg-m" role="alert">${esc(msg)}</div>
+    ${location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname) ? "" : '<p class="mut" style="font-size:12px;margin-top:6px">⚠ This connection is not encrypted (http).</p>'}</form></div>`;
+  const go = $("#lg-go"), say = t => { $("#lg-m").textContent = t; };
+  $("#login form").onsubmit = async e => {
+    e.preventDefault(); say(""); go.disabled = true;
+    try {
+      if (!change) await post("/api/login", { user: $("#lg-u").value, password: $("#lg-p").value });
+      else { if ($("#lg-n").value !== $("#lg-r").value) throw new Error("The new passwords are not the same."); await post("/api/password", { old: $("#lg-o").value, new: $("#lg-n").value }); }
+      location.reload();
+    } catch (x) { say(x.message); go.disabled = false; }
+  };
+  $("#login input").focus();
+}
 (async () => {
-  try { ME = await api("/api/me"); $("#who").innerHTML = `<b>${esc(ME.user)}</b><br><span class="pill ${ME.role === "admin" ? "err" : ME.role === "operator" ? "warn" : ""}">${esc(ME.role)}</span>`; $("#hdr").innerHTML = (ME.demo ? pill("DEMO DATA", "warn") + " " : "") + '<span class="mut" style="font-size:12px">Times in IST</span>'; }
-  catch (e) { $("#who").textContent = "not signed in"; }
+  try { ME = await api("/api/me"); } catch (e) {
+    if (e.status === 401) return loginPage(false);
+    $("#view").innerHTML = `<div class="card err">⚠ ${esc(e.message || "The server does not answer")}</div>`; return;
+  }
+  if (ME.must_change) return loginPage(true);
+  if (!isAdmin()) NAV = VIEWER_NAV;
+  $("#who").innerHTML = `<span class="wt"><b>${esc(ME.user)}</b><br><span class="pill ${isAdmin() ? "err" : "run"}">${esc(ME.group)}</span></span><div class="wb">${ME.auth ? '<button class="btn g wt" id="me-pw" title="Change your password">Password</button><button class="btn g" id="me-out" title="Log out">⏻<span class="wt"> Log out</span></button>'
+    : `<button class="btn g wt" id="me-pre" title="Demo only: see the pages of the other group">Preview as ${isAdmin() ? "Viewer" : "Admin"}</button>`}</div>`;
+  if ($("#me-out")) $("#me-out").onclick = async () => { try { await post("/api/logout"); } catch (e) { /* the page asks again */ } sessionStorage.removeItem("sweep-msg"); location.hash = ""; location.reload(); };
+  if ($("#me-pw")) $("#me-pw").onclick = passwordDialog;
+  if ($("#me-pre")) $("#me-pre").onclick = () => { document.cookie = "sweep_demo_role=" + (isAdmin() ? "viewer" : "admin") + "; path=/; samesite=strict"; location.hash = ""; location.reload(); };
+  $("#hdr").innerHTML = (ME.demo ? pill("DEMO DATA", "warn") + " " : "") + '<span class="mut" style="font-size:12px">Times in IST</span>';
+  if (ME.auth) setInterval(() => { api("/api/me").catch(() => { /* 401 reloads the page: login */ }); }, 60000);
   render();
 })();
 '''
@@ -1831,7 +1920,10 @@ _DEMO_FILES = [("report", "oracle", "", "validate_silver_20261215.xlsx", 48211, 
                ("pre", "oracle", "gold", "bss01105_ddl.sql", 160110, "text"), ("post", "oracle", "silver", "bss01104_post_load.sql", 90412, "text"),
                ("post", "oracle", "silver", "bcs_post_load.sql", 33001, "text"), ("fe", "oracle", "", "FE1_create_program_bank_capacity.sql", 2210, "text"),
                ("in-oracle", "oracle", "", "oracle_master_ddl.sql", 48211000, "text"), ("in-vsam", "vsam", "", "vsam_master_mapping.xlsx", 88120, "sheet"),
-               ("in-vsam", "vsam", "", "copybooks/ACCTMAST.txt", 4210, "text"), ("model", "", "", "DM01_cusip.py", 31200, "text"), ("model", "", "", "DM02_bank.py", 28800, "text")]
+               ("in-vsam", "vsam", "", "copybooks/ACCTMAST.txt", 4210, "text"), ("model", "", "", "DM01_cusip.py", 31200, "text"), ("model", "", "", "DM02_bank.py", 28800, "text"),
+               ("report", "oracle", "", "sweepb_oracle_08_validate_report_20261214_181502.xlsx", 96120, "sheet"), ("report", "vsam", "", "sweepb_vsam_08_validate_report_20261214_190011.xlsx", 71230, "sheet"),
+               ("report", "oracle", "", "sweepgb_layers_reconcile_silver_to_gold_backup_20261214_201530.xlsx", 38804, "sheet"),
+               ("report", "oracle", "", "sweepb_oracle_03_type_gate_report_20261213_140205.xlsx", 210333, "sheet")]
 
 
 def _demo_file_rows():
@@ -2764,7 +2856,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.24
+    txt = """[+] Framework Version ------- SWEEP v8.25
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -3303,9 +3395,9 @@ def demo_reports():
 
 
 # =====================================================================================================================
-# HTTP server (standard library). No login: whoever can reach the port can use the UI (the host's network controls that).
+# HTTP server (standard library)
 # =====================================================================================================================
-STATE = {"demo": False}
+STATE = {"demo": False, "auth": True, "port": 8000, "tls": False}
 MAX_BODY = 64 * 1024
 AUDIT = ROOT / "logs" / "ui_audit.jsonl"
 
@@ -3320,7 +3412,7 @@ def audit(who, event, **kw):
     try:
         AUDIT.parent.mkdir(parents=True, exist_ok=True)
         with open(AUDIT, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"ts": datetime.now().isoformat(timespec="seconds"), "client": who, "event": event, **kw}) + "\n")
+            f.write(json.dumps({"ts": datetime.now().isoformat(timespec="seconds"), "client": str(who), "user": getattr(who, "user", ""), "event": event, **kw}) + "\n")
     except OSError:
         pass
 
@@ -3349,8 +3441,10 @@ def _api_get(path, q, who):
     one = lambda k, d="": q.get(k, d)  # noqa: E731
     if path == "/api/spec":
         return FLAG_SPEC
+    if path == "/api/users":
+        return users_view()
     if path == "/api/me":
-        return {"user": who, "role": "admin", "demo": STATE["demo"], "gold_phrase": GOLD_PHRASE}
+        return {**me(who), "gold_phrase": GOLD_PHRASE}
     simple = {"/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix",
               "/api/fe": "fe", "/api/models": "models", "/api/reports": "reports", "/api/settings": "settings"}
     if path in simple:
@@ -3393,6 +3487,8 @@ def _api_get(path, q, who):
 
 
 def api_post(path, body, who):
+    if path == "/api/users":
+        return users_change(body, who)
     if path == "/api/preflight":
         audit(who, "preflight")
         return demo_check() if STATE["demo"] else run_check()
@@ -3443,6 +3539,360 @@ def api_post(path, body, who):
     return None
 
 
+# =====================================================================================================================
+# Users, login and groups. env/ui_users.json (mode 600, ignored by git, not in the package) holds salted password hashes; sessions live in memory,
+# so a restart logs everybody out. The file is read again whenever it changes, so --add-admin works while the UI runs.
+# =====================================================================================================================
+USERS_FILE = ROOT / "env" / "ui_users.json"
+GROUPS = {"admin": "Admins", "viewer": "Viewers"}
+HASH_ROUNDS = 600_000
+IDLE_SECONDS, SESSION_SECONDS, SESSIONS_PER_USER = 30 * 60, 12 * 3600, 10
+MAX_FAILS, MAX_FAILS_IP, LOCK_SECONDS = 5, 30, 15 * 60
+MIN_PASSWORD = 12
+_USER_NAME = re.compile(r"^[a-z0-9][a-z0-9._@-]{1,63}$")
+SESSIONS, SESSION_LOCK = {}, threading.Lock()
+FAILS, FAIL_LOCK = {}, threading.Lock()
+USERS_LOCK, HASH_SLOTS = threading.RLock(), threading.BoundedSemaphore(4)
+_USERS_CACHE = {"key": None, "users": {}}
+_DEMO_USERS = {}
+
+
+class Who(str):
+    """The client address (what the audit log always had) plus the logged-in user."""
+    user, role, must_change = "", "", False
+
+
+def _who(ip, user="", role="", must_change=False):
+    w = Who(ip)
+    w.user, w.role, w.must_change = user, role, must_change
+    return w
+
+
+def me(who):
+    return {"user": who.user, "role": who.role, "group": GROUPS.get(who.role, ""), "must_change": who.must_change, "demo": STATE["demo"], "auth": STATE["auth"],
+            "min_password": MIN_PASSWORD}
+
+
+def _hash(password, salt, rounds):
+    with HASH_SLOTS:                       # a flood of logins cannot take every CPU
+        return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), rounds).hex()
+
+
+def _password_entry(password, must_change):
+    salt = secrets.token_hex(16)
+    return {"salt": salt, "rounds": HASH_ROUNDS, "hash": _hash(password, salt, HASH_ROUNDS), "must_change": bool(must_change), "epoch": secrets.token_hex(8)}
+
+
+def _password_ok(u, password):
+    """Same work for an unknown user, so the answer time does not tell which names exist."""
+    e = u or {"salt": "00" * 16, "rounds": HASH_ROUNDS, "hash": "0" * 64}
+    return hmac.compare_digest(_hash(password, e["salt"], e["rounds"]), e["hash"]) and u is not None
+
+
+def _check_new_password(name, password):
+    if not isinstance(password, str) or not MIN_PASSWORD <= len(password) <= 200:
+        raise ValueError(f"the password needs {MIN_PASSWORD} to 200 characters")
+    if name in password.lower() or len(set(password)) < 5:
+        raise ValueError("choose a password that is harder to guess (not the username, not a repeated character)")
+
+
+def _demo_users():
+    if not _DEMO_USERS:
+        now = time.time()
+        for n, g, off, last in (("admin", "admin", False, 300), ("dba.lead", "admin", False, 7200), ("client.one", "viewer", False, 86000), ("client.two", "viewer", False, None), ("former.team", "viewer", True, 2600000)):
+            _DEMO_USERS[n] = {"group": g, "disabled": off, "created": now - 3000000, "last_login": now - last if last else None, "must_change": last is None}
+    return _DEMO_USERS
+
+
+def load_users():
+    """{name: entry}. No file = no users yet. A damaged file is an error (nobody gets in, nothing is overwritten)."""
+    if not STATE["auth"]:
+        return _demo_users()
+    with USERS_LOCK:
+        try:
+            st = USERS_FILE.stat()
+        except FileNotFoundError:
+            _USERS_CACHE.update(key=None, users={})
+            return {}
+        key = (str(USERS_FILE), st.st_mtime_ns, st.st_size, st.st_ino)
+        if key != _USERS_CACHE["key"]:
+            users = json.loads(USERS_FILE.read_text(encoding="utf-8"))["users"]
+            if not all(isinstance(u, dict) and u.get("group") in GROUPS and u.get("hash") and u.get("salt") and u.get("epoch") for u in users.values()):
+                raise ValueError(f"{USERS_FILE} is damaged")
+            _USERS_CACHE.update(key=key, users=users)
+        return _USERS_CACHE["users"]
+
+
+@contextlib.contextmanager
+def edit_users():
+    """Read, change and atomically write the users under a lock (also against another process, e.g. --add-admin)."""
+    with USERS_LOCK:
+        if not STATE["auth"]:
+            yield _demo_users()
+            return
+        USERS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(USERS_FILE.with_suffix(".lock"), "w", encoding="utf-8") as lock:
+            try:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            except ImportError:            # not on Windows (demo machines)
+                pass
+            users = json.loads(json.dumps(load_users()))
+            yield users
+            tmp = USERS_FILE.with_name(f"{USERS_FILE.name}.{os.getpid()}.tmp")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump({"version": 1, "users": users}, f, indent=1)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, USERS_FILE)
+            finally:
+                tmp.unlink(missing_ok=True)
+
+
+def users_view():
+    try:
+        users = load_users()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise HttpError(500, "the user file cannot be read; see the UI output on the server")
+    return {"users": [{"name": n, "group": u["group"], "disabled": bool(u.get("disabled")), "must_change": bool(u.get("must_change")), "created": u.get("created"),
+                       "last_login": u.get("last_login")} for n, u in sorted(users.items())], "groups": GROUPS, "min_password": MIN_PASSWORD}
+
+
+def users_change(body, who):
+    """Admins only: add, group, reset (password), disable, enable, delete. The last active admin always stays."""
+    op, name, group, password = body.get("op"), str(body.get("name") or "").strip().lower(), body.get("group"), body.get("password")
+    if op not in ("add", "group", "reset", "disable", "enable", "delete"):
+        raise HttpError(400, "unknown operation")
+    if not _USER_NAME.match(name):
+        raise HttpError(400, "username: 2 to 64 of a-z 0-9 . _ @ - (starts with a letter or digit)")
+    if op in ("add", "group") and group not in GROUPS:
+        raise HttpError(400, "group: admin or viewer")
+    entry = {}
+    if op in ("add", "reset"):
+        try:
+            _check_new_password(name, password)
+        except ValueError as e:
+            raise HttpError(400, str(e))
+        entry = _password_entry(password, True) if STATE["auth"] else {"must_change": True}
+    with edit_users() as users:
+        if (name in users) == (op == "add"):
+            raise HttpError(409 if op == "add" else 404, "this username already exists" if op == "add" else "no such user")
+        if op == "add":
+            users[name] = {"group": group, "disabled": False, "created": time.time(), "last_login": None, **entry}
+        elif op == "delete":
+            del users[name]
+        elif op == "group":
+            users[name]["group"] = group
+        elif op == "reset":
+            users[name].update(entry)
+        else:
+            users[name]["disabled"] = op == "disable"
+        if not any(u["group"] == "admin" and not u.get("disabled") for u in users.values()):
+            if not STATE["auth"]:
+                _DEMO_USERS.clear()        # the demo list is changed in place: start again
+            raise HttpError(409, "this is the last active admin: add another one first")
+    if op in ("disable", "delete", "group", "reset"):
+        drop_sessions(name)
+    if op in ("reset", "enable"):
+        with FAIL_LOCK:
+            for k in [k for k in FAILS if k.startswith(f"user:{name}:")]:
+                del FAILS[k]
+    audit(who, "user " + op, target=name, **({"group": group} if op in ("add", "group") else {}))
+    return {"ok": True}
+
+
+def add_admin(name):
+    """--add-admin NAME: the first admin, or a way back in (an existing user gets a new password, the admin group and is enabled)."""
+    name = name.strip().lower()
+    if not _USER_NAME.match(name):
+        print("username: 2 to 64 of a-z 0-9 . _ @ - (starts with a letter or digit)")
+        return 1
+    p = getpass.getpass(f"Password for {name} (at least {MIN_PASSWORD} characters): ")
+    if p != getpass.getpass("Repeat the password: "):
+        print("The passwords are not the same. Nothing was changed.")
+        return 1
+    try:
+        _check_new_password(name, p)
+        with edit_users() as users:
+            old = users.get(name, {})
+            users[name] = {"created": time.time(), "last_login": None, **old, "group": "admin", "disabled": False, **_password_entry(p, False)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        print(f"Nothing was changed: {e}")
+        return 1
+    audit(_who("terminal"), "user add-admin", target=name)
+    print(f"{'Updated' if old else 'Created'} admin {name}. Users are stored in {USERS_FILE}")
+    return 0
+
+
+def _blocked(keys, now):
+    """Seconds until the next try, 0 = free."""
+    wait = 0
+    for k, limit in keys:
+        n, since = FAILS.get(k, (0, now))
+        if n >= limit and now - since < LOCK_SECONDS:
+            wait = max(wait, int(LOCK_SECONDS - (now - since)) + 1)
+    return wait
+
+
+def check_password(name, password, who):
+    """The user entry when the password is right; counts the try BEFORE the slow hash, so parallel guesses do not get more tries."""
+    users = load_users()
+    u = users.get(name)
+    # the key holds the password's epoch: a new password (also from --add-admin in a terminal) starts without a lock
+    now, keys = time.time(), ((f"user:{name[:64]}:{u['epoch'] if u else ''}", MAX_FAILS), ("ip:" + str(who), MAX_FAILS_IP))
+    with FAIL_LOCK:
+        for k in [k for k, (_, since) in FAILS.items() if now - since >= LOCK_SECONDS]:
+            del FAILS[k]
+        wait = _blocked(keys, now)
+        if not wait:
+            for k, _ in keys:
+                n = FAILS.get(k, (0, now))[0]
+                FAILS[k] = (n + 1, now)
+    known = name if u else "(unknown)"       # people type passwords into the name field: never log what is not a username
+    if wait:
+        audit(who, "login locked", target=known)
+        raise HttpError(429, f"Too many wrong passwords. Try again in {max(1, round(wait / 60))} minute(s).")
+    if not _password_ok(u, password) or u.get("disabled"):
+        audit(who, "login failed", target=known)
+        raise HttpError(401, "Wrong username or password.")
+    with FAIL_LOCK:
+        FAILS.pop(keys[0][0], None)
+        n, since = FAILS.get(keys[1][0], (0, now))
+        if n > 1:
+            FAILS[keys[1][0]] = (n - 1, since)
+        else:
+            FAILS.pop(keys[1][0], None)
+    return u
+
+
+def new_session(name, u):
+    token, now = secrets.token_urlsafe(32), time.time()
+    with SESSION_LOCK:
+        for k in [k for k, x in SESSIONS.items() if now - x["last"] > IDLE_SECONDS or now - x["start"] > SESSION_SECONDS]:
+            del SESSIONS[k]
+        mine = sorted((k for k, x in SESSIONS.items() if x["user"] == name), key=lambda k: SESSIONS[k]["last"])
+        for k in mine[:max(0, len(mine) - SESSIONS_PER_USER + 1)]:
+            del SESSIONS[k]
+        SESSIONS[hashlib.sha256(token.encode()).hexdigest()] = {"user": name, "epoch": u["epoch"], "start": now, "last": now}
+    return token
+
+
+def drop_sessions(name):
+    with SESSION_LOCK:
+        for k in [k for k, x in SESSIONS.items() if x["user"] == name]:
+            del SESSIONS[k]
+
+
+def session_user(token, active):
+    """(name, entry) of a valid session or None. Only a request marked `active` (the person used mouse or keyboard) restarts the idle time."""
+    if not token:
+        return None
+    key, now = hashlib.sha256(token.encode()).hexdigest(), time.time()
+    with SESSION_LOCK:
+        x = SESSIONS.get(key)
+        if not x:
+            return None
+        if now - x["last"] > IDLE_SECONDS or now - x["start"] > SESSION_SECONDS:
+            del SESSIONS[key]
+            return None
+        name, epoch = x["user"], x["epoch"]
+    u = load_users().get(name)
+    if not u or u.get("disabled") or u["epoch"] != epoch:
+        with SESSION_LOCK:
+            SESSIONS.pop(key, None)
+        return None
+    if active:
+        x["last"] = now
+    return name, u
+
+
+# ---------------------------------------------------------------- what Viewers may read: this list and nothing else (a new route stays closed until it is added here)
+NA = "not available right now"
+_VIEWER_REPORT = re.compile(r"^(?:.*_)?(?:(?:oracle|vsam)_08_validate_report|layers_reconcile_[a-z_]+|validate_(?:bronze|silver|gold_backup|gold))_[0-9_]+\.xlsx$", re.I)
+_pick = lambda d, *keys: {k: d.get(k) for k in keys if k in d}      # noqa: E731
+
+
+def _v_overview(q, who):
+    d = api_get("/api/overview", {}, who)
+    lay = [{**_pick(x, "name", "tables", "rows"), "last_promote": _pick(x["last_promote"], "status", "at") if x.get("last_promote") else None, **({"error": NA} if x.get("error") else {})} for x in d["layers"]]
+    k = d.get("kpi") or {}
+    return {"layers": lay, "jobs": [_pick(j, "name", "started_at", "runtime", "status") for j in d["jobs"]], "failed": [{"t": f["t"], "m": ""} for f in d["failed"]],
+            "kpi": {"error": NA} if k.get("error") else _pick(k, "ok_tables", "failed_tables", "manifest_tables", "rows", "rejected", "bytes")}
+
+
+def _v_monitor(q, who):
+    d = api_get("/api/monitor", {}, who)
+    tr = lambda x: {"error": NA} if x.get("error") else _pick(x, "pct", "done", "total", "status", "rows_loaded", "speed", "runtime", "alive", "gb_loaded", "gb_planned", "eta")      # noqa: E731
+    return {"oracle": tr(d["oracle"]), "vsam": tr(d["vsam"]), "top": [_pick(x, "track", "table", "rows", "dur", "rate") for x in d["top"]] if isinstance(d["top"], list) else [],
+            "rate": d["rate"], "now": d["now"], "workers": []}
+
+
+def _v_overview_tables(q, who):
+    d = api_get("/api/overview_tables", {}, who)
+    return {"layers": d["layers"], "tables": d["tables"], "errors": {k: NA for k in d.get("errors") or {}}, "note": "Row counts are estimates from the database statistics."}
+
+
+def _v_loadtime(q, who):
+    p = _pick(q, "layer", "by", "f_track", "f_schema", "f_table", "f_status", "from", "to", "sort", "dir", "page", "size")
+    if p.get("by", "table") not in ("table", "schema"):                 # by file would list the S3 paths
+        raise HttpError(403, "not available for Viewers")
+    if q.get("q"):                                                      # the normal search also looks into paths and messages
+        p["f_table"] = q["q"]
+    return api_get("/api/loadtime", p, who)
+
+
+def _v_datasets(q, who):
+    m = api_get("/api/datasets", {}, who)["datasets"]["load_log"]
+    return {"datasets": {"load_log": {**_pick(m, "title", "date"), "cols": [], "filters": [f for f in m["filters"] if f["k"] in ("track", "schema", "table", "status")]}}, "ctl": []}
+
+
+def _v_models(q, who):
+    d = api_get("/api/models", {}, who)
+    return {"models": [{**_pick(m, "file", "name", "inputs", "outputs", "depends_on"), "last": _pick(m["last"], "status", "at", "mode") if m.get("last") else None} for m in d["models"]],
+            "runs_error": NA if d.get("runs_error") else None}
+
+
+def _v_lineage(q, who):
+    return {**_pick(api_get("/api/lineage", {}, who), "models", "missing"), "problems": []}
+
+
+def viewer_report(fid):
+    """Is this file id a validate / reconcile report? (type gate and load reports can contain values of the data files)"""
+    if STATE["demo"]:
+        return any(f["id"] == fid and f["group"] == "report" and _VIEWER_REPORT.match(f["name"]) for f in _demo_file_rows())
+    p = file_path(fid) if str(fid).startswith("rep-") else None
+    return p is not None and bool(_VIEWER_REPORT.match(p.name)) and bool(_VIEWER_REPORT.match(str(fid).replace("\\", "/").split(":", 1)[1].split("/")[-1]))
+
+
+def _v_files(q, who):
+    rows = [r for r in (_demo_file_rows() if STATE["demo"] else _scan_files()) if r["group"] == "report" and _VIEWER_REPORT.match(r["name"].split("/")[-1])]
+    return _files_filter(rows, {**_pick(q, "track", "q", "page", "size"), "group": "report"})
+
+
+def _v_sheet(q, who):
+    if not viewer_report(q.get("id", "")):
+        raise HttpError(403, "not available for Viewers")
+    return api_get("/api/sheet", q, who)
+
+
+VIEWER_GET = {"/api/me": lambda q, who: me(who), "/api/overview": _v_overview, "/api/monitor": _v_monitor, "/api/overview_tables": _v_overview_tables, "/api/loadtime": _v_loadtime,
+              "/api/datasets": _v_datasets, "/api/models": _v_models, "/api/lineage": _v_lineage, "/api/files": _v_files, "/api/sheet": _v_sheet}
+
+
+def viewer_get(path, q, who):
+    fn = VIEWER_GET.get(path)
+    if fn is None:
+        raise HttpError(403, "not available for Viewers")
+    try:
+        d = fn(q, who)
+    except (KeyError, TypeError) as e:     # the page could not be read (it returned an error instead of its data)
+        sys.stderr.write(f"viewer {path}: {e!r}\n")
+        return {"error": NA}
+    return {**d, "error": NA} if d.get("error") else d                 # error texts can name hosts, files or values
+
+
 ASSETS = {"/": (INDEX_HTML, "text/html; charset=utf-8"), "/index.html": (INDEX_HTML, "text/html; charset=utf-8"),
           "/static/style.css": (STYLE_CSS, "text/css; charset=utf-8"), "/static/app.js": (APP_JS, "application/javascript; charset=utf-8")}
 
@@ -3450,6 +3900,7 @@ ASSETS = {"/": (INDEX_HTML, "text/html; charset=utf-8"), "/index.html": (INDEX_H
 class Handler(BaseHTTPRequestHandler):
     server_version = "SweepUI"
     protocol_version = "HTTP/1.1"
+    timeout = 300                          # a silent connection does not keep its thread for ever
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
@@ -3468,8 +3919,79 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def _json(self, status, obj):
-        self._send(status, json.dumps(obj, default=str).encode("utf-8"))
+    def _json(self, status, obj, extra=None):
+        self._send(status, json.dumps(obj, default=str).encode("utf-8"), extra=extra)
+
+    def _cookies(self):
+        try:
+            return {k: m.value for k, m in SimpleCookie(self.headers.get("Cookie") or "").items()}
+        except CookieError:
+            return {}
+
+    def _set_cookie(self, token):
+        """Not readable by scripts, never sent by another site; https only when the UI runs with a certificate."""
+        return {"Set-Cookie": f"sweep_ui_{STATE['port']}={token}; Path=/; HttpOnly; SameSite=Strict" + ("; Secure" if STATE["tls"] else "") + ("" if token else "; Max-Age=0")}
+
+    def _login_state(self):
+        """Who is asking. No valid session: role '' (only /api/login and /api/me answer)."""
+        ip, c = self.client_address[0], self._cookies()
+        if not STATE["auth"]:              # --demo: no login; the Preview button chooses the group
+            role = "viewer" if c.get("sweep_demo_role") == "viewer" else "admin"
+            return _who(ip, "demo", role)
+        s = session_user(c.get(f"sweep_ui_{STATE['port']}"), self.headers.get("X-Sweep-Active") == "1")
+        return _who(ip, s[0], s[1]["group"], bool(s[1].get("must_change"))) if s else _who(ip)
+
+    def _account_post(self, path, body, who):
+        """login, logout and change password: the only POSTs that are not for admins. True = answered."""
+        if path == "/api/login" and STATE["auth"]:
+            name, password = str(body.get("user") or "").strip().lower(), body.get("password")
+            if not name or not isinstance(password, str) or not password or len(password) > 200:
+                raise HttpError(400, "Enter your username and password.")
+            if not load_users():
+                raise HttpError(403, "There are no users yet. On the server run: python3 sweep_ui.py --add-admin NAME")
+            u = check_password(name, password, who)
+            try:
+                with edit_users() as users:
+                    if name in users:
+                        users[name]["last_login"] = time.time()
+            except OSError as e:           # e.g. disk full: the login itself is fine
+                sys.stderr.write(f"last login not saved: {e!r}\n")
+            audit(_who(who, name), "login")
+            self._json(200, {"ok": True}, self._set_cookie(new_session(name, u)))
+            return True
+        if path == "/api/logout" and STATE["auth"]:
+            token = self._cookies().get(f"sweep_ui_{STATE['port']}") or ""
+            with SESSION_LOCK:
+                SESSIONS.pop(hashlib.sha256(token.encode()).hexdigest(), None)
+            if who.user:
+                audit(who, "logout")
+            self._json(200, {"ok": True}, self._set_cookie(""))
+            return True
+        if path == "/api/password" and STATE["auth"] and who.role:
+            old, new = body.get("old"), body.get("new")
+            if not isinstance(old, str) or len(old) > 200:
+                raise HttpError(400, "Enter your current password.")
+            try:
+                _check_new_password(who.user, new)
+            except ValueError as e:
+                raise HttpError(400, str(e))
+            if new == old:
+                raise HttpError(400, "the new password is the same as the old one")
+            try:
+                check_password(who.user, old, who)
+            except HttpError as e:
+                raise HttpError(400 if e.status == 401 else e.status, "The current password is wrong." if e.status == 401 else e.detail)
+            entry = _password_entry(new, False)
+            with edit_users() as users:
+                if who.user not in users:
+                    raise HttpError(401, "log in")
+                users[who.user].update(entry)
+                u = users[who.user]
+            drop_sessions(who.user)        # every other browser of this user has to log in again
+            audit(who, "password changed")
+            self._json(200, {"ok": True}, self._set_cookie(new_session(who.user, u)))
+            return True
+        return False
 
     def _csrf(self):
         if self.headers.get("X-Requested-With") != "sweep-ui":
@@ -3512,16 +4034,48 @@ class Handler(BaseHTTPRequestHandler):
                 raise HttpError(400, str(e)[:300])
         self._send(200, text.encode("utf-8-sig"), "text/csv; charset=utf-8", {"Content-Disposition": f'attachment; filename="{name}"'})
 
+    def _body(self):
+        """The JSON body. Read before any refusal, so the next request on this connection starts in the right place."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > MAX_BODY or self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            raise HttpError(413 if n > MAX_BODY else 400, "request too large" if n > MAX_BODY else "bad request")
+        raw = self.rfile.read(n) if n else b"{}"
+        self._csrf()
+        try:
+            body = json.loads(raw or b"{}")
+        except ValueError:
+            raise HttpError(400, "invalid JSON")
+        if not isinstance(body, dict):
+            raise HttpError(400, "JSON object expected")
+        return body
+
     def _handle(self, method):
-        who = self.client_address[0]
         try:
             u = urlsplit(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             if method == "GET" and u.path in ASSETS:
                 text, ctype = ASSETS[u.path]
                 return self._send(200, text.encode("utf-8"), ctype)
+            body = self._body() if method == "POST" else None
             if not u.path.startswith("/api/"):
                 raise HttpError(404, "not found")
+            who = self._login_state()
+            if method == "POST" and self._account_post(u.path, body, who):
+                return None
+            if not who.role:
+                raise HttpError(401, "log in")
+            if who.must_change and not (method == "GET" and u.path == "/api/me"):
+                raise HttpError(403, "choose a new password first")
+            if who.role != "admin":        # Viewers: read-only, only VIEWER_GET
+                if method == "GET" and u.path == "/api/files/download" and viewer_report(q.get("id", "")):
+                    return self._download(u.path, q)
+                if method != "GET":
+                    raise HttpError(403, "not available for Viewers")
+                return self._json(200, viewer_get(u.path, q, who))
             if method == "GET":
                 if u.path == "/api/reports/download":
                     p = None if STATE["demo"] else report_path(q.get("name", ""))
@@ -3535,17 +4089,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self._export(q)
                 r = api_get(u.path, q, who)
             else:
-                self._csrf()
-                n = int(self.headers.get("Content-Length") or 0)
-                if n > MAX_BODY:
-                    raise HttpError(413, "request too large")
-                raw = self.rfile.read(n) if n else b"{}"
-                try:
-                    body = json.loads(raw or b"{}")
-                except ValueError:
-                    raise HttpError(400, "invalid JSON")
-                if not isinstance(body, dict):
-                    raise HttpError(400, "JSON object expected")
                 r = api_post(u.path, body, who)
             if r is None:
                 raise HttpError(404, "not found")
@@ -3563,9 +4106,19 @@ class Handler(BaseHTTPRequestHandler):
         self._handle("POST")
 
 
-def make_server(host="0.0.0.0", port=8000, demo=False):
-    STATE["demo"] = bool(demo)
+def make_server(host="0.0.0.0", port=8000, demo=False, auth=None, cert=None, key=None):
+    """auth: None = a login unless demo. cert / key: PEM files for https."""
     srv = ThreadingHTTPServer((host, port), Handler)
+    STATE.update(demo=bool(demo), auth=not demo if auth is None else bool(auth), port=srv.server_address[1], tls=bool(cert))
+    if cert:
+        try:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+            ctx.load_cert_chain(cert, key)
+        except (OSError, ValueError):
+            srv.server_close()
+            raise
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)      # the handshake runs in the thread of the connection
     srv.daemon_threads = True
     return srv
 
@@ -3590,6 +4143,17 @@ def _ui_pid(pid_file):
         return pid
 
 
+def _login_note(a):
+    if a.demo:
+        return "DEMO data, no login"
+    try:
+        n = len(load_users())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return f"WARNING: nobody can log in, the user file cannot be read: {e}"
+    return ("no users yet, nobody can log in: run  python3 sweep_ui.py --add-admin NAME" if not n else f"{n} user(s)") + (
+        "" if a.cert else "; WARNING: http only, passwords are not encrypted on the network (use --cert and --key, or an SSH tunnel)")
+
+
 def background(a):
     """--bg / --stop / --status."""
     pid_file, out = _pid_files()
@@ -3608,7 +4172,7 @@ def background(a):
     if pid:
         print(f"SWEEP UI is already running (pid {pid}); stop it first: python3 sweep_ui.py --stop")
         return 1
-    cmd = [sys.executable, str(Path(__file__).resolve()), "--host", a.host, "--port", str(a.port)] + (["--demo"] if a.demo else [])
+    cmd = [sys.executable, str(Path(__file__).resolve()), "--host", a.host, "--port", str(a.port)] + (["--demo"] if a.demo else []) + (["--cert", a.cert] if a.cert else []) + (["--key", a.key] if a.key else [])
     with open(out, "ab") as f:
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, cwd=str(ROOT), start_new_session=True)
     time.sleep(1.5)
@@ -3617,26 +4181,34 @@ def background(a):
         print("\n".join(_log_text(out).splitlines()[-8:]))
         return 1
     pid_file.write_text(str(proc.pid))
-    print(f"SWEEP UI started in the background (pid {proc.pid}) -> http://<this-host-ip>:{a.port}")
+    print(f"SWEEP UI started in the background (pid {proc.pid}) -> http{'s' if a.cert else ''}://<this-host-ip>:{a.port}")
+    print(_login_note(a))
     print(f"output: {out}    stop: python3 sweep_ui.py --stop    status: python3 sweep_ui.py --status")
     return 0
 
 
 def main(argv_=None):
-    ap = argparse.ArgumentParser(description="SWEEP UI: one file, Python standard library only, no login")
+    ap = argparse.ArgumentParser(description="SWEEP UI: one file, Python standard library only")
     ap.add_argument("--host", default="0.0.0.0", help="bind address (default 0.0.0.0 = reachable from other machines; 127.0.0.1 = this host only)")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--demo", action="store_true", help="sample data, no database, nothing is run")
     ap.add_argument("--bg", action="store_true", help="run in the background (keeps running after you log out)")
     ap.add_argument("--stop", action="store_true", help="stop the background UI")
     ap.add_argument("--status", action="store_true", help="is the background UI running?")
+    ap.add_argument("--add-admin", metavar="NAME", help="create an admin (or give an existing user a new password and the admin group); asks for the password")
+    ap.add_argument("--cert", metavar="FILE", help="https: certificate (PEM, with the chain)")
+    ap.add_argument("--key", metavar="FILE", help="https: private key (PEM), when it is not in the certificate file")
     a = ap.parse_args(argv_)
+    if a.key and not a.cert:
+        ap.error("--key needs --cert")
+    a.cert, a.key = (str(Path(p).resolve()) if p else None for p in (a.cert, a.key))
     os.chdir(ROOT)
+    if a.add_admin is not None:
+        sys.exit(add_admin(a.add_admin))
     if a.bg or a.stop or a.status:
         sys.exit(background(a))
-    srv = make_server(a.host, a.port, a.demo)
-    print(f"SWEEP UI listening on {a.host}:{a.port}  ->  open http://<this-host-ip>:{a.port}   "
-          f"({'DEMO data' if a.demo else 'live: jobs and database via sweep.py'}; no login: anyone who can reach the port can start / stop jobs)", flush=True)
+    srv = make_server(a.host, a.port, a.demo, cert=a.cert, key=a.key)
+    print(f"SWEEP UI listening on {a.host}:{a.port}  ->  open http{'s' if a.cert else ''}://<this-host-ip>:{a.port}   ({_login_note(a)})", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

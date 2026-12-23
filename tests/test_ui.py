@@ -1,4 +1,4 @@
-"""sweep_ui.py (single-file UI, no login): action whitelist, gold confirmation, CSRF header, static assets, path confinement. Demo data, no database."""
+"""sweep_ui.py (single-file UI; the demo has no login, see test_ui_login.py): action whitelist, gold confirmation, CSRF header, static assets, path confinement. Demo data, no database."""
 import json
 import sys
 import threading
@@ -43,7 +43,7 @@ def post(base, kind, params, **extra):
     return call(base, "/api/action", H, {"kind": kind, "params": params, **extra})
 
 
-def test_no_login_needed(base):
+def test_demo_needs_no_login(base):
     r = call(base, "/api/me")
     assert r.status_code == 200 and r.json()["gold_phrase"] == ui.GOLD_PHRASE
     for p in ("overview", "monitor", "promote/matrix", "tables", "fe", "models", "settings", "logs", "jobs", "reports"):

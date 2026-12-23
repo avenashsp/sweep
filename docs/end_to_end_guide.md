@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.24)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.25)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -818,6 +818,7 @@ Control tables (in every layer's database):
 Everything in this guide can also be started from a browser. The UI is one file, standard library only, nothing to install:
 
 ```bash
+python3 sweep_ui.py --add-admin NAME # first time: create an admin (asks for a password)
 python3 sweep_ui.py                  # http://<host-ip>:8000 (listens on 0.0.0.0)
 python3 sweep_ui.py --host 127.0.0.1 # this host only (then use an SSH / SSM tunnel)
 python3 sweep_ui.py --demo           # sample data, no database, nothing is run
@@ -835,6 +836,6 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Settings & Check | the pre-flight check as ticks and lights; editor for the env files |
 
 Rules: every button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job (so `status` and `monitor` see it); dry run is on by
-default; promoting data into gold (Promote to gold, Chain until gold) needs the typed confirmation `CONFIRM PROMOTE`; there is no login, so the network (security group) is the access
-control. Details: `docs/web_ui.md`.
+default; promoting data into gold (Promote to gold, Chain until gold) needs the typed confirmation `CONFIRM PROMOTE`; everybody logs in: Admins can use everything, Viewers
+only read status, numbers and the validate / reconcile reports. Keep the port restricted in the security group as well. Details: `docs/web_ui.md`.
 

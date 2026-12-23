@@ -3,10 +3,12 @@
 One file, Python 3.9+ standard library only (nothing to install). HTML, CSS and JS are inside it. Run it from the repository root:
 
 ```bash
+python3 sweep_ui.py --add-admin NAME # first time: create an admin (asks for a password)
 python3 sweep_ui.py                  # http://<this-host-ip>:8000  (listens on 0.0.0.0)
 python3 sweep_ui.py --port 9090      # another port
 python3 sweep_ui.py --host 127.0.0.1 # this host only (then use an SSM / SSH tunnel)
-python3 sweep_ui.py --demo           # sample data, no database, nothing is run
+python3 sweep_ui.py --demo           # sample data, no database, no login, nothing is run
+python3 sweep_ui.py --cert cert.pem --key key.pem   # https
 ```
 
 Open `http://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
@@ -18,14 +20,42 @@ Data Models (dependency graph), Validate & Reconcile, DDLs & Scripts, Settings &
   A layer that cannot be read shows its error on the page; the rest keeps working.
 * **Actions:** each button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job, so `sweep.py status` / `monitor` see it.
   Dry run is on by default in the forms.
-* **No login.** Whoever can reach the port can start and stop jobs; the network (security group / VPC) is the access control.
-  Kept: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into gold (Promote `gold_backup -> gold`, Chain `--until gold`; never for a dry run); validated arguments (no shell,
-  no free text); a CSRF header; log / report paths confined to the logs / reports folders; an audit log of every action with the client IP in
+* **Login** with two groups, see *Login, Admins and Viewers* below. Keep the port restricted in the security group as well.
+  Also: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into gold (Promote `gold_backup -> gold`, Chain `--until gold`; never for a dry run); validated arguments (no shell,
+  no free text); a CSRF header; log / report paths confined to the logs / reports folders; an audit log of every action with the user and client IP in
   `logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
 
 The flags per step live in `FLAG_SPEC` inside `sweep_ui.py`; `tests/test_ui.py` checks every flag (and choice list) against the real `sweep.py` parsers, so a renamed flag fails the test.
 
 Tests: `python3 -m pytest tests/test_ui.py`.
+
+## Login, Admins and Viewers
+
+**First admin.** `python3 sweep_ui.py --add-admin NAME` asks for a password; there is no default password. The same command is the way back in when an admin password is lost, also while the UI runs. All other users are managed on the **Users** page (Admins): add, change group, reset password, disable, enable, delete. A new user gets a temporary password and has to choose a new one at the first login. The last active admin cannot be removed.
+
+| Page | Viewers | Admins |
+|---|---|---|
+| Command Center | numbers, progress, job names and status | everything |
+| Live Monitor | progress, speed, time left, completed tables | also workers, daemon, PID |
+| Data Overview | estimated rows and size per table and layer | also columns, exact counts, control tables |
+| Load Times (Loads & Deltas) | load time by table or schema | all tabs, by file, CSV |
+| Data Models | graphs, lineage, last status | also columns and Run |
+| Reports | validate and reconcile reports, with download | all reports (Pipelines, REPORTS) |
+| everything else | hidden and refused | yes |
+
+- **The server decides**, not the menu: Viewers get the routes in `VIEWER_GET` (`sweep_ui.py`) and only the fields listed there. Every other request is answered with 403, so a new page stays closed for Viewers until it is added to that list. Error texts are replaced by *not available right now*.
+- **Why not all reports:** the type gate reports contain sample values of the data files and the load reports list rejected rows. Viewers do see schema, table, column (lineage) and model names; the VSAM validate report also lists file names.
+- **Passwords** are stored as salted PBKDF2 hashes in `env/ui_users.json` (mode 600, ignored by git, not in the package). Back it up with the env files. At least 12 characters.
+- **Lock:** 5 wrong passwords lock the account for 15 minutes (30 from one address lock that address). A new password (Users page or `--add-admin`) unlocks the account.
+- **Sessions** end after 30 minutes without mouse or keyboard activity (a page that refreshes itself does not count), after 12 hours, when the user is changed, and when the UI is restarted.
+- **https:** without a certificate the passwords cross the network unencrypted, so use `--cert` / `--key` (or an SSH tunnel) as soon as people outside your network log in. A certificate from your company or a public CA avoids browser warnings. For a test:
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -keyout key.pem -out cert.pem
+```
+
+- The login protects the UI only: whoever has SSH access to the host can run `sweep.py` directly.
+- `--demo` has no login; *Preview as Viewer* in the sidebar shows the Viewer pages.
 
 ## Loads & Deltas, Data Overview, switches and filters
 
@@ -57,7 +87,7 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 - Values are validated (numbers, choices, `s3://` buckets, port range); a value mixing quote characters is refused.
 - A timestamped backup `<file>.bak.<time>` is written before every save (the newest 30 are kept); the file is replaced atomically and keeps its permissions (new files: 600). A file changed by someone else since you opened it is refused (409).
 - Saving `sweep.env` also updates the UI process, because jobs the UI starts inherit its environment; jobs already running keep their old values. Layer files are read by a job when it runs with that layer.
-- The audit log records the file and the variable **names**, never the values. As the UI has no login, anyone who can reach the port can edit these files.
+- The audit log records the file and the variable **names**, never the values. Only Admins can open or edit these files.
 
 ## Layout, Pipelines, Promote, pre-flight pop-up and lineage
 
@@ -118,7 +148,7 @@ A line below the step cards on the ORACLE, VSAM and LAYERS tabs describes the se
 ## DDLs & Scripts, REPORTS tab, options layout (8.18)
 
 - **REPORTS** is a tab of the Pipelines page (both tracks). The Reports & DDL page is now **DDLs & Scripts** with the tabs All, Pre-load DDL, Post-load DDL, Forward DDL (FE), Oracle inputs, VSAM inputs and Data model scripts. Everything is read-only.
-- The input tabs read `track_oracle/inputs` and `track_vsam/inputs`; large files load in parts. There is no login, so whoever reaches the port can open and download these files. Links that point outside the folders are not opened.
+- The input tabs read `track_oracle/inputs` and `track_vsam/inputs`; large files load in parts. Only Admins can open and download these files. Links that point outside the folders are not opened.
 - Options: value fields on both sides, switches always on the right.
 - LAYERS steps and their jobs have no step number (`LAYERS_AcceptDrafts_<epoch>`).
 - Live Monitor: RUNNING needs a job or a real Python load process; one that is not in the job list is labelled "not started from the UI".
