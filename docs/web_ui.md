@@ -49,7 +49,7 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 
 ## Settings & Check
 
-**Run check** shows the pre-flight result as ticks and lights instead of terminal text: a green tick for SUCCESS / OK / AVAILABLE, amber for warnings and not-configured items, red for failures, grey for information, with totals on top. The environment listing is collapsed. Nothing is printed raw.
+**Run Check** (bottom right of *Layer profiles*) shows the pre-flight result as ticks and lights instead of terminal text: a green tick for SUCCESS / OK / AVAILABLE, amber for warnings and not-configured items, red for failures, grey for information, with totals on top. The environment listing is collapsed. Nothing is printed raw. **Layers Check** next to it runs `python3 sweep.py layers check` for all layers (connection, PostgreSQL version, privileges, `sweep_ctl` version, manifests, drift, sequences, staging leftovers) and shows the result the same way, grouped by layer. It only reads and stops after 5 minutes.
 
 **Environment file editor.** Pick the file first (`sweep.env` or one of the `sweep.<layer>.env` files; a file that does not exist yet is created from its `.sample`), then click **✎ Edit**: until then every value is read-only. Every setting of the engine's `ENV_REGISTRY` plus the database and AWS/S3 settings has its own field (switch, drop-down, number or text, with its description and default), and any other variable already in the file is listed under *Other variables in this file*. Changed rows are highlighted, **Save** lists the changes for confirmation, **↺ unset** comments a line out (the default applies again).
 
@@ -62,9 +62,9 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 ## Layout, Pipelines, Promote, pre-flight pop-up and lineage
 
 - **☰** (top left) collapses the sidebar to icons and back; the choice is remembered. On a narrow window the menu slides in over the page.
-- **Pipelines** opens on step 1 of the chosen track. Run step / Run all steps are at the top right of the options card. Options are split in two columns: *Switches* and *Values*; the flag is printed under the topic. `--owners` is an alias of `--schemas` and is not shown.
+- **Pipelines** opens on step 1 of the chosen track. Run all steps / Run step are at the top right of the options card. Options are split in two columns: *Switches* and *Values*; the flag is printed under the topic. `--owners` is an alias of `--schemas` and is not shown.
 - **Promote & Chain**: the left panel holds the dry-run buttons, the right panel the buttons that write. Gold needs the typed confirmation as before.
-- **Settings & Check**: *Run check* opens a pop-up with the ticks and lights (Esc or Close to leave, Re-run to repeat).
+- **Settings & Check**: *Run Check* and *Layers Check* open a pop-up with the ticks and lights (Esc or Close to leave, Re-run to repeat).
 - **Data Models**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). The **Lineage** tab adds source, S3, bronze, silver, model output, gold backup and gold for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
 
 ## Column lineage and name suggestions
@@ -79,12 +79,12 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 - **Manifests tab** on Pipelines: `layers init-manifests` (`--force`), `scan-models`, `accept-drafts` (`--layers`, `--dry-run`), `sync-manifests` (`--layer`, `--all-layers`). They only write `layers/*.csv`, so no typed gold confirmation.
 - **Option order**: layer, object stage, schemas, tables, workers, exclude tables, S3 file, S3 file name first, then the rest alphabetically. Text / number / drop-down fields are on the left, switches on the right.
 - **Reports & DDL** page (read-only): reports (`reports/`, `track_oracle/reports`, `track_vsam/reports`; `.xlsx` shown as sheets, 500 rows per page), pre-load DDL (`track_oracle/outputs/pre_load/<layer>`, `track_vsam/outputs/gen_ddl/<layer>`), post-load DDL (`track_oracle/outputs/post_load/<layer>`) and forward DDL (`fe_ddl/`). Filter by type, track, layer and file name; open a file in the chunked viewer; download. Only files under those folders can be opened.
-- **Settings & Check**: variables that are commented out or not set are folded into *More options* inside each section (open automatically while you search).
+- **Settings & Check**: the environment file has two tabs: **BASIC** (variables set in the file) and **EXTRAS** (commented out or not set, the default is used). Search and Save cover both tabs.
 
 ## Tables, steps, jobs tab, editable command (8.09)
 
 - **Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card, so nothing sticks out of the page (this fixes the Loads & Deltas load log).
-- **Pipelines**: the steps stay in a row at the top; the selected step is green. **JOBS & LOGS** is a tab of the page (with the number of running jobs). Jobs are shown 20 at a time (rows per page 10 / 20 / 50 / 100, Prev / Next, filter). Click a job to open its log in a pop-up with the search box, follow the end, Earlier, Whole file and a Download button at the bottom centre. After you start a step the page switches to this tab and highlights the new job.
+- **Pipelines**: the steps stay in a row at the top; the selected step has a thick green border, a running step is filled green and fades in and out. **JOBS & LOGS** is a tab of the page (with the number of running jobs). Jobs are shown 20 at a time (rows per page 10 / 20 / 50 / 100, Prev / Next, filter). Click a job to open its log in a pop-up with the search box, follow the end, Earlier, Whole file and a Download button at the bottom centre. After you start a step the page switches to this tab and highlights the new job.
 - **Edit the command**: *Edit* in the command box turns it into a text field; *Run step* then runs exactly that text. No shell is used: the text must start with `python3 sweep.py <track> <step>` of the selected step, every flag has to be a flag of that step and every value is validated like the form's values. Anything else is refused with a message. `--layer gold` still asks for the typed confirmation.
 
 ## Live Monitor, jobs tab layout, Reports & DDL pop-up (8.10)

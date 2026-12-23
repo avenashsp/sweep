@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.24] - 2026-12-23
+
+### Added (web UI)
+- **Settings & Check: Layers Check** runs `layers check` for all four layers and shows a tick, warning or cross per check, grouped by layer.
+
+### Changed (web UI)
+- **Pipelines:** the running step is filled green and fades softly in and out; the selected step has only a thick green border. *Run step* is now to the right of *Run all steps*.
+- **Live Monitor:** Rows per second is above Recently completed.
+- **Settings & Check:** the Pre-flight check card is gone; *Run Check* and *Layers Check* are at the bottom right of Layer profiles. The environment file has two tabs: **BASIC** (set in the file) and **EXTRAS** (commented out or not set) instead of the folded *More options*. The search covers both tabs.
+- **Sidebar:** the name is *DCC | FDICSWEEP*; the IP address card stays at the bottom.
+
+### Fixed (web UI)
+- Searching while editing an environment file dropped unsaved changes of the variables the search hid.
+
 ## [8.23] - 2026-12-23
 
 ### Fixed (web UI)

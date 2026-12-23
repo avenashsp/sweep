@@ -584,3 +584,28 @@ def test_reject_and_gap_queries_run(pg_db):
         assert [r["table"] for r in ui.delta_gaps({"layer": "bronze"})] == ["u"]
     finally:
         ui._ro = orig
+
+
+def test_layers_check_is_structured(base):
+    r = post_json(base, "/api/layers_check", {}).json()
+    assert [g["title"].split(" ")[0] for g in r["groups"]] == ["bronze", "silver", "gold_backup", "gold"]
+    assert r["counts"]["ok"] and r["counts"]["warn"] == 1 and r["counts"]["err"] == 1
+    hint = [next(i["detail"] for i in g["items"] if i["label"] == "sweep_ctl migrated") for g in r["groups"]]
+    assert "run:" not in hint[0] and "run: python3 sweep.py migrate --layer gold" in hint[3]
+
+
+def test_layers_check_reads_the_text_of_the_engine(monkeypatch, capsys):
+    import engine.checks.sweep_reconcile as rc
+    monkeypatch.setattr(rc, "_check_layer", lambda lay: [("database reachable", "OK", lay.database), ("PostgreSQL >= 16", "FAIL", "server: 15"), ("objects", "WARN", "not compared: a\nsecond line")])
+    assert rc.check_cmd("silver") == 1
+    p = ui.parse_layers_check(capsys.readouterr().out)
+    assert len(p["groups"]) == 1 and p["counts"] == {"ok": 1, "warn": 1, "err": 1}
+    assert [(i["label"], i["state"], i["detail"]) for i in p["groups"][0]["items"]][1:] == [("PostgreSQL >= 16", "err", "server: 15"), ("objects", "warn", "not compared: a second line")]
+
+
+def test_layers_check_that_stops_half_way_is_not_shown_as_passed(monkeypatch):
+    class R:
+        returncode, stdout, stderr = 1, "== bronze (B) ==\n  [OK  ] database reachable: B\n", "Traceback\nValueError: boom"
+    monkeypatch.setattr(ui.subprocess, "run", lambda *a, **k: R)
+    p = ui.run_layers_check()
+    assert p["counts"]["err"] == 1 and "boom" in p["groups"][-1]["items"][0]["detail"]

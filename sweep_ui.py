@@ -58,8 +58,9 @@ STYLE_CSS = r'''
 --b:#a15c1a;--s:#6e7781;--gb:#9a7400;--g:#b58900;--okbg:#dafbe1;--errbg:#ffebe9;--warnbg:#fff8c5;--runbg:#ddf4ff}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:14px/1.45 Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;min-height:100vh}
-aside{width:220px;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;flex:none;position:sticky;top:0;height:100vh;overflow:auto}
-.logo{font-weight:800;font-size:18px;padding:4px 10px 16px}.logo .d{color:var(--gb)}
+aside{width:220px;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;flex:none;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+#nav{flex:1;min-height:0;overflow:auto}#who{flex:none;margin:12px 4px 0;padding:10px;font-size:12px}
+.logo{flex:none;font-weight:800;font-size:16px;white-space:nowrap;padding:5px 10px 17px}.logo .d{color:var(--gb)}
 .nav{display:flex;gap:10px;padding:9px 12px;border-radius:8px;color:var(--mut);margin-bottom:2px;cursor:pointer;text-decoration:none}
 .nav:hover{background:var(--hov)}.nav.on{background:var(--hov);color:var(--fg);font-weight:600}.nav i{font-style:normal;width:16px;text-align:center}
 main{flex:1;min-width:0}header{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:12px;position:sticky;top:0;background:var(--bg);z-index:5}
@@ -96,7 +97,7 @@ input[type=checkbox][data-flag="--force-truncate"]:checked,input[type=checkbox][
 input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag="--reload"]:checked,input[type=checkbox][data-flag="--fast-bulk"]:checked,input[type=checkbox]#dm-full:checked{background:var(--warn);border-color:var(--warn)}
 label.f:has(input[data-flag="--force-truncate"]:checked),label.f:has(input[data-flag="--allow-ddl"]:checked){color:var(--err)}
 label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--reload"]:checked),label.f:has(input[data-flag="--fast-bulk"]:checked),label.f:has(#dm-full:checked){color:var(--warn)}
-tr.sel td{background:var(--line)}details.env-more{margin:6px 0 10px;border:1px dashed var(--line);border-radius:8px;padding:2px 10px}details.env-more>summary{cursor:pointer;color:var(--run);font-weight:600;padding:6px 0}.vpre div{min-height:1em}
+tr.sel td{background:var(--line)}.env-tabs{margin:4px 0 10px}.vpre div{min-height:1em}
 .sgbox{position:fixed;z-index:60;display:none;max-height:340px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}.sgi{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;cursor:pointer}.sgi.on,.sgi:hover{background:var(--line)}.sgi.off{opacity:.5}.sgn,.sgf{padding:6px 10px;color:var(--mut);font-size:12px}.sgf{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.sgf a{cursor:pointer;color:var(--run);white-space:nowrap}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 /* every page: the search bar (.ts) fills the row up to the filters / paging (.tr) on its right; filters that do not fit get their own row and share its full width */
@@ -128,8 +129,14 @@ aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.min
 .gn{cursor:pointer;transition:opacity .15s}.gn.dim{opacity:.18}.gn:hover rect{stroke-width:3}.ge{transition:opacity .15s}.ge.dim{opacity:.07}.ge.hl{stroke:var(--run);stroke-width:2.6}
 .gscroll{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card2)}.gbar{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap;min-height:30px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}.tabs div{text-transform:uppercase;padding:8px 14px;color:var(--mut);border-bottom:2px solid transparent;cursor:pointer}.tabs .on{color:var(--fg);border-color:var(--run)}
-.steps{display:flex;gap:8px;flex-wrap:wrap}.step{flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:12px;cursor:pointer}.step.on{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card2));color:var(--fg)}.step.on .c{background:var(--ok);color:#fff}
-.step.done .c{background:var(--ok);color:#fff}.step.done .c::after{content:" ✓"}.step.running{border-color:var(--warn)}.step.running .c{background:var(--warn);color:#fff;animation:pulse 1s infinite alternate}.step.failed{border-color:var(--err)}.step.failed .c{background:var(--err);color:#fff}@keyframes pulse{to{opacity:.35}}.step .st{display:block;font-size:10px;color:var(--mut);min-height:13px}
+.steps{display:flex;gap:8px;flex-wrap:wrap}.step{flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:12px;cursor:pointer}
+.step.done .c{background:var(--ok);color:#fff}.step.done .c::after{content:" ✓"}.step.failed{border-color:var(--err)}.step.failed .c{background:var(--err);color:#fff}.step .st{display:block;font-size:10px;color:var(--mut);min-height:13px}
+/* selected step = thick green border only; running step = green fill that fades softly in and out (both: the border sits outside the fill) */
+.step.on{border-color:var(--ok);box-shadow:inset 0 0 0 2px var(--ok)}
+.step.running{border-color:var(--btn);background:var(--btn);color:#fff;animation:stepfade 1.1s ease-in-out infinite alternate}.step.running .c{background:#fff;color:var(--btn)}.step.running .st{color:#fff}
+.step.running.on{box-shadow:none;outline:3px solid var(--ok);outline-offset:2px}
+@keyframes stepfade{to{background:color-mix(in srgb,var(--btn) 45%,var(--card2))}}[data-theme=light] .step.running{animation-name:stepfadel}@keyframes stepfadel{to{background:color-mix(in srgb,var(--btn) 72%,#fff)}}
+@media(prefers-reduced-motion:reduce){.step.running{animation:none}}
 .stephelp{margin-top:12px;font-size:13px;color:var(--mut)}.stephelp b{color:var(--fg);margin-right:6px}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
 .modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:20}.modal .card{width:520px;max-width:92vw}
@@ -453,7 +460,7 @@ V.pipeline = async () => {
   const lay = PL.track === "layers";
   return plTabs(running) + `
   <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">status for layer</span> <select id="pl-layer">${LAYERS.map(l => `<option ${l === (PL.layer || vals["--layer"]) ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}">${lay ? "" : `<div class="c">${i + 1}</div>`}<b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div>
-  <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts"><button class="btn" id="pl-run">▶ Run step</button>${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}</span></h3>
+  <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts">${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}<button class="btn" id="pl-run">▶ Run step</button></span></h3>
   <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
     <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
     <div id="pl-cmd-note" class="mut" style="display:none;font-size:12px;margin-top:4px">Editing the command: it must stay on this step; every flag and value is checked before anything runs. Run step runs exactly this text.</div></div>
@@ -476,8 +483,8 @@ V.monitor = async () => {
   const cur = rate.length ? rate[rate.length - 1] : 0, avg = rate.length ? Math.round(rate.reduce((a, b) => a + b, 0) / rate.length) : 0;
   return `<div class="mut" style="margin-bottom:10px;font-size:12px">Server time (IST) <b class="mono">${esc((d.now || "").replace("T", " "))}</b> · page refreshed <b class="mono">${new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}</b> · live, every 3 s</div>
   <div class="row">${card("Oracle track", d.oracle)}${card("VSAM track", d.vsam, "ok")}</div>
-  <div class="card"><h3>Recently completed <span class="mut" style="text-transform:none">the 10 newest loads of both tracks</span></h3>${T.length ? `<table><tr><th>Track</th><th>Table</th><th class="n">Rows</th><th class="n">Duration</th><th class="n">Rows / s</th></tr>${T.slice(0, 10).map(x => `<tr><td>${esc(x.track || "")}</td><td class="mono">${esc(x.table || x.name)}</td><td class="n">${fmt(x.rows)}</td><td class="n">${esc(x.dur || x.duration || "")}</td><td class="n">${fmt(x.rate)}</td></tr>`).join("")}</table>` : '<span class="mut">Nothing completed yet.</span>'}</div>
   <div class="card"><h3>Rows per second <span class="ok">● live 3 s</span> <span class="mut" style="text-transform:none">committed rows of both tracks · last ${rate.length} samples (kept while the UI runs)</span></h3>${rate.length > 1 ? `<div class="mut" style="font-size:12px;margin-bottom:4px">now <b>${fmt(cur)}</b> rows/s · average <b>${fmt(avg)}</b> · peak <b>${fmt(Math.max(...rate))}</b></div><svg viewBox="0 0 1200 190" width="100%"><text x="4" y="34" font-size="10" style="fill:var(--mut)">${fmt(mx)}</text><text x="4" y="172" font-size="10" style="fill:var(--mut)">0</text><line x1="50" y1="170" x2="1180" y2="170" stroke="var(--line)"/><path d="${pts} L${X(rate.length - 1).toFixed(1)},170 L50,170Z" fill="var(--run)" opacity=".2"/><path d="${pts}" fill="none" stroke="var(--run)" stroke-width="2.5"/></svg>` : '<span class="mut">Collecting samples… the graph fills while this page is open (a point every 3 s).</span>'}</div>
+  <div class="card"><h3>Recently completed <span class="mut" style="text-transform:none">the 10 newest loads of both tracks</span></h3>${T.length ? `<table><tr><th>Track</th><th>Table</th><th class="n">Rows</th><th class="n">Duration</th><th class="n">Rows / s</th></tr>${T.slice(0, 10).map(x => `<tr><td>${esc(x.track || "")}</td><td class="mono">${esc(x.table || x.name)}</td><td class="n">${fmt(x.rows)}</td><td class="n">${esc(x.dur || x.duration || "")}</td><td class="n">${fmt(x.rate)}</td></tr>`).join("")}</table>` : '<span class="mut">Nothing completed yet.</span>'}</div>
   <div class="card"><h3>Active workers <span class="mut" style="text-transform:none">${W.length} running</span></h3>${W.length ? `<table><tr><th>Track</th><th>PID</th><th>Table / file</th><th class="n">Volume</th><th class="n">Rows</th><th class="n">Seconds</th><th class="n">Rows / s</th><th>Progress</th></tr>${W.map(w => `<tr><td>${esc(w.track || w.id || "")}</td><td class="mono">${esc(w.pid ?? "")}</td><td class="mono">${esc(w.table)}</td><td class="n">${esc(w.unit || "")}</td><td class="n">${fmt(w.rows)}</td><td class="n">${fmt(w.seconds)}</td><td class="n">${fmt(w.rate)}</td><td style="width:110px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div>`;
 };
 
@@ -751,7 +758,7 @@ function drawCheck(r) {
         : `<div class="ck-g"><div class="ck-h">${ck(bad ? st : "ok")} <b>${esc(g.title)}</b></div>${rows}</div>`;
     }).join("");
 }
-const EV = { file: "sweep.env", edit: false, d: null, q: "", more: {} };
+const EV = { file: "sweep.env", edit: false, d: null, q: "", tab: "basic" };
 function envField(v, ro) {
   const val = v.value, id = `ev-${v.name}`;
   if (v.kind === "switch") return `<label class="f"><input type="checkbox" data-env="${v.name}" data-orig="${esc(val)}" ${val === "1" ? "checked" : ""} ${ro ? "disabled" : ""}> <span class="mono">${val === "1" ? "on" : val === "0" ? "off" : "default (" + esc(v.default || "0") + ")"}</span></label>`;
@@ -760,21 +767,31 @@ function envField(v, ro) {
   if (v.kind === "choice") return `<select data-env="${v.name}" data-orig="${esc(val)}"><option value="">(not set${v.default ? " — default " + esc(v.default) : ""})</option>${v.choices.filter(c => c !== "").map(c => `<option ${c === val ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
   return `<input data-env="${v.name}" data-orig="${esc(val)}" value="${esc(val)}" placeholder="${v.default ? esc(v.default) + " (default)" : v.example ? "e.g. " + esc(v.example) : ""}" style="width:100%" ${v.kind === "int" || v.kind === "float" ? 'inputmode="decimal"' : ""}>`;
 }
+const envTab = v => v.state === "file" ? "basic" : "extras";
+/* tab and search only hide rows, so unsaved changes of the other tab (or of rows the search hides) are never lost */
+function showEnv() {
+  const box = $("#env-body"), q = EV.q.trim().toLowerCase(), n = { basic: 0, extras: 0 };
+  box.querySelectorAll("[data-row]").forEach(r => { const hit = !q || r.dataset.find.includes(q); if (hit) n[r.dataset.tab]++; r.style.display = hit && r.dataset.tab === EV.tab ? "" : "none"; });
+  box.querySelectorAll("[data-envsec]").forEach(s => { s.style.display = [...s.querySelectorAll("[data-row]")].some(r => r.style.display !== "none") ? "" : "none"; });
+  box.querySelectorAll("[data-envtab]").forEach(t => { t.classList.toggle("on", t.dataset.envtab === EV.tab); t.querySelector("[data-n]").textContent = n[t.dataset.envtab]; });
+  const o = EV.tab === "basic" ? "extras" : "basic";
+  $("#env-none").textContent = n[EV.tab] ? "" : q ? `No variables match here${n[o] ? `; ${n[o]} in ${o.toUpperCase()}` : ""}.` : EV.tab === "basic" ? "Nothing is set in this file: every variable is in EXTRAS and uses its default." : "Every variable is set in this file.";
+}
 function drawEnv() {
-  const d = EV.d, box = $("#env-body"), q = EV.q.toLowerCase();
-  const vars = d.vars.filter(v => !q || (v.name + " " + v.desc + " " + v.section).toLowerCase().includes(q));
-  const secs = [...new Set(vars.map(v => v.section))];
-  const row = v => `<div class="env-row" data-row="${v.name}">
+  const d = EV.d, box = $("#env-body"), secs = [...new Set(d.vars.map(v => v.section))];
+  const row = v => `<div class="env-row" data-row="${v.name}" data-tab="${envTab(v)}" data-find="${esc((v.name + " " + v.desc + " " + v.section).toLowerCase())}">
       <div><span class="mono"><b>${esc(v.name)}</b></span> ${v.state === "file" ? "" : v.state === "commented" ? '<span class="pill">commented out</span>' : '<span class="pill">default</span>'}${v.in_force ? ` <span class="pill warn" title="the running UI process / shell has a different value">in force: ${esc(v.in_force)}</span>` : ""}<div class="mut" style="font-size:12px">${esc(v.desc)}</div></div>
       <div>${envField(v, !EV.edit)}</div><div>${EV.edit && v.state === "file" ? `<button class="btn g" data-unset="${v.name}" title="comment this line out (use the default)">↺ unset</button>` : ""}</div></div>`;
   box.innerHTML = `<div class="env-info">${d.exists ? "" : pill("file does not exist yet — it is created from the sample when you save", "warn") + " "}<span class="mono mut">${esc(d.files.find(f => f.name === d.file).path)}</span>
     ${EV.edit ? pill("EDITING", "warn") : pill("read-only", "")} <span class="mut">${d.backups} backup(s) kept</span></div>` +
-    secs.map(s => { const vs = vars.filter(v => v.section === s), on = vs.filter(v => v.state === "file"), off = vs.filter(v => v.state !== "file");
-      return `<h4 class="env-s">${esc(s)}</h4>` + on.map(row).join("") + (off.length ? `<details class="env-more" data-sec="${esc(s)}" ${EV.more[s] || q ? "open" : ""}><summary>More options (${off.length}) <span class="mut">commented out / not set — default is used</span></summary>${off.map(row).join("")}</details>` : ""); }).join("") || '<span class="mut">No variables match.</span>';
-  box.querySelectorAll("details.env-more").forEach(x => x.addEventListener("toggle", () => { EV.more[x.dataset.sec] = x.open; }));
+    `<div class="tabs env-tabs">${[["basic", "Basic", "set in this file"], ["extras", "Extras", "commented out or not set: the default is used"]].map(([k, t, h]) => `<div data-envtab="${k}" title="${h}">${t} <span class="mut" data-n></span><span class="warn" data-chg></span></div>`).join("")}</div>` +
+    secs.map(s => `<div data-envsec><h4 class="env-s">${esc(s)}</h4>${d.vars.filter(v => v.section === s).map(row).join("")}</div>`).join("") + '<p class="mut" id="env-none" style="margin:14px 0 4px"></p>';
+  box.querySelectorAll("[data-envtab]").forEach(t => t.onclick = () => { EV.tab = t.dataset.envtab; showEnv(); });
+  showEnv();
   if (EV.edit) {
     const mark = e => { if (e && e.target && e.target.type === "checkbox") e.target.dataset.touched = "1"; document.querySelectorAll("[data-row]").forEach(r => { const i = r.querySelector("[data-env]"); r.classList.toggle("dirty", !!i && envChanged(i) !== undefined); });
-      const n = Object.keys(envChanges()).length; $("#env-save").disabled = !n; $("#env-save").textContent = n ? `Save ${n} change(s)` : "Save"; };
+      const n = Object.keys(envChanges()).length; $("#env-save").disabled = !n; $("#env-save").textContent = n ? `Save ${n} change(s)` : "Save";
+      box.querySelectorAll("[data-envtab]").forEach(t => { const k = box.querySelectorAll(`.dirty[data-tab=${t.dataset.envtab}]`).length; t.querySelector("[data-chg]").textContent = k ? ` ● ${k}` : ""; }); };
     box.oninput = box.onchange = mark;
     box.querySelectorAll("[data-unset]").forEach(b => b.onclick = () => { const r = b.closest("[data-row]"), i = r.querySelector("[data-env]"); i.dataset.unset = "1"; if (i.type === "checkbox") i.checked = false; else i.value = ""; r.classList.add("dirty"); b.disabled = true; mark(); });
     mark();
@@ -792,24 +809,25 @@ async function loadEnv(file) { EV.file = file; EV.edit = false; EV.d = await api
 function drawEnvBar() {
   $("#env-edit").style.display = EV.edit ? "none" : ""; $("#env-save").style.display = $("#env-cancel").style.display = EV.edit ? "" : "none"; $("#env-file").disabled = EV.edit;
 }
-function openCheck() {
+function openCheck(title, busy, url) {
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = '<div class="card wide"><h3><span>Pre-flight check</span><span class="acts"><button class="btn g" id="ck-re">↻ Re-run</button><button class="btn g" id="ck-x">✕ Close</button></span></h3><div id="ck-body"></div></div>';
+  m.innerHTML = '<div class="card wide"><h3><span>' + esc(title) + '</span><span class="acts"><button class="btn g" id="ck-re">↻ Re-run</button><button class="btn g" id="ck-x">✕ Close</button></span></h3><div id="ck-body"></div></div>';
   document.body.appendChild(m);
   const body = $("#ck-body", m), re = $("#ck-re", m), close = () => { m.remove(); document.removeEventListener("keydown", esc_); }, esc_ = e => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", esc_); $("#ck-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
-  const run = async () => { re.disabled = true; body.innerHTML = '<div class="ck-run"><span class="spin"></span> Checking the host, database and S3 …</div>';
-    try { body.innerHTML = drawCheck(await post("/api/preflight")); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } re.disabled = false; };
+  const run = async () => { re.disabled = true; body.innerHTML = '<div class="ck-run"><span class="spin"></span> ' + esc(busy) + '</div>';
+    try { body.innerHTML = drawCheck(await post(url)); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } re.disabled = false; };
   re.onclick = run; run();
 }
 V.settings = async () => {
   const d = await api("/api/settings"), ef = await api("/api/env?file=" + encodeURIComponent(EV.file)).catch(e => ({ error: e.message }));
   setTimeout(() => {
-    $("#pf").onclick = openCheck;
+    $("#pf").onclick = () => openCheck("Pre-flight check", "Checking the host, database and S3 …", "/api/preflight");
+    $("#lc").onclick = () => openCheck("Layers check", "Checking the databases of all layers … this can take a few minutes", "/api/layers_check");
     if (ef.error) return;
     EV.d = ef; EV.edit = false; drawEnv(); drawEnvBar();
     $("#env-file").onchange = e => loadEnv(e.target.value).catch(x => toast(x.message, true));
-    $("#env-q").oninput = e => { EV.q = e.target.value; if (!EV.edit) drawEnv(); else { const keep = envChanges(); drawEnv(); Object.entries(keep).forEach(([k, v]) => { const i = document.querySelector(`[data-env="${k}"]`); if (i) { if (i.type === "checkbox") i.checked = v === "1"; else i.value = v || ""; i.dispatchEvent(new Event("input", { bubbles: true })); } }); } };
+    $("#env-q").oninput = e => { EV.q = e.target.value; showEnv(); };
     $("#env-edit").onclick = () => { EV.edit = true; drawEnv(); drawEnvBar(); };
     $("#env-cancel").onclick = () => { if (Object.keys(envChanges()).length && !confirm("Discard your changes?")) return; EV.edit = false; drawEnv(); drawEnvBar(); };
     $("#env-save").onclick = async () => {
@@ -819,8 +837,8 @@ V.settings = async () => {
       catch (e) { toast(e.message, true); }
     };
   }, 0);
-  return `<div class="card"><h3>Pre-flight check</h3><button class="btn" id="pf">▶ Run check</button><p class="mut" style="margin-top:12px;font-size:12px">Opens in a pop-up. Checks Python modules, psql, the database connection, S3 access and the input files.</p></div>
-  <div class="card"><h3>Layer profiles <span class="mut" style="text-transform:none">sweep_layers.json · no secrets</span></h3>${err(d)}<table><tr><th>Layer</th><th>DB</th><th>DDL</th><th>Lock</th><th>Stmt timeout</th></tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${esc(l.database)}</td><td>${pill(l.allow_ddl ? "allowed" : "refused", l.allow_ddl ? "ok" : "err")}</td><td class="mono">${esc(l.lock_timeout)}</td><td class="mono">${esc(l.statement_timeout)}</td></tr>`).join("")}</table></div>
+  return `<div class="card"><h3>Layer profiles <span class="mut" style="text-transform:none">sweep_layers.json · no secrets</span></h3>${err(d)}<table><tr><th>Layer</th><th>DB</th><th>DDL</th><th>Lock</th><th>Stmt timeout</th></tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${esc(l.database)}</td><td>${pill(l.allow_ddl ? "allowed" : "refused", l.allow_ddl ? "ok" : "err")}</td><td class="mono">${esc(l.lock_timeout)}</td><td class="mono">${esc(l.statement_timeout)}</td></tr>`).join("")}</table>
+    <div class="acts" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="pf" title="Python modules, psql, the database connection, S3 access and the input files">▶ Run Check</button><button class="btn" id="lc" title="Every layer: connection, PostgreSQL version, privileges, sweep_ctl, manifests, drift, sequences">▶ Layers Check</button></div></div>
   <div class="card"><h3>Environment file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" class="ts"><span class="tr"><span class="mut">File</span><select id="env-file">${ef.files.map(f => `<option value="${f.name}" ${f.name === EV.file ? "selected" : ""}>${esc(f.name)}${f.exists ? "" : " (not created yet)"}</option>`).join("")}</select>
     <button class="btn g" id="env-edit" title="Unlock the fields to change them">✎ Edit</button><button class="btn" id="env-save" style="display:none">Save</button><button class="btn g" id="env-cancel" style="display:none">Cancel</button></span></div>
     <p class="mut" style="font-size:12px;margin:0 0 10px">Read-only until you click Edit. Pick the file first. Saving makes a timestamped backup, never shows passwords, and applies to jobs started afterwards.</p><div id="env-body"></div>`}</div>`;
@@ -1075,9 +1093,9 @@ $("#burger").onclick = () => { if (matchMedia("(max-width:800px)").matches) docu
 
 INDEX_HTML = """<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SWEEP UI</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><aside><div class="logo">S<span class="lf">WEEP</span><span class="d lf">·</span><span class="lf">UI</span></div><nav id="nav"></nav>
-<div class="card" style="margin:16px 4px 0;padding:10px;font-size:12px" id="who">…</div></aside>
+<title>DCC | FDICSWEEP</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><aside><div class="logo">DCC<span class="lf"> <span class="d">|</span> FDICSWEEP</span></div><nav id="nav"></nav>
+<div class="card" id="who">…</div></aside>
 <main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
 <button class="btn g" id="theme" title="Toggle dark / light">☾ / ☀</button></header>
 <div class="content" id="view">Loading…</div></main>
@@ -2691,8 +2709,62 @@ def run_check():
     return rep
 
 
+_LC_HEAD = re.compile(r"^== (\S+) \((.*)\) ==$")
+_LC_LINE = re.compile(r"^  \[(OK|WARN|FAIL) *\] (.+?): (.*)$")
+LAYERS_CHECK_TIMEOUT = 300
+
+
+def parse_layers_check(text):
+    """Turns the text of `sweep.py layers check` into the same groups as parse_check, one group per layer."""
+    groups, count, item = [], {"ok": 0, "warn": 0, "err": 0}, None
+    for line in text.splitlines():
+        h, m = _LC_HEAD.match(line), _LC_LINE.match(line)
+        if h:
+            groups.append({"title": f"{h.group(1)} · {h.group(2)}", "items": []})
+            item = None
+        elif m and groups:
+            st = {"OK": "ok", "WARN": "warn", "FAIL": "err"}[m.group(1)]
+            item = {"label": m.group(2), "state": st, "detail": m.group(3).split("; run: ")[0] if st == "ok" else m.group(3)}      # a passed check needs no "run: ..." hint
+            groups[-1]["items"].append(item)
+            count[st] += 1
+        elif item and line.strip() and not line.startswith("All checks passed") and not re.match(r"^\d+ check\(s\) FAILED", line):
+            item["detail"] += " " + line.strip()               # a message of several lines
+    return {"groups": groups, "counts": count}
+
+
+def run_layers_check():
+    bad = lambda why: {"groups": [{"title": "Layers", "items": [{"label": "Layers check", "state": "err", "detail": why}]}], "counts": {"ok": 0, "warn": 0, "err": 1}}
+    try:
+        r = subprocess.run(argv(["layers", "check"]), cwd=ROOT, capture_output=True, text=True, timeout=LAYERS_CHECK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return bad(f"timed out after {LAYERS_CHECK_TIMEOUT} s; run it in a terminal: python3 sweep.py layers check")
+    rep = parse_layers_check(r.stdout)
+    if not rep["groups"]:
+        return bad(((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1][:300])
+    if r.returncode and not rep["counts"]["err"]:               # it stopped half way: never show that as passed
+        more = bad("stopped before the end: " + ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1][:300])
+        rep["groups"] += more["groups"]
+        rep["counts"]["err"] = 1
+    return rep
+
+
+def demo_layers_check():
+    txt, up = "", None
+    for name, db in (("bronze", "SWEEPB"), ("silver", "SWEEPS"), ("gold_backup", "SWEEPGB"), ("gold", "SWEEPG")):
+        migrated = "FAIL" if name == "gold" else "OK  "
+        txt += (f"== {name} ({db}) ==\n  [OK  ] database reachable: {db}\n  [OK  ] PostgreSQL >= 16: server version 16\n"
+                "  [OK  ] session_replication_role: can be set (triggers are switched off per transaction)\n"
+                f"  [{migrated}] sweep_ctl migrated: schema version {11 if name == 'gold' else 12} (current 12); run: python3 sweep.py migrate --layer {name}\n"
+                f"  [OK  ] manifest: 412 enabled table(s) in {name}.csv\n")
+        if up:
+            txt += f"  [{'WARN' if name == 'silver' else 'OK  '}] schema drift vs {up}: " + ("1 table(s) lack source columns (bcs.bank: region_cd); 0 table(s) missing\n" if name == "silver" else "none\n")
+        txt += "  [OK  ] sequences: all sequences are at or beyond max(column)\n  [OK  ] staging leftovers: sweep_stage is empty\n"
+        up = name
+    return parse_layers_check(txt + "1 check(s) FAILED.\n")
+
+
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.23
+    txt = """[+] Framework Version ------- SWEEP v8.24
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -3324,6 +3396,9 @@ def api_post(path, body, who):
     if path == "/api/preflight":
         audit(who, "preflight")
         return demo_check() if STATE["demo"] else run_check()
+    if path == "/api/layers_check":
+        audit(who, "layers check")
+        return demo_layers_check() if STATE["demo"] else run_layers_check()
     if path == "/api/env/save":
         try:
             return env_save(str(body.get("file", "")), body.get("mtime", ""), body.get("changes"), who)
