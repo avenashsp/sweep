@@ -84,7 +84,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-wi
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--mut)}.dot.ok{background:var(--ok)}.dot.err{background:var(--err)}.dot.run{background:var(--run)}.dot.warn{background:var(--warn)}
 .cell{text-align:center;padding:4px;border-radius:5px;font-size:12px;font-weight:600;background:var(--line);color:var(--mut)}.cell.ok{background:var(--okbg);color:var(--ok)}.cell.run{background:var(--runbg);color:var(--run)}.cell.err{background:var(--errbg);color:var(--err)}.cell.warn{background:var(--warnbg);color:var(--warn)}
 .log{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow:auto;max-height:520px}
-input,select{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px}
+input,select,textarea{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px}
 label.f{display:inline-flex;gap:6px;align-items:center;margin:2px 10px 2px 0}.form{display:grid;grid-template-columns:140px 1fr;gap:10px;align-items:center}
 /* switches: every checkbox is a sliding switch; green when on, amber/red for risky flags */
 input[type=checkbox]{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:99px;background:var(--line);border:1px solid var(--mut);position:relative;cursor:pointer;flex:none;padding:0;transition:background .15s,border-color .15s;vertical-align:middle}
@@ -375,7 +375,7 @@ V.pipeline = async () => {
   PL.edit = false;
   const allJobs = await api("/api/jobs").catch(() => []), running = Array.isArray(allJobs) ? allJobs.filter(j => j.alive).length : 0;
   if (PL.track === "jobs") return jobsTab(plTabs(running), allJobs);
-  if (PL.track === "reports") { setTimeout(plBindTabs, 0); return plTabs(running) + await filesPane(RS, "Reports", "read-only · both tracks · click a report to open it", "No reports here yet. They appear after the inventory, gate, validate and reconcile steps."); }
+  if (PL.track === "reports") { const pane = await filesPane(RS, "Reports", "read-only · both tracks · click a report to open it", "No reports here yet. They appear after the inventory, gate, validate and reconcile steps."); setTimeout(plBindTabs, 0); return plTabs(running) + pane; }      // bind the tabs only once the pane is ready
   const sp = PL.spec, steps = sp.steps[PL.track];
   PL.step = steps.includes(PL.steps[PL.track]) ? PL.steps[PL.track] : steps[0];      // remembered per tab; step 1 only the first time
   const tracked = PL.track !== "layers";
@@ -1014,7 +1014,8 @@ function sgAccept(it) {
 }
 async function sgShow(el) {
   const kind = sgKind(el); if (!kind) return; SG.el = el;
-  const nm = await sgLoad(false), multi = /^(tables|schemas)$/.test(kind), v = el.value, tok = (multi ? v.slice(v.lastIndexOf(",") + 1) : v).trim().toLowerCase();
+  const nm = await sgLoad(false); if (!el.isConnected) return;
+  const multi = /^(tables|schemas)$/.test(kind), v = el.value, tok = (multi ? v.slice(v.lastIndexOf(",") + 1) : v).trim().toLowerCase();
   const list = /schema/.test(kind) ? nm.schemas : nm.tables;
   const trk = el.dataset.flag && PL.track === "vsam" ? "VSAM" : el.dataset.flag && PL.track === "oracle" ? "Oracle" : "", bare = x => tok.includes(".") ? 0 : x.name.includes(".") ? 1 : 0;
   const hit = list.filter(x => (!tok || x.name.includes(tok)) && (!trk || String(x.src).includes(trk))).sort((a, b) => (b.active - a.active) || (bare(a) - bare(b)) || ((b.name.startsWith(tok) ? 1 : 0) - (a.name.startsWith(tok) ? 1 : 0)) || a.name.localeCompare(b.name)).slice(0, 12);
@@ -1054,6 +1055,7 @@ async function render(quiet) {
   $("#title").textContent = nav[2];
   try {
     $("#view").innerHTML = await V[nav[0]]();
+    if (SG.el && !SG.el.isConnected) sgClose();             // the field of the suggestion box is gone
     $("#view").querySelectorAll("[data-stop]").forEach(b => { if (!b.onclick) b.onclick = async () => { if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); render(); } catch (e) { toast(e.message, true); } }; });
     document.querySelectorAll("[data-filter]").forEach(i => { if (FILT[i.dataset.filter]) { i.value = FILT[i.dataset.filter]; applyFilter(i); } });
   } catch (e) { $("#view").innerHTML = `<div class="card err">⚠ ${esc(e.message)}</div>`; }
@@ -2690,7 +2692,7 @@ def run_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.22
+    txt = """[+] Framework Version ------- SWEEP v8.23
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.23] - 2026-12-23
+
+### Fixed (web UI)
+- **Pipelines: the REPORTS tab could not be left** by clicking another tab.
+- The command edit box was white in dark mode.
+- The name suggestion box stayed on screen after moving to another page or tab.
+
 ## [8.22] - 2026-12-23
 
 ### Fixed
