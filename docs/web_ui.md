@@ -12,7 +12,7 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 Open `http://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
 
 Screens: Command Center, Pipelines (Oracle / VSAM steps and a LAYERS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Chain (delta x layer matrix), Table Explorer, FE Files,
-Data Models (dependency graph), Validate & Reconcile, Reports & DDL, Settings & Check. Dark and light theme (toggle, remembered).
+Data Models (dependency graph), Validate & Reconcile, DDLs & Scripts, Settings & Check. Dark and light theme (toggle, remembered).
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, credentials from `env/sweep.<layer>.env` like the CLI) and the job registry.
   A layer that cannot be read shows its error on the page; the rest keeps working.
@@ -114,3 +114,11 @@ The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps:
 ## Step descriptions (8.17)
 
 A line below the step cards on the ORACLE, VSAM and LAYERS tabs describes the selected step; it changes when another step is clicked.
+
+## DDLs & Scripts, REPORTS tab, options layout (8.18)
+
+- **REPORTS** is a tab of the Pipelines page (both tracks). The Reports & DDL page is now **DDLs & Scripts** with the tabs All, Pre-load DDL, Post-load DDL, Forward DDL (FE), Oracle inputs, VSAM inputs and Data model scripts. Everything is read-only.
+- The input tabs read `track_oracle/inputs` and `track_vsam/inputs`; large files load in parts. There is no login, so whoever reaches the port can open and download these files. Links that point outside the folders are not opened.
+- Options: value fields on both sides, switches always on the right.
+- LAYERS steps and their jobs have no step number (`LAYERS_AcceptDrafts_<epoch>`).
+- Live Monitor: RUNNING needs a job or a real Python load process; one that is not in the job list is labelled "not started from the UI".

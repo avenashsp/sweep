@@ -146,7 +146,7 @@ const LAYERS = ["bronze", "silver", "gold_backup", "gold"], LCOL = { bronze: "--
 let ME = { role: "viewer" }, timer = null;
 
 const NAV = [["overview", "◈", "Command Center"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
-  ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "Reports & DDL"], ["settings", "⚙", "Settings & Check"]];
+  ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "DDLs & Scripts"], ["settings", "⚙", "Settings & Check"]];
 NAV.splice(4, 0, ["loads", "⏱", "Loads & Deltas"], ["data", "▦", "Data Overview"]);
 
 async function api(path, opts) {
@@ -241,7 +241,7 @@ function mountViewer(el, o) {
 }
 const JP = { page: 1, size: 20, q: "", hlUntil: 0 };
 let JOBS = [];
-const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" ? "LAYERS" : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}</div>`;
+const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs", "reports"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" || t === "reports" ? t.toUpperCase() : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}</div>`;
 const plBindTabs = () => document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; render(); });
 function openLog(j) {
   const m = document.createElement("div"); m.className = "modal";
@@ -278,30 +278,35 @@ function jobsTab(tabs, js) {
 }
 document.addEventListener("jobstarted", () => { if ((location.hash || "").startsWith("#pipeline")) { PL.track = "jobs"; JP.page = 1; JP.hlUntil = Date.now() + 20000; setTimeout(render, 1200); } });
 
-/* ---- Reports & DDL: generated files viewer (read-only) ---- */
-let FS = { group: "", track: "", layer: "", q: "", page: 1, sel: null, sheet: "", off: 0 };
-V.files = async () => {
-  const d = await api("/api/files?" + new URLSearchParams({ group: FS.group, track: FS.track, layer: FS.layer, q: FS.q, page: FS.page, size: 50 }));
-  const pages = Math.max(1, Math.ceil(d.total / d.size));
+/* ---- DDLs & Scripts page and the REPORTS tab of Pipelines: file viewer (read-only) ---- */
+const FTYPE = { report: "report", pre: "pre-load", post: "post-load", fe: "forward", "in-oracle": "input", "in-vsam": "input", model: "data model" };
+const FTABS = [["", "All"], ["pre", "Pre-load DDL"], ["post", "Post-load DDL"], ["fe", "Forward DDL (FE)"], ["in-oracle", "Oracle inputs"], ["in-vsam", "VSAM inputs"], ["model", "Data model scripts"]];
+const FS = { scope: "ddl", group: "", track: "", layer: "", q: "", page: 1, sel: null, sheet: "", off: 0 };
+const RS = { scope: "report", group: "report", track: "", layer: "", q: "", page: 1, sel: null, sheet: "", off: 0 };
+async function filesPane(S, title, note, empty) {
+  const d = await api("/api/files?" + new URLSearchParams({ scope: S.scope, group: S.group, track: S.track, layer: S.layer, q: S.q, page: S.page, size: 50 }));
+  if (d.error) return err(d);
+  const pages = Math.max(1, Math.ceil(d.total / d.size)), rep = S === RS, noLayer = rep || ["fe", "in-oracle", "in-vsam", "model"].includes(S.group), noTrack = ["fe", "in-oracle", "in-vsam", "model"].includes(S.group);
   setTimeout(() => {
-    const go = (k, v) => { FS[k] = v; FS.page = 1; render(); };
-    document.querySelectorAll("[data-fg]").forEach(b => b.onclick = () => go("group", b.dataset.fg));
-    $("#fs-t").onchange = e => go("track", e.target.value); $("#fs-l").onchange = e => go("layer", e.target.value);
-    let tm; $("#fs-q").oninput = e => { clearTimeout(tm); tm = setTimeout(async () => { FS.q = e.target.value; FS.page = 1; await render(); const i = $("#fs-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 400); };
-    $("#fs-prev").onclick = () => { if (FS.page > 1) { FS.page--; render(); } }; $("#fs-next").onclick = () => { if (FS.page < pages) { FS.page++; render(); } };
-    document.querySelectorAll("[data-fid]").forEach(r => r.onclick = () => { FS.sel = d.rows.find(x => x.id === r.dataset.fid); FS.sheet = ""; FS.off = 0; openFile(); });
+    const go = (k, v) => { S[k] = v; S.page = 1; render(); };
+    document.querySelectorAll("[data-fg]").forEach(b => b.onclick = () => { if (!["", "pre", "post"].includes(b.dataset.fg)) S.track = S.layer = ""; go("group", b.dataset.fg); });
+    if ($("#fs-t")) $("#fs-t").onchange = e => go("track", e.target.value);
+    if ($("#fs-l")) $("#fs-l").onchange = e => go("layer", e.target.value);
+    let tm; const box = $("#fs-q"); if (!box) return;
+    box.oninput = e => { clearTimeout(tm); tm = setTimeout(async () => { if (!box.isConnected) return; S.q = e.target.value; S.page = 1; await render(); const i = $("#fs-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 400); };
+    $("#fs-prev").onclick = () => { if (S.page > 1) { S.page--; render(); } }; $("#fs-next").onclick = () => { if (S.page < pages) { S.page++; render(); } };
+    document.querySelectorAll("[data-fid]").forEach(r => r.onclick = () => { S.sel = d.rows.find(x => x.id === r.dataset.fid); S.sheet = ""; S.off = 0; openFile(S); });
   }, 0);
-  const chip = (k, t, n) => `<button class="btn ${FS.group === k ? "" : "g"}" data-fg="${k}">${t}${n === undefined ? "" : ` <span class="mut">${fmt(n)}</span>`}</button>`;
-  return `<div class="card"><h3>Reports &amp; generated DDL <span class="mut" style="text-transform:none">read-only · pre-load and post-load DDL per layer, reports, forward DDL</span></h3>
-  <div class="toolbar">${chip("", "All")}${Object.entries({ report: "Reports", pre: "Pre-load DDL", post: "Post-load DDL", fe: "Forward DDL (FE)" }).map(([k, t]) => chip(k, t, d.counts[k])).join("")}
-  <select id="fs-t"><option value="">track: any</option>${["oracle", "vsam", "all"].map(t => `<option ${t === FS.track ? "selected" : ""}>${t}</option>`).join("")}</select>
-  <select id="fs-l"><option value="">layer: any</option>${LAYERS.map(t => `<option ${t === FS.layer ? "selected" : ""}>${t}</option>`).join("")}</select>
-  <input id="fs-q" placeholder="🔍 file name…" value="${esc(FS.q)}" style="width:220px"></div>
-  ${d.rows.length ? `<table><tr><th>File</th><th>Type</th><th>Track</th><th>Layer</th><th class="n">Size</th><th>Modified</th></tr>${d.rows.map(r => `<tr class="click ${FS.sel && FS.sel.id === r.id ? "sel" : ""}" data-fid="${esc(r.id)}"><td class="mono">${esc(r.name)}</td><td>${esc(({ report: "report", pre: "pre-load", post: "post-load", fe: "forward" })[r.group])}</td><td>${esc(r.track)}</td><td>${esc(r.layer || "—")}</td><td class="n">${bytes(r.size)}</td><td class="mono">${esc(new Date((r.mtime + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16))}</td></tr>`).join("")}</table>` : '<span class="mut">No files here yet. Reports appear after validate / reconcile, DDL after gen-ddl.</span>'}
-  <div class="toolbar" style="margin-top:10px"><button class="btn g" id="fs-prev">‹ Prev</button><span class="mut">page ${d.page} of ${pages} · ${fmt(d.total)} file(s)</span><button class="btn g" id="fs-next">Next ›</button></div></div>
-`;
-};
-async function openFile() {
+  const tabs = rep ? "" : `<div class="tabs">${FTABS.map(([k, t]) => `<div class="${S.group === k ? "on" : ""}" data-fg="${k}">${t}${k ? ` <span class="mut">${fmt(d.counts[k])}</span>` : ""}</div>`).join("")}</div>`;
+  return tabs + `<div class="card"><h3>${title} <span class="mut" style="text-transform:none">${note}</span></h3>
+  <div class="toolbar">${noTrack ? "" : `<select id="fs-t"><option value="">track: any</option>${["oracle", "vsam"].concat(rep ? ["all"] : []).map(t => `<option ${t === S.track ? "selected" : ""}>${t}</option>`).join("")}</select>`}
+  ${noLayer ? "" : `<select id="fs-l"><option value="">layer: any</option>${LAYERS.map(t => `<option ${t === S.layer ? "selected" : ""}>${t}</option>`).join("")}</select>`}
+  <span style="flex:1"></span><input id="fs-q" placeholder="🔍 search files by name…" value="${esc(S.q)}" style="width:380px;max-width:100%;font-size:14px;padding:9px 12px">
+  <button class="btn g" id="fs-prev">‹ Prev</button><span class="mut" style="white-space:nowrap">page ${d.page} of ${pages} · ${fmt(d.total)} file(s)</span><button class="btn g" id="fs-next">Next ›</button></div>
+  ${d.rows.length ? `<table><tr><th>File</th><th>Type</th><th>Track</th><th>Layer</th><th class="n">Size</th><th>Modified</th></tr>${d.rows.map(r => `<tr class="click ${S.sel && S.sel.id === r.id ? "sel" : ""}" data-fid="${esc(r.id)}"><td class="mono">${esc(r.name)}</td><td>${esc(FTYPE[r.group] || r.group)}</td><td>${esc(r.track || "—")}</td><td>${esc(r.layer || "—")}</td><td class="n">${bytes(r.size)}</td><td class="mono">${esc(new Date((r.mtime + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16))}</td></tr>`).join("")}</table>` : `<span class="mut">${empty}</span>`}</div>`;
+}
+V.files = () => filesPane(FS, "DDLs &amp; scripts", "read-only · click a file to open it", "No files here. Pre-load and post-load DDL appear after gen-ddl; input files are read from track_oracle/inputs and track_vsam/inputs.");
+async function openFile(FS) {
   const f = FS.sel; if (!f) return;
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="card wide" style="width:min(1150px,95vw)"><h3><span>${esc(f.name)} <span class="mut" style="text-transform:none">${esc(f.track)} · ${esc(f.layer || "—")} · ${bytes(f.size)}</span></span><span class="acts"><button class="btn g" id="fv-x">✕ Close</button></span></h3><div id="fs-body"></div></div>`;
@@ -330,6 +335,7 @@ V.pipeline = async () => {
   PL.edit = false;
   const allJobs = await api("/api/jobs").catch(() => []), running = Array.isArray(allJobs) ? allJobs.filter(j => j.alive).length : 0;
   if (PL.track === "jobs") return jobsTab(plTabs(running), allJobs);
+  if (PL.track === "reports") { setTimeout(plBindTabs, 0); return plTabs(running) + await filesPane(RS, "Reports", "read-only · both tracks · click a report to open it", "No reports here yet. They appear after the inventory, gate, validate and reconcile steps."); }
   const sp = PL.spec, steps = sp.steps[PL.track];
   PL.step = steps.includes(PL.steps[PL.track]) ? PL.steps[PL.track] : steps[0];      // remembered per tab; step 1 only the first time
   const tracked = PL.track !== "layers";
@@ -346,8 +352,13 @@ V.pipeline = async () => {
     else inp = `<input data-flag="${f.flag}" value="${esc(v ?? "")}" placeholder="${f.kind === "rows" ? (f.default ? f.default + " (default), or all" : "number or all") : f.flag === "--tables" || f.flag === "--exclude-tables" ? "table or schema.table, comma-separated" : ""}">`;
     return `<div class="frow vl" data-when="${w}" style="${sty}"><div>${head}</div>${inp}${hint}</div>`;
   };
-  const two = list => `<div class="cols2"><div><div class="fh">Values</div>${list.filter(f => f.kind !== "flag").sort(byName).map(field).join("") || '<div class="mut" style="padding:9px 0">none</div>'}</div>
-    <div><div class="fh">Switches</div>${list.filter(f => f.kind === "flag").sort(byName).map(field).join("") || '<div class="mut" style="padding:9px 0">none</div>'}</div></div>`;
+  const two = list => {                    // values on both sides (the important ones left), switches always on the right
+    const v = list.filter(f => f.kind !== "flag").sort(byName), w = list.filter(f => f.kind === "flag").sort(byName), n = v.length,
+      h = Math.min(n > 2 ? n - 1 : n, Math.ceil((n + 0.65 * w.length) / 2));      // equal heights: a switch is about 2/3 of a value field
+    const none = '<div class="mut" style="padding:9px 0">none</div>', right = v.slice(h).map(field).join("");
+    return `<div class="cols2"><div><div class="fh">Values</div>${v.slice(0, h).map(field).join("") || none}</div>
+    <div><div class="fh">Switches</div>${w.map(field).join("") || none}${right ? `<div class="fh" style="margin-top:14px">Values</div>${right}` : ""}</div></div>`;
+  };
   const TOP = ["--layer", "--stage", "--schemas", "--tables", "--workers", "--exclude-tables", "--file", "--filename"], rank = f => { const i = TOP.indexOf(f.flag); return i < 0 ? 99 : i; };
   const byName = (a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
   const collect = () => {
@@ -401,13 +412,13 @@ V.pipeline = async () => {
   }, 0);
   const lay = PL.track === "layers";
   return plTabs(running) + `
-  <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">status for layer</span> <select id="pl-layer">${LAYERS.map(l => `<option ${l === (PL.layer || vals["--layer"]) ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}"><div class="c">${i + 1}</div><b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div>
+  <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">status for layer</span> <select id="pl-layer">${LAYERS.map(l => `<option ${l === (PL.layer || vals["--layer"]) ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}">${lay ? "" : `<div class="c">${i + 1}</div>`}<b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div>
   <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts"><button class="btn" id="pl-run">▶ Run step</button>${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}</span></h3>
   <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
     <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
     <div id="pl-cmd-note" class="mut" style="display:none;font-size:12px;margin-top:4px">Editing the command: it must stay on this step; every flag and value is checked before anything runs. Run step runs exactly this text.</div></div>
   <div id="pl-form">${two(fields)}</div>
-  <p class="mut" style="margin-top:10px;font-size:12px">Dry run is on by default where a step has it. Jobs run in the background; see the JOBS &amp; LOGS tab. A step on gold asks for the typed confirmation.</p></div>`;
+  <p class="mut" style="margin-top:10px;font-size:12px">Dry run is on by default where a step has it. Jobs run in the background; see the JOBS &amp; LOGS tab.</p></div>`;
 };
 
 V.monitor = async () => {
@@ -420,7 +431,7 @@ V.monitor = async () => {
   const card = (name, x, cls) => { const m = t(x); if (!m) return `<div class="card kpi"><h3>${name}</h3>${err(x)}</div>`;
     return `<div class="card kpi"><h3>${name} <span style="float:right">${pill(m.status || (m.alive ? "RUNNING" : "IDLE"), sc(m.status || (m.alive ? "RUNNING" : "")))}</span></h3><div class="v">${pct(m)}%</div>${bar(pct(m), cls)}
       <div class="mgrid">${kv("Files loaded", fmt(m.done) + " / " + fmt(m.total))}${kv("Rows committed", fmt(m.rows_loaded))}${kv("Volume", gb(m.gb_loaded) + " / " + gb(m.gb_planned))}${kv("Average speed", fmt(m.speed) + " rows/s")}
-      ${kv("Runtime", esc(m.runtime || "—"))}${kv("Estimated time left", m.eta ? esc(m.eta) + ' <span class="mut">(estimate)</span>' : '<span class="mut">needs a few minutes of data</span>')}${kv("Daemon", esc(m.daemon || "—") + (m.pid ? " · PID " + esc(m.pid) : ""))}</div></div>`; };
+      ${kv("Runtime", esc(m.runtime || "—"))}${kv("Estimated time left", m.eta ? esc(m.eta) + ' <span class="mut">(estimate)</span>' : '<span class="mut">needs a few minutes of data</span>')}${kv("Daemon", esc(m.daemon || "—") + (m.pid ? " · PID " + esc(m.pid) : "") + (m.unmanaged ? ' <span class="pill warn">not started from the UI</span>' : ""))}</div></div>`; };
   const mx = Math.max(1, ...rate), n = Math.max(2, rate.length), X = i => 50 + i * (1130 / (n - 1)), Y = r => 170 - r / mx * 140, pts = rate.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r).toFixed(1)}`).join(" ");
   const cur = rate.length ? rate[rate.length - 1] : 0, avg = rate.length ? Math.round(rate.reduce((a, b) => a + b, 0) / rate.length) : 0;
   return `<div class="mut" style="margin-bottom:10px;font-size:12px">Server time (IST) <b class="mono">${esc((d.now || "").replace("T", " "))}</b> · page refreshed <b class="mono">${new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}</b> · live, every 3 s</div>
@@ -1349,7 +1360,7 @@ def job_name(kind, p, after, now=None):
         track, step = p.get("track"), p.get("step")
         steps = FLAG_SPEC["steps"].get(track, [])
         n = steps.index(step) + 1 if step in steps else 0
-        parts = [str(track).upper(), f"{n:02d}", _cap(step) if track == "layers" else str(step).replace("-", "").capitalize()]      # ORACLE_04_Genddl, LAYERS_03_AcceptDrafts
+        parts = ["LAYERS", _cap(step)] if track == "layers" else [str(track).upper(), f"{n:02d}", str(step).replace("-", "").capitalize()]      # LAYERS_AcceptDrafts, ORACLE_04_Genddl
         if kind == "command":
             layer = after[after.index("--layer") + 1] if "--layer" in after else ""
         if "--all-layers" in after:
@@ -1652,7 +1663,17 @@ def demo_log_range(q):
 
 # ---------------------------------------------------------------- reports and generated DDL (read-only viewer)
 TEXT_EXT = {".sql", ".ddl", ".txt", ".csv", ".json", ".md", ".html", ".log", ".out", ".tsv", ".yaml", ".yml"}
-FILE_GROUPS = (("report", "Reports"), ("pre", "Pre-load DDL"), ("post", "Post-load DDL"), ("fe", "Forward DDL (FE)"))
+FILE_GROUPS = (("report", "Reports"), ("pre", "Pre-load DDL"), ("post", "Post-load DDL"), ("fe", "Forward DDL (FE)"),
+               ("in-oracle", "Oracle inputs"), ("in-vsam", "VSAM inputs"), ("model", "Data model scripts"))
+COPYBOOK_EXT = {".cpy", ".cbl", ".cob"}
+
+
+def _ext_ok(group, path):
+    """File types a group may show: Python only from data_models, copybooks only from the input folders."""
+    ext = path.suffix.lower()
+    if group == "model":
+        return ext == ".py"
+    return ext in TEXT_EXT or ext == ".xlsx" or (group.startswith("in-") and ext in COPYBOOK_EXT)
 
 
 def _file_roots():
@@ -1660,7 +1681,9 @@ def _file_roots():
     return {"rep-oracle": ("report", "oracle", b / "track_oracle" / "reports"), "rep-vsam": ("report", "vsam", b / "track_vsam" / "reports"),
             "rep-all": ("report", "all", b / "reports"), "pre-oracle": ("pre", "oracle", b / "track_oracle" / "outputs" / "pre_load"),
             "pre-vsam": ("pre", "vsam", b / "track_vsam" / "outputs" / "gen_ddl"), "post-oracle": ("post", "oracle", b / "track_oracle" / "outputs" / "post_load"),
-            "fe": ("fe", "oracle", b / "fe_ddl")}
+            "fe": ("fe", "oracle", b / "fe_ddl"),
+            "in-oracle": ("in-oracle", "oracle", b / "track_oracle" / "inputs"), "in-vsam": ("in-vsam", "vsam", b / "track_vsam" / "inputs"),
+            "model": ("model", "", b / "data_models")}
 
 
 def _scan_files():
@@ -1670,7 +1693,7 @@ def _scan_files():
             continue
         for f in root.rglob("*"):
             try:
-                if not f.is_file() or (f.suffix.lower() not in TEXT_EXT and f.suffix.lower() != ".xlsx"):
+                if not f.is_file() or not _ext_ok(grp, f):
                     continue
                 rel = f.relative_to(root)
                 st = f.stat()
@@ -1684,6 +1707,8 @@ def _scan_files():
 
 def _files_filter(rows, q):
     g, tr, ly, qs = q.get("group", ""), q.get("track", ""), q.get("layer", ""), (q.get("q") or "").lower()
+    if q.get("scope") == "ddl":                                # the DDLs & Scripts page; reports are a tab of Pipelines
+        rows = [r for r in rows if r["group"] != "report"]
     rows = [r for r in rows if (not tr or r["track"] == tr) and (not ly or r["layer"] == ly) and (not qs or qs in r["name"].lower())]
     counts = {k: sum(1 for r in rows if r["group"] == k) for k, _ in FILE_GROUPS}         # chip counts ignore the group chip itself
     rows = [r for r in rows if not g or r["group"] == g]
@@ -1700,7 +1725,9 @@ def files_list(q):
 _DEMO_FILES = [("report", "oracle", "", "validate_silver_20261215.xlsx", 48211, "sheet"), ("report", "vsam", "", "type_gate_vsam.csv", 91823, "text"),
                ("pre", "oracle", "silver", "bss01104_ddl.sql", 182733, "text"), ("pre", "oracle", "silver", "bcs_ddl.sql", 77020, "text"), ("pre", "vsam", "silver", "fintec_ddl.sql", 51200, "text"),
                ("pre", "oracle", "gold", "bss01105_ddl.sql", 160110, "text"), ("post", "oracle", "silver", "bss01104_post_load.sql", 90412, "text"),
-               ("post", "oracle", "silver", "bcs_post_load.sql", 33001, "text"), ("fe", "oracle", "", "FE1_create_program_bank_capacity.sql", 2210, "text")]
+               ("post", "oracle", "silver", "bcs_post_load.sql", 33001, "text"), ("fe", "oracle", "", "FE1_create_program_bank_capacity.sql", 2210, "text"),
+               ("in-oracle", "oracle", "", "oracle_master_ddl.sql", 48211000, "text"), ("in-vsam", "vsam", "", "vsam_master_mapping.xlsx", 88120, "sheet"),
+               ("in-vsam", "vsam", "", "copybooks/ACCTMAST.txt", 4210, "text"), ("model", "", "", "DM01_cusip.py", 31200, "text"), ("model", "", "", "DM02_bank.py", 28800, "text")]
 
 
 def _demo_file_rows():
@@ -1719,7 +1746,7 @@ def file_path(fid):
         return None
     base = root[2].resolve()
     p = (base / rel).resolve()
-    if base not in p.parents or not p.is_file() or (p.suffix.lower() not in TEXT_EXT and p.suffix.lower() != ".xlsx"):
+    if base not in p.parents or not p.is_file() or not _ext_ok(root[0], p):
         return None
     return p
 
@@ -1821,7 +1848,7 @@ def monitor():
             return m
         return {"pct": m.get("pct", 0), "done": m.get("files_loaded", 0), "total": m.get("files_planned", 0), "status": m.get("status"),
                 "rows_loaded": m.get("rows_loaded", 0), "speed": m.get("speed", 0), "runtime": m.get("runtime"), "daemon": m.get("daemon"), "pid": m.get("pid"),
-                "alive": bool(m.get("is_alive")), "gb_loaded": m.get("gb_loaded", 0), "gb_planned": m.get("gb_planned", 0)}
+                "alive": bool(m.get("is_alive")), "unmanaged": bool(m.get("unmanaged")), "gb_loaded": m.get("gb_loaded", 0), "gb_planned": m.get("gb_planned", 0)}
 
     tr = {"oracle": track("oracle"), "vsam": track("vsam")}
     rate = _mon_sample(tr)
@@ -2578,7 +2605,7 @@ def run_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.17
+    txt = """[+] Framework Version ------- SWEEP v8.18
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE

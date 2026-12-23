@@ -464,7 +464,7 @@ def test_migrate_step_and_job_names():
     assert jn("step", {"track": "oracle", "step": "gen-ddl", "values": {"--layer": "bronze"}}) == "ORACLE_04_Genddl_Bronze_1797860301"
     assert jn("step", {"track": "vsam", "step": "inventory", "values": {}}) == "VSAM_02_Inventory_1797860301"
     assert jn("step", {"track": "oracle", "step": "extract", "values": {}}) == "ORACLE_01_Extract_1797860301"
-    assert jn("step", {"track": "layers", "step": "migrate", "values": {"--all-layers": True}}) == "LAYERS_01_Migrate_AllLayers_1797860301"
+    assert jn("step", {"track": "layers", "step": "migrate", "values": {"--all-layers": True}}) == "LAYERS_Migrate_AllLayers_1797860301"
     assert jn("promote", {"from": "bronze", "to": "silver"}) == "PROMOTE_Bronze_Silver_1797860301"
     assert jn("run_all", {"track": "oracle", "values": {"--layer": "silver"}}) == "ORACLE_RunAll_Silver_1797860301"
     assert ui._NAME.match(jn("chain", {"until": "gold_backup"}))
@@ -516,3 +516,26 @@ def test_steps_endpoint(base):
 def test_every_pipeline_step_has_a_description():
     steps = {f"{t} {s}" for t, ss in ui.FLAG_SPEC["steps"].items() for s in ss}
     assert set(ui.FLAG_SPEC["help"]) == steps and all(ui.FLAG_SPEC["help"].values())
+
+
+def test_input_files_and_model_scripts_are_listed_and_confined(tmp_path, monkeypatch):
+    for rel in ("ora/dump.sql", "vsam/copybooks/a.cpy", "vsam/run.py", "dm/DM01.py", "dm/x.json", "rep/r.csv"):
+        f = tmp_path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x\n")
+    monkeypatch.setattr(ui, "_file_roots", lambda: {"in-oracle": ("in-oracle", "oracle", tmp_path / "ora"), "in-vsam": ("in-vsam", "vsam", tmp_path / "vsam"),
+                                                    "model": ("model", "", tmp_path / "dm"), "rep-all": ("report", "all", tmp_path / "rep")})
+    assert {r["name"] for r in ui.files_list({"scope": "ddl"})["rows"]} == {"dump.sql", "copybooks/a.cpy", "DM01.py"}
+    assert [r["name"] for r in ui.files_list({"scope": "report", "group": "report"})["rows"]] == ["r.csv"]
+    assert ui.file_path("model:DM01.py") and ui.file_path("in-vsam:copybooks/a.cpy")
+    assert ui.file_path("in-vsam:run.py") is None and ui.file_path("model:x.json") is None and ui.file_path("model:../ora/dump.sql") is None
+
+
+def test_monitor_counts_only_real_load_processes():
+    from engine.monitor.sweep_metrics import is_step_process as real
+    for ok in ("/usr/bin/python3 -m track_oracle.oracle_06_load_data --layer silver", "python3.9 -u -m track_oracle.oracle_06_load_data",
+               "python3 track_oracle/oracle_06_load_data.py --workers 4"):
+        assert real(ok, "oracle_06_load_data")
+    for bad in ("tail -f logs/oracle_06_load_data.log", "vi track_oracle/oracle_06_load_data.py", "grep oracle_06_load_data", "less oracle_06_load_data.py",
+                "python3 sweep.py monitor oracle_06_load_data", 'python3 sweep_bg.py _runner J ["python3", "-m", "track_oracle.oracle_06_load_data"]'):
+        assert not real(bad, "oracle_06_load_data")

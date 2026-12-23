@@ -25,6 +25,12 @@ from engine.monitor.sweep_format import format_runtime_display
 from engine.monitor.sweep_jobs import list_jobs
 
 
+def is_step_process(args, module):
+    """True only for a Python process that RUNS the step module (`python3 -m track_x.<module>` or `python3 .../<module>.py`);
+    an editor, tail, less or grep whose command line merely names the file does not count."""
+    return bool(re.match(rf"\S*python[\d.]*\s+(?:-[A-Za-z]+\s+)*?(?:-m\s+track_\w+\.|(?:\S*/)?){re.escape(module)}(?:\.py)?(?:\s|$)", args))
+
+
 def get_track_metrics(track_name, jobs=None):
     """
     Computes planned vs loaded metrics for a specific track ('oracle' or 'vsam').
@@ -55,7 +61,7 @@ def get_track_metrics(track_name, jobs=None):
                     parts = line.strip().split(None, 3)
                     if len(parts) >= 4:
                         p_pid, p_etimes, p_args = parts[0], parts[2], parts[3]
-                        if is_vsam and "vsam_07_load_data" in p_args and "sweep_bg.py" not in p_args and "monitor" not in p_args:
+                        if is_vsam and is_step_process(p_args, "vsam_07_load_data"):
                             try:
                                 sec_val = int(p_etimes)
                             except ValueError:
@@ -66,10 +72,11 @@ def get_track_metrics(track_name, jobs=None):
                                 "alive": True,
                                 "status": "RUNNING",
                                 "runtime": format_runtime_display(sec_val),
-                                "started_at": datetime.now().isoformat()
+                                "started_at": datetime.now().isoformat(),
+                                "unmanaged": True
                             }
                             break
-                        elif not is_vsam and ("oracle_06_load_data" in p_args or "oracle_05_load_data" in p_args) and "sweep_bg.py" not in p_args and "monitor" not in p_args:
+                        elif not is_vsam and is_step_process(p_args, "oracle_06_load_data"):
                             try:
                                 sec_val = int(p_etimes)
                             except ValueError:
@@ -80,7 +87,8 @@ def get_track_metrics(track_name, jobs=None):
                                 "alive": True,
                                 "status": "RUNNING",
                                 "runtime": format_runtime_display(sec_val),
-                                "started_at": datetime.now().isoformat()
+                                "started_at": datetime.now().isoformat(),
+                                "unmanaged": True
                             }
                             break
         except (OSError, subprocess.SubprocessError, ValueError):
@@ -197,6 +205,7 @@ def get_track_metrics(track_name, jobs=None):
         "status": daemon_status,
         "runtime": daemon_runtime,
         "is_alive": is_alive,
+        "unmanaged": bool(active_job and active_job.get("unmanaged")),
         "files_planned": total_files_planned,
         "bytes_planned": total_bytes_planned,
         "gb_planned": total_gb_planned,
@@ -283,7 +292,7 @@ def get_active_workers():
                                     "mb": 0.0,
                                     "seconds": sec_val
                                 })
-                        elif "vsam_07_load_data" in p_args and "python" in p_args and "sweep_bg.py" not in p_args:
+                        elif is_step_process(p_args, "vsam_07_load_data"):
                             key = ("VSAM", p_pid, "vsam_load_engine")
                             if key not in seen_keys and not any(w["track"] == "VSAM" for w in active_workers):
                                 seen_keys.add(key)
