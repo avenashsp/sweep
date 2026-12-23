@@ -33,7 +33,7 @@ import engine.core.sweep_audit as sweep_audit
 import engine.core.sweep_common as c
 from engine.pipeline.sweep_loadpipe import choose_staging, is_insert_only, require_stage_schema, staging_settings
 from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, psql_base_args, psql_env, q, query_db_dicts, run_psql, run_psql_script
-from engine.pipeline.sweep_delta import REGISTRY, ensure_delta_table
+from engine.pipeline.sweep_delta import REGISTRY, ensure_delta_table, reset_marker_sql
 from engine.pipeline.sweep_layers import (DATA_KINDS, KINDS, LayerError, chain, get_layer, layer_conn, manifest_rows, read_manifest, same_credentials, use_layer, validate_manifest_rows)
 from engine.pipeline.sweep_loadpipe import (ensure_reject_table, history_insert_sql, load_table_meta, parse_output, persist_failed_file_rejects,
                             probe_trigger_mode, record_history_failure, sequence_sql)
@@ -225,8 +225,14 @@ def source_deltas(src, schema, table, after_seq):
 
 def target_last_seq(schema, table):
     rows = query_db_dicts(f"SELECT COALESCE(max(seq), 0) AS n FROM {REGISTRY} WHERE target_schema = {lit(schema)} "
-                          f"AND target_table = {lit(table)} AND status = 'SUCCESS'")
+                          f"AND target_table = {lit(table)} AND status IN ('SUCCESS', 'RESET')")
     return int(rows[0]["n"])
+
+
+def source_reset_seq(src, schema, table):
+    """Sequence number of the last `layers reset-table` marker of the source layer (0 = never reset): the deltas up to it no longer exist."""
+    return int(query_db_dicts(f"SELECT COALESCE(max(seq), 0) AS n FROM {REGISTRY} WHERE target_schema = {lit(schema)} AND target_table = {lit(table)} "
+                              f"AND status = 'RESET'", dbname=src.database)[0]["n"])
 
 
 def table_columns(schema, table, dbname):
@@ -695,6 +701,13 @@ def plan_deltas(src, tgt, mrow, opts):
     """
     schema, table, track = mrow["schema"], mrow["table"], mrow["track"]
     last = target_last_seq(schema, table)
+    reset = source_reset_seq(src, schema, table)
+    if reset > last:                       # the source table was reset: what this layer had not applied yet is gone, the numbering goes on after the marker
+        if not opts["dry_run"]:
+            run_psql(reset_marker_sql(schema, table, reset, opts["run_id"], src.name))
+        last, had = reset, last
+    else:
+        had = last
     pending = source_deltas(src, schema, table, last)
     everything = query_db_dicts(f"SELECT 1 AS x FROM {REGISTRY} WHERE target_schema = {lit(schema)} AND target_table = {lit(table)} LIMIT 1",
                                 dbname=src.database)
@@ -724,9 +737,9 @@ def plan_deltas(src, tgt, mrow, opts):
         # would insert its rows twice)
         if any(d["full"] for d in out):
             return [dict(out[0], full=True, delta_table=None, covers=[d["seq"] for d in out])]
-        if last == 0 and out[0]["seq"] == 1 and "(empty table)" in (out[0]["message"] or ""):
+        if had == 0 and out[0]["seq"] == last + 1 and "(empty table)" in (out[0]["message"] or ""):
             return out                                       # the table was empty before its first delta: the deltas are the whole table
-    if last == 0 and not out[0]["full"] and not has_rows(schema, table, tgt.database) and has_rows(schema, table, src.database):
+    if had == 0 and not out[0]["full"] and not has_rows(schema, table, tgt.database) and has_rows(schema, table, src.database):
         raise PromoteError(f"{schema}.{table} is empty in {tgt.name}: it needs a baseline (`promote --full`) before deltas can be applied")
     return collapse_full_copies(out)
 

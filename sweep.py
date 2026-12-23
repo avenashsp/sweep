@@ -400,11 +400,23 @@ def pipeline_or_bg(job_name, label, commands, bg_command, run_in_bg):
 # -----------------------------------------------------------------------------
 # Oracle Track Command Handlers
 # -----------------------------------------------------------------------------
+def load_rejects_cmd(track, args):
+    """`oracle|vsam load-rejects`: one module for both tracks (engine/pipeline/sweep_rejects)."""
+    c = [sys.executable, "-m", "engine.pipeline.sweep_rejects", "--track", track, "--tables", args.tables]
+    for flag in ("schemas", "reason"):
+        if getattr(args, flag, None):
+            c += [f"--{flag}", getattr(args, flag)]
+    c += layer_flags(args)
+    if args.dry_run and "--dry-run" not in c:
+        c.append("--dry-run")
+    run_or_bg(f"{track}_load_rejects", c, getattr(args, "bg", False))
+
+
 def handle_oracle(args):
     cmd = args.oracle_cmd
     if not cmd:
         print("Usage: python3 sweep.py oracle <command> [options]")
-        print("Commands: extract, inventory, gate, gen-ddl, apply-ddl, load-data, load-obj, validate, run-all")
+        print("Commands: extract, inventory, gate, gen-ddl, apply-ddl, load-data, load-obj, load-rejects, validate, run-all")
         sys.exit(0)
 
     if cmd == "extract":
@@ -460,6 +472,9 @@ def handle_oracle(args):
         if getattr(args, "stop_after_batches", 0): c.extend(["--stop-after-batches", str(args.stop_after_batches)])
         run_or_bg("oracle_06_load_data", c, getattr(args, "bg", False))
 
+    elif cmd == "load-rejects":
+        load_rejects_cmd("oracle", args)
+
     elif cmd in ("load-obj", "post-load"):
         c = step("oracle", "oracle_07_load_objects", "--stage", getattr(args, "stage", "all"))
         c.extend(targeting(args))
@@ -489,7 +504,7 @@ def handle_vsam(args):
     cmd = args.vsam_cmd
     if not cmd:
         print("Usage: python3 sweep.py vsam <command> [options]")
-        print("Commands: extract, inventory, type-gate, gen-ddl, apply-ddl, load-obj, load-data, validate, run-all")
+        print("Commands: extract, inventory, type-gate, gen-ddl, apply-ddl, load-obj, load-data, load-rejects, validate, run-all")
         sys.exit(0)
 
     # Step 01: Extract copybook metadata
@@ -554,6 +569,9 @@ def handle_vsam(args):
         if getattr(args, "staging", None): c.extend(["--staging", args.staging])
         if getattr(args, "staging_min_mb", None) is not None: c.extend(["--staging-min-mb", str(args.staging_min_mb)])
         run_or_bg("vsam_07_load_data", c, getattr(args, "bg", False))
+
+    elif cmd == "load-rejects":
+        load_rejects_cmd("vsam", args)
 
     # Step 08: Validate
     elif cmd in ("validate", "verify"):
@@ -726,7 +744,10 @@ def cmd_layers(args):
             if not args.all_layers:
                 ensure_layer(args, None, db=False)           # --layer (or SWEEP_LAYER) is required, like every command that touches a database
             return lc.cleanup_stage_cmd(None if args.all_layers else ensure_layer(args, None, db=False).name, args.all_layers, args.dry_run, args.lock_timeout)
-        print("Usage: python3 sweep.py layers {init-manifests,scan-models,accept-drafts,sync-manifests,schema-obj,cleanup-stage,reconcile,check} ...")
+        if args.layers_cmd == "reset-table":
+            from engine.pipeline.sweep_reset import reset_table_cmd
+            return reset_table_cmd(args.tables, args.layers, args.reload, args.dry_run, args.allow_gold, args.confirm)
+        print("Usage: python3 sweep.py layers {init-manifests,scan-models,accept-drafts,sync-manifests,schema-obj,cleanup-stage,reset-table,reconcile,check} ...")
         return 0
     except LayerError as e:
         return _layer_error(e)
@@ -910,6 +931,13 @@ def main():
     l_cs.add_argument("--all-layers", action="store_true", help="Every layer")
     l_cs.add_argument("--dry-run", action="store_true", help="List the tables and their sizes; drop nothing")
     l_cs.add_argument("--lock-timeout", default="2s", help="Per table: give up on a table that cannot be locked in this time (reported, skipped). Default 2s")
+    l_rst = l_sub.add_parser("reset-table", help="Empty tables and remove their entries from sweep_ctl, so the next load starts from scratch")
+    l_rst.add_argument("--tables", required=True, help="Comma-separated SCHEMA.TABLE")
+    l_rst.add_argument("--layers", default="bronze", help="Comma-separated layers to reset (default: bronze)")
+    l_rst.add_argument("--reload", action="store_true", help="Load the files of the file map into bronze afterwards (run inventory first for a new snapshot)")
+    l_rst.add_argument("--dry-run", action="store_true", help="Show what would be removed; change nothing")
+    l_rst.add_argument("--allow-gold", action="store_true", help="Needed to reset gold, the live database")
+    l_rst.add_argument("--confirm", metavar="TABLES", help="The table name(s) again, instead of typing them when asked (for jobs without a terminal)")
     l_rec = l_sub.add_parser("reconcile", help="Row counts + key hash of the tables of two layers (Excel report, exit code)")
     l_rec.add_argument("--from", dest="from_layer", required=True)
     l_rec.add_argument("--to", dest="to_layer", required=True)
@@ -983,6 +1011,14 @@ def main():
     add_targeting_args(o_load, schemas="--owners", file=True)
     add_layer_arg(o_load)
     o_load.add_argument("--bg", action="store_true", help="Run in background daemon")
+
+    o_rej = o_sub.add_parser("load-rejects", help="Load the rejected rows of sweep_ctl.load_rejects again (S3 is not read); rows that load are removed from it")
+    o_rej.add_argument("--tables", required=True, help="Comma-separated tables: SCHEMA.TABLE or TABLE")
+    o_rej.add_argument("--schemas", help="Comma-separated schemas")
+    o_rej.add_argument("--reason", help="Comma-separated reject reasons, e.g. BAD_VALUE,NOT_NULL (default: every reason that can be loaded again)")
+    o_rej.add_argument("--dry-run", action="store_true", help="Do the whole load and roll it back: shows how many rows would load")
+    add_layer_arg(o_rej)
+    o_rej.add_argument("--bg", action="store_true", help="Run in background")
 
     o_obj = o_sub.add_parser("load-obj", aliases=["post-load"], help="Step 07: Post-Load table-level objects (keys, checks, indexes, FKs, triggers)")
     o_obj.add_argument("--stage", choices=["all", "pk", "alter", "index", "fk", "validate", "views", "triggers"], default="all")
@@ -1066,6 +1102,14 @@ def main():
     v_load.add_argument("--max-rejects", type=int, default=None, help="Fail a file when this many rows are rejected (default 0 = never fail; N = fail the file at N rejects)")
     add_staging_args(v_load)
     v_load.add_argument("--bg", action="store_true", help="Run in background daemon")
+
+    v_rej = v_sub.add_parser("load-rejects", help="Load the rejected rows of sweep_ctl.load_rejects again (S3 is not read); rows that load are removed from it")
+    v_rej.add_argument("--tables", required=True, help="Comma-separated tables: SCHEMA.TABLE or TABLE")
+    v_rej.add_argument("--schemas", help="Comma-separated schemas")
+    v_rej.add_argument("--reason", help="Comma-separated reject reasons, e.g. BAD_VALUE,NOT_NULL (default: every reason that can be loaded again)")
+    v_rej.add_argument("--dry-run", action="store_true", help="Do the whole load and roll it back: shows how many rows would load")
+    add_layer_arg(v_rej)
+    v_rej.add_argument("--bg", action="store_true", help="Run in background")
 
     v_lobj = v_sub.add_parser("load-objects", aliases=["post-load"], help="Legacy alias: Merged into Step 06 (load-data)")
     v_lobj.add_argument("--schema", help="Apply PK only for this schema")

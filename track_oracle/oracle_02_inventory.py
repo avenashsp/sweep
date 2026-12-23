@@ -20,6 +20,7 @@ from collections import defaultdict
 from engine.core.sweep_merge import merge_csv
 from engine.pipeline.sweep_s3meta import canon_etag, canon_time
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
+from track_oracle.oracle_06_order import level_rows
 from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import (
     log_summary,
@@ -626,13 +627,14 @@ def build_inventory(s3_uri=None, mock_files=None, owners_filter=None, tables_fil
         {"Metric": "Total Tables Identified", "Value": len(volume_by_table)},
         {"Metric": "Total Ignored / Unmapped Files", "Value": len(ignored_files)},
         {"Metric": "Files Format Breakdown", "Value": f"GZIP: {sum(1 for r in file_map_rows if r['file_format'] == 'gzip')}, CSV: {sum(1 for r in file_map_rows if r['file_format'] == 'csv')}"},
-        {"Metric": "Load Ordering Strategy", "Value": "Strict File Size (Small to Large)"}
+        {"Metric": "Load Ordering Strategy", "Value": "Parent tables before child tables (sheet Load_Order_By_Level); the files of a table in filename order"}
     ]
 
     # Generate Excel Report
     report_file = ORACLE_REPORTS_DIR / f"{get_db_name()}_oracle_02_inventory_report_{ts}.xlsx"
     sheets = {
         "Summary": summary_data,
+        "Load_Order_By_Level": level_rows(file_map_rows),
         "Load_Order_Small_To_Large": file_map_rows,
         "Volume_By_Table": volume_by_table,
         "Ignored_Unmapped_Files": ignored_files if ignored_files else [{"Status": "No ignored or unmapped files"}]

@@ -92,10 +92,10 @@ def live_edges():
     return edges
 
 
-def compute_levels(nodes, edges):
+def compute_levels(nodes, edges, cycles_out=None):
     """
     {node: level}. `edges` maps child -> parents; only edges between `nodes` count, self-references are ignored,
-    strongly connected components (cycles) are collapsed into one level.
+    strongly connected components (cycles) are collapsed into one level (and appended to `cycles_out`).
     """
     nodes = list(dict.fromkeys(nodes))
     node_set = set(nodes)
@@ -165,6 +165,8 @@ def compute_levels(nodes, edges):
         return level[c]
 
     cycles = [c for c in comps if len(c) > 1]
+    if cycles_out is not None:
+        cycles_out.extend(cycles)
     if cycles:
         logger.warning(f"{len(cycles)} group(s) of tables reference each other (cycle); each group is loaded in one level")
     return {n: level_of(comp_of[n]) for n in nodes}
@@ -189,4 +191,35 @@ def plan_levels(jobs):
     for level in sorted(by_level):
         files = sorted(by_level[level], key=lambda x: (int(x.get("size_bytes") or 0), x.get("filename", "")))
         out.append((level, files))
+    return out
+
+
+def level_rows(file_rows, edges=None):
+    """
+    Rows of the inventory sheet Load_Order_By_Level: the tables of the file map with their level (0 = references no other table), parents and children.
+    Same levels as Step 06 computes from the Step 01 foreign keys (Step 06 also adds foreign keys that already exist in PostgreSQL).
+    """
+    edges = extracted_edges() if edges is None else edges
+    files = defaultdict(lambda: [0, 0])
+    for r in file_rows:
+        f = files[key_of(r["target_schema"], r["target_table"])]
+        f[0] += 1
+        f[1] += int(float(r.get("size_bytes") or 0))
+    cycles = []
+    lv = compute_levels(list(files), edges, cycles)
+    group = {t: c for c in cycles for t in c}
+    children = defaultdict(set)
+    for child, parents in edges.items():
+        for p in parents:
+            children[p].add(child)
+    show = lambda keys, me: ", ".join(f"{s}.{t}" + ("" if (s, t) in files else " (no file)") for s, t in sorted(keys) if (s, t) != me)
+    out = []
+    for n in sorted(files, key=lambda n: (lv[n], n)):
+        note = []
+        if n in group:
+            note.append("circular dependency with " + ", ".join(".".join(t) for t in sorted(group[n]) if t != n))
+        if n in edges.get(n, ()):
+            note.append("references itself")
+        out.append({"level": lv[n], "schema": n[0], "table": n[1], "parent_tables": show(edges.get(n, ()), n), "child_tables": show(children.get(n, ()), n),
+                    "files": files[n][0], "size_mb": round(files[n][1] / (1024 ** 2), 2), "note": "; ".join(note)})
     return out

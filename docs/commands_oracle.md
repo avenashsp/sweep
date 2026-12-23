@@ -123,7 +123,9 @@ python3 -m track_oracle.oracle_01_extract_mtd --owners BSS01001 --bg
 
 ---
 
-### Step 02: S3 Inventory & Small-to-Large Queue (`inventory`)
+### Step 02: S3 Inventory & Load Order (`inventory`)
+
+The Excel report has the sheet **`Load_Order_By_Level`** (8.21): per table its level (0 = no parent table), parent and child tables, number of files, size and a note on circular references.
 Scans `ORACLE_S3_BUCKET`, maps S3 CSV files to Oracle tables, matches column headers, and sorts files from smallest to largest:
 
 ```bash
@@ -307,6 +309,24 @@ python3 -m track_oracle.oracle_06_load_data --workers 4 --bg
 * **Log**: `track_oracle/logs/<db>_oracle_06_load_data_<timestamp>.log`
 
 ---
+
+### Load the rejected rows again (`load-rejects`, 8.21)
+
+Rows a load could not store are kept, complete, in `sweep_ctl.load_rejects`. After the cause is fixed (a longer column, a missing parent row ...) load only those rows; S3 is not read.
+
+```bash
+python3 sweep.py oracle load-rejects --layer bronze --tables bss.account --dry-run      # does the load and rolls it back: how many rows would load
+python3 sweep.py oracle load-rejects --layer bronze --tables bss.account
+python3 sweep.py oracle load-rejects --layer bronze --tables bss.account --reason BAD_VALUE,NOT_NULL
+```
+
+* `--tables` is required; `--schemas`, `--reason` (comma-separated) and `--dry-run` are optional. Bronze only; promote carries the rows on as a new delta.
+* The rows go through the same checks as a normal load, one transaction per file and table. Loaded rows are removed from `load_rejects`; the others stay with their new reason (exit code 0).
+* **Not loaded again:** `DUP_IN_FILE` and the sample rows of a file that failed completely (`file_status = FILE_FAILED`): load that file again.
+* **Old rows never overwrite newer data.** When a later run loaded another file of the table, only keys the table does not have are inserted; the others stay as `KEY_EXISTS`. The files of one run count as one delivery, so there a rejected row does update the existing row.
+* `brokeraccountdetail` only gets inserts: a row whose key exists stays as `DUPLICATE_KEY`.
+* A table without a key gets the rows added, unless a later delivery has replaced the table: then they are skipped.
+* In the UI: **Loads & Deltas > Rejects > Reload rejected rows** (choose the track and the table in the filters first).
 
 ### Step 07: Post-Load table-level objects: Keys, Checks, Indexes, Foreign Keys & Triggers (`load-obj` / `post-load`)
 > **7.4.2:** the end-of-step summary separates `objects applied (created)` (objects that did not exist before) from `statements re-applied (idempotent)` (alter / validate / attach statements that are re-run every time) and counts the objects skipped because an FE file changed or dropped them (`FE_CHANGED`). Every failed object is listed directly under the summary block (`schema.object (type): first line of the error`; a foreign key whose parent table has no rows says so) and the exit code is non-zero. The `public` schema is never counted.

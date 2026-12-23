@@ -84,7 +84,7 @@ def _reject_inserts(i, f, meta_cols, arbiter, keyed, S=None):
     out = []
     S = S or StageNames()
     raw = S.raw_i(i)
-    dest = dest_expr(f["route_col"])
+    dest = lit(f["dest"]) if f.get("dest") else dest_expr(f["route_col"])
     all_cols = [c for c in f["raw_cols"] if not c.startswith("_skip")]
     allsent = " AND ".join(f"pg_temp.sw_sent(r.{q(c)})" for c in all_cols) or "false"
     reason = f"WHEN {allsent} THEN 'ALL_NULL'"
@@ -147,6 +147,9 @@ def build_unit_script(unit):
            max_rejects, replica (bool), keyless_replace (bool)}
     file: {i, uri, name, stream_cmd, raw_cols, present, route_col, header, delim_sql, quote_sql, size_bytes,
            s3_meta, snapshot_msg, worker_id}
+    load-rejects (engine/pipeline/sweep_rejects) loads rows of sweep_ctl.load_rejects with the same rules: unit["pre_sql"] takes them, file["raw_sql"]
+    fills the raw table instead of the \\copy, file["dest"] is the known destination schema, unit["guard_sql"] rejects rows that must not be applied,
+    unit["append"] adds the rows of a keyless table instead of replacing it, and unit["log_sql"] replaces the reject clean-up, load log and history.
     """
     table, files, dests, cols = unit["table"], unit["files"], unit["dests"], unit["cols"]
     S = unit.get("stage") or StageNames()            # TEMP staging tables (default) or UNLOGGED tables in sweep_stage (cluster volume)
@@ -157,6 +160,7 @@ def build_unit_script(unit):
     add("\\set ON_ERROR_STOP on\n\\pset tuples_only on\n\\pset format unaligned\nBEGIN;\n")
     if unit.get("replica"):
         add("SET LOCAL session_replication_role = replica;\n")
+    add(unit.get("pre_sql", ""))
     add(HELPERS)
     add("CREATE TEMP TABLE _c (k text PRIMARY KEY, n bigint NOT NULL DEFAULT 0) ON COMMIT DROP;\n"
         "CREATE TEMP TABLE _rej (f int, dest text, row_no bigint, reason text, detail text, row_data jsonb) ON COMMIT DROP;\n"
@@ -170,7 +174,8 @@ def build_unit_script(unit):
         raw_defs = ", ".join(f"{q(c)} text" for c in f["raw_cols"])
         col_list = ", ".join(q(c) for c in f["raw_cols"])
         add(S.create_table(S.raw_i(i), f"_row_no bigint GENERATED ALWAYS AS IDENTITY, {raw_defs}"))
-        add(f"\\copy {S.raw_i(i)} ({col_list}) FROM PROGRAM '{f['stream_cmd']}' WITH (FORMAT csv, HEADER {'true' if f['header'] else 'false'}, "
+        add(f["raw_sql"] if f.get("raw_sql") else
+            f"\\copy {S.raw_i(i)} ({col_list}) FROM PROGRAM '{f['stream_cmd']}' WITH (FORMAT csv, HEADER {'true' if f['header'] else 'false'}, "
             f"DELIMITER {f['delim_sql']}{f['quote_sql']}, ENCODING '{unit['encoding']}');\n")
         add(f"INSERT INTO _c SELECT 'raw|{i}', count(*) FROM {S.raw_i(i)};\n")
         stmts, stage = _reject_inserts(i, f, cols, arbiter, keyed, S)
@@ -189,6 +194,7 @@ def build_unit_script(unit):
                 f"(PARTITION BY _dest, {kc} ORDER BY _row_no DESC) AS rn FROM {S.s_i(i)}) w WHERE rn > 1) l "
                 f"WHERE s._row_no = l._row_no RETURNING s._row_no, s._dest, to_jsonb(s) - '_row_no' - '_dest' AS js) "
                 f"INSERT INTO _rej SELECT {i}, _dest, _row_no, 'DUP_IN_FILE', {lit('key (' + ','.join(arbiter) + ')')}, js FROM d;\n")
+        add(unit.get("guard_sql", ""))
         add(f"INSERT INTO _c SELECT 'rejected|{i}', count(DISTINCT row_no) FROM _rej WHERE f = {i} AND reason <> 'DUP_IN_FILE';\n"
             f"INSERT INTO _c SELECT 'dup|{i}', count(DISTINCT row_no) FROM _rej WHERE f = {i} AND reason = 'DUP_IN_FILE';\n")
         for d in dests:
@@ -234,7 +240,7 @@ def build_unit_script(unit):
                                               no_update=set(f.get("defaults") or ()), audit=sweep_audit.TAG_LOADER):
                     add(stmt)
     else:
-        for d in dests:       # snapshot replace: a destination that receives rows is emptied first
+        for d in [] if unit.get("append") else dests:       # snapshot replace: a destination that receives rows is emptied first
             add("DO $$ BEGIN IF (SELECT coalesce(sum(n), 0) FROM _c WHERE split_part(k, '|', 1) = 'staged' "
                 f"AND split_part(k, '|', 3) = {lit(d)}) > 0 THEN TRUNCATE TABLE {q(d)}.{q(table)}; END IF; END $$;\n")
         for f in files:
@@ -262,11 +268,15 @@ def build_unit_script(unit):
     done_kinds = "('inserted', 'updated', 'unchanged')"
     for f in files:
         i, uri = f["i"], f["uri"]
-        add(f"DELETE FROM {REJECT_TABLE} WHERE uri = {lit(uri)} AND target_table = {lit(table)};\n"
-            f"INSERT INTO {REJECT_TABLE} (track, uri, target_schema, target_table, row_no, reason, detail, row_data, file_status) "
+        if unit.get("log_sql") is None:
+            add(f"DELETE FROM {REJECT_TABLE} WHERE uri = {lit(uri)} AND target_table = {lit(table)};\n")
+        add(f"INSERT INTO {REJECT_TABLE} (track, uri, target_schema, target_table, row_no, reason, detail, row_data, file_status) "
             f"SELECT 'vsam', {lit(uri)}, dest, {lit(table)}, row_no, reason, detail, row_data, 'LOADED' FROM "
             f"(SELECT * FROM _rej WHERE f = {i} AND reason <> 'DUP_IN_FILE' UNION ALL "
             f"(SELECT * FROM _rej WHERE f = {i} AND reason = 'DUP_IN_FILE' ORDER BY row_no LIMIT {MAX_REJECT_ROWS_PRINTED})) z;\n")
+        if unit.get("log_sql") is not None:
+            add(unit["log_sql"])
+            continue
         lm, etag, sz = meta_sql_values(f["s3_meta"])
         add(f"DELETE FROM {VSAM_LOAD_LOG_TABLE} WHERE uri = {lit(uri)};\n"
             f"INSERT INTO {VSAM_LOAD_LOG_TABLE} (uri, target_schema, target_table, size_bytes, loaded_rows, seconds, worker_id, "

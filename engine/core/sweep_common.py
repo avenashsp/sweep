@@ -21,7 +21,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.20"
+__version__ = "8.21"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -641,8 +641,11 @@ def generate_excel_report(report_path, sheets_data):
                 for r in rows:
                     ws.append(list(r))
 
+            # max_row / max_column scan EVERY cell of the sheet each time they are read: read them once
+            n_rows, n_cols = ws.max_row, ws.max_column
+
             # Style header row
-            for col_num in range(1, ws.max_column + 1):
+            for col_num in range(1, n_cols + 1):
                 cell = ws.cell(row=1, column=col_num)
                 cell.font = header_font
                 cell.fill = header_fill
@@ -651,9 +654,9 @@ def generate_excel_report(report_path, sheets_data):
             ws.freeze_panes = "A2"
 
             # Style data cells and zebra rows
-            for row_num in range(2, ws.max_row + 1):
+            for row_num in range(2, n_rows + 1):
                 is_even = (row_num % 2 == 0)
-                for col_num in range(1, ws.max_column + 1):
+                for col_num in range(1, n_cols + 1):
                     cell = ws.cell(row=row_num, column=col_num)
                     cell.border = thin_border
                     if is_even:

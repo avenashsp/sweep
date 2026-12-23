@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.21] - 2026-12-23
+
+### Added
+- **`oracle load-rejects` / `vsam load-rejects`**: loads the rows stored in `sweep_ctl.load_rejects` again without reading S3, through the checks of a normal load. Loaded rows are removed from `load_rejects`, the others stay with their new reason; promote carries the loaded rows on. `--tables` (required), `--schemas`, `--reason`, `--dry-run`. An old row never overwrites data of a later run (`KEY_EXISTS`). In the UI: Loads & Deltas > Rejects > Reload rejected rows.
+- **`layers reset-table`**: empties tables and removes their load, reject, history, delta and promote entries; `--reload` loads the files of the file map afterwards. Bronze by default, other layers only when named, gold only with `--allow-gold`. Asks for the table name; a table that others reference is refused (never `CASCADE`). In the UI: Table Explorer > Reset table and Pipelines > LAYERS (never gold).
+- **Oracle inventory report: sheet `Load_Order_By_Level`** with the level, parent and child tables, number of files, size and a note on circular references.
+
+### Fixed
+- **Slow Excel reports** (e.g. `oracle validate` with many rows): the size of a sheet was calculated again for every row; it is read once now. The reports look the same.
+- **Table Explorer, Rejects panel** asked for columns that do not exist in `load_rejects`.
+- **A column whose type was changed in a table** (e.g. a longer `varchar`) kept its old type in the delta table, and the next load failed with "value too long". The delta table follows now.
+- The inventory summary said files load "small to large"; since 8.20 they load in filename order.
+
+### Known issue (also in 8.20)
+- When a delta changes nothing in the next layer, its number is not recorded there and the table's next delta fails with "sequence gap". `promote --full --tables <table>` repairs it (docs/layers_and_promote.md).
+
 ## [8.20] - 2026-12-23
 
 ### Changed - Day 1 and Day 2 load rules (Oracle Step 06)

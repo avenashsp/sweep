@@ -455,6 +455,23 @@ python3 -m track_vsam.vsam_07_load_data --workers 4
 
 ---
 
+### Load the rejected rows again (`load-rejects`, 8.21)
+
+Rows a load could not store are kept, complete, in `sweep_ctl.load_rejects`. After the cause is fixed (a longer column, a missing parent row ...) load only those rows; S3 is not read.
+
+```bash
+python3 sweep.py vsam load-rejects --layer bronze --tables bcs.stg_achfile_v --dry-run      # does the load and rolls it back: how many rows would load
+python3 sweep.py vsam load-rejects --layer bronze --tables bcs.stg_achfile_v
+python3 sweep.py vsam load-rejects --layer bronze --tables bcs.stg_achfile_v --reason BAD_VALUE,NOT_NULL
+```
+
+* `--tables` is required; `--schemas`, `--reason` (comma-separated) and `--dry-run` are optional. Bronze only; promote carries the rows on as a new delta.
+* The rows go through the same checks as a normal load, one transaction per file and table. Loaded rows are removed from `load_rejects`; the others stay with their new reason (exit code 0).
+* **Not loaded again:** `DUP_IN_FILE`, `PK_BLANK`, `PK_SENTINEL`, `ALL_NULL` and the sample rows of a file that failed completely (`file_status = FILE_FAILED`): load that file again.
+* **Old rows never overwrite newer data.** When a later run loaded another file of the table, only keys the table does not have are inserted; the others stay as `KEY_EXISTS`. The files of one run count as one delivery, so there a rejected row does update the existing row.
+* A table without a key gets the rows added (it is not emptied), unless a later snapshot has replaced it: then they are skipped.
+* In the UI: **Loads & Deltas > Rejects > Reload rejected rows** (choose the track and the table in the filters first).
+
 ### Step 08: End-to-End Validation & Parity Audit (`validate` / `verify`)
 Performs thorough reconciliation and audit:
 - Reconciles S3 files against `sweep_ctl.vsam_load_log`.

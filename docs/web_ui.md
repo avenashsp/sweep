@@ -123,3 +123,8 @@ A line below the step cards on the ORACLE, VSAM and LAYERS tabs describes the se
 - LAYERS steps and their jobs have no step number (`LAYERS_AcceptDrafts_<epoch>`).
 - Live Monitor: RUNNING needs a job or a real Python load process; one that is not in the job list is labelled "not started from the UI".
 - On every page the search bar is on the left; dropdowns, filters and page controls are on the right.
+
+## Reload rejected rows and reset a table (8.21)
+
+* **Loads & Deltas > Rejects > Reload rejected rows.** Works with the filters of the page (track, schema, table, reason); the button is active for the bronze layer once a track and a table are chosen. The dialog shows the reasons, the exact command, and the buttons Dry run and Reload. It is not a step of the Pipelines page.
+* **Table Explorer > Reset table** and **Pipelines > LAYERS > `reset-table`.** One table at a time; bronze is preselected and Pipelines starts with the dry run on. A real run asks you to type the table name (the server checks it too). Gold can only be reset from the command line, and nothing is reset while a load or promote started from the UI is running.

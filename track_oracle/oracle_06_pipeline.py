@@ -329,7 +329,8 @@ def staged_validate(schema, table, header_cols, meta, plan, ci=None, *, col_map=
 
 
 def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *, keep_target=False, capture=None, apply_pre_sql="",
-                 dry_run_sql=None, col_map=None, defaults=None, audit=sweep_audit.TAG_LOADER, plain_if_empty=False, stage=None, diag=False):
+                 dry_run_sql=None, col_map=None, defaults=None, audit=sweep_audit.TAG_LOADER, plain_if_empty=False, stage=None, diag=False,
+                 guard_sql=""):
     """
     Everything that happens to the rows currently in _raw (the whole file, or one chunk of it): validation, typed staging, key / FK /
     alternate-key handling, the upsert and - for the first chunk - the delta capture set-up. `ci` is the chunk number: counters get
@@ -343,6 +344,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     row the apply step is a plain `INSERT ... SELECT FROM _stg` (no ON CONFLICT, no _existing, no IS DISTINCT FROM, no per-key duplicate / alternate-key
     work - a duplicate key then fails the INSERT and rolls everything back); otherwise the normal keyed path runs. Both variants are in the script,
     chosen by psql (an if / else meta-command pair on the tgt_empty variable), like fast bulk does with was_empty. Every other caller keeps the script it always had.
+    guard_sql (load-rejects): the last check before the counts - it moves staged rows that must not be applied to _rej.
     """
     col_map, defaults = col_map or {}, defaults or {}
     S = stage or StageNames()
@@ -396,6 +398,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
 
     if plain:
         add("\\endif\n")
+    add(guard_sql)
     # 7. report what was found (echoed to the client even if the file then fails), then the reject limit. A source row that breaks several
     #    rules has one entry per reason in _rej but is ONE rejected row. A chunk counts only its own rows (row_no is the file's record number).
     mine = f" AND row_no >= (SELECT n FROM _c WHERE k = 'lo{sfx}')" if ci else ""
@@ -436,7 +439,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
     return "".join(s)
 
 
-def staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, *, track="oracle", capture=None, post_sql="", stage=None):
+def staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, *, track="oracle", capture=None, post_sql="", stage=None, clear_rejects=True):
     """Row-count check over ALL chunks, the rejects, the one registry entry, sequences, triggers back on, log rows, COMMIT (cluster staging tables dropped first)."""
     S = stage or StageNames()
     _, on = _trigger_off_on(schema, table, meta, trigger_mode)
@@ -450,8 +453,9 @@ def staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql
         "(inserted + updated + unchanged + rejected + duplicates)', raw_n, acc; END IF; END $$;\n")
     add(COUNTS_ECHO)
     # 10. persist rejects + log, restore triggers, commit
-    add(f"DELETE FROM {REJECT_TABLE} WHERE uri = {lit(uri)} AND target_schema = {lit(schema)} AND target_table = {lit(table)};\n"
-        f"INSERT INTO {REJECT_TABLE} (track, uri, target_schema, target_table, row_no, reason, detail, row_data, file_status) "
+    if clear_rejects:                                 # load-rejects took exactly the rows it loads: the other rejects of the file stay
+        add(f"DELETE FROM {REJECT_TABLE} WHERE uri = {lit(uri)} AND target_schema = {lit(schema)} AND target_table = {lit(table)};\n")
+    add(f"INSERT INTO {REJECT_TABLE} (track, uri, target_schema, target_table, row_no, reason, detail, row_data, file_status) "
         f"SELECT {lit(track)}, {lit(uri)}, {lit(schema)}, {lit(table)}, row_no, reason, detail, row_data, 'LOADED' FROM "
         f"(SELECT * FROM _rej WHERE reason <> 'DUP_IN_FILE' UNION ALL "
         f"(SELECT * FROM _rej WHERE reason = 'DUP_IN_FILE' ORDER BY row_no LIMIT {MAX_REJECT_ROWS_PRINTED})) z;\n")

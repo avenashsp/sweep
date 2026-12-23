@@ -346,7 +346,7 @@ def test_name_parsers_dump_and_sheet(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- manifests, unlimited log / file viewing, reports & DDL page
 def test_manifest_steps_build_and_have_no_gold_phrase():
-    assert ui.FLAG_SPEC["steps"]["layers"] == ["migrate", "init-manifests", "scan-models", "accept-drafts", "sync-manifests", "schema-obj", "cleanup-stage"]
+    assert ui.FLAG_SPEC["steps"]["layers"] == ["migrate", "init-manifests", "scan-models", "accept-drafts", "sync-manifests", "schema-obj", "cleanup-stage", "reset-table"]
     a, gold, mut, _ = ui.build("step", {"track": "layers", "step": "init-manifests", "values": {"--force": True}})
     assert a == ["layers", "init-manifests", "--force"] and not gold
     a, gold, _, _ = ui.build("step", {"track": "layers", "step": "sync-manifests", "values": {"--layer": "gold"}})
@@ -539,3 +539,48 @@ def test_monitor_counts_only_real_load_processes():
     for bad in ("tail -f logs/oracle_06_load_data.log", "vi track_oracle/oracle_06_load_data.py", "grep oracle_06_load_data", "less oracle_06_load_data.py",
                 "python3 sweep.py monitor oracle_06_load_data", 'python3 sweep_bg.py _runner J ["python3", "-m", "track_oracle.oracle_06_load_data"]'):
         assert not real(bad, "oracle_06_load_data")
+
+
+# ---------------------------------------------------------------- 8.21: load-rejects and reset-table
+def test_load_rejects_is_built_for_both_tracks_and_is_not_a_pipeline_step(base):
+    for track in ("oracle", "vsam"):
+        assert ui.build("load_rejects", {"track": track, "table": "bss.account", "reason": "BAD_VALUE,NOT_NULL", "dry_run": True}) == (
+            [track, "load-rejects", "--layer", "bronze", "--tables", "bss.account", "--reason", "BAD_VALUE,NOT_NULL", "--dry-run"], False, False, f"{track} load-rejects bss.account")
+        assert "load-rejects" not in ui.FLAG_SPEC["steps"][track]
+    for bad in ({"track": "x", "table": "a.b"}, {"track": "oracle", "table": "account"}, {"track": "oracle", "table": "a.b;c"}, {"track": "oracle"}):
+        with pytest.raises(ui.ActionError):
+            ui.build("load_rejects", bad)
+    assert post(base, "load_rejects", {"track": "vsam", "table": "bcs.x"}).status_code == 200
+
+
+def test_reset_table_needs_the_table_name_and_never_touches_gold(base, monkeypatch):
+    v = {"--tables": "bss.account", "--layers": "bronze,silver", "--reload": True}
+    p = {"track": "layers", "step": "reset-table", "values": v}
+    assert post(base, "step", p).status_code == 412 and post(base, "step", p, confirm="account").status_code == 412
+    r = post(base, "step", p, confirm="bss.account")
+    assert r.status_code == 200 and r.json()["command"].endswith("--layers bronze,silver --reload --confirm bss.account")
+    assert post(base, "step", {**p, "values": {**v, "--dry-run": True}}).status_code == 200
+    cmd = {"track": "layers", "step": "reset-table", "text": "python3 sweep.py layers reset-table --tables a.b"}
+    assert post(base, "command", cmd).status_code == 412 and post(base, "command", cmd, confirm="a.b").status_code == 200
+    for bad in ({"--layers": "gold"}, {"--layers": "bronze, gold"}, {"--layers": "x"}, {"--tables": "a.b,a.c"}, {"--tables": "account"}, {"--allow-gold": True}, {"--confirm": "x"}):
+        assert post(base, "step", {**p, "values": {**v, **bad}}, confirm="bss.account").status_code == 400, bad
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    monkeypatch.setattr(ui, "jobs", lambda: [{"name": "ORACLE_06_Loaddata_1", "alive": True}, {"name": "CHECK_1", "alive": True}])
+    r = post(base, "step", p, confirm="bss.account")
+    assert r.status_code == 409
+
+
+def test_reject_and_gap_queries_run(pg_db):
+    import engine.core.sweep_common as c
+    c.run_psql(c.SWEEP_META_SQL, is_file=True)
+    src = open(ui.__file__, encoding="utf-8").read()
+    assert "source_row" not in src
+    c.run_psql("INSERT INTO sweep_ctl.delta_registry (run_id, seq, target_schema, target_table, status) VALUES ('r', 1, 'a', 't', 'SUCCESS'), ('r', 7, 'a', 't', 'RESET'), ('r', 8, 'a', 't', 'SUCCESS'),"
+               "('r', 1, 'a', 'u', 'SUCCESS'), ('r', 3, 'a', 'u', 'SUCCESS'); INSERT INTO sweep_ctl.load_rejects (uri, target_schema, target_table, row_no, reason) VALUES ('f', 'a', 't', 4, 'BAD_VALUE')")
+    seen = {}
+    orig = ui._ro
+    try:
+        ui._ro = lambda layer, sql, *a: seen.setdefault("rows", c.query_db_dicts(sql))
+        assert [r["table"] for r in ui.delta_gaps({"layer": "bronze"})] == ["u"]
+    finally:
+        ui._ro = orig

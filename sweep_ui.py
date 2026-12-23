@@ -8,7 +8,7 @@ sweep_ui.py - the SWEEP web UI in ONE file (HTML, CSS, JS and server inside). Py
     python3 sweep_ui.py --host 127.0.0.1     # reachable from this host only
 
 No login: whoever can reach the port can use the UI, including starting and stopping jobs. The network (security group / VPC) is the access
-control. What stays: a typed confirmation (CONFIRM PROMOTE) only when promoting data into gold, a command whitelist with validated arguments (no shell,
+control. What stays: a typed confirmation (CONFIRM PROMOTE when promoting data into gold, the table name when resetting a table), a command whitelist with validated arguments (no shell,
 no free text), a CSRF header, and an audit log of every action with the client IP (logs/ui_audit.jsonl).
 Reads: the sweep_ctl tables of each layer (read-only) and the job registry. Actions: `python3 sweep.py ...` started as background jobs.
 """
@@ -172,25 +172,64 @@ function runAction(kind, params, label, opts = {}) {
   const pv = params.values || {}, txt = params.text || "";
   const dry = params.dry_run || pv["--dry-run"] || opts.readonly || /(^|\s)--dry-run(\s|$)/.test(txt);
   const gold = ((kind === "promote" && params.to === "gold") || (kind === "chain" && params.until === "gold")) && !dry;     // typed confirmation: promoting data into gold only
+  const rst = !dry && params.step === "reset-table" ? String(pv["--tables"] || (/--tables[=\s]+(\S+)/.exec(txt) || [])[1] || "").trim() : "";      // typed confirmation: the table that is emptied
+  const phrase = gold ? ME.gold_phrase : rst;
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="card"><h3>${esc(label)}</h3>
+  m.innerHTML = `<div class="card"${rst ? ' style="border:2px solid var(--err)"' : ""}><h3>${esc(label)}</h3>
     <p class="mut" style="margin-bottom:10px">${dry ? "Read-only / dry run: nothing is written." : "This starts a background job."}</p>
     <div class="log" id="cmd">${esc(kind)} ${esc(JSON.stringify(params))}</div>
     ${gold ? `<p class="err" style="margin:12px 0 6px"><b>This promotes data into GOLD, the live database.</b> Admin role required. Type <b>${esc(ME.gold_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
-    <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn g" id="cx">Cancel</button><button class="btn ${gold ? "d" : ""}" id="go">Run</button></div></div>`;
+    ${rst ? `<p class="err" style="margin:12px 0 6px"><b>This deletes every row of the table</b> in ${esc(pv["--layers"] || (txt ? "the layers of the command" : "bronze"))} and its control entries. It cannot be undone. Type <b>${esc(rst)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
+    <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn g" id="cx">Cancel</button><button class="btn ${phrase ? "d" : ""}" id="go">Run</button></div></div>`;
   document.body.appendChild(m);
   const go = $("#go", m);
-  if (gold) { go.disabled = true; $("#conf", m).oninput = e => go.disabled = e.target.value !== ME.gold_phrase || !can("admin"); }
+  if (phrase) { go.disabled = true; $("#conf", m).oninput = e => go.disabled = e.target.value.trim() !== phrase || !can("admin"); }
   else if (!dry && !can("operator")) go.disabled = true;
   $("#cx", m).onclick = () => m.remove();
   go.onclick = async () => {
     try {
-      const r = await post("/api/action", { kind, params, confirm: gold ? $("#conf", m).value : undefined });
+      const r = await post("/api/action", { kind, params, confirm: phrase ? $("#conf", m).value : undefined });
       toast((r.demo ? "[demo] " : "") + "Started: " + r.command); m.remove(); document.dispatchEvent(new Event("jobstarted"));
     } catch (e) { toast(e.message, true); }
   };
 }
 const actBtn = (kind, params, label, cls, text, ro) => { const id = "b" + Math.random().toString(36).slice(2); setTimeout(() => { const el = document.getElementById(id); if (el) el.onclick = () => runAction(kind, params(), label, { readonly: ro }); }, 0); return `<button id="${id}" class="btn ${cls || ""}">${text}</button>`; };
+
+/* ---- a small dialog with Cancel / Dry run / <write> buttons; run(dry) starts it ---- */
+function askDialog(title, body, word, run) {
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="card"><h3>${esc(title)}</h3>${body}<div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn g" data-x>Cancel</button><button class="btn g" data-dry>Dry run</button><button class="btn" data-go>${esc(word)}</button></div></div>`;
+  document.body.appendChild(m);
+  m.querySelector("[data-x]").onclick = () => m.remove();
+  m.querySelector("[data-dry]").onclick = () => run(true, m); m.querySelector("[data-go]").onclick = () => run(false, m);
+  return m;
+}
+function resetDialog(table) {
+  const m = askDialog("Reset table " + table, `<p class="mut" style="margin-bottom:10px">Empties the table and removes its load, reject, delta and promote entries. Run a dry run first to see what would go.</p>
+    <div>${LAYERS.slice(0, 3).map(l => `<label style="margin-right:14px"><input type="checkbox" data-rl="${l}" ${l === "bronze" ? "checked" : ""}> ${l}</label>`).join("")}</div>
+    <p class="mut" style="font-size:12px;margin:6px 0 10px">Gold can only be reset from the command line. Rows missing from the new snapshot stay in every layer you do not reset.</p>
+    <label><input type="checkbox" data-reload> Reload from the file map afterwards (run inventory first for a new snapshot)</label>`, "Reset…", (dry, box) => {
+    const ls = [...box.querySelectorAll("[data-rl]:checked")].map(x => x.dataset.rl), v = { "--tables": table, "--layers": ls.join(",") };
+    if (!ls.length) return toast("Choose at least one layer", true);
+    if (box.querySelector("[data-reload]").checked) { if (!ls.includes("bronze")) return toast("Reload needs bronze", true); v["--reload"] = true; }
+    if (dry) v["--dry-run"] = true;
+    box.remove(); runAction("step", { track: "layers", step: "reset-table", values: v }, (dry ? "Dry run: reset " : "Reset ") + table);
+  });
+  return m;
+}
+async function rejectsDialog(f) {          // the filters match parts of a name: look up which table and reasons they mean
+  let d; try { d = await api("/api/data?" + new URLSearchParams({ ds: "reject_summary", layer: "bronze", size: 500, track: f.track, schema: f.schema || "", table: f.table, reason: f.reason || "" })); } catch (e) { return toast(e.message, true); }
+  if (d.error) return toast(d.error, true);
+  let rows = d.rows || []; const exact = rows.filter(r => r.table === f.table && (!f.schema || r.schema === f.schema)); if (exact.length) rows = exact;
+  const names = [...new Set(rows.map(r => r.schema + "." + r.table))];
+  if (names.length !== 1) return toast(names.length ? `${names.length} tables match (${names.slice(0, 3).join(", ")}…): fill in the schema and the full table name` : "No rejected rows match these filters", true);
+  const why = f.reason ? [...new Set(rows.map(r => r.reason))].join(",") : "", cmd = `python3 sweep.py ${f.track} load-rejects --layer bronze --tables ${names[0]}${why ? " --reason " + why : ""}`;
+  askDialog("Reload rejected rows of " + names[0], `<p class="mut" style="margin-bottom:10px">Loads these rows again with the same checks as a normal load. Rows that load are removed from the list, the others stay with their reason. Fix the cause first.</p>
+    <table><tr><th>Reason</th><th class="n">Entries</th></tr>${rows.map(r => `<tr><td>${esc(r.reason)}</td><td class="n">${fmt(r.rows)}</td></tr>`).join("")}</table><div class="log" style="margin-top:10px">${esc(cmd)}</div>`, "Reload", async (dry, box) => {
+    try { const r = await post("/api/action", { kind: "load_rejects", params: { track: f.track, table: names[0], reason: why, dry_run: dry } }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); box.remove(); document.dispatchEvent(new Event("jobstarted")); }
+    catch (e) { toast(e.message, true); }
+  });
+}
 
 /* ---- views ---- */
 const V = {};
@@ -341,7 +380,7 @@ V.pipeline = async () => {
   PL.step = steps.includes(PL.steps[PL.track]) ? PL.steps[PL.track] : steps[0];      // remembered per tab; step 1 only the first time
   const tracked = PL.track !== "layers";
   const key = `${PL.track} ${PL.step}`, fields = (sp.fields[key] || []).filter(f => f.flag !== "--owners");     // --owners is an alias of --schemas
-  const vals = PL.vals[key] = PL.vals[key] || { "--layer": "bronze", "--dry-run": true };
+  const vals = PL.vals[key] = PL.vals[key] || { "--layer": "bronze", "--dry-run": true, "--layers": key === "layers reset-table" ? "bronze" : undefined };
   const show = f => !f.when || f.when.includes(vals["--layer"]);
   const field = f => {
     const v = vals[f.flag], w = f.when ? f.when.join(",") : "", sty = show(f) ? "" : "display:none";
@@ -481,7 +520,8 @@ function detail(d) {
   const body = TB.tab === "history" ? `<table><tr><th>#</th><th>File</th><th class="n">Read</th><th>Result</th></tr>${(d.history || []).map(h => `<tr><td class="mono">${esc(h.id)}</td><td class="mono">${esc((h.uri || "").split("/").pop())}</td><td class="n">${fmt(h.rows_read)}</td><td>${pill(h.status, sc(h.status))}${h.message ? `<div class="mut mono">${esc(h.message)}</div>` : ""}</td></tr>`).join("")}</table>`
     : TB.tab === "columns" ? (Array.isArray(d.columns) ? `<table>${d.columns.map(c => `<tr><td class="mono">${esc(c.name)}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table>` : err(d.columns))
       : (Array.isArray(d.rejects) && d.rejects.length ? `<div class="log">${esc(JSON.stringify(d.rejects, null, 1))}</div>` : '<span class="mut">No rejects recorded.</span>');
-  return `<h3>${esc(TB.sel.join("."))}</h3><div class="tabs" style="margin-bottom:12px">${T.map(t => `<div class="${t === TB.tab ? "on" : ""}" data-tab="${t}">${t}</div>`).join("")}</div>${body}`;
+  setTimeout(() => { const b = $("#tb-reset"); if (b) b.onclick = () => resetDialog(TB.sel.join(".")); }, 0);
+  return `<h3><span>${esc(TB.sel.join("."))}</span><span class="acts"><button class="btn d" id="tb-reset">Reset table…</button></span></h3><div class="tabs" style="margin-bottom:12px">${T.map(t => `<div class="${t === TB.tab ? "on" : ""}" data-tab="${t}">${t}</div>`).join("")}</div>${body}`;
 }
 
 V.fe = async () => {
@@ -869,11 +909,17 @@ V.loads = async () => {
         $("#ld-detail").innerHTML = `<div class="card"><h3>Delta #${esc(r.seq)} · ${esc(r.schema)}.${esc(r.table)}</h3><div class="row"><div><table>${["run_id", "origin_layer", "status", "rows_inserted", "rows_updated", "rows_total", "full_copy", "purged", "delta_table", "created_at", "applied_at", "source_uris", "message"].map(k => `<tr><td class="mut">${k}</td><td class="mono">${esc(r[k] ?? "")}</td></tr>`).join("")}</table></div>
           <div><h3>Same table in each layer</h3><table><tr><th>Layer</th><th class="n">Deltas</th><th class="n">Last seq</th><th>Last applied</th></tr>${LAYERS.map(l => `<tr><td>${l}</td><td class="n">${esc((d[l] || {}).deltas ?? "—")}</td><td class="n">${esc((d[l] || {}).max_seq ?? "—")}</td><td class="mono">${esc((d[l] || {}).last_applied || (d[l] || {}).error || "")}</td></tr>`).join("")}</table></div></div></div>`; } });
     } else if (LD.tab === "runs") mountTable(host, { id: "ld-runs", ds: "runs", endpoint: "/api/data", layer });
-    else mountTable(host, { id: "ld-" + LD.rej, ds: LD.rej, endpoint: "/api/data", layer });
+    else {
+      const id = "ld-" + LD.rej, b = $("#rej-go");
+      const state = () => { const f = (TS[id] || {}).f || {}, ok = LD.layer === "bronze" && f.track && f.table; b.disabled = !ok; b.title = ok ? "" : LD.layer !== "bronze" ? "Rejected rows are loaded into bronze: choose the bronze layer" : "Choose a track and a table in the filters first"; };
+      mountTable(host, { id, ds: LD.rej, endpoint: "/api/data", layer }).then(state);
+      ["input", "change", "click"].forEach(ev => host.addEventListener(ev, () => setTimeout(state, 0)));
+      b.onclick = () => rejectsDialog(TS[id].f);
+    }
   }, 0);
   const sub = LD.tab === "log" ? segBtn([["load_log", "Files (load logs)"], ["attempts", "All attempts (history)"]], LD.src, "data-src")
     : LD.tab === "time" ? `<span class="mut">Group by</span>${segBtn([["file", "File"], ["table", "Table"], ["schema", "Schema"]], LD.by, "data-by")}`
-    : LD.tab === "rejects" ? segBtn([["rejects", "Rejected rows"], ["reject_summary", "Summary by reason"]], LD.rej, "data-rej") : "";
+    : LD.tab === "rejects" ? segBtn([["rejects", "Rejected rows"], ["reject_summary", "Summary by reason"]], LD.rej, "data-rej") + ' <button class="btn" id="rej-go" disabled>↻ Reload rejected rows</button>' : "";
   return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === LD.tab ? "on" : ""}" data-ldtab="${k}">${t}</div>`).join("")}</div>
   <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut" style="font-size:12px">Logs live in each layer's own database. Rejected rows are listed without their row values.</span><span class="tr">${layerSel("ld-layer", LD.layer)}${sub}</span></div>
   ${LD.tab === "deltas" ? '<div class="card" id="ld-gaps"><span class="mut">Checking sequences…</span></div>' : ""}
@@ -1045,7 +1091,7 @@ GOLD_PHRASE = "CONFIRM PROMOTE"
 # Flags per track and step, copied from the sweep.py parsers (tests/test_ui.py checks every flag still exists there).
 # kind: flag | int | float | text | rows | choice; adv = shown under "Advanced"; when = only for these layers.
 FLAG_SPEC = json.loads(r'''
-{"steps":{"oracle":["extract","inventory","gate","gen-ddl","apply-ddl","load-data","load-obj","validate"],"vsam":["extract","inventory","type-gate","gen-ddl","apply-ddl","load-obj","load-data","validate"],"layers":["migrate","init-manifests","scan-models","accept-drafts","sync-manifests","schema-obj","cleanup-stage"]},"fields":{
+{"steps":{"oracle":["extract","inventory","gate","gen-ddl","apply-ddl","load-data","load-obj","validate"],"vsam":["extract","inventory","type-gate","gen-ddl","apply-ddl","load-obj","load-data","validate"],"layers":["migrate","init-manifests","scan-models","accept-drafts","sync-manifests","schema-obj","cleanup-stage","reset-table"]},"fields":{
 "oracle extract":[{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific dump file path","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners to filter","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
 "oracle inventory":[{"flag":"--s3","kind":"text","label":"S3 location","hint":"Target S3 prefix","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
 "oracle gate":[{"flag":"--rows","kind":"int","label":"Rows per file","hint":"Rows to sample per file","adv":false,"default":1000},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--max-tables","kind":"int","label":"Max tables","hint":"Limit number of tables tested","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
@@ -1071,7 +1117,8 @@ FLAG_SPEC = json.loads(r'''
 "layers accept-drafts":[{"flag":"--layers","kind":"text","label":"Layers","hint":"Comma-separated layers (default: silver, gold_backup, gold)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be added / changed; write nothing","adv":false}],
 "layers sync-manifests":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"One layer","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Check every layer","adv":false}],
 "layers schema-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--objects","kind":"text","label":"Objects","hint":"Comma-separated schema.name list (default: all of layers/<layer>_objects.csv)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (trial creation)","hint":"Eligibility analysis + a trial creation in a transaction that is rolled back","adv":false}],
-"layers cleanup-stage":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Clean the staging tables of every layer","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (list only)","hint":"List the tables and their sizes; drop nothing","adv":false},{"flag":"--lock-timeout","kind":"text","label":"Lock timeout","hint":"Per table: give up on a table that cannot be locked in this time (reported, skipped). Default 2s","adv":false}]}}
+"layers cleanup-stage":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold_backup","gold"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Clean the staging tables of every layer","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (list only)","hint":"List the tables and their sizes; drop nothing","adv":false},{"flag":"--lock-timeout","kind":"text","label":"Lock timeout","hint":"Per table: give up on a table that cannot be locked in this time (reported, skipped). Default 2s","adv":false}],
+"layers reset-table":[{"flag":"--tables","kind":"text","label":"Table","hint":"ONE table as schema.table (several at once: command line)","adv":false},{"flag":"--layers","kind":"text","label":"Layers to reset","hint":"bronze, silver, gold_backup (comma-separated; default bronze). Gold can only be reset from the command line","adv":false},{"flag":"--reload","kind":"flag","label":"Reload after the reset","hint":"Load the files of the file map into bronze; run inventory first to pick up a new snapshot","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (show what would go)","hint":"Show the rows and control entries that would be removed; change nothing","adv":false}]}}
 ''')
 _LIST = re.compile(r"^[A-Za-z0-9_.,*-]{1,2000}$")
 _NAME = re.compile(r"^[A-Za-z0-9_.-]{1,120}$")
@@ -1154,6 +1201,7 @@ FLAG_SPEC["help"] = {
     "layers sync-manifests": "Finds partitions and objects that exist in the database but are missing from the lists, and writes them to separate files for review. It does not edit the lists.",
     "layers schema-obj": "Creates the schema-level objects in a layer: types, sequences, functions, procedures, views and materialized views.",
     "layers cleanup-stage": "Drops leftover staging tables after a failed or stopped load or promote, and reports the space freed.",
+    "layers reset-table": "Empties one table and removes its load, reject, delta and promote entries, so the next load starts from scratch. Tables that other tables reference are refused.",
 }
 
 
@@ -1241,6 +1289,28 @@ def parse_command(text, track, step):
     return vals
 
 
+_ONE_TABLE = re.compile(r"^[A-Za-z0-9_$]{1,63}\.[A-Za-z0-9_$]{1,63}$")
+
+
+def check_reset(vals):
+    """reset-table from the UI: one table, never gold (the UI has no login)."""
+    if not _ONE_TABLE.match(str(vals.get("--tables") or "").strip()):
+        raise ActionError("--tables: one table as schema.table (several at once: command line)")
+    names = [x.strip() for x in str(vals.get("--layers") or "bronze").split(",") if x.strip()]
+    if any(n not in LAYERS for n in names):
+        raise ActionError(f"--layers: {', '.join(LAYERS[:-1])}")
+    if "gold" in names:
+        raise ActionError("gold can only be reset from the command line (python3 sweep.py layers reset-table ... --allow-gold)")
+
+
+_DATA_JOB = re.compile(r"load|promote|chain|run.?all|models|reset", re.I)
+
+
+def busy_jobs():
+    """Running jobs that may write tables: a reset waits for them."""
+    return [str(j.get("name")) for j in jobs() if j.get("alive") and _DATA_JOB.search(str(j.get("name")))]
+
+
 def build(kind, p):
     """Returns (argv_after_sweep_py, touches_gold, mutating, label). Raises ActionError."""
     p = p or {}
@@ -1256,6 +1326,8 @@ def build(kind, p):
         if key not in FLAG_SPEC["fields"]:
             raise ActionError("track/step not allowed")
         a = build_flags(key, vals, _head(track, step))
+        if key == "layers reset-table":
+            check_reset(vals)
         # the typed confirmation is only for promoting data into gold (promote / chain), not for pipeline steps or layer commands
         mut = not vals.get("--dry-run")
         label = f"{track} {step} --layer {vals.get('--layer', '-')}"
@@ -1266,6 +1338,17 @@ def build(kind, p):
         a = build_flags(f"run-all {track}", vals, ["run-all", "--track", track])
         mut = not vals.get("--dry-run")
         label = f"run-all {track}"
+    elif kind == "load_rejects":                    # Loads & Deltas > Rejects
+        track, table = p.get("track"), str(p.get("table") or "")
+        if track not in ("oracle", "vsam"):
+            raise ActionError("track: oracle|vsam")
+        if not _ONE_TABLE.match(table):
+            raise ActionError("table: one table as schema.table")
+        a = [track, "load-rejects", "--layer", "bronze", "--tables", table]
+        _opt(a, p, "reason", "--reason", "list")
+        _opt(a, p, "dry_run", "--dry-run", "flag")
+        mut = not p.get("dry_run")
+        label = f"{track} load-rejects {table}"
     elif kind == "promote":
         frm, to = _a_layer(p.get("from"), "from"), _a_layer(p.get("to"), "to")
         if LAYERS.index(to) != LAYERS.index(frm) + 1:
@@ -1366,6 +1449,8 @@ def job_name(kind, p, after, now=None):
             layer = "all-layers"
         if layer and any(f["flag"] == "--layer" for f in FLAG_SPEC["fields"].get(f"{track} {step}", [])):
             parts.append(_cap(layer))
+    elif kind == "load_rejects":
+        parts = [str(p.get("track")).upper(), "LoadRejects", "Bronze"]
     elif kind == "run_all":
         parts = [str(p.get("track")).upper(), "RunAll"] + ([_cap(layer)] if layer else [])
     elif kind == "promote":
@@ -1929,7 +2014,7 @@ def table_detail(layer, schema, table):
     hist = q(layer, "SELECT id, track, source, uri, status, rows_read, rows_inserted, rows_updated, rows_rejected, left(message,300) AS message, "
                     f"finished_at::timestamp(0) AS at FROM {CTL_SCHEMA}.load_history WHERE target_schema={_lit(schema)} AND target_table={_lit(table)} "
                     "ORDER BY id DESC LIMIT 30")
-    rej = _safe(q, layer, "SELECT id, run_id, source_row, reason, rejected_at FROM sweep_ctl.load_rejects WHERE target_schema=" + _lit(schema) + " AND target_table=" + _lit(table) + " LIMIT 50")   # never row_data: it holds source values
+    rej = _safe(q, layer, "SELECT id, row_no, reason, left(detail, 300) AS detail, file_status, rejected_at FROM sweep_ctl.load_rejects WHERE target_schema=" + _lit(schema) + " AND target_table=" + _lit(table) + " ORDER BY id DESC LIMIT 50")   # never row_data: it holds source values
     pk = _safe(q, layer, "SELECT a.attname AS name FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) "
                          f"WHERE i.indisprimary AND i.indrelid = '{schema}.{table}'::regclass")
     cols = _safe(q, layer, "SELECT column_name AS name, data_type AS type, is_nullable AS nullable FROM information_schema.columns "
@@ -2511,7 +2596,8 @@ def delta_gaps(p):
     if layer not in LAYERS:
         return {"error": "bad layer"}
     return _ro(layer, "SELECT target_schema AS schema, target_table AS \"table\", min(seq) AS first_seq, max(seq) AS last_seq, count(*) AS deltas, "
-                      f"max(seq) - min(seq) + 1 - count(*) AS missing FROM {CTL_SCHEMA}.delta_registry GROUP BY 1, 2 "
+                      f"max(seq) - min(seq) + 1 - count(*) AS missing FROM {CTL_SCHEMA}.delta_registry r WHERE seq >= COALESCE((SELECT max(z.seq) FROM "
+                      f"{CTL_SCHEMA}.delta_registry z WHERE z.target_schema = r.target_schema AND z.target_table = r.target_table AND z.status = 'RESET'), 0) GROUP BY 1, 2 "
                       "HAVING max(seq) - min(seq) + 1 <> count(*) ORDER BY 6 DESC LIMIT 200")
 
 
@@ -2604,7 +2690,7 @@ def run_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.20
+    txt = """[+] Framework Version ------- SWEEP v8.21
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -3250,6 +3336,14 @@ def api_post(path, body, who):
             raise HttpError(400, str(e))
         if gold and mutating and body.get("confirm") != GOLD_PHRASE:
             raise HttpError(412, f"type {GOLD_PHRASE!r} to confirm promoting data into gold")
+        if after[:2] == ["layers", "reset-table"] and mutating:
+            table = after[after.index("--tables") + 1]
+            if str(body.get("confirm") or "").strip().lower() != table.lower():
+                raise HttpError(412, f"type {table!r} to confirm emptying this table")
+            busy = [] if STATE["demo"] else busy_jobs()
+            if busy:
+                raise HttpError(409, "a job that writes tables is running (" + ", ".join(busy[:3]) + "): wait until it has finished")
+            after = after + ["--confirm", table]
         audit(who, "run", action=label, argv=after, gold=gold, dry=not mutating)
         shown = " ".join(["python3", "sweep.py"] + after)
         if STATE["demo"]:

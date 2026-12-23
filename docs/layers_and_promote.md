@@ -195,3 +195,24 @@ Columns: `layer, object_type, schema_name, name, status, message, ddl_sha, appli
 ## Timestamps in the meta schemas (7.5.0)
 
 Every timestamp column of `sweep_ctl`, `sweep_delta` and `sweep_stage` is `timestamp without time zone` (defaults `localtimestamp`). Migration 6 converts a database that still has `timestamptz` columns there with a plain cast (the session's local wall-clock time, no UTC conversion).
+
+## Reset a table (`layers reset-table`, 8.21)
+
+Empties a table and removes its entries from `sweep_ctl`, so the next load starts from scratch.
+
+```bash
+python3 sweep.py layers reset-table --tables bss.account --dry-run             # what would go
+python3 sweep.py layers reset-table --tables bss.account                       # bronze only; asks you to type the table name
+python3 sweep.py oracle inventory && python3 sweep.py layers reset-table --tables bss.account --reload     # new snapshot
+python3 sweep.py layers reset-table --tables bss.account --layers bronze,silver,gold_backup,gold --allow-gold
+```
+
+* **Removed per layer, in one transaction:** all rows, the table's delta table, and its rows in `oracle_load_log`, `vsam_load_log`, `load_rejects`, `load_history`, `delta_registry` and `promote_log`. `load_audit` and the DDL history stay.
+* **`--reload`** loads the files of the file map into bronze. Without a file in the map nothing is emptied. Run `inventory` first for a new snapshot.
+* **Refused:** a table that another table references (name the child tables too; never `CASCADE`), tables written by a data model, gold without `--allow-gold`.
+* **Layers you do not reset** keep their rows. Promote brings the reload there, but never deletes: rows missing from the new snapshot stay, and the check at the end of promote reports the gap (exit code 1).
+* **`brokeraccountdetail`** only gets inserts: reset every layer for a complete reload, or its rows are rejected as duplicates further on.
+* A VSAM file that feeds several schemas is loaded again as a whole. `--confirm <tables>` replaces the typed answer in scripts.
+* In the UI: **Table Explorer > Reset table** or **Pipelines > LAYERS > reset-table** (one table at a time, never gold).
+
+> **Known issue (also in 8.20).** When a delta changes nothing in the next layer (typically: several loads into an empty table before the first promote), its number is not recorded there and the table's NEXT delta fails with "sequence gap". Run `promote --full --tables <table>` once for that hop and the following ones; later deltas work again.

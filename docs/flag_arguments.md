@@ -418,6 +418,8 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 | `layers reconcile` | `--from L`, `--to L` (required), `--tables`, `--exact` |
 | `layers check` | `--layer L` (default: all layers) |
 | `layers cleanup-stage` | `--layer L` or `--all-layers` (required), `--dry-run`, `--lock-timeout 2s` |
+| `layers reset-table` | `--tables S.T,...` (required), `--layers bronze` (default), `--reload`, `--dry-run`, `--allow-gold`, `--confirm S.T,...` |
+| `oracle load-rejects` / `vsam load-rejects` | `--layer bronze`, `--tables S.T,...` (required), `--schemas`, `--reason R1,R2`, `--dry-run`, `--bg` |
 
 Details: [layers_and_promote.md](layers_and_promote.md).
 

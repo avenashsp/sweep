@@ -40,7 +40,13 @@ def ensure_delta_table(schema, table, dbname=None):
         "DO $d$ DECLARE c record; BEGIN FOR c IN SELECT a.attname AS n, format_type(a.atttypid, a.atttypmod) AS t "
         f"FROM pg_attribute a WHERE a.attrelid = {lit(tgt)}::regclass AND a.attnum > 0 AND NOT a.attisdropped "
         f"AND NOT EXISTS (SELECT 1 FROM pg_attribute b WHERE b.attrelid = {lit(d)}::regclass AND b.attname = a.attname AND NOT b.attisdropped) "
-        f"LOOP EXECUTE format('ALTER TABLE {d} ADD COLUMN %I %s', c.n, c.t); END LOOP; END $d$;",
+        f"LOOP EXECUTE format('ALTER TABLE {d} ADD COLUMN %I %s', c.n, c.t); END LOOP; "
+        # a column whose type was changed (e.g. a longer varchar) follows too: with the old type the load would fail with "value too long"
+        "FOR c IN SELECT a.attname AS n, format_type(a.atttypid, a.atttypmod) AS t FROM pg_attribute a JOIN pg_attribute b ON b.attname = a.attname "
+        f"WHERE a.attrelid = {lit(tgt)}::regclass AND b.attrelid = {lit(d)}::regclass AND a.attnum > 0 AND NOT a.attisdropped AND NOT b.attisdropped "
+        "AND (a.atttypid, a.atttypmod) IS DISTINCT FROM (b.atttypid, b.atttypmod) LOOP "
+        f"BEGIN EXECUTE format('ALTER TABLE {d} ALTER COLUMN %I TYPE %s USING %I::%s', c.n, c.t, c.n, c.t); "
+        "EXCEPTION WHEN data_exception OR cannot_coerce THEN RAISE NOTICE 'delta column % keeps its old type', c.n; END; END LOOP; END $d$;",
         dbname=dbname)
     return d
 
@@ -101,7 +107,7 @@ def registry_rows(schema=None, table=None, dbname=None):
 def last_applied_seq(schema, table, dbname=None):
     rows = query_db_dicts(
         f"SELECT COALESCE(max(seq), 0) AS n FROM {REGISTRY} WHERE target_schema = {lit(schema)} AND target_table = {lit(table)} "
-        f"AND status = 'SUCCESS'", dbname=dbname)
+        f"AND status IN ('SUCCESS', 'RESET')", dbname=dbname)
     return int(rows[0]["n"]) if rows else 0
 
 
@@ -121,3 +127,13 @@ def fast_registry_sql(schema, table, run_id, uri, columns, origin_layer, rows_sq
         f"SELECT {lit(run_id)}, COALESCE((SELECT max(seq) FROM {REGISTRY} WHERE target_schema = {lit(schema)} "
         f"AND target_table = {lit(table)}), 0) + 1, {lit(schema)}, {lit(table)}, {lit(origin_layer)}, {lit(uri)}, {rows_sql}, 0, {rows_sql}, true, NULL, "
         f"{lit(','.join(columns))}, 'SUCCESS' WHERE {rows_sql} > 0;\n")
+
+
+def reset_marker_sql(schema, table, seq, run_id, origin_layer):
+    """
+    The registry row `layers reset-table` leaves behind (status RESET): the table starts again empty and its next delta is seq + 1, so a layer that
+    already applied older numbers does not take the reload for something it has.
+    """
+    return (f"INSERT INTO {REGISTRY} (run_id, seq, target_schema, target_table, origin_layer, rows_inserted, rows_updated, rows_total, full_copy, status, message) "
+            f"VALUES ({lit(run_id)}, {int(seq)}, {lit(schema)}, {lit(table)}, {lit(origin_layer)}, 0, 0, 0, false, 'RESET', "
+            f"'table reset: earlier deltas were removed') ON CONFLICT DO NOTHING;\n")

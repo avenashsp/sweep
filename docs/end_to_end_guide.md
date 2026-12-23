@@ -745,7 +745,7 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 
 **`models`:** `list | status | run`, with `--models`, `--with-deps`, `--full`, `--force`, `--workers`, `--dry-run`, `--skip-promote-check`
 
-**`layers`:** `init-manifests | scan-models | accept-drafts | sync-manifests | schema-obj | cleanup-stage | reconcile | check`
+**`layers`:** `init-manifests | scan-models | accept-drafts | sync-manifests | schema-obj | cleanup-stage | reset-table | reconcile | check`
 
 **`validate`:** `--layer`, `--tables`, `--exact`, `--tracks oracle,vsam` (bronze)
 
