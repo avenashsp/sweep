@@ -496,6 +496,36 @@ def test_step_states_are_per_layer_and_ignore_dry_runs(tmp_path):
     assert ui.step_states([job("vsam load-obj --layer silver", exit_code=1)], "vsam", "silver")["load-obj"]["state"] == "failed"
 
 
+def test_step_runs_are_counted(tmp_path):
+    log = tmp_path / "runall.log"
+    log.write_text("=== EXECUTING: py -m track_oracle.oracle_01_extract_mtd ===\n=== EXECUTING: py -m track_oracle.oracle_02_inventory ===\n")
+    n = iter(range(100))
+
+    def job(cmd, **k):
+        i = next(n)
+        return {"name": f"j{i}", "command": "python3 sweep.py " + cmd, "started_at": f"2026-01-01T00:00:{i:02d}", "alive": False, "exit_code": 0,
+                "status": "FINISHED", "log_file": "", **k}
+
+    js = [job("oracle load-data --layer silver"), job("oracle load-data --layer silver", exit_code=1), job("oracle load-data --layer silver", status="STOPPED", exit_code=-15),
+          job("oracle load-data --layer silver --dry-run"), job("oracle load-data --layer bronze"), job("oracle load-data --layer silver", alive=True, exit_code=None, status="RUNNING"),
+          job("oracle extract"), job("run-all --track oracle --layer silver", exit_code=1, status="ERRORED", log_file=str(log)), job("oracle load-rejects --layer silver")]
+    r = ui.step_runs(js, "oracle", "silver")
+    assert set(r) == {"load-data", "extract", "inventory"}
+    ld = r["load-data"]
+    assert (ld["n"], ld["done"], ld["failed"], ld["stopped"], ld["running"], ld["dry"]) == (4, 1, 1, 1, 1, 1)
+    assert ld["jobs"] == ["j5", "j2", "j1", "j0"] and ld["at"] == "2026-01-01T00:00:05"
+    assert r["extract"]["n"] == 2 and r["extract"]["failed"] == 0 and r["inventory"]["failed"] == 1
+    assert ui.step_runs(js, "oracle", "bronze")["load-data"]["n"] == 1
+    log.write_text(log.read_text() + "=== EXECUTING: py -m track_oracle.oracle_03_gate ===\n")          # a log that grew is read again
+    assert ui.step_runs(js, "oracle", "silver")["gate"]["n"] == 1
+
+    r = ui.step_runs([job("migrate --layer bronze"), job("migrate --all-layers"), job("layers reset-table --tables a.b --layers bronze,silver"), job("layers reconcile --from bronze --to silver")], "layers", "bronze")
+    assert set(r) == {"migrate", "reset-table"} and r["migrate"]["n"] == 2 and r["migrate"]["layers"] == {"bronze": 1, "all layers": 1}
+    assert r["reset-table"]["n"] == 1 and r["reset-table"]["layers"] == {"bronze": 1, "silver": 1}
+    answer = ui._steps_answer([job("oracle gate --dry-run")], "oracle", "bronze")
+    assert "state" not in answer["gate"] and answer["gate"]["runs"]["n"] == 0
+
+
 def test_times_are_converted_to_ist():
     assert ui.to_ist("2026-01-01T00:00:00", 0) == "2026-01-01 05:30:00"
     assert ui.to_ist("2026-01-01 10:00:00.5+00", 19800) == "2026-01-01 15:30:00"
@@ -511,6 +541,10 @@ def test_exclude_alias_is_gone_from_the_form_and_type_gate_reads_1000():
 
 def test_steps_endpoint(base):
     assert get(base, "/api/steps?track=vsam&layer=silver").json()["extract"]["state"] == "done"
+    names = {j["name"] for j in get(base, "/api/jobs").json()}
+    for track in ("oracle", "vsam", "layers"):
+        d = get(base, f"/api/steps?track={track}&layer=bronze").json()
+        assert d and all(len(x["runs"]["jobs"]) == x["runs"]["n"] and set(x["runs"]["jobs"]) <= names for x in d.values())
 
 
 def test_every_pipeline_step_has_a_description():

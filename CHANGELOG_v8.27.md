@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.27] - 2026-12-24
+
+### Added (web UI)
+- **Pipelines: run counter (×N) on every step.** Counts the real runs (completed, failed, stopped, running) of the layer chosen in "status for layer"; on the LAYERS tab it counts all layers together. A red dot means that at least one run failed; hovering shows the details, including dry runs, which are not counted. Run-all adds one to each step it started. Clicking the counter opens JOBS & LOGS with only those runs.
+
 ## [8.26] - 2026-12-24
 
 ### Added (web UI)

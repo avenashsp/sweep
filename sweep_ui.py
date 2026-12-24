@@ -150,6 +150,8 @@ aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.min
 @keyframes stepfade{to{background:color-mix(in srgb,var(--btn) 45%,var(--card2))}}[data-theme=light] .step.running{animation-name:stepfadel}@keyframes stepfadel{to{background:color-mix(in srgb,var(--btn) 72%,#fff)}}
 @media(prefers-reduced-motion:reduce){.step.running{animation:none}}
 .stephelp{margin-top:12px;font-size:13px;color:var(--mut)}.stephelp b{color:var(--fg);margin-right:6px}
+.steps{padding-top:8px}.step{position:relative}.cnt{position:absolute;top:-9px;right:-5px;z-index:1;min-width:26px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:700 11px/16px inherit;font-family:inherit;cursor:pointer}
+.cnt:hover,.cnt:focus-visible{border-color:var(--ok);outline:none}.cnt.bad::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:5px;vertical-align:1px}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
 .modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:20}.modal .card{width:520px;max-width:92vw}
 .toast{position:fixed;right:20px;bottom:20px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--run);padding:12px 16px;border-radius:8px;z-index:30;max-width:480px}
@@ -309,10 +311,10 @@ function mountViewer(el, o) {
     S.busy = false; draw();
   }, 3000); VT.push(iv); }
 }
-const JP = { page: 1, size: 20, q: "", hlUntil: 0 };
+const JP = { page: 1, size: 20, q: "", hlUntil: 0, only: null };      // only: {label, names} = the runs of one step (click on its counter)
 let JOBS = [];
 const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs", "reports"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" || t === "reports" ? t.toUpperCase() : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}</div>`;
-const plBindTabs = () => document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; render(); });
+const plBindTabs = () => document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; JP.only = null; render(); });
 function openLog(j) {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="card wide" style="width:min(1100px,94vw)"><h3><span>${esc(j.name)} ${pill(j.status, sc(j.status))} <span class="mut mono" style="text-transform:none">${esc(j.started_at || "")}</span></span><span class="acts"><button class="btn g" id="lg-x">✕ Close</button></span></h3><div id="lg-v"></div></div>`;
@@ -323,10 +325,10 @@ function openLog(j) {
 }
 function jobsDraw() {
   const body = $("#jb-body"); if (!body) return;
-  const q = JP.q.toLowerCase(), list = JOBS.filter(j => !q || (j.name + " " + j.status).toLowerCase().includes(q)), pages = Math.max(1, Math.ceil(list.length / JP.size));
+  const q = JP.q.toLowerCase(), list = JOBS.filter(j => (!JP.only || JP.only.names.includes(j.name)) && (!q || (j.name + " " + j.status).toLowerCase().includes(q))), pages = Math.max(1, Math.ceil(list.length / JP.size));
   JP.page = Math.min(JP.page, pages);
   const rows = list.slice((JP.page - 1) * JP.size, JP.page * JP.size), hl = Date.now() < JP.hlUntil && JP.page === 1;
-  body.innerHTML = rows.length ? `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th><th></th></tr>${rows.map((j, i) => `<tr class="click ${hl && i === 0 ? "newjob" : ""}" data-ji="${i}"><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td><td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td></tr>`).join("")}</table>` : '<span class="mut">No jobs yet. Start a step; it appears here.</span>';
+  body.innerHTML = rows.length ? `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th><th></th></tr>${rows.map((j, i) => `<tr class="click ${hl && i === 0 ? "newjob" : ""}" data-ji="${i}"><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td><td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td></tr>`).join("")}</table>` : `<span class="mut">${JOBS.length ? "No job matches." : "No jobs yet. Start a step; it appears here."}</span>`;
   $("#jb-info").textContent = `page ${JP.page} of ${pages} · ${fmt(list.length)} job(s)`;
   body.querySelectorAll("tr[data-ji]").forEach(r => r.onclick = () => openLog(rows[+r.dataset.ji]));
   body.querySelectorAll("[data-stop]").forEach(b => b.onclick = async e => { e.stopPropagation(); if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); jobsRefresh(); } catch (x) { toast(x.message, true); } });
@@ -336,16 +338,17 @@ function jobsTab(tabs, js) {
   JOBS = Array.isArray(js) ? js : [];
   setTimeout(() => {
     plBindTabs();
+    if ($("#jb-all")) $("#jb-all").onclick = () => { JP.only = null; JP.page = 1; render(); };
     $("#jb-q").oninput = e => { JP.q = e.target.value; JP.page = 1; jobsDraw(); };
     $("#jb-size").onchange = e => { JP.size = +e.target.value; JP.page = 1; jobsDraw(); };
     $("#jb-prev").onclick = () => { if (JP.page > 1) { JP.page--; jobsDraw(); } }; $("#jb-next").onclick = () => { JP.page++; jobsDraw(); };
     jobsDraw(); vClear(); VT.push(setInterval(jobsRefresh, 4000));
   }, 0);
-  return tabs + `<div class="card"><h3>Jobs <span class="mut" style="text-transform:none">newest first · click a job to open its log</span></h3>
+  return tabs + `<div class="card"><h3>Jobs <span class="mut" style="text-transform:none">newest first · click a job to open its log</span>${JP.only ? `<span class="acts"><span class="pill run" style="text-transform:none">Runs of ${esc(JP.only.label)}</span> <button class="btn g" id="jb-all" style="padding:2px 12px">✕ Show all jobs</button></span>` : ""}</h3>
   <div class="toolbar"><input id="jb-q" placeholder="🔍 search jobs by name or status…" value="${esc(JP.q)}" class="ts"><span class="tr"><span class="mut">Rows</span><select id="jb-size">${[10, 20, 50, 100].map(n => `<option ${n === JP.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="jb-prev">‹ Prev</button><span class="mut" id="jb-info" style="white-space:nowrap"></span><button class="btn g" id="jb-next">Next ›</button></span></div>
   <div id="jb-body"></div></div>`;
 }
-document.addEventListener("jobstarted", () => { if ((location.hash || "").startsWith("#pipeline")) { PL.track = "jobs"; JP.page = 1; JP.hlUntil = Date.now() + 20000; setTimeout(render, 1200); } });
+document.addEventListener("jobstarted", () => { if ((location.hash || "").startsWith("#pipeline")) { PL.track = "jobs"; JP.only = null; JP.page = 1; JP.hlUntil = Date.now() + 20000; setTimeout(render, 1200); } });
 
 /* ---- DDLs & Scripts page and the REPORTS tab of Pipelines: file viewer (read-only) ---- */
 const FTYPE = { report: "report", pre: "pre-load", post: "post-load", fe: "forward", "in-oracle": "input", "in-vsam": "input", model: "data model" };
@@ -453,21 +456,31 @@ V.pipeline = async () => {
       PL.vals[key] = collect(); preview();
     };
     form.addEventListener("input", sync); form.addEventListener("change", sync);
-    if (tracked) {
-      const sel = $("#pl-layer"), lf = document.querySelector('[data-flag="--layer"]');
-      const paint = async () => {
-        let st; try { st = await api(`/api/steps?track=${PL.track}&layer=${sel.value}`); } catch (e) { return; }
-        document.querySelectorAll("[data-step]").forEach(e => {
-          const x = (st || {})[e.dataset.step];
-          ["done", "running", "failed"].forEach(c => e.classList.toggle(c, !!x && x.state === c));
-          e.querySelector(".st").textContent = x ? ({ done: "completed", running: "running…", failed: "failed", stopped: "stopped" })[x.state] : "";
-          e.title = x && x.job ? x.job + (x.at ? " · " + x.at : "") : "";
-        });
-      };
-      sel.onchange = () => { PL.layer = sel.value; paint(); };
-      if (lf) lf.addEventListener("change", () => { PL.layer = sel.value = lf.value; paint(); });
-      paint(); vClear(); VT.push(setInterval(paint, 5000));
-    }
+    const sel = $("#pl-layer"), lf = document.querySelector('[data-flag="--layer"]'), track = PL.track;
+    const counter = (e, r, layer) => {                        // ×N in the corner of a step: real runs only
+      let b = e.querySelector(".cnt"); if (!r || !r.n) { if (b) b.remove(); return; }
+      if (!b) { b = document.createElement("button"); b.type = "button"; b.className = "cnt"; e.appendChild(b); }
+      const step = e.dataset.step, per = (sp.fields[`${track} ${step}`] || []).some(f => f.flag === "--layer"), where = tracked && per ? " on " + layer : "";
+      const parts = [["done", "completed"], ["failed", "failed"], ["stopped", "stopped"], ["running", "running"]].filter(([k]) => r[k]).map(([k, w]) => `${fmt(r[k])} ${w}`).join(", "), ls = Object.entries(r.layers || {});
+      b.textContent = "×" + fmt(r.n); b.classList.toggle("bad", r.failed > 0);
+      b.title = [`${fmt(r.n)} run${r.n === 1 ? "" : "s"}${where}: ${parts}`, ls.length ? ls.map(([l, n]) => `${l} ×${n}`).join(", ") : "", r.dry ? `${fmt(r.dry)} dry run${r.dry === 1 ? "" : "s"} (not counted)` : "", r.at ? "last run " + r.at.replace("T", " ").slice(0, 16) : ""].filter(Boolean).join(" · ") + "\nClick to see these runs";
+      b.setAttribute("aria-label", b.title);
+      b.onclick = ev => { ev.stopPropagation(); JP.only = { label: `${track} ${step}${where}`, names: r.jobs }; JP.q = ""; JP.page = 1; PL.track = "jobs"; render(); };
+    };
+    const paint = async () => {
+      const layer = sel ? sel.value : "bronze"; let st; try { st = await api(`/api/steps?track=${track}&layer=${layer}`); } catch (e) { return; }
+      if (PL.track !== track || (sel && sel.value !== layer) || !st || st.error) return;      // answered for another tab or layer
+      document.querySelectorAll("[data-step]").forEach(e => {
+        const x = st[e.dataset.step] || {};
+        counter(e, x.runs, layer); if (!tracked) return;
+        ["done", "running", "failed"].forEach(c => e.classList.toggle(c, x.state === c));
+        e.querySelector(".st").textContent = ({ done: "completed", running: "running…", failed: "failed", stopped: "stopped" })[x.state] || "";
+        e.title = x.job ? x.job + (x.at ? " · " + x.at : "") : "";
+      });
+    };
+    if (sel) sel.onchange = () => { PL.layer = sel.value; paint(); };
+    if (sel && lf) lf.addEventListener("change", () => { PL.layer = sel.value = lf.value; paint(); });
+    paint(); vClear(); VT.push(setInterval(paint, 5000));
     preview();
     const setEdit = on => { PL.edit = on; $("#pl-prev").style.display = on ? "none" : ""; $("#pl-cmd").style.display = $("#pl-cmd-note").style.display = $("#pl-reset").style.display = on ? "" : "none"; $("#pl-edit").style.display = on ? "none" : ""; if (on) { $("#pl-cmd").value = $("#pl-prev").textContent; $("#pl-cmd").focus(); } };
     $("#pl-edit").onclick = () => setEdit(true); $("#pl-reset").onclick = () => setEdit(false);
@@ -1671,42 +1684,100 @@ def _job_state(info):
     return "done"
 
 
+def _job_marks(j, track, layer):
+    """(dry run, {step: state}) of one job for a Pipelines tab. A run-all job marks every step it has started: earlier ones done, the last one with
+    the job's own state. `layer` is ignored for steps without --layer and on the LAYERS tab, where a job counts whatever layer it worked on."""
+    tok = str(j.get("command") or "").split()
+    k = next((i for i, t in enumerate(tok) if t.endswith("sweep.py")), None)
+    if k is None:
+        return False, {}
+    steps, tok = FLAG_SPEC["steps"][track], tok[k + 1:]
+    lay = tok[tok.index("--layer") + 1] if "--layer" in tok[:-1] else ""
+    dry, state, marks = "--dry-run" in tok, _job_state(j), {}
+    if track == "layers":
+        s = "migrate" if tok[:1] == ["migrate"] else tok[1] if len(tok) > 1 and tok[0] == "layers" else ""
+        return dry, {s: state} if s in steps else {}
+    if "run-all" in tok:
+        tr = tok[tok.index("--track") + 1] if "--track" in tok[:-1] else tok[0]
+        if tr not in (track, "all") or (lay and lay != layer):
+            return dry, {}
+        found = _runall_steps(j.get("log_file"))
+        names_ = [steps[n - 1] for t, n in found if t == track and 0 < n <= len(steps)]
+        for s in names_[:-1]:
+            marks[s] = "done"
+        if names_:
+            marks[names_[-1]] = state if found[-1][0] == track else "done"
+    elif len(tok) > 1 and tok[0] == track:
+        s = {"type-gate": "type-gate", "gate": "type-gate" if track == "vsam" else "gate"}.get(tok[1], tok[1])
+        if s in steps and (lay == layer or not any(f["flag"] == "--layer" for f in FLAG_SPEC["fields"].get(f"{track} {s}", []))):
+            marks[s] = state
+    return dry, marks
+
+
+def _newest_first(job_list):
+    return sorted(job_list, key=lambda x: x.get("started_at") or "", reverse=True)
+
+
 def step_states(job_list, track, layer):
-    """{step: {state, job, at}} for the Pipelines page, from the newest job of each step (dry runs are only shown while they run).
-    A run-all job marks every step it has started: earlier ones done, the last one with the job's own state."""
-    steps, has_layer = FLAG_SPEC["steps"][track], {}
-    for s in steps:
-        has_layer[s] = any(f["flag"] == "--layer" for f in FLAG_SPEC["fields"].get(f"{track} {s}", []))
+    """{step: {state, job, at}} for the Pipelines page, from the newest job of each step (dry runs are only shown while they run)."""
     out = {}
-    for j in sorted(job_list, key=lambda x: x.get("started_at", ""), reverse=True):
-        tok = str(j.get("command") or "").split()
-        k = next((i for i, t in enumerate(tok) if t.endswith("sweep.py")), None)
-        if k is None:
-            continue
-        tok = tok[k + 1:]
-        lay = tok[tok.index("--layer") + 1] if "--layer" in tok[:-1] else ""
-        dry, state = "--dry-run" in tok, _job_state(j)
-        if dry and state != "running":
-            continue
-        marks = {}
-        if "run-all" in tok:
-            tr = tok[tok.index("--track") + 1] if "--track" in tok[:-1] else tok[0]
-            if tr not in (track, "all") or (lay and lay != layer):
-                continue
-            seen = [int(n) for t, n in _RUNALL_MOD.findall(_log_text(j.get("log_file"))) if t == track]
-            names_ = [steps[n - 1] for n in seen if 0 < n <= len(steps)]
-            for s in names_[:-1]:
-                marks[s] = "done"
-            if names_:
-                last_track = _RUNALL_MOD.findall(_log_text(j.get("log_file")))[-1][0]
-                marks[names_[-1]] = state if last_track == track else "done"
-        elif len(tok) > 1 and tok[0] == track:
-            s = {"type-gate": "type-gate", "gate": "type-gate" if track == "vsam" else "gate"}.get(tok[1], tok[1])
-            if s in has_layer and (not has_layer[s] or lay == layer):
-                marks[s] = state
+    for j in _newest_first(job_list):
+        dry, marks = _job_marks(j, track, layer)
         for s, st in marks.items():
-            out.setdefault(s, {"state": st, "job": j.get("name"), "at": j.get("ended_at") or j.get("started_at")})
+            if not dry or st == "running":
+                out.setdefault(s, {"state": st, "job": j.get("name"), "at": j.get("ended_at") or j.get("started_at")})
     return out
+
+
+def _job_layers(j):
+    tok = str(j.get("command") or "").split()
+    if "--all-layers" in tok:
+        return ["all layers"]
+    val = next((tok[tok.index(f) + 1] for f in ("--layer", "--layers") if f in tok[:-1]), "")
+    return [x for x in val.split(",") if x]
+
+
+def step_runs(job_list, track, layer):
+    """{step: {n, done, failed, stopped, running, dry, at, jobs, layers}}: how often each step ran. Dry runs are counted apart (n leaves them out);
+    jobs = names of the counted runs, newest first; layers = runs per layer (LAYERS tab only, where n covers every layer)."""
+    out = {}
+    for j in _newest_first(job_list):
+        dry, marks = _job_marks(j, track, layer)
+        for s, st in marks.items():
+            r = out.setdefault(s, {"n": 0, "done": 0, "failed": 0, "stopped": 0, "running": 0, "dry": 0, "at": "", "jobs": [], "layers": {}})
+            if dry:
+                r["dry"] += 1
+                continue
+            r["n"] += 1
+            r[st] += 1
+            r["at"] = r["at"] or j.get("started_at") or ""
+            r["jobs"].append(j.get("name"))
+            for x in _job_layers(j) if track == "layers" else ():
+                r["layers"][x] = r["layers"].get(x, 0) + 1
+    return out
+
+
+def _steps_answer(job_list, track, layer):
+    """What /api/steps returns: the state of each step (not on the LAYERS tab) and its run counter."""
+    out = {} if track == "layers" else step_states(job_list, track, layer)
+    for s, r in step_runs(job_list, track, layer).items():
+        out.setdefault(s, {})["runs"] = r
+    return out
+
+
+_RUNALL_SEEN = {}
+
+
+def _runall_steps(path):
+    """[(track, step number)] a run-all log has started; read again only when the file has changed (the page asks every 5 seconds)."""
+    try:
+        st = os.stat(path)
+    except (OSError, TypeError):
+        return []
+    key = (st.st_size, st.st_mtime_ns)
+    if _RUNALL_SEEN.get(path, (None,))[0] != key:
+        _RUNALL_SEEN[path] = (key, [(t, int(n)) for t, n in _RUNALL_MOD.findall(_log_text(path))])
+    return _RUNALL_SEEN[path][1]
 
 
 def _log_text(path):
@@ -1718,22 +1789,21 @@ def _log_text(path):
 
 
 def steps_status(track, layer):
-    if track not in ("oracle", "vsam") or layer not in LAYERS:
-        raise HttpError(400, "track oracle|vsam and a layer are required")
+    if track not in ("oracle", "vsam", "layers") or layer not in LAYERS:
+        raise HttpError(400, "track oracle|vsam|layers and a layer are required")
     from engine.monitor.sweep_jobs import list_jobs, _load_jobs_registry
     js = list_jobs()
     reg = _load_jobs_registry()
     for j in js:
         info = reg.get(j["name"]) or {}
         j["command"], j["exit_code"] = info.get("command", ""), info.get("exit_code")
-    return step_states(js, track, layer)
+    return _steps_answer(js, track, layer)
 
 
 def demo_steps_status(track, layer):
-    done = {"oracle": ["extract", "inventory", "gate", "gen-ddl", "apply-ddl"], "vsam": ["extract", "inventory", "type-gate"]}.get(track, [])
-    out = {s: {"state": "done", "job": "demo", "at": ""} for s in done}
-    out["load-data" if track == "oracle" else "gen-ddl"] = {"state": "running", "job": "demo", "at": ""}
-    return out
+    if track not in ("oracle", "vsam", "layers"):
+        return {}
+    return _steps_answer(demo_jobs(), track, layer)
 
 
 # ---------------------------------------------------------------- times are shown in IST
@@ -2886,7 +2956,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.26
+    txt = """[+] Framework Version ------- SWEEP v8.27
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -3344,15 +3414,27 @@ def demo_layers():
 
 def demo_overview():
     return {"layers": demo_layers(), "kpi": {"ok_tables": 4812, "failed_tables": 14, "rows": 2_840_000_000, "rejected": 18402, "bytes": 3_100_000_000_000, "manifest_tables": 5120},
-            "jobs": demo_jobs(), "failed": [{"t": "bss01104.ledger_entry", "m": "count mismatch read=88402771 accounted=88402769"}]}
+            "jobs": demo_jobs()[:5], "failed": [{"t": "bss01104.ledger_entry", "m": "count mismatch read=88402771 accounted=88402769"}]}
 
 
 def demo_jobs():
-    return [{"name": "oracle_load_data", "pid": 48211, "alive": True, "status": "RUNNING", "runtime": "2:14:08", "started_at": "2026-12-15T05:28:00", "log_file": ""},
+    out = [{"name": "oracle_load_data", "pid": 48211, "alive": True, "status": "RUNNING", "runtime": "2:14:08", "started_at": "2026-12-15T05:28:00", "log_file": ""},
             {"name": "vsam_load_data", "pid": 48230, "alive": True, "status": "RUNNING", "runtime": "1:41:55", "started_at": "2026-12-15T06:00:00", "log_file": ""},
             {"name": "promote_bronze_silver", "pid": 51877, "alive": True, "status": "RUNNING", "runtime": "0:18:20", "started_at": "2026-12-15T07:24:00", "log_file": ""},
             {"name": "models_run", "pid": 0, "alive": False, "status": "FINISHED", "runtime": "0:06:02", "started_at": "2026-12-15T07:30:00", "log_file": ""},
             {"name": "vsam_load_data_prev", "pid": 0, "alive": False, "status": "ERRORED", "runtime": "0:41:10", "started_at": "2026-12-14T21:00:00", "log_file": ""}]
+    for j, c in zip(out, ("oracle load-data --layer bronze", "vsam gen-ddl --layer bronze", "promote", "models", "vsam load-data --layer silver")):
+        j["command"] = "python3 sweep.py " + c
+    runs = [("oracle extract", 1, 0), ("oracle inventory", 2, 0), ("oracle gate", 3, 1), ("oracle gen-ddl --layer bronze", 3, 0), ("oracle apply-ddl --layer bronze", 2, 1), ("oracle load-data --layer bronze", 4, 1),
+            ("vsam extract", 1, 0), ("vsam inventory", 1, 0), ("vsam type-gate", 4, 2), ("vsam gen-ddl --layer bronze", 1, 0), ("oracle gen-ddl --layer silver", 1, 0),
+            ("migrate --layer bronze", 1, 0), ("migrate --layer silver", 1, 0), ("layers init-manifests", 1, 0), ("layers scan-models", 2, 0), ("layers schema-obj --layer silver", 2, 1),
+            ("oracle load-data --layer bronze --dry-run", 2, 0)]
+    for i, (cmd, n, bad) in enumerate(runs):                  # older runs: the last ones of a step are the good ones
+        w = cmd.split()
+        for k in range(n):
+            out.append({"name": "_".join(x.strip("-").replace("-", "_") for x in w if x != "--layer") + f"_{k + 1}", "pid": 0, "alive": False, "status": "ERRORED" if k < bad else "FINISHED", "runtime": f"0:{3 + i:02d}:{10 + k}",
+                        "started_at": f"2026-12-{8 + k:02d}T{8 + i // 2:02d}:{10 + 30 * (i % 2)}:00", "log_file": "", "command": "python3 sweep.py " + cmd})
+    return out[:5] + sorted(out[5:], key=lambda j: j["started_at"], reverse=True)
 
 
 def demo_monitor():

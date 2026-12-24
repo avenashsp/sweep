@@ -141,6 +141,7 @@ The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps:
 
 - `python3 sweep_ui.py --bg` starts the UI detached from the terminal (add `--port` / `--host` / `--demo` as usual); `--status` and `--stop` manage it. PID: `logs/sweep_ui.pid`, output: `logs/sweep_ui.out`. Stopping the UI does not stop jobs.
 - The ORACLE and VSAM step cards show **running / completed / failed** for the layer chosen in "status for layer". The source is the job registry (jobs started from the UI or with `--bg`); commands run in a terminal without `--bg` are not shown. Steps without a `--layer` flag (extract, inventory, gate) count for every layer. A dry run never marks a step completed.
+- **×N on a step** is how many times it ran, from the same job registry: completed, failed, stopped and running runs of the chosen layer (LAYERS tab: all layers together). Dry runs are listed in the tooltip but not counted; run-all adds one to each step it started. A red dot means that at least one run failed. Click it to see only those runs in JOBS & LOGS. A `--bg` run that reuses a job name replaces the earlier entry, and the count starts again when `.sweep_bg_jobs.json` is deleted or not copied to a new folder.
 - All times are shown in **IST**; log files are written in IST too.
 - `--exclude-tables` takes `schema.table` or a bare `table` name.
 
