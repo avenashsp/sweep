@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.29] - 2026-12-24
+
+### Added (web UI)
+- **Capgemini logo** on the login and new-password pages and above the user card in the sidebar; the collapsed sidebar shows only the spade. The images are part of `sweep_ui.py`, so there are no extra files to copy.
+
 ## [8.28] - 2026-12-24
 
 ### Added (web UI)

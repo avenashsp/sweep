@@ -80,7 +80,7 @@ def test_nothing_without_login(srv):
         assert c(p)[0] == 401, p
         if p not in ("/api/login", "/api/logout"):
             assert c(p, {})[0] == 401, p
-    assert c("/")[0] == 200 and c("/static/app.js")[0] == 200          # the login page itself
+    assert c("/")[0] == 200 and c("/static/app.js")[0] == 200 and ui.ASSETS["/static/logo.png"][1] == "image/png"          # the login page itself
 
 
 def test_login_cookie_and_logout(srv):

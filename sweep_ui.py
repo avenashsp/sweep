@@ -17,6 +17,7 @@ Reads: the sweep_ctl tables of each layer (read-only) and the job registry. Acti
 """
 import argparse
 import ast
+import base64
 import contextlib
 import csv
 import getpass
@@ -69,7 +70,7 @@ STYLE_CSS = r'''
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:14px/1.45 Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;min-height:100vh}
 aside{width:220px;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;flex:none;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
-#nav{flex:1;min-height:0;overflow:auto}#who{flex:none;margin:12px 4px 0;padding:10px;font-size:12px}
+#nav{flex:1;min-height:0;overflow:auto}#brand{flex:none;text-align:center;padding:12px 0 0;line-height:0}#brand .mk,body.mini #brand .lf{display:none}body.mini #brand .mk{display:inline}#login .brand{display:block;margin:0 auto 14px}#who{flex:none;margin:12px 4px 0;padding:10px;font-size:12px}
 .logo{flex:none;font-weight:800;font-size:16px;white-space:nowrap;padding:5px 10px 17px}.logo .d{color:var(--gb)}
 .nav{display:flex;gap:10px;padding:9px 12px;border-radius:8px;color:var(--mut);margin-bottom:2px;cursor:pointer;text-decoration:none}
 .nav:hover{background:var(--hov)}.nav.on{background:var(--hov);color:var(--fg);font-weight:600}.nav i{font-style:normal;width:16px;text-align:center}
@@ -128,7 +129,7 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 
 aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf,body.mini #who .wt{display:none}body.mini #who{padding:6px 4px;text-align:center}body.mini #who .wb{margin:0;justify-content:center}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
 #burger{padding:5px 11px;font-size:16px}
-@media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%);transition:transform .15s}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #who .wt{display:revert}}
+@media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%);transition:transform .15s}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #who .wt,body.mini #brand .lf{display:revert}body.mini #brand .mk{display:none}}
 #who .wb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}#who .btn{padding:4px 9px;font-size:12px}#who b{overflow-wrap:anywhere}
 #login{flex:1;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}#login .card{width:380px;max-width:100%;padding:28px}#login .logo{padding:0 0 4px;font-size:22px;text-align:center}#login label{display:block;font-size:12px;color:var(--mut);margin:14px 0 5px}#login input{width:100%;padding:10px 12px;font-size:14px}#login .btn{width:100%;margin-top:20px;padding:10px}#login .msg{min-height:20px;margin-top:12px;font-size:13px}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}@media(max-width:900px){.cols2{grid-template-columns:1fr}}
@@ -1259,7 +1260,7 @@ $("#burger").onclick = () => { if (matchMedia("(max-width:800px)").matches) docu
 function loginPage(change) {
   const msg = sessionStorage.getItem("sweep-msg") || ""; sessionStorage.removeItem("sweep-msg");
   const inp = (id, label, type, ac) => `<label for="${id}">${label}</label><input id="${id}" type="${type}" autocomplete="${ac}" ${type === "text" ? 'autocapitalize="off" spellcheck="false"' : ""}>`;
-  document.body.innerHTML = `<div id="login"><form class="card"><div class="logo">DCC <span class="d">|</span> FDICSWEEP</div><p class="mut" style="text-align:center">${change ? "Choose a new password to continue" : "Log in to continue"}</p>
+  document.body.innerHTML = `<div id="login"><form class="card"><img class="brand" src="/static/logo.png" alt="Capgemini" width="160"><div class="logo">DCC <span class="d">|</span> FDICSWEEP</div><p class="mut" style="text-align:center">${change ? "Choose a new password to continue" : "Log in to continue"}</p>
     ${change ? inp("lg-o", "Temporary password", "password", "current-password") + inp("lg-n", `New password (at least ${ME.min_password} characters)`, "password", "new-password") + inp("lg-r", "Repeat the new password", "password", "new-password") : inp("lg-u", "Username", "text", "username") + inp("lg-p", "Password", "password", "current-password")}
     <button class="btn" id="lg-go">${change ? "Save password" : "Log in"}</button><div class="msg err" id="lg-m" role="alert">${esc(msg)}</div>
     ${location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname) ? "" : '<p class="mut" style="font-size:12px;margin-top:6px">⚠ This connection is not encrypted (http).</p>'}</form></div>`;
@@ -1298,6 +1299,7 @@ INDEX_HTML = """<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DCC | FDICSWEEP</title><link rel="stylesheet" href="/static/style.css"></head>
 <body><aside><div class="logo">DCC<span class="lf"> <span class="d">|</span> FDICSWEEP</span></div><nav id="nav"></nav>
+<div id="brand"><img class="lf" src="/static/logo.png" alt="Capgemini" width="110"><img class="mk" src="/static/mark.png" alt="Capgemini" width="26"></div>
 <div class="card" id="who">…</div></aside>
 <main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
 <button class="rb" id="rb-page" title="Refresh this page" aria-label="Refresh this page"><span>↻</span></button>
@@ -3066,7 +3068,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.28
+    txt = """[+] Framework Version ------- SWEEP v8.29
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -4197,8 +4199,81 @@ def viewer_get(path, q, who):
     return {**d, "error": NA} if d.get("error") else d                 # error texts can name hosts, files or values
 
 
+# The Capgemini logo (login page, sidebar) and its spade alone (collapsed sidebar), as PNG with a transparent background: no image files to copy.
+LOGO_PNG = base64.b64decode("""
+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
+AulUdyQAAAAASUVORK5CYII=
+""")
+MARK_PNG = base64.b64decode("""
+iVBORw0KGgoAAAANSUhEUgAAAE4AAABICAMAAABvLTMyAAAAwFBMVEUAcK0AAAARq9sAbqsStOYAfLwAf38AVaoA//8Aca8AcbAAf/8AcK0Ml8sAca4RqtoAAP8AaqwBqasRq9sCqvsAca4RrNwSruAAcawRq9sRrNwRrd0AbaoAbqsAbasN
+qdYAbqwFg7sIi8IAv78AbqsAbqsLm8oKvPkAaJUSruATsN8HlrwRr+ASruASsOIAAH8AP38AVVUAVX8AVY0Af9QEgLkAmZkQreMSruESsN8avesA1P8AAAAAAAAAAAAAAAAOAoUCAAAAQHRSTlP+AP78/gYCAwHQsAJO+HEsARIDTAaQz/ou
+lHO0Lk2SEKv6+gRpyQwJCMX+Ca9v2AIEAwYJBs4FL19hJwYAAAAAVrADeAAAA7ZJREFUeNqtmGdj4jgQhmdsWZYLbtjGYBIS2EDKJluu7N7d//9fJ8lgbFywFOYDafjJO01oBnCSUQ9dt+DfWNHo+2ASzYswAwDXjxGT6LM4C59dAJMDncDi
+wE/hIgvXjoSJFyfgCm19HH/Ur6QJngRStJkeLkrxOatpJ+AdT44OjofJdyQCWkA3RkpVcfyJuCWtAQx6IwijCZVR69CqnAiBCjj+vwu3R9pZoI8RnYijNj4HA9JqgdmPS4dh2E9nUFrTYes6jvfU2r0Cq4DOus2DfmnjfjYF3rV4XZyHoqdg
+Aqzi+U0edKX9zKZJ69MHncItHFCxNg8uay2Y6meDt67rBdqOxi4oG+cVIuKXOBvvVKWd6sU6nlhnHKPqjta87Bi+Gse7L9Okicf86siHmvaHqwuTKmJ5/sGJppOEJu9BZrfCsSh29LVV5guexEW27X6WBk8ePeIsvIfPmsmbg0ocxS9wA3ti
+Emfj+hY0k/dGAjxwsaONOJnEuQKX8GYwNWGwnQnbHk+0GIFGlq6yx5lR26w6SYHyrJpaoWrADOPVeBSlDBhrBp4T2rYFJwa9yHFa18AsAB24EY3zvkCh5Wsv7XV7z4Hqvpqz116e8QAa3Wo+GgP2FzwpqxsIHDcy08nDbAi3mKlHbthVkdsb
+ZbUuvZu5qoMzx8SRHBQ/cswxbWQJD0o4czuKm6uV8airxsLYgK+ibjwPZIlgmTcqOa4u5MenSvCMK+JSwOneXnHV2HgUqP2k5OpiOK38QxFSfuU0p2d1kQ/RVuLGCPxWO+2Mqlwl5ZwM0HZY4QqFwBED56QDJNzT3fH2aU+68ZzagYQYfpAL
+2NewoskblDWhWFyD1OWAyTtHVD8v+Nevc8T0PAhEtjV6W+R/uv93cS7WlOHmd3nMSbkK+RxHm2MKiwTPHJmDcVn7R0rc7/lDh0MYhulBPJ5ezGQUvw9NAdWUvjdIs/rZYXdCeDuvO4AyJvJh9sKcAnFFWt30N9JdmqQJo2xgeLflgN0iVtfA
+APFb2O4F8jK/ujQSyyG3caWURLFxstg+J5d1lq/CzX+bscWHGFuKoHEDcjL/WZTRW9ltBFEnH3P0xhYftsi35QfBfZYFfiHiskkxfOlvq0WXdjlte83tIfvzjb/29FTVCfsurWe1wGxLmhygvXnZD3s5d8LEHVQahquc9Iat5LCEqWzIGEtL
+0oGJ3+SirViiuL+L8O39RTxPjq1OyMLIl/+EIgaJ3rLy12qZy17P83K5mm+kgwdv8P3/AxAiMyzNlulfAAAAAElFTkSuQmCC
+""")
 ASSETS = {"/": (INDEX_HTML, "text/html; charset=utf-8"), "/index.html": (INDEX_HTML, "text/html; charset=utf-8"),
-          "/static/style.css": (STYLE_CSS, "text/css; charset=utf-8"), "/static/app.js": (APP_JS, "application/javascript; charset=utf-8")}
+          "/static/style.css": (STYLE_CSS, "text/css; charset=utf-8"), "/static/app.js": (APP_JS, "application/javascript; charset=utf-8"),
+          "/static/logo.png": (LOGO_PNG, "image/png"), "/static/mark.png": (MARK_PNG, "image/png")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -4362,8 +4437,8 @@ class Handler(BaseHTTPRequestHandler):
             u = urlsplit(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             if method == "GET" and u.path in ASSETS:
-                text, ctype = ASSETS[u.path]
-                return self._send(200, text.encode("utf-8"), ctype)
+                data, ctype = ASSETS[u.path]
+                return self._send(200, data if isinstance(data, bytes) else data.encode("utf-8"), ctype)
             body = self._body() if method == "POST" else None
             if not u.path.startswith("/api/"):
                 raise HttpError(404, "not found")

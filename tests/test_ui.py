@@ -140,6 +140,8 @@ def test_static_assets_and_traversal(base):
     assert call(base, "/").status_code == 200 and b"/static/app.js" in call(base, "/").raw
     assert call(base, "/static/app.js").status_code == 200 and call(base, "/static/style.css").status_code == 200
     assert call(base, "/static/../sweep_ui.py").status_code == 404
+    for name in ("logo", "mark"):
+        assert call(base, f"/static/{name}.png").raw.startswith(b"\x89PNG") and f"/static/{name}.png" in ui.INDEX_HTML
     assert call(base, "/api/nope").status_code == 404
 
 
