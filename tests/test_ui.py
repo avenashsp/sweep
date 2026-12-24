@@ -526,6 +526,34 @@ def test_step_runs_are_counted(tmp_path):
     assert "state" not in answer["gate"] and answer["gate"]["runs"]["n"] == 0
 
 
+def test_reset_counters(tmp_path, monkeypatch):
+    import engine.monitor.sweep_jobs as sj
+    monkeypatch.setattr(sj, "JOBS_METADATA_FILE", tmp_path / ".sweep_bg_jobs.json")
+    monkeypatch.setattr(ui, "AUDIT", tmp_path / "audit.jsonl")
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    assert ui.counters_since() == ""
+    job = {"name": "old", "command": "python3 sweep.py oracle extract", "started_at": "2026-01-01T00:00:00", "alive": False, "exit_code": 0, "status": "FINISHED", "log_file": ""}
+    layer = {**job, "name": "lay", "command": "python3 sweep.py migrate --layer gold"}
+    since = ui.reset_counters("10.0.0.1")["since"]
+    assert ui.counters_since() == since and [p.name for p in tmp_path.iterdir() if "counters" in p.name] == [".sweep_run_counters.json"]
+    assert '"reset run counters"' in (tmp_path / "audit.jsonl").read_text()
+    a = ui._steps_answer([job], "oracle", "bronze", since)
+    assert a["extract"]["state"] == "done" and "runs" not in a["extract"]                     # the status stays, only the counter is gone
+    assert ui._steps_answer([layer], "layers", "bronze", since) == {}
+    new = {**job, "name": "new", "started_at": "2999-01-01T00:00:00"}
+    r = ui._steps_answer([job, new], "oracle", "gold", since)["extract"]["runs"]
+    assert r["n"] == 1 and r["jobs"] == ["new"] and r["counted_since"] == since
+    ui._counters_file().write_text("broken")
+    assert ui.counters_since() == ""
+
+
+def test_every_data_card_has_its_own_refresh_key():
+    js = ui.APP_JS
+    assert 'id="rb-page"' in ui.INDEX_HTML and "↻ Refresh<" not in js
+    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "gaps", "prof", "env", "users", "cert"):
+        assert f'data-rc="{key}"' in js, key
+
+
 def test_times_are_converted_to_ist():
     assert ui.to_ist("2026-01-01T00:00:00", 0) == "2026-01-01 05:30:00"
     assert ui.to_ist("2026-01-01 10:00:00.5+00", 19800) == "2026-01-01 15:30:00"

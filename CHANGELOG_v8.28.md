@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.28] - 2026-12-24
+
+### Added (web UI)
+- **Refresh icon (↻)** in the top bar of every page and on every card that shows data from the server. A card icon updates only that card; tabs, filters, typed text, open details and forms are kept, and the tooltip shows the time of the last update. An environment file that is being edited is never reloaded. It replaces the Refresh button of Data Overview.
+- **Pipelines: Reset counters.** One button (Admins) starts every ×N counter again, in all tabs and all layers. Jobs, logs and step status are kept; the reset time is stored in `.sweep_run_counters.json` next to the job registry and the reset is written to the audit log.
+
 ## [8.27] - 2026-12-24
 
 ### Added (web UI)

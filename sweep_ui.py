@@ -148,8 +148,13 @@ aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.min
 .step.running{border-color:var(--btn);background:var(--btn);color:#fff;animation:stepfade 1.1s ease-in-out infinite alternate}.step.running .c{background:#fff;color:var(--btn)}.step.running .st{color:#fff}
 .step.running.on{box-shadow:none;outline:3px solid var(--ok);outline-offset:2px}
 @keyframes stepfade{to{background:color-mix(in srgb,var(--btn) 45%,var(--card2))}}[data-theme=light] .step.running{animation-name:stepfadel}@keyframes stepfadel{to{background:color-mix(in srgb,var(--btn) 72%,#fff)}}
-@media(prefers-reduced-motion:reduce){.step.running{animation:none}}
+@media(prefers-reduced-motion:reduce){.step.running,.rb.busy span{animation:none}}
 .stephelp{margin-top:12px;font-size:13px;color:var(--mut)}.stephelp b{color:var(--fg);margin-right:6px}
+.rb{width:26px;height:26px;padding:0;border-radius:7px;border:1px solid transparent;background:none;color:var(--mut);font-size:16px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.rb:hover,.rb:focus-visible{color:var(--fg);border-color:var(--line);background:var(--card2);outline:none}.rb span{display:block}.rb.busy{color:var(--run);cursor:default}.rb.busy span{animation:sp .8s linear infinite}
+header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card);color:var(--fg);font-size:17px}
+[data-rc]{position:relative}[data-rc]>.rb{position:absolute;top:9px;right:9px}[data-rc]>h3,[data-rc]>.toolbar:first-child,[data-rc]>div:first-child>.toolbar:first-child{padding-right:28px}
+.tabs .btn{margin-left:auto;align-self:center;padding:4px 12px;font-size:12px}
 .steps{padding-top:8px}.step{position:relative}.cnt{position:absolute;top:-9px;right:-5px;z-index:1;min-width:26px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:700 11px/16px inherit;font-family:inherit;cursor:pointer}
 .cnt:hover,.cnt:focus-visible{border-color:var(--ok);outline:none}.cnt.bad::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:5px;vertical-align:1px}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
@@ -261,6 +266,56 @@ async function rejectsDialog(f) {          // the filters match parts of a name:
   });
 }
 
+/* ---- refresh icons: one in the top bar (whole page) and one on every card that shows server data (<div class="card" data-rc="key">) ----
+   A card is refreshed by its own function in RFN, or else by building the page again off screen and swapping in only that card, so
+   forms, open details and typed text elsewhere stay. Pages in RF_FULL have nothing to lose and are simply drawn again. */
+const RFN = {}, RF_FULL = ["overview", "monitor", "files", "reports", "tables", "users"]; let RF = null, RSEQ = 0;
+const pageKey = () => (location.hash || "#overview").slice(1).split("?")[0];
+const rfTitle = (b, what) => { b.title = `Refresh this ${what} · last updated ${new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" })} IST`; b.setAttribute("aria-label", "Refresh this " + what); };
+const rfStamp = k => { document.querySelectorAll("#view [data-rc]>.rb").forEach(b => { if (!k || b.parentElement.dataset.rc === k) rfTitle(b, "card"); }); const p = $("#rb-page"); if (p && !k) rfTitle(p, "page"); };
+const rfBusy = () => document.querySelectorAll(".rb").forEach(b => b.classList.toggle("busy", !!RF && (RF === "*" || b.parentElement.dataset.rc === RF)));
+function rfAdd() {
+  document.querySelectorAll("#view [data-rc]").forEach(c => { if (c.querySelector(":scope>.rb")) return;
+    const b = document.createElement("button"); b.type = "button"; b.className = "rb"; b.innerHTML = "<span>↻</span>"; rfTitle(b, "card");
+    b.onclick = e => { e.stopPropagation(); refresh(c.dataset.rc); }; c.appendChild(b); });
+  rfBusy();
+}
+function rfSwap(html, keys) {
+  const t = document.createElement("template"); t.innerHTML = html;
+  const all = [...t.content.querySelectorAll("[data-rc]")], find = (l, k) => l.find(x => x.dataset.rc === k), live = [...document.querySelectorAll("#view [data-rc]")];
+  if (keys.some(k => !find(all, k) || !find(live, k))) { $("#view").innerHTML = html; return; }        // the page looks different now (for example an error)
+  keys.forEach(k => {
+    const old = find(live, k), now = find(all, k), focus = old.contains(document.activeElement) && document.activeElement.classList.contains("rb");
+    old.querySelectorAll("input[id],select[id]").forEach(i => { const n = now.querySelector("#" + CSS.escape(i.id)); if (!n) return; if (i.type === "checkbox") n.checked = i.checked; else if (n.tagName !== "SELECT" || [...n.options].some(o => o.value === i.value)) n.value = i.value; });
+    old.replaceWith(now); if (focus) setTimeout(() => { const b = now.querySelector(":scope>.rb"); if (b) b.focus(); }, 0);
+  });
+}
+const applyFilters = () => document.querySelectorAll("[data-filter]").forEach(i => { if (FILT[i.dataset.filter]) { i.value = FILT[i.dataset.filter]; applyFilter(i); } });
+async function refresh(key) {                                 // key = one card; without it the whole page
+  if (RF) return;
+  const page = pageKey(), t0 = Date.now(), seq = RSEQ; RF = key || "*"; rfBusy();
+  try {
+    const cards = [...document.querySelectorAll("#view [data-rc]")].map(c => c.dataset.rc), want = key ? [key] : cards;
+    if ((!key && RF_FULL.includes(page)) || !cards.length || (page === "users" && US.tab === "https")) await render();
+    else {
+      const own = want.filter(k => RFN[k]), rest = want.filter(k => !RFN[k]);
+      const res = await Promise.allSettled([...new Set(own.map(k => RFN[k]))].map(f => f()));
+      if (rest.length) {
+        const latest = async u => { const d = await api(u); if (d.error) throw new Error(d.error); return d; };
+        if (page === "data" || (page === "models" && DMS.tab === "lineage")) OVD = await latest("/api/overview_tables");
+        if (page === "models" && DMS.tab === "columns") { CLS.data = await latest("/api/lineage"); CLS.stale = null; }
+        if (timer) { clearInterval(timer); timer = null; }
+        const html = await V[page]();
+        if (seq !== RSEQ) return;                             // another page or tab was opened meanwhile
+        rfSwap(html, rest); applyFilters(); rest.forEach(k => rfStamp(k)); rfAdd();
+      }
+      const bad = res.find(r => r.status === "rejected"); if (bad) throw bad.reason;
+      own.forEach(k => rfStamp(k)); if (!key) rfStamp();
+    }
+  } catch (e) { toast("Not refreshed: " + e.message, true); }
+  finally { setTimeout(() => { RF = null; rfBusy(); }, Math.max(0, 500 - (Date.now() - t0))); }
+}
+
 /* ---- views ---- */
 const V = {};
 V.overview = async () => {
@@ -270,13 +325,13 @@ V.overview = async () => {
     ${l.error ? `<div class="err" style="margin-top:10px;font-size:12px">${esc(l.error)}</div>` : `<div style="font-size:24px;font-weight:700;margin:10px 0 2px">${big(l.rows)}</div><div class="mut" style="font-size:12px">rows · ${fmt(l.tables)} tables</div>
     <div style="margin-top:8px;font-size:12px"><span class="dot ${l.last_promote ? sc(l.last_promote.status) : ""}"></span>${l.last_promote ? "last promote " + esc(l.last_promote.at) : "no promote yet"}</div>`}</div>`;
   return `<div class="row">
-   <div class="card kpi"><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables)} failed</div></div>
-   <div class="card kpi"><h3>Rows loaded</h3><div class="v">${big(k.rows)}</div><div class="s">bronze, from S3</div></div>
-   <div class="card kpi"><h3>Rejected rows</h3><div class="v warn">${fmt(k.rejected)}</div><div class="s">${isAdmin() ? "see Table Explorer" : "rows that did not pass the checks"}</div></div>
-   <div class="card kpi"><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
-   ${err(k)}<div class="card"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.map(layerBox).join("")}</div></div>
-   <div class="row"><div class="card" style="flex:1.4"><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
-   <div class="card"><h3>Needs attention</h3>${(d.failed || []).length ? d.failed.map(f => `<div style="margin-bottom:8px"><span class="dot err"></span><b>${esc(f.t)}</b> failed<div class="mut mono">${esc(f.m)}</div></div>`).join("") : '<span class="dot ok"></span>No failed loads'}</div></div>`;
+   <div class="card kpi" data-rc="k1"><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables)} failed</div></div>
+   <div class="card kpi" data-rc="k2"><h3>Rows loaded</h3><div class="v">${big(k.rows)}</div><div class="s">bronze, from S3</div></div>
+   <div class="card kpi" data-rc="k3"><h3>Rejected rows</h3><div class="v warn">${fmt(k.rejected)}</div><div class="s">${isAdmin() ? "see Table Explorer" : "rows that did not pass the checks"}</div></div>
+   <div class="card kpi" data-rc="k4"><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
+   ${err(k)}<div class="card" data-rc="chain"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.map(layerBox).join("")}</div></div>
+   <div class="row"><div class="card" data-rc="jobs" style="flex:1.4"><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
+   <div class="card" data-rc="att"><h3>Needs attention</h3>${(d.failed || []).length ? d.failed.map(f => `<div style="margin-bottom:8px"><span class="dot err"></span><b>${esc(f.t)}</b> failed<div class="mut mono">${esc(f.m)}</div></div>`).join("") : '<span class="dot ok"></span>No failed loads'}</div></div>`;
 };
 function jobsTable(js, stop) {
   if (!js || !js.length) return '<span class="mut">No jobs.</span>';
@@ -313,8 +368,13 @@ function mountViewer(el, o) {
 }
 const JP = { page: 1, size: 20, q: "", hlUntil: 0, only: null };      // only: {label, names} = the runs of one step (click on its counter)
 let JOBS = [];
-const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs", "reports"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" || t === "reports" ? t.toUpperCase() : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}</div>`;
-const plBindTabs = () => document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; JP.only = null; render(); });
+const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs", "reports"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" || t === "reports" ? t.toUpperCase() : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}${can("admin") ? '<button class="btn g" id="pl-reset-n" title="Start every ×N counter again, in all tabs and all layers">↺ Reset counters</button>' : ""}</div>`;
+const plBindTabs = () => {
+  document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; JP.only = null; render(); });
+  const b = $("#pl-reset-n"); if (b) b.onclick = async () => {
+    if (!confirm("Reset all run counters, in all tabs and layers?\n\nJobs, logs and step status are kept.")) return;
+    b.disabled = true; try { await post("/api/counters/reset", {}); toast("All run counters were reset"); if (RFN.steps) await RFN.steps(); } catch (e) { toast(e.message, true); } b.disabled = false; };
+};
 function openLog(j) {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="card wide" style="width:min(1100px,94vw)"><h3><span>${esc(j.name)} ${pill(j.status, sc(j.status))} <span class="mut mono" style="text-transform:none">${esc(j.started_at || "")}</span></span><span class="acts"><button class="btn g" id="lg-x">✕ Close</button></span></h3><div id="lg-v"></div></div>`;
@@ -333,7 +393,8 @@ function jobsDraw() {
   body.querySelectorAll("tr[data-ji]").forEach(r => r.onclick = () => openLog(rows[+r.dataset.ji]));
   body.querySelectorAll("[data-stop]").forEach(b => b.onclick = async e => { e.stopPropagation(); if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); jobsRefresh(); } catch (x) { toast(x.message, true); } });
 }
-async function jobsRefresh() { try { const js = await api("/api/jobs"); if (Array.isArray(js)) { JOBS = js; jobsDraw(); } else $("#jb-body").innerHTML = err(js); } catch (e) { /* next poll */ } }
+const plRunning = js => { const t = document.querySelector("[data-track=jobs]"); if (t && Array.isArray(js)) { const n = js.filter(j => j.alive).length; t.innerHTML = "JOBS &amp; LOGS" + (n ? ` <span class="pill run">${n} running</span>` : ""); } };
+async function jobsRefresh(strict) { try { const js = await api("/api/jobs"); if (!$("#jb-body")) return; if (Array.isArray(js)) { JOBS = js; jobsDraw(); plRunning(js); rfStamp("jobs"); } else $("#jb-body").innerHTML = err(js); } catch (e) { if (strict === true) throw e; /* else: next poll */ } }
 function jobsTab(tabs, js) {
   JOBS = Array.isArray(js) ? js : [];
   setTimeout(() => {
@@ -342,9 +403,10 @@ function jobsTab(tabs, js) {
     $("#jb-q").oninput = e => { JP.q = e.target.value; JP.page = 1; jobsDraw(); };
     $("#jb-size").onchange = e => { JP.size = +e.target.value; JP.page = 1; jobsDraw(); };
     $("#jb-prev").onclick = () => { if (JP.page > 1) { JP.page--; jobsDraw(); } }; $("#jb-next").onclick = () => { JP.page++; jobsDraw(); };
+    RFN.jobs = () => jobsRefresh(true);
     jobsDraw(); vClear(); VT.push(setInterval(jobsRefresh, 4000));
   }, 0);
-  return tabs + `<div class="card"><h3>Jobs <span class="mut" style="text-transform:none">newest first · click a job to open its log</span>${JP.only ? `<span class="acts"><span class="pill run" style="text-transform:none">Runs of ${esc(JP.only.label)}</span> <button class="btn g" id="jb-all" style="padding:2px 12px">✕ Show all jobs</button></span>` : ""}</h3>
+  return tabs + `<div class="card" data-rc="jobs"><h3>Jobs <span class="mut" style="text-transform:none">newest first · click a job to open its log</span>${JP.only ? `<span class="acts"><span class="pill run" style="text-transform:none">Runs of ${esc(JP.only.label)}</span> <button class="btn g" id="jb-all" style="padding:2px 12px">✕ Show all jobs</button></span>` : ""}</h3>
   <div class="toolbar"><input id="jb-q" placeholder="🔍 search jobs by name or status…" value="${esc(JP.q)}" class="ts"><span class="tr"><span class="mut">Rows</span><select id="jb-size">${[10, 20, 50, 100].map(n => `<option ${n === JP.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="jb-prev">‹ Prev</button><span class="mut" id="jb-info" style="white-space:nowrap"></span><button class="btn g" id="jb-next">Next ›</button></span></div>
   <div id="jb-body"></div></div>`;
 }
@@ -370,7 +432,7 @@ async function filesPane(S, title, note, empty) {
     document.querySelectorAll("[data-fid]").forEach(r => r.onclick = () => { S.sel = d.rows.find(x => x.id === r.dataset.fid); S.sheet = ""; S.off = 0; openFile(S); });
   }, 0);
   const tabs = rep ? "" : `<div class="tabs">${FTABS.map(([k, t]) => `<div class="${S.group === k ? "on" : ""}" data-fg="${k}">${t}${k ? ` <span class="mut">${fmt(d.counts[k])}</span>` : ""}</div>`).join("")}</div>`;
-  return tabs + `<div class="card"><h3>${title} <span class="mut" style="text-transform:none">${note}</span></h3>
+  return tabs + `<div class="card" data-rc="files"><h3>${title} <span class="mut" style="text-transform:none">${note}</span></h3>
   <div class="toolbar"><input id="fs-q" placeholder="🔍 search files by name…" value="${esc(S.q)}" class="ts"><span class="tr">${noTrack ? "" : `<select id="fs-t"><option value="">track: any</option>${["oracle", "vsam"].concat(rep ? ["all"] : []).map(t => `<option ${t === S.track ? "selected" : ""}>${t}</option>`).join("")}</select>`}
   ${noLayer ? "" : `<select id="fs-l"><option value="">layer: any</option>${LAYERS.map(t => `<option ${t === S.layer ? "selected" : ""}>${t}</option>`).join("")}</select>`}
   <button class="btn g" id="fs-prev">‹ Prev</button><span class="mut" style="white-space:nowrap">page ${d.page} of ${pages} · ${fmt(d.total)} file(s)</span><button class="btn g" id="fs-next">Next ›</button></span></div>
@@ -463,12 +525,13 @@ V.pipeline = async () => {
       const step = e.dataset.step, per = (sp.fields[`${track} ${step}`] || []).some(f => f.flag === "--layer"), where = tracked && per ? " on " + layer : "";
       const parts = [["done", "completed"], ["failed", "failed"], ["stopped", "stopped"], ["running", "running"]].filter(([k]) => r[k]).map(([k, w]) => `${fmt(r[k])} ${w}`).join(", "), ls = Object.entries(r.layers || {});
       b.textContent = "×" + fmt(r.n); b.classList.toggle("bad", r.failed > 0);
-      b.title = [`${fmt(r.n)} run${r.n === 1 ? "" : "s"}${where}: ${parts}`, ls.length ? ls.map(([l, n]) => `${l} ×${n}`).join(", ") : "", r.dry ? `${fmt(r.dry)} dry run${r.dry === 1 ? "" : "s"} (not counted)` : "", r.at ? "last run " + r.at.replace("T", " ").slice(0, 16) : ""].filter(Boolean).join(" · ") + "\nClick to see these runs";
+      b.title = [`${fmt(r.n)} run${r.n === 1 ? "" : "s"}${where}: ${parts}`, ls.length ? ls.map(([l, n]) => `${l} ×${n}`).join(", ") : "", r.dry ? `${fmt(r.dry)} dry run${r.dry === 1 ? "" : "s"} (not counted)` : "", r.at ? "last run " + r.at.replace("T", " ").slice(0, 16) : "", r.counted_since ? "counting since " + r.counted_since.replace("T", " ").slice(0, 16) : ""].filter(Boolean).join(" · ") + "\nClick to see these runs";
       b.setAttribute("aria-label", b.title);
       b.onclick = ev => { ev.stopPropagation(); JP.only = { label: `${track} ${step}${where}`, names: r.jobs }; JP.q = ""; JP.page = 1; PL.track = "jobs"; render(); };
     };
-    const paint = async () => {
-      const layer = sel ? sel.value : "bronze"; let st; try { st = await api(`/api/steps?track=${track}&layer=${layer}`); } catch (e) { return; }
+    const paint = async strict => {
+      const layer = sel ? sel.value : "bronze"; let st; try { st = await api(`/api/steps?track=${track}&layer=${layer}`); } catch (e) { if (strict === true) throw e; return; }
+      if (strict === true && st && st.error) throw new Error(st.error);
       if (PL.track !== track || (sel && sel.value !== layer) || !st || st.error) return;      // answered for another tab or layer
       document.querySelectorAll("[data-step]").forEach(e => {
         const x = st[e.dataset.step] || {};
@@ -477,9 +540,11 @@ V.pipeline = async () => {
         e.querySelector(".st").textContent = ({ done: "completed", running: "running…", failed: "failed", stopped: "stopped" })[x.state] || "";
         e.title = x.job ? x.job + (x.at ? " · " + x.at : "") : "";
       });
+      rfStamp("steps");
     };
     if (sel) sel.onchange = () => { PL.layer = sel.value; paint(); };
     if (sel && lf) lf.addEventListener("change", () => { PL.layer = sel.value = lf.value; paint(); });
+    RFN.steps = async () => { await paint(true); plRunning(await api("/api/jobs")); };
     paint(); vClear(); VT.push(setInterval(paint, 5000));
     preview();
     const setEdit = on => { PL.edit = on; $("#pl-prev").style.display = on ? "none" : ""; $("#pl-cmd").style.display = $("#pl-cmd-note").style.display = $("#pl-reset").style.display = on ? "" : "none"; $("#pl-edit").style.display = on ? "none" : ""; if (on) { $("#pl-cmd").value = $("#pl-prev").textContent; $("#pl-cmd").focus(); } };
@@ -494,7 +559,7 @@ V.pipeline = async () => {
   }, 0);
   const lay = PL.track === "layers";
   return plTabs(running) + `
-  <div class="card"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">status for layer</span> <select id="pl-layer">${LAYERS.map(l => `<option ${l === (PL.layer || vals["--layer"]) ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}">${lay ? "" : `<div class="c">${i + 1}</div>`}<b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div>
+  <div class="card" data-rc="steps"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">status for layer</span> <select id="pl-layer">${LAYERS.map(l => `<option ${l === (PL.layer || vals["--layer"]) ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}">${lay ? "" : `<div class="c">${i + 1}</div>`}<b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div>
   <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts">${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}<button class="btn" id="pl-run">▶ Run step</button></span></h3>
   <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
     <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
@@ -510,17 +575,17 @@ V.monitor = async () => {
   const pct = x => x.pct ?? (x.total ? Math.round(100 * x.done / x.total) : 0);
   const gb = n => n === undefined || n === null ? "—" : Number(n) >= 1000 ? (Number(n) / 1000).toFixed(2) + " TB" : Number(n).toFixed(1) + " GB";
   const kv = (k, v) => `<div class="mk"><div class="mut">${k}</div><div class="mono">${v}</div></div>`;
-  const card = (name, x, cls) => { const m = t(x); if (!m) return `<div class="card kpi"><h3>${name}</h3>${err(x)}</div>`;
-    return `<div class="card kpi"><h3>${name} <span style="float:right">${pill(m.status || (m.alive ? "RUNNING" : "IDLE"), sc(m.status || (m.alive ? "RUNNING" : "")))}</span></h3><div class="v">${pct(m)}%</div>${bar(pct(m), cls)}
+  const card = (name, x, cls) => { const m = t(x); if (!m) return `<div class="card kpi" data-rc="${esc(name)}"><h3>${name}</h3>${err(x)}</div>`;
+    return `<div class="card kpi" data-rc="${esc(name)}"><h3>${name} <span style="float:right">${pill(m.status || (m.alive ? "RUNNING" : "IDLE"), sc(m.status || (m.alive ? "RUNNING" : "")))}</span></h3><div class="v">${pct(m)}%</div>${bar(pct(m), cls)}
       <div class="mgrid">${kv("Files loaded", fmt(m.done) + " / " + fmt(m.total))}${kv("Rows committed", fmt(m.rows_loaded))}${kv("Volume", gb(m.gb_loaded) + " / " + gb(m.gb_planned))}${kv("Average speed", fmt(m.speed) + " rows/s")}
       ${kv("Runtime", esc(m.runtime || "—"))}${kv("Estimated time left", m.eta ? esc(m.eta) + ' <span class="mut">(estimate)</span>' : '<span class="mut">needs a few minutes of data</span>')}${!isAdmin() ? "" : kv("Daemon", esc(m.daemon || "—") + (m.pid ? " · PID " + esc(m.pid) : "") + (m.unmanaged ? ' <span class="pill warn">not started from the UI</span>' : ""))}</div></div>`; };
   const mx = Math.max(1, ...rate), n = Math.max(2, rate.length), X = i => 50 + i * (1130 / (n - 1)), Y = r => 170 - r / mx * 140, pts = rate.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r).toFixed(1)}`).join(" ");
   const cur = rate.length ? rate[rate.length - 1] : 0, avg = rate.length ? Math.round(rate.reduce((a, b) => a + b, 0) / rate.length) : 0;
   return `<div class="mut" style="margin-bottom:10px;font-size:12px">Server time (IST) <b class="mono">${esc((d.now || "").replace("T", " "))}</b> · page refreshed <b class="mono">${new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}</b> · live, every 3 s</div>
   <div class="row">${card("Oracle track", d.oracle)}${card("VSAM track", d.vsam, "ok")}</div>
-  <div class="card"><h3>Rows per second <span class="ok">● live 3 s</span> <span class="mut" style="text-transform:none">committed rows of both tracks · last ${rate.length} samples (kept while the UI runs)</span></h3>${rate.length > 1 ? `<div class="mut" style="font-size:12px;margin-bottom:4px">now <b>${fmt(cur)}</b> rows/s · average <b>${fmt(avg)}</b> · peak <b>${fmt(Math.max(...rate))}</b></div><svg viewBox="0 0 1200 190" width="100%"><text x="4" y="34" font-size="10" style="fill:var(--mut)">${fmt(mx)}</text><text x="4" y="172" font-size="10" style="fill:var(--mut)">0</text><line x1="50" y1="170" x2="1180" y2="170" stroke="var(--line)"/><path d="${pts} L${X(rate.length - 1).toFixed(1)},170 L50,170Z" fill="var(--run)" opacity=".2"/><path d="${pts}" fill="none" stroke="var(--run)" stroke-width="2.5"/></svg>` : '<span class="mut">Collecting samples… the graph fills while this page is open (a point every 3 s).</span>'}</div>
-  <div class="card"><h3>Recently completed <span class="mut" style="text-transform:none">the 10 newest loads of both tracks</span></h3>${T.length ? `<table><tr><th>Track</th><th>Table</th><th class="n">Rows</th><th class="n">Duration</th><th class="n">Rows / s</th></tr>${T.slice(0, 10).map(x => `<tr><td>${esc(x.track || "")}</td><td class="mono">${esc(x.table || x.name)}</td><td class="n">${fmt(x.rows)}</td><td class="n">${esc(x.dur || x.duration || "")}</td><td class="n">${fmt(x.rate)}</td></tr>`).join("")}</table>` : '<span class="mut">Nothing completed yet.</span>'}</div>
-  ${!isAdmin() ? "" : `<div class="card"><h3>Active workers <span class="mut" style="text-transform:none">${W.length} running</span></h3>${W.length ? `<table><tr><th>Track</th><th>PID</th><th>Table / file</th><th class="n">Volume</th><th class="n">Rows</th><th class="n">Seconds</th><th class="n">Rows / s</th><th>Progress</th></tr>${W.map(w => `<tr><td>${esc(w.track || w.id || "")}</td><td class="mono">${esc(w.pid ?? "")}</td><td class="mono">${esc(w.table)}</td><td class="n">${esc(w.unit || "")}</td><td class="n">${fmt(w.rows)}</td><td class="n">${fmt(w.seconds)}</td><td class="n">${fmt(w.rate)}</td><td style="width:110px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div>`}`;
+  <div class="card" data-rc="rate"><h3>Rows per second <span class="ok">● live 3 s</span> <span class="mut" style="text-transform:none">committed rows of both tracks · last ${rate.length} samples (kept while the UI runs)</span></h3>${rate.length > 1 ? `<div class="mut" style="font-size:12px;margin-bottom:4px">now <b>${fmt(cur)}</b> rows/s · average <b>${fmt(avg)}</b> · peak <b>${fmt(Math.max(...rate))}</b></div><svg viewBox="0 0 1200 190" width="100%"><text x="4" y="34" font-size="10" style="fill:var(--mut)">${fmt(mx)}</text><text x="4" y="172" font-size="10" style="fill:var(--mut)">0</text><line x1="50" y1="170" x2="1180" y2="170" stroke="var(--line)"/><path d="${pts} L${X(rate.length - 1).toFixed(1)},170 L50,170Z" fill="var(--run)" opacity=".2"/><path d="${pts}" fill="none" stroke="var(--run)" stroke-width="2.5"/></svg>` : '<span class="mut">Collecting samples… the graph fills while this page is open (a point every 3 s).</span>'}</div>
+  <div class="card" data-rc="recent"><h3>Recently completed <span class="mut" style="text-transform:none">the 10 newest loads of both tracks</span></h3>${T.length ? `<table><tr><th>Track</th><th>Table</th><th class="n">Rows</th><th class="n">Duration</th><th class="n">Rows / s</th></tr>${T.slice(0, 10).map(x => `<tr><td>${esc(x.track || "")}</td><td class="mono">${esc(x.table || x.name)}</td><td class="n">${fmt(x.rows)}</td><td class="n">${esc(x.dur || x.duration || "")}</td><td class="n">${fmt(x.rate)}</td></tr>`).join("")}</table>` : '<span class="mut">Nothing completed yet.</span>'}</div>
+  ${!isAdmin() ? "" : `<div class="card" data-rc="workers"><h3>Active workers <span class="mut" style="text-transform:none">${W.length} running</span></h3>${W.length ? `<table><tr><th>Track</th><th>PID</th><th>Table / file</th><th class="n">Volume</th><th class="n">Rows</th><th class="n">Seconds</th><th class="n">Rows / s</th><th>Progress</th></tr>${W.map(w => `<tr><td>${esc(w.track || w.id || "")}</td><td class="mono">${esc(w.pid ?? "")}</td><td class="mono">${esc(w.table)}</td><td class="n">${esc(w.unit || "")}</td><td class="n">${fmt(w.rows)}</td><td class="n">${fmt(w.seconds)}</td><td class="n">${fmt(w.rate)}</td><td style="width:110px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div>`}`;
 };
 
 V.promote = async () => {
@@ -539,7 +604,7 @@ V.promote = async () => {
    <div class="toolbar"><span class="mut">Chain until</span><select id="ch-until">${["bronze", "silver", "models", "gold_backup", "gold"].map(x => `<option ${x === "gold_backup" ? "selected" : ""}>${x}</option>`).join("")}</select>
     <label class="f" style="margin-left:14px"><input type="checkbox" id="ch-sm" aria-label="Skip models"><span><b>Skip models</b><div class="mono mut" style="font-size:11px">--skip-models</div></span></label></div>
    <div class="row"><div class="pcol"><h4>Dry-run <span class="mut" style="text-transform:none">· writes nothing</span></h4>${prow(true)}</div><div class="pcol"><h4>Promote <span class="mut" style="text-transform:none">· writes data</span></h4>${prow(false)}</div></div></div>
-  <div class="card" id="pm-wrap"><h3>Delta × layer status matrix</h3><div class="toolbar"><input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" class="ts"></div>${Object.values(m.cells || {}).some(x => x && x.error) ? err(Object.values(m.cells).find(x => x.error)) : ""}
+  <div class="card" id="pm-wrap" data-rc="matrix"><h3>Delta × layer status matrix</h3><div class="toolbar"><input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" class="ts"></div>${Object.values(m.cells || {}).some(x => x && x.error) ? err(Object.values(m.cells).find(x => x.error)) : ""}
    <table><tr><th>Delta seq</th>${(m.layers || []).map(l => `<th>${esc(l)}</th>`).join("")}</tr>${(m.seqs || []).map(s => `<tr><td class="mono">#${esc(s)}</td>${m.layers.map(l => `<td>${cell((m.cells[l] || {})[s])}</td>`).join("")}</tr>`).join("")}</table>
    ${fails.map(f => `<div class="err mono" style="margin-top:8px">${esc(f)}</div>`).join("")}</div>`;
 };
@@ -553,9 +618,9 @@ V.tables = async () => {
     document.querySelectorAll("[data-tbl]").forEach(r => r.onclick = () => { TB.sel = r.dataset.tbl.split("."); render(); });
     document.querySelectorAll("[data-tab]").forEach(r => r.onclick = () => { TB.tab = r.dataset.tab; render(); });
   }, 0);
-  return `<div class="row"><div class="card" style="flex:1.6"><div class="toolbar"><input id="tb-q" placeholder="🔍 search schema.table…" value="${esc(TB.q)}" class="ts"><span class="tr"><select id="tb-l">${LAYERS.map(l => `<option ${l === TB.layer ? "selected" : ""}>${l}</option>`).join("")}</select><select id="tb-s"><option value="">any status</option><option ${TB.status === "FAILED" ? "selected" : ""}>FAILED</option><option ${TB.status === "SUCCESS" ? "selected" : ""}>SUCCESS</option></select></span></div>
+  return `<div class="row"><div class="card" data-rc="list" style="flex:1.6"><div class="toolbar"><input id="tb-q" placeholder="🔍 search schema.table…" value="${esc(TB.q)}" class="ts"><span class="tr"><select id="tb-l">${LAYERS.map(l => `<option ${l === TB.layer ? "selected" : ""}>${l}</option>`).join("")}</select><select id="tb-s"><option value="">any status</option><option ${TB.status === "FAILED" ? "selected" : ""}>FAILED</option><option ${TB.status === "SUCCESS" ? "selected" : ""}>SUCCESS</option></select></span></div>
    ${err(rows)}${Array.isArray(rows) ? `<table><tr><th></th><th>Table</th><th>Track</th><th class="n">Rows</th><th class="n">Rejects</th><th>Last load</th></tr>${rows.map(r => `<tr class="click" data-tbl="${esc(r.schema)}.${esc(r.table)}"><td><span class="dot ${sc(r.status)}"></span></td><td class="mono">${esc(r.schema)}.${esc(r.table)}</td><td>${esc(r.track)}</td><td class="n">${fmt(r.rows_inserted || r.rows_read)}</td><td class="n">${fmt(r.rows_rejected)}</td><td class="mono">${esc(r.at)}</td></tr>`).join("")}</table>` : ""}</div>
-   <div class="card">${det || '<span class="mut">Select a table to see its load history, columns and rejects.</span>'}</div></div>`;
+   <div class="card" ${det ? 'data-rc="detail"' : ""}>${det || '<span class="mut">Select a table to see its load history, columns and rejects.</span>'}</div></div>`;
 };
 function detail(d) {
   const T = ["history", "columns", "rejects"];
@@ -576,8 +641,8 @@ V.fe = async () => {
     $("#fe-p2").onclick = () => runAction("fe", { op: "promote", from: "gold_backup", to: "gold" }, "fe-ddl promote gold_backup → gold");
   }, 0);
   const cnt = l => d.files.filter(f => f[l] === "PENDING").length;
-  return `<div class="row">${d.layers.map(l => `<div class="card kpi"><h3>${esc(l)}</h3><div class="v">${d.files.filter(f => f[l] === "APPLIED").length} <span class="mut" style="font-size:14px">applied</span></div><div class="s">${cnt(l)} pending · ${d.files.filter(f => f[l] === "FAILED").length} failed</div></div>`).join("")}</div>
-  <div class="row"><div class="card" id="fe-wrap" style="flex:1.5"><h3>Files × layers <span class="mut" style="text-transform:none">bronze never receives FE files</span></h3><div class="toolbar"><input data-filter="#fe-wrap" placeholder="🔍 filter files…" class="ts"></div>
+  return `<div class="row">${d.layers.map(l => `<div class="card kpi" data-rc="fe-${esc(l)}"><h3>${esc(l)}</h3><div class="v">${d.files.filter(f => f[l] === "APPLIED").length} <span class="mut" style="font-size:14px">applied</span></div><div class="s">${cnt(l)} pending · ${d.files.filter(f => f[l] === "FAILED").length} failed</div></div>`).join("")}</div>
+  <div class="row"><div class="card" id="fe-wrap" data-rc="fe-files" style="flex:1.5"><h3>Files × layers <span class="mut" style="text-transform:none">bronze never receives FE files</span></h3><div class="toolbar"><input data-filter="#fe-wrap" placeholder="🔍 filter files…" class="ts"></div>
   <table><tr><th>File</th>${d.layers.map(l => `<th>${esc(l)}</th>`).join("")}</tr>${d.files.map(f => `<tr class="click" data-fe="${esc(f.file)}"><td class="mono">${esc(f.file)}</td>${d.layers.map(l => `<td><div class="cell ${({ APPLIED: "ok", FAILED: "err", error: "warn" })[f[l]] || ""}">${esc(f[l] === "APPLIED" ? "applied" : String(f[l]).toLowerCase())}</div></td>`).join("")}</tr>`).join("")}</table>
   <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn g" id="fe-check">Check pending (dry-run)</button><button class="btn" id="fe-apply">Apply to silver</button><button class="btn g" id="fe-p1">Promote → gold_backup</button><button class="btn d" id="fe-p2">Promote → gold</button></div></div>
   <div class="card" id="fe-sql"><span class="mut">Click a file to read its SQL.</span></div></div>`;
@@ -638,7 +703,7 @@ function graphLayout(g, keep) {
   return { ns, pos, cols, w: 10 + cols.length * 250 - 40, h: 34 + maxN * rowH + 10 };
 }
 function drawGraph(el, g, opts = {}) {
-  const st = { pin: null };
+  const st = opts.st || { pin: null }; if (st.pin && !g.nodes[st.pin]) st.pin = null;
   const render = () => {
     const keep = st.pin ? graphClosure(g, st.pin) : null, L = graphLayout(g, keep), W = 206, Hh = 48;
     const es = g.edges.filter(e => L.pos[e[0]] && L.pos[e[1]]);
@@ -689,14 +754,15 @@ function colGraph(cm, table, dir, qs) {
   const edges = cm.edges.filter(e => keep.has(e[0]) && keep.has(e[1]));
   return { nodes, edges, label: c => (c === 0 ? "Source columns" : "Level " + c), seeds };
 }
-async function colView() {
+async function colView(keep) {
+  if (!keep || !CLS.st) CLS.st = { pin: null };
   const host = $("#cl-g"); if (!host) return;
   if (!CLS.data) { host.innerHTML = '<span class="mut">Loading…</span>'; try { CLS.data = await api("/api/lineage"); } catch (e) { host.innerHTML = `<span class="err">⚠ ${esc(e.message)}</span>`; return; } if (CLS.data.error) { host.innerHTML = `<span class="err">⚠ ${esc(CLS.data.error)}</span>`; return; } render(); return; }
   const cm = colModel(CLS.data), g = colGraph(cm, CLS.table, CLS.dir, CLS.q), info = $("#dm-info");
   const show = n => { if (!info) return; if (!n) { info.innerHTML = ""; return; } const e = n.ent;
     info.innerHTML = `<div class="card"><h3>${esc(n.ref)}</h3>${e ? `<table><tr><td class="mut">Type</td><td><span class="pill">${esc(e.type)}</span></td></tr><tr><td class="mut">Model</td><td class="mono">${esc(e.model)}</td></tr><tr><td class="mut">Built from</td><td class="mono">${esc(e.sources.join(", ") || "— (no source column)")}</td></tr><tr><td class="mut">Rule</td><td>${esc(e.expr)}</td></tr></table>` : '<span class="mut">Source column — read by a model; it is not written by any model.</span>'}</div>`; };
   if (!g.seeds.length) host.innerHTML = '<span class="mut">Choose a table (or type part of a column name) to see where its columns come from and what they feed.</span>';
-  else drawGraph(host, g, { onSelect: show });
+  else drawGraph(host, g, { onSelect: show, st: CLS.st });
   const rows = Object.values(cm.ent).filter(e => (!CLS.table || tOf(e.target) === CLS.table) && (!CLS.q || cOf(e.target).toLowerCase().includes(CLS.q.toLowerCase())));
   const mp = $("#cl-map"); if (mp) mp.innerHTML = rows.length ? `<table><tr><th>Column</th><th>Type</th><th>Built from</th><th>Rule</th><th>Model</th>${CLS.stale ? "<th>In database</th>" : ""}</tr>${rows.map(e => `<tr><td class="mono">${esc(tOf(e.target) === CLS.table ? cOf(e.target) : e.target)}</td><td><span class="pill">${esc(e.type)}</span></td><td class="mono" style="max-width:340px;overflow-wrap:anywhere">${esc(e.sources.join(", ") || "—")}</td><td style="max-width:420px;overflow-wrap:anywhere">${esc(e.expr)}</td><td class="mono mut">${esc(e.model)}</td>${CLS.stale ? `<td>${CLS.stale[e.target] === "missing" ? '<span class="pill err">missing</span>' : CLS.stale[e.target] === "skip" ? '<span class="mut">not checked</span>' : '<span class="pill ok">✓</span>'}</td>` : ""}</tr>`).join("")}</table>` : '<span class="mut">No mapped columns for this selection.</span>';
 }
@@ -723,19 +789,19 @@ function colTab() {
     on("#cl-q", "oninput", e => { CLS.q = e.target.value; colView(); });
     on("#cl-s", "oninput", e => { CLS.schema = e.target.value; });
     on("#cl-chk", "onclick", colCheck);
-    colView();
+    colView(!!RF);
   }, 0);
-  return `<div class="card"><h3>Column lineage <span class="mut" style="text-transform:none">documented mapping read from the model scripts (data_models/lineage) · hover to highlight, click to focus</span></h3>
+  return `<div class="card" data-rc="columns"><h3>Column lineage <span class="mut" style="text-transform:none">documented mapping read from the model scripts (data_models/lineage) · hover to highlight, click to focus</span></h3>
   <div class="toolbar"><input id="cl-q" placeholder="🔍 column name…" value="${esc(CLS.q)}" class="ts"><span class="tr"><select id="cl-t" style="min-width:300px"><option value="">— choose a table —</option>${tabs.map(t => `<option ${t === CLS.table ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
   <select id="cl-d"><option value="both" ${CLS.dir === "both" ? "selected" : ""}>upstream + downstream</option><option value="up" ${CLS.dir === "up" ? "selected" : ""}>upstream only (where it comes from)</option><option value="down" ${CLS.dir === "down" ? "selected" : ""}>downstream only (what it feeds)</option></select>
   ${!isAdmin() ? "" : `<input id="cl-s" data-suggest="schema" placeholder="Schema (for &lt;schema&gt; tables)" value="${esc(CLS.schema)}" style="width:210px"><button class="btn g" id="cl-chk" style="width:auto">Check against database</button><span id="cl-msg" class="mut"></span>`}</span></div>
   <div id="cl-g"></div><div class="mut" style="font-size:12px;margin-top:8px">Colour: <span style="color:var(--run)">■</span> key · <span style="color:var(--s)">■</span> copied · <span style="color:var(--gb)">■</span> derived · <span style="color:var(--mut)">■</span> constant / audit · <span style="color:var(--b)">■</span> source column · <span style="color:var(--err)">■</span> not found in silver</div>${miss}</div>
-  <div id="dm-info"></div><div class="card" id="cl-wrap"><h3>Mapping table</h3><div class="toolbar"><input data-filter="#cl-wrap" placeholder="🔍 filter rows…" class="ts"></div><div id="cl-map"></div></div>`;
+  <div id="dm-info"></div><div class="card" id="cl-wrap" data-rc="colmap"><h3>Mapping table</h3><div class="toolbar"><input data-filter="#cl-wrap" placeholder="🔍 filter rows…" class="ts"></div><div id="cl-map"></div></div>`;
 }
-let DMS = { tab: "graph" };
+let DMS = { tab: "graph", st: null };
 V.models = async () => {
   const d = await api("/api/models"); if (d.error) return err(d);
-  const M = d.models;
+  const M = d.models; if (!RF || !DMS.st) DMS.st = { pin: null };
   const info = async n => {
     const box = $("#dm-info"); if (!box) return; if (!n) { box.innerHTML = ""; return; }
     if (n.kind === "model") { const m = n.model; box.innerHTML = `<div class="card"><h3>Model · ${esc(m.name)}</h3><table><tr><td class="mut">File</td><td class="mono">${esc(m.file)}</td></tr><tr><td class="mut">Reads</td><td class="mono">${esc(m.inputs.join(", ") || "—")}</td></tr><tr><td class="mut">Writes</td><td class="mono">${esc(m.outputs.join(", ") || "—")}</td></tr><tr><td class="mut">Depends on</td><td class="mono">${esc((m.depends_on || []).join(", ") || "—")}</td></tr><tr><td class="mut">Last run</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) + " <span class='mut'>" + esc(m.last.mode || "") + " · " + esc(m.last.at || "") + "</span>" + (m.last.message ? `<div class="mono mut">${esc(m.last.message)}</div>` : "") : '<span class="mut">never</span>'}</td></tr></table></div>`; return; }
@@ -753,14 +819,14 @@ V.models = async () => {
     const host = $("#dm-g"); if (!host) return;
     let ov = null;
     if (DMS.tab === "lineage") { host.innerHTML = '<span class="mut">Loading lineage…</span>'; try { OVD = OVD || await api("/api/overview_tables"); ov = { map: {} }; OVD.tables.forEach(t => { ov.map[t.schema + "." + t.table] = t; }); } catch (e) { ov = null; } }
-    drawGraph(host, buildGraph(M, DMS.tab === "lineage" ? "lineage" : "deps", ov), { onSelect: info });
+    drawGraph(host, buildGraph(M, DMS.tab === "lineage" ? "lineage" : "deps", ov), { onSelect: info, st: DMS.st });
   }, 0);
   const tabs = [["graph", "Models & dependency graph"], ["lineage", "Lineage"], ["columns", "Column lineage"]];
   const legend = '<div class="mut" style="font-size:12px;margin-top:8px">Border colour: <span style="color:var(--b)">■</span> bronze · <span style="color:var(--s)">■</span> silver · <span style="color:var(--gb)">■</span> gold backup · <span style="color:var(--g)">■</span> gold · <span style="color:var(--err)">■</span> missing in that layer · models: <span class="ok">■</span> ok <span class="err">■</span> failed <span class="run">■</span> running</div>';
   return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>` + (DMS.tab === "columns" ? colTab() : DMS.tab === "lineage"
-    ? `<div class="card"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold backup → gold · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`
-    : `<div class="row"><div class="card" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">tables → models → tables (run in silver)</span></h3><div id="dm-g"></div></div>
-  <div class="card" id="md-wrap"><h3>Models</h3><div class="toolbar"><input data-filter="#md-wrap" placeholder="🔍 filter models…" class="ts"></div><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
+    ? `<div class="card" data-rc="graph"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold backup → gold · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`
+    : `<div class="row"><div class="card" data-rc="graph" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">tables → models → tables (run in silver)</span></h3><div id="dm-g"></div></div>
+  <div class="card" id="md-wrap" data-rc="models"><h3>Models</h3><div class="toolbar"><input data-filter="#md-wrap" placeholder="🔍 filter models…" class="ts"></div><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
   ${!isAdmin() ? "</div>" : `<div style="margin-top:14px"><label class="f"><input type="checkbox" id="dm-deps"> --with-deps</label><label class="f"><input type="checkbox" id="dm-full"> --full</label><label class="f"><input type="checkbox" id="dm-dry" checked> --dry-run</label></div>
   <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div>`}</div><div id="dm-info"></div>`);
 };
@@ -775,7 +841,7 @@ V.validate = async () => {
   }, 0);
   return `<div class="row">${LAYERS.map(l => `<div class="card kpi" style="border-top:3px solid var(${LCOL[l]})"><h3>${esc(l)}</h3><button class="btn g" data-val="${l}">Run validate</button></div>`).join("")}</div>
   <div class="card"><h3>Reconcile (counts + key hash)</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="rc-hop"><option>bronze>silver</option><option>silver>gold_backup</option><option>gold_backup>gold</option></select><label class="f"><input type="checkbox" id="v-exact"> --exact (default: 1% key sample)</label><button class="btn" id="rc-run">Run reconcile</button></div></div>
-  <div class="card"><h3>Excel reports</h3>${err(rep)}${Array.isArray(rep) && rep.length ? `<table>${rep.map(r => `<tr><td class="mono">${esc(r.name)}</td><td class="n">${bytes(r.size)}</td><td class="n"><button class="btn" data-dl="/api/reports/download?name=${encodeURIComponent(r.name)}">⬇ Download</button></td></tr>`).join("")}</table>` : '<span class="mut">No reports yet. Run validate or reconcile; the verdict is in the job log and the Excel report.</span>'}</div>`;
+  <div class="card" data-rc="xl"><h3>Excel reports</h3>${err(rep)}${Array.isArray(rep) && rep.length ? `<table>${rep.map(r => `<tr><td class="mono">${esc(r.name)}</td><td class="n">${bytes(r.size)}</td><td class="n"><button class="btn" data-dl="/api/reports/download?name=${encodeURIComponent(r.name)}">⬇ Download</button></td></tr>`).join("")}</table>` : '<span class="mut">No reports yet. Run validate or reconcile; the verdict is in the job log and the Excel report.</span>'}</div>`;
 };
 
 /* ---- Settings & Check: graphical pre-flight check + env file editor (read-only until Edit is clicked) ---- */
@@ -855,11 +921,14 @@ function openCheck(title, busy, url) {
   re.onclick = run; run();
 }
 V.settings = async () => {
+  const prof = d => `${err(d)}<table><tr><th>Layer</th><th>DB</th><th>DDL</th><th>Lock</th><th>Stmt timeout</th></tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${esc(l.database)}</td><td>${pill(l.allow_ddl ? "allowed" : "refused", l.allow_ddl ? "ok" : "err")}</td><td class="mono">${esc(l.lock_timeout)}</td><td class="mono">${esc(l.statement_timeout)}</td></tr>`).join("")}</table>`;
   const d = await api("/api/settings"), ef = await api("/api/env?file=" + encodeURIComponent(EV.file)).catch(e => ({ error: e.message }));
   setTimeout(() => {
     $("#pf").onclick = () => openCheck("Pre-flight check", "Checking the host, database and S3 …", "/api/preflight");
     $("#lc").onclick = () => openCheck("Layers check", "Checking the databases of all layers … this can take a few minutes", "/api/layers_check");
+    RFN.prof = async () => { const n = await api("/api/settings"); if ($("#prof-t")) $("#prof-t").innerHTML = prof(n); };
     if (ef.error) return;
+    RFN.env = async () => { if (EV.edit) throw new Error("the environment file is being edited (Save or Cancel first). Nothing you typed was changed."); await loadEnv(EV.file); };
     EV.d = ef; EV.edit = false; drawEnv(); drawEnvBar();
     $("#env-file").onchange = e => loadEnv(e.target.value).catch(x => toast(x.message, true));
     $("#env-q").oninput = e => { EV.q = e.target.value; showEnv(); };
@@ -872,9 +941,9 @@ V.settings = async () => {
       catch (e) { toast(e.message, true); }
     };
   }, 0);
-  return `<div class="card"><h3>Layer profiles <span class="mut" style="text-transform:none">sweep_layers.json · no secrets</span></h3>${err(d)}<table><tr><th>Layer</th><th>DB</th><th>DDL</th><th>Lock</th><th>Stmt timeout</th></tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${esc(l.database)}</td><td>${pill(l.allow_ddl ? "allowed" : "refused", l.allow_ddl ? "ok" : "err")}</td><td class="mono">${esc(l.lock_timeout)}</td><td class="mono">${esc(l.statement_timeout)}</td></tr>`).join("")}</table>
+  return `<div class="card" data-rc="prof"><h3>Layer profiles <span class="mut" style="text-transform:none">sweep_layers.json · no secrets</span></h3><div id="prof-t">${prof(d)}</div>
     <div class="acts" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="pf" title="Python modules, psql, the database connection, S3 access and the input files">▶ Run Check</button><button class="btn" id="lc" title="Every layer: connection, PostgreSQL version, privileges, sweep_ctl, manifests, drift, sequences">▶ Layers Check</button></div></div>
-  <div class="card"><h3>Environment file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" class="ts"><span class="tr"><span class="mut">File</span><select id="env-file">${ef.files.map(f => `<option value="${f.name}" ${f.name === EV.file ? "selected" : ""}>${esc(f.name)}${f.exists ? "" : " (not created yet)"}</option>`).join("")}</select>
+  <div class="card" data-rc="env"><h3>Environment file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" class="ts"><span class="tr"><span class="mut">File</span><select id="env-file">${ef.files.map(f => `<option value="${f.name}" ${f.name === EV.file ? "selected" : ""}>${esc(f.name)}${f.exists ? "" : " (not created yet)"}</option>`).join("")}</select>
     <button class="btn g" id="env-edit" title="Unlock the fields to change them">✎ Edit</button><button class="btn" id="env-save" style="display:none">Save</button><button class="btn g" id="env-cancel" style="display:none">Cancel</button></span></div>
     <p class="mut" style="font-size:12px;margin:0 0 10px">Read-only until you click Edit. Pick the file first. Saving makes a timestamped backup, never shows passwords, and applies to jobs started afterwards.</p><div id="env-body"></div>`}</div>`;
 };
@@ -907,7 +976,7 @@ async function httpsTab() {
   const cmd = c => `<div class="log" style="margin:6px 0 12px;white-space:pre-wrap;user-select:all">${esc(c)}</div>`, ip = /^\d+(\.\d+){3}$/.test(location.hostname) && location.hostname !== "127.0.0.1" ? location.hostname : "YOUR_EC2_IP";
   const make = `openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:${ip}" -keyout env/key.pem -out env/cert.pem`;
   const start = (c, k) => cmd("python3 sweep_ui.py --stop") + cmd(`python3 sweep_ui.py --bg${d.port === 8000 ? "" : " --port " + d.port} --cert ${c}${k && k !== c ? " --key " + k : ""}`);
-  if (!d.on) return `<div class="card"><h3><span>HTTPS certificate</span>${pill("HTTPS is off", "warn")}</h3><p style="margin-bottom:12px">Passwords and pages cross the network unencrypted. Run these commands on the server, in the SWEEP folder, to turn HTTPS on.</p>
+  if (!d.on) return `<div class="card" data-rc="cert"><h3><span>HTTPS certificate</span>${pill("HTTPS is off", "warn")}</h3><p style="margin-bottom:12px">Passwords and pages cross the network unencrypted. Run these commands on the server, in the SWEEP folder, to turn HTTPS on.</p>
     <p class="mut">1. Create a certificate (skip this when your IT team gives you one):</p>${cmd(make)}<p class="mut">2. Make the key readable only by you:</p>${cmd("chmod 600 env/key.pem")}<p class="mut">3. Restart the UI with it:</p>${start("env/cert.pem", "env/key.pem")}
     <p class="mut">Then open <b>https://</b> instead of http://. A certificate you made yourself shows a browser warning; one from your company or a public CA does not.</p></div>`;
   const st = certState(d.days), total = d.until && d.since ? (d.until - d.since) / 86400 : 0;
@@ -915,11 +984,11 @@ async function httpsTab() {
   return (d.problem ? note("err", `<b class="err">⚠ Problem with the files:</b> ${esc(d.problem)}`) : "")
     + (d.changed ? note("warn", `<b class="warn">Restart needed.</b> The files were replaced after the UI started${d.new_until ? `; the new certificate is valid until <b>${day(d.new_until)}</b>` : ""}. The UI uses the old one until you restart it:${start(d.cert, d.key)}`) : "")
     + (!d.changed && (st === "warn" || st === "err") ? note(st, `<b class="${st}">⚠ The certificate ${d.days < 0 ? "has expired" : "expires soon"}.</b> Replace the two files with a new certificate and key, then restart the UI:${start(d.cert, d.key)}`) : "")
-    + `<div class="row"><div class="card"><h3><span>Certificate</span>${pill("HTTPS is on", "ok")}</h3>
+    + `<div class="row"><div class="card" data-rc="cert"><h3><span>Certificate</span>${pill("HTTPS is on", "ok")}</h3>
       <div style="font-size:30px;font-weight:700" class="${st}">${d.days === null ? "Expiry unknown" : certLeft(d.days)}</div>${total ? bar(100 * Math.max(0, d.days) / total, st === "ok" ? "ok" : "") : ""}
       <table style="margin-top:12px">${row("Expires", `<b>${day(d.until)}</b>`)}${row("Valid from", day(d.since))}${row("Issued to", esc(d.subject || "—"))}${row("Names and addresses covered", (d.names || []).map(n => `<span class="pill">${esc(n)}</span>`).join(" ") || "—")}
       ${row("Issued by", `${esc(d.issuer || "—")} ${d.self_signed ? pill("self-signed", "warn") : ""}`)}${row("File", `<span class="mono">${esc(d.cert)}</span>`)}</table>${d.self_signed ? '<p class="mut" style="font-size:12px;margin-top:10px">Self-signed: the connection is encrypted, but browsers show a warning.</p>' : ""}</div>
-    <div class="card"><h3>Private key</h3><table>${row("Belongs to the certificate", d.match === "yes" ? pill("yes", "ok") : d.match ? pill(d.match, "err") : "—")}
+    <div class="card" data-rc="key"><h3>Private key</h3><table>${row("Belongs to the certificate", d.match === "yes" ? pill("yes", "ok") : d.match ? pill(d.match, "err") : "—")}
       ${row("Readable only by its owner", d.mode ? (d.key_private ? pill("yes", "ok") : pill("no", "err")) + ` <span class="mut mono">${esc(d.mode)}</span>` : "—")}${row("File", `<span class="mono">${esc(d.key)}</span>`)}</table>
       ${d.mode && !d.key_private ? `<p class="err" style="margin-top:12px">Other users of the server can open the key. Run:</p>${cmd("chmod 600 " + d.key)}` : ""}<p class="mut" style="font-size:12px;margin-top:12px">The content of the key is never shown here: whoever has it can pretend to be this site.</p></div></div>`;
 }
@@ -938,7 +1007,7 @@ V.users = async () => {
     });
   }, 0);
   const btn = (k, t, c) => n => `<button class="btn ${c || "g"}" style="padding:3px 10px" data-uop="${k}" data-u="${esc(n)}">${t}</button>`;
-  return usTabs() + `<div class="card" id="us-wrap"><h3>Users <span class="mut" style="text-transform:none">Admins use everything · Viewers only see status, numbers and the validate / reconcile reports</span></h3>
+  return usTabs() + `<div class="card" id="us-wrap" data-rc="users"><h3>Users <span class="mut" style="text-transform:none">Admins use everything · Viewers only see status, numbers and the validate / reconcile reports</span></h3>
   <div class="toolbar"><input data-filter="#us-wrap" placeholder="🔍 search users…" class="ts"><span class="tr"><button class="btn" id="us-add">+ Add user</button></span></div>
   <table><tr><th>Username</th><th>Group</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr>${d.users.map(u => `<tr><td><b>${esc(u.name)}</b>${u.name === ME.user ? ' <span class="mut">(you)</span>' : ""}</td><td>${pill(d.groups[u.group], u.group === "admin" ? "err" : "run")}</td><td>${u.disabled ? pill("disabled", "warn") : u.must_change ? pill("temporary password", "") : pill("active", "ok")}</td><td class="mono">${when(u.last_login)}</td><td class="mono">${when(u.created)}</td>
     <td><span style="display:inline-flex;gap:6px">${btn("group", "Group")(u.name)}${btn("reset", "Reset password")(u.name)}${u.disabled ? btn("enable", "Enable")(u.name) : btn("disable", "Disable")(u.name)}${btn("delete", "Delete", "d")(u.name)}</span></td></tr>`).join("")}</table></div>`;
@@ -975,9 +1044,10 @@ async function mountTable(el, cfg) {
     <span class="dr"><select data-size>${[25, 50, 100, 200, 500].map(n => `<option ${n === S.size ? "selected" : ""}>${n}</option>`).join("")}</select>
     <button class="btn g" data-clear>Clear</button>${isAdmin() ? '<a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a>' : ""}</span></span></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
   const body = el.querySelector(".dt-body");
-  const draw = async () => {
+  const draw = el._draw = async strict => {
     if (isAdmin()) el.querySelector("[data-export]").href = "/api/export?" + qs({ ds: cfg.exportKey || cfg.ds, page: 0 });
-    let d; try { d = await api(cfg.endpoint + "?" + qs({ ds: cfg.ds })); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
+    let d; try { d = await api(cfg.endpoint + "?" + qs({ ds: cfg.ds })); } catch (e) { if (strict === true) throw e; body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
+    if (d.error && strict === true) throw new Error(d.error);
     if (d.error) { body.innerHTML = `<div class="err">⚠ ${esc(d.error)}</div>`; return; }
     if (cfg.extra) el.querySelector(".dt-extra").innerHTML = cfg.extra(d);
     const arrow = k => S.sort === k ? (S.dir === "asc" ? " ▲" : " ▼") : "";
@@ -1013,7 +1083,7 @@ V.loads = async () => {
     document.querySelectorAll("[data-src]").forEach(b => b.onclick = () => { LD.src = b.dataset.src; render(); });
     document.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { LD.by = b.dataset.by; render(); });
     document.querySelectorAll("[data-rej]").forEach(b => b.onclick = () => { LD.rej = b.dataset.rej; render(); });
-    const host = $("#ld-table");
+    const host = $("#ld-table"); RFN.table = () => host._draw && host._draw(true);
     if (LD.tab === "log") mountTable(host, { id: "ld-" + LD.src, ds: LD.src, endpoint: "/api/data", layer });
     else if (LD.tab === "time") mountTable(host, { id: "ld-time-" + LD.by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by: LD.by }),
       extra: d => { const t = d.totals || {}, mx = Math.max(1, ...(d.chart || []).map(c => +c.seconds));
@@ -1021,7 +1091,7 @@ V.loads = async () => {
           <div class="card kpi"><h3>Total load time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div><div class="s">${bytes(t.size_bytes)} loaded</div></div></div>
           <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(LD.by)}s (by total load time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
     else if (LD.tab === "deltas") {
-      api("/api/delta_gaps?layer=" + LD.layer).then(g => { $("#ld-gaps").innerHTML = g.error ? `<span class="err">⚠ ${esc(g.error)}</span>` : g.length ? `<span class="err">⚠ ${g.length} table(s) with missing delta sequence numbers</span><table>${g.slice(0, 8).map(x => `<tr><td class="mono">${esc(x.schema)}.${esc(x.table)}</td><td>seq ${esc(x.first_seq)}–${esc(x.last_seq)}</td><td class="err">${esc(x.missing)} missing</td></tr>`).join("")}</table>` : '<span class="ok">✔ No gaps: every table\'s delta sequence is complete.</span>'; });
+      const gaps = () => api("/api/delta_gaps?layer=" + LD.layer).then(g => { if (!$("#ld-gaps")) return; $("#ld-gaps").innerHTML = g.error ? `<span class="err">⚠ ${esc(g.error)}</span>` : g.length ? `<span class="err">⚠ ${g.length} table(s) with missing delta sequence numbers</span><table>${g.slice(0, 8).map(x => `<tr><td class="mono">${esc(x.schema)}.${esc(x.table)}</td><td>seq ${esc(x.first_seq)}–${esc(x.last_seq)}</td><td class="err">${esc(x.missing)} missing</td></tr>`).join("")}</table>` : '<span class="ok">✔ No gaps: every table\'s delta sequence is complete.</span>'; }); RFN.gaps = gaps; gaps().catch(e => { if ($("#ld-gaps")) $("#ld-gaps").innerHTML = `<span class="err">⚠ ${esc(e.message)}</span>`; });
       mountTable(host, { id: "ld-deltas", ds: "deltas", endpoint: "/api/data", layer, onRow: async r => {
         const d = await api(`/api/delta_layers?schema=${encodeURIComponent(r.schema)}&table=${encodeURIComponent(r.table)}`);
         $("#ld-detail").innerHTML = `<div class="card"><h3>Delta #${esc(r.seq)} · ${esc(r.schema)}.${esc(r.table)}</h3><div class="row"><div><table>${["run_id", "origin_layer", "status", "rows_inserted", "rows_updated", "rows_total", "full_copy", "purged", "delta_table", "created_at", "applied_at", "source_uris", "message"].map(k => `<tr><td class="mut">${k}</td><td class="mono">${esc(r[k] ?? "")}</td></tr>`).join("")}</table></div>
@@ -1040,8 +1110,8 @@ V.loads = async () => {
     : LD.tab === "rejects" ? segBtn([["rejects", "Rejected rows"], ["reject_summary", "Summary by reason"]], LD.rej, "data-rej") + ' <button class="btn" id="rej-go" disabled>↻ Reload rejected rows</button>' : "";
   return `${isAdmin() ? `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === LD.tab ? "on" : ""}" data-ldtab="${k}">${t}</div>`).join("")}</div>` : ""}
   <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut" style="font-size:12px">${isAdmin() ? "Logs live in each layer's own database. Rejected rows are listed without their row values." : "How long the loads took, per table or schema."}</span><span class="tr">${layerSel("ld-layer", LD.layer)}${sub}</span></div>
-  ${LD.tab === "deltas" ? '<div class="card" id="ld-gaps"><span class="mut">Checking sequences…</span></div>' : ""}
-  <div class="card"><div id="ld-table"></div></div><div id="ld-detail"></div>`;
+  ${LD.tab === "deltas" ? '<div class="card" data-rc="gaps"><div id="ld-gaps" style="padding-right:28px"><span class="mut">Checking sequences…</span></div></div>' : ""}
+  <div class="card" data-rc="table"><div id="ld-table"></div></div><div id="ld-detail"></div>`;
 };
 
 /* ---- Data Overview ---- */
@@ -1059,7 +1129,7 @@ V.data = async () => {
     tableHtml = `${Object.entries(d.errors || {}).map(([l, e]) => `<div class="err">⚠ ${esc(l)}: ${esc(e)}</div>`).join("")}<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(d.note)}</p>
     <div class="toolbar"><input id="ov-q" placeholder="🔍 search schema.table…" value="${esc(OVS.q)}" class="ts"><span class="tr"><select id="ov-s"><option value="">schema: any</option>${schemas.map(s => `<option ${s === OVS.schema ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
     <select id="ov-p"><option value="">presence: any</option><option value="all" ${OVS.presence === "all" ? "selected" : ""}>in all layers</option><option value="any_missing" ${OVS.presence === "any_missing" ? "selected" : ""}>missing somewhere</option>${L.map(l => `<option value="${l}" ${OVS.presence === l ? "selected" : ""}>missing in ${l}</option>`).join("")}</select>
-    <select id="ov-o"><option value="name">sort: name</option><option value="rows" ${OVS.sort === "rows" ? "selected" : ""}>sort: bronze rows</option><option value="size" ${OVS.sort === "size" ? "selected" : ""}>sort: bronze size</option></select><button class="btn g" id="ov-r">↻ Refresh</button></span></div>
+    <select id="ov-o"><option value="name">sort: name</option><option value="rows" ${OVS.sort === "rows" ? "selected" : ""}>sort: bronze rows</option><option value="size" ${OVS.sort === "size" ? "selected" : ""}>sort: bronze size</option></select></span></div>
     <table><tr><th>Table</th>${L.map(l => `<th style="color:var(${LCOL[l]})">${esc(l)}</th>`).join("")}</tr>${pages.map(t => `<tr class="${isAdmin() ? "click" : ""}" data-t="${esc(t.schema)}.${esc(t.table)}"><td class="mono">${esc(t.schema)}.${esc(t.table)}${t.kind === "p" ? ' <span class="pill">partitioned</span>' : ""}</td>${L.map(l => `<td>${cellL(t, l)}</td>`).join("")}</tr>`).join("") || '<tr><td class="mut">No tables match.</td></tr>'}</table>
     <div class="pager"><span class="mut">${rows.length} table(s) · page ${OVS.page + 1}</span><button class="btn g" id="ov-prev" ${OVS.page ? "" : "disabled"}>‹ Prev</button><button class="btn g" id="ov-next" ${(OVS.page + 1) * OVS.size < rows.length ? "" : "disabled"}>Next ›</button></div>`;
   } else {
@@ -1069,10 +1139,10 @@ V.data = async () => {
   setTimeout(() => {
     document.querySelectorAll("[data-ovtab]").forEach(e => e.onclick = () => { OVS.tab = e.dataset.ovtab; render(); });
     if (OVS.tab === "ctl") { $("#ov-layer").onchange = e => { OVS.layer = e.target.value; render(); }; $("#ov-ds").onchange = e => { OVS.ctl = e.target.value; render(); };
-      mountTable($("#ov-ctl"), { id: "ov-" + OVS.ctl, ds: OVS.ctl, endpoint: "/api/data", layer: () => OVS.layer }); return; }
+      mountTable($("#ov-ctl"), { id: "ov-" + OVS.ctl, ds: OVS.ctl, endpoint: "/api/data", layer: () => OVS.layer }); RFN.main = () => $("#ov-ctl")._draw && $("#ov-ctl")._draw(true); return; }
     const re = () => render(), set = (k, v) => { OVS[k] = v; OVS.page = 0; re(); };
     $("#ov-q").onchange = e => set("q", e.target.value); $("#ov-s").onchange = e => set("schema", e.target.value); $("#ov-p").onchange = e => set("presence", e.target.value); $("#ov-o").onchange = e => set("sort", e.target.value);
-    $("#ov-r").onclick = () => { OVD = null; re(); }; $("#ov-prev").onclick = () => { OVS.page--; re(); }; $("#ov-next").onclick = () => { OVS.page++; re(); };
+    $("#ov-prev").onclick = () => { OVS.page--; re(); }; $("#ov-next").onclick = () => { OVS.page++; re(); };
     if (isAdmin()) document.querySelectorAll("[data-t]").forEach(r => r.onclick = async () => {
       const [s, t] = r.dataset.t.split("."); OVS.sel = r.dataset.t;
       const L = OVD.layers, ly = L.find(l => (OVD.tables.find(x => x.schema === s && x.table === t) || {})[l]) || "bronze";
@@ -1082,7 +1152,7 @@ V.data = async () => {
       document.querySelectorAll("[data-cnt]").forEach(b => b.onclick = async () => { const o = $("#cnt-" + b.dataset.cnt); o.textContent = "counting…"; try { const c = await api(`/api/count?layer=${b.dataset.cnt}&schema=${s}&table=${t}`); o.textContent = c.error ? c.error : `${fmt(c.count)} rows (${c.seconds}s)`; } catch (e) { o.textContent = e.message; } });
     });
   }, 0);
-  return `${isAdmin() ? `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === OVS.tab ? "on" : ""}" data-ovtab="${k}">${t}</div>`).join("")}</div>` : ""}<div class="card">${tableHtml}</div><div id="ov-detail"></div>`;
+  return `${isAdmin() ? `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === OVS.tab ? "on" : ""}" data-ovtab="${k}">${t}</div>`).join("")}</div>` : ""}<div class="card" data-rc="main">${tableHtml}</div><div id="ov-detail"></div>`;
 };
 
 /* live text filter for plain tables: <input data-filter="#wrapper"> hides rows of the tables inside #wrapper that do not contain the text (kept across refreshes) */
@@ -1166,7 +1236,7 @@ document.addEventListener("input", e => { const t = e.target; if (t.dataset && t
 async function render(quiet) {
   if (quiet && (document.querySelector(".modal") || ["INPUT", "SELECT"].includes((document.activeElement || {}).tagName))) return;
   if (timer) { clearInterval(timer); timer = null; }
-  vClear(); window.plRefresh = null;
+  vClear(); RSEQ++; Object.keys(RFN).forEach(k => delete RFN[k]);
   if ((location.hash || "").slice(1).split("?")[0] === "logs") { location.hash = "#pipeline"; return; }
   const key = (location.hash || "#overview").slice(1).split("?")[0], nav = NAV.find(n => n[0] === key) || NAV[0];
   $("#nav").innerHTML = NAV.map(([k, ic, n]) => `<a class="nav ${k === nav[0] ? "on" : ""}" href="#${k}" title="${n}"><i>${ic}</i><span class="nl">${n}</span></a>`).join("");
@@ -1175,11 +1245,12 @@ async function render(quiet) {
     $("#view").innerHTML = await V[nav[0]]();
     if (SG.el && !SG.el.isConnected) sgClose();             // the field of the suggestion box is gone
     $("#view").querySelectorAll("[data-stop]").forEach(b => { if (!b.onclick) b.onclick = async () => { if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); render(); } catch (e) { toast(e.message, true); } }; });
-    document.querySelectorAll("[data-filter]").forEach(i => { if (FILT[i.dataset.filter]) { i.value = FILT[i.dataset.filter]; applyFilter(i); } });
+    applyFilters(); rfAdd(); rfStamp();
   } catch (e) { $("#view").innerHTML = `<div class="card err">⚠ ${esc(e.message)}</div>`; }
 }
 function applyTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem("sweep-theme", t); }
 applyTheme(localStorage.getItem("sweep-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+$("#rb-page").onclick = () => refresh();
 $("#theme").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 window.addEventListener("hashchange", () => { document.body.classList.remove("navopen"); render(); });
 if (localStorage.getItem("sweep-mini") === "1") document.body.classList.add("mini");
@@ -1229,6 +1300,7 @@ INDEX_HTML = """<!doctype html>
 <body><aside><div class="logo">DCC<span class="lf"> <span class="d">|</span> FDICSWEEP</span></div><nav id="nav"></nav>
 <div class="card" id="who">…</div></aside>
 <main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
+<button class="rb" id="rb-page" title="Refresh this page" aria-label="Refresh this page"><span>↻</span></button>
 <button class="btn g" id="theme" title="Toggle dark / light">☾ / ☀</button></header>
 <div class="content" id="view">Loading…</div></main>
 <script src="/static/app.js"></script></body></html>
@@ -1737,14 +1809,52 @@ def _job_layers(j):
     return [x for x in val.split(",") if x]
 
 
-def step_runs(job_list, track, layer):
+def _counters_file():
+    from engine.monitor.sweep_jobs import JOBS_METADATA_FILE
+    return Path(JOBS_METADATA_FILE).with_name(".sweep_run_counters.json")
+
+
+_DEMO_COUNTERS = {"since": ""}
+
+
+def counters_since():
+    """Server time of the last 'Reset counters' ('' = never): only runs started later are counted."""
+    if STATE["demo"]:
+        return _DEMO_COUNTERS["since"]
+    try:
+        return str(json.loads(_counters_file().read_text(encoding="utf-8")).get("since") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def reset_counters(who):
+    """Starts every run counter again (all tabs, all layers). Jobs, logs and step states are not touched."""
+    now = datetime.now().isoformat()
+    if STATE["demo"]:
+        _DEMO_COUNTERS["since"] = now
+    else:
+        path = _counters_file()
+        tmp = path.with_name(path.name + ".tmp")
+        try:
+            tmp.write_text(json.dumps({"since": now, "by": getattr(who, "user", "") or str(who)}) + "\n", encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError as e:
+            raise HttpError(500, f"cannot write {path.name}: {e.strerror or e}")
+    audit(who, "reset run counters")
+    return {"reset": True, "since": now}
+
+
+def step_runs(job_list, track, layer, since=""):
     """{step: {n, done, failed, stopped, running, dry, at, jobs, layers}}: how often each step ran. Dry runs are counted apart (n leaves them out);
-    jobs = names of the counted runs, newest first; layers = runs per layer (LAYERS tab only, where n covers every layer)."""
+    jobs = names of the counted runs, newest first; layers = runs per layer (LAYERS tab only, where n covers every layer).
+    since = time of the last reset: jobs that started before it are left out."""
     out = {}
     for j in _newest_first(job_list):
+        if since and (j.get("started_at") or "") <= since:
+            continue
         dry, marks = _job_marks(j, track, layer)
         for s, st in marks.items():
-            r = out.setdefault(s, {"n": 0, "done": 0, "failed": 0, "stopped": 0, "running": 0, "dry": 0, "at": "", "jobs": [], "layers": {}})
+            r = out.setdefault(s, {"n": 0, "done": 0, "failed": 0, "stopped": 0, "running": 0, "dry": 0, "at": "", "jobs": [], "layers": {}, "counted_since": since})
             if dry:
                 r["dry"] += 1
                 continue
@@ -1757,10 +1867,10 @@ def step_runs(job_list, track, layer):
     return out
 
 
-def _steps_answer(job_list, track, layer):
+def _steps_answer(job_list, track, layer, since=""):
     """What /api/steps returns: the state of each step (not on the LAYERS tab) and its run counter."""
     out = {} if track == "layers" else step_states(job_list, track, layer)
-    for s, r in step_runs(job_list, track, layer).items():
+    for s, r in step_runs(job_list, track, layer, since).items():
         out.setdefault(s, {})["runs"] = r
     return out
 
@@ -1797,20 +1907,20 @@ def steps_status(track, layer):
     for j in js:
         info = reg.get(j["name"]) or {}
         j["command"], j["exit_code"] = info.get("command", ""), info.get("exit_code")
-    return _steps_answer(js, track, layer)
+    return _steps_answer(js, track, layer, counters_since())
 
 
 def demo_steps_status(track, layer):
     if track not in ("oracle", "vsam", "layers"):
         return {}
-    return _steps_answer(demo_jobs(), track, layer)
+    return _steps_answer(demo_jobs(), track, layer, counters_since())
 
 
 # ---------------------------------------------------------------- times are shown in IST
 IST = 19800                                                   # seconds east of UTC (+05:30)
 _TS = re.compile(r"^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d(?::?\d\d)?)?$")
 _TS_KEYS = {"started_at", "ended_at", "completed_at", "finished_at", "loaded_at", "applied_at", "created_at", "rejected_at",
-            "action_time", "last_applied", "updated_at", "at", "now"}
+            "action_time", "last_applied", "counted_since", "updated_at", "at", "now"}
 _DB_OFF = {}
 
 
@@ -2956,7 +3066,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.27
+    txt = """[+] Framework Version ------- SWEEP v8.28
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -3603,6 +3713,8 @@ def _api_get(path, q, who):
 def api_post(path, body, who):
     if path == "/api/users":
         return users_change(body, who)
+    if path == "/api/counters/reset":
+        return reset_counters(who)
     if path == "/api/preflight":
         audit(who, "preflight")
         return demo_check() if STATE["demo"] else run_check()

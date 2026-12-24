@@ -325,5 +325,10 @@ def test_certificate_page(tmp_path):
     assert ui.https_info()["on"] is False and ui.cert_days() is None
 
 
+def test_only_admins_reset_the_counters(client, boss, monkeypatch):
+    monkeypatch.setitem(ui._DEMO_COUNTERS, "since", "")
+    assert client("/api/counters/reset", {})[0] == 403 and boss("/api/counters/reset", {}, csrf=False)[0] == 403
+
+
 def test_certificate_page_is_for_admins(client, boss):
     assert client("/api/https")[0] == 403 and boss("/api/https")[1]["on"]
