@@ -18,6 +18,8 @@ Data Models (dependency graph), Validate & Reconcile, File Explorer, Settings & 
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, credentials from `env/sweep.<layer>.env` like the CLI) and the job registry.
   A layer that cannot be read shows its error on the page; the rest keeps working.
+  The queries of a page run at the same time, at most 8 for the whole UI.
+* **Files** are shown by name; click one to see and copy the full S3 path. Search, the File filter and CSV use the full path.
 * **Actions:** each button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job, so `sweep.py status` / `monitor` see it.
   Dry run is on by default in the forms.
 * **Login** with two roles, see *Login: Admin and Viewer* below. Keep the port restricted in the security group as well.

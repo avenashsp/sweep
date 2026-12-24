@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Command Center is now Dashboard**, and its cards open the page they belong to (mouse or keyboard).
 - **Table counts on the Dashboard:** a partitioned table counts once and its partitions have their own row; `public` and the SWEEP schemas are left out. The number of tables can therefore be lower than before.
 - **Paging is at the top right** on Loads & Deltas, Data Overview and File Explorer too.
+- **Files show their name instead of the full S3 path** (Load log, All attempts, Load time by file, Rejects, delta details, control tables, Table Explorer history). A click shows the full path with Copy. Search, filters and CSV still use the full path.
+- **Faster pages:** the database queries of a page run at the same time (up to 8) instead of one after the other, and a slow query no longer holds up the other pages. A page that takes longer shows *Loading…*.
+
+### Fixed (web UI)
+- A slow page could appear over the page opened after it, for example the Dashboard under the title Data Overview.
 
 ## [8.30] - 2026-12-24
 
