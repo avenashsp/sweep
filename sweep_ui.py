@@ -126,7 +126,6 @@ tr.sel td{background:var(--line)}.env-tabs{margin:4px 0 10px}.vpre div{min-heigh
 .ts{flex:1000 1 280px;min-width:min(260px,100%);font-size:14px;padding:9px 12px}.tr{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .ts~.tr{flex:1 1 auto}.ts~.tr>select,.ts~.tr>.dr{flex:1 1 auto}.ts~.tr>input{flex:2 1 72px;min-width:72px}.ts~.tr>span:empty{display:none}.dr{display:inline-flex;gap:8px;align-items:center}.dr input,.dr select{flex:1 1 auto}
 th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
-.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}.pager .mut{margin-right:auto}
 .hbar{display:flex;gap:10px;align-items:center;margin:4px 0}.hbar .lbl{width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.hbar .track{flex:1;background:var(--card2);border-radius:4px;height:12px;overflow:hidden}.hbar .track b{display:block;height:100%;background:var(--run)}
 .btn[disabled]{opacity:.45;cursor:default}
 
@@ -166,6 +165,12 @@ aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.min
 .rb:hover,.rb:focus-visible{color:var(--fg);border-color:var(--line);background:var(--card2);outline:none}.rb span{display:block}.rb.busy{color:var(--run);cursor:default}.rb.busy span{animation:sp .8s linear infinite}
 header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card);color:var(--fg);font-size:17px}
 [data-rc]{position:relative}[data-rc]>.rb{position:absolute;top:9px;right:9px}[data-rc]>h3,[data-rc]>.toolbar:first-child,[data-rc]>div:first-child>.toolbar:first-child{padding-right:28px}
+.go{cursor:pointer}.card.go:hover,.layer.go:hover,.go:focus-visible{border-color:var(--run)}[data-go]:focus-visible{outline:2px solid var(--run);outline-offset:1px}tr[data-go]:focus-visible{outline-offset:-2px}
+.dg{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:start}.dg>*,.fm>*{min-width:0}@media(max-width:1100px){.dg{grid-template-columns:minmax(0,1fr)}}.dc{display:flex;flex-direction:column;gap:16px}.fm{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#dash-obj td{padding:5px 8px}.lc{display:flex;gap:18px;margin-top:8px;font-size:12px;color:var(--mut)}.lc b{color:var(--fg);font-size:14px;margin-right:4px}
+.obt{overflow-x:auto;scrollbar-width:thin}.obt div{white-space:nowrap;flex:none;padding:8px 11px}.toolbar .btn{white-space:nowrap}.tr .dr [data-size]{flex:0 0 74px}.tr .dr:has([data-size]){justify-content:flex-end}
+.obf .ts{min-width:150px}.obf .tr>#ob-t{flex:0 1 112px}.obf .tr>select,.obf .tr>.dr,.obf #ob-n{flex:0 0 auto}.obf #ob-s{width:100px}.obf #ob-k{width:84px}.obf #ob-m{width:112px}.obf .tr{flex:0 1 auto}
+@media(min-width:1240px){.obf,.obf .tr{flex-wrap:nowrap}}@media(max-width:800px){.dr{flex-wrap:wrap}.obf .tr{flex:1 1 100%;justify-content:flex-start}.obf .tr>.dr{flex:0 1 auto}}
 .tabs .btn{margin-left:auto;align-self:center;padding:4px 12px;font-size:12px}
 .steps{padding-top:8px}.step{position:relative}.cnt{position:absolute;top:-9px;right:-5px;z-index:1;min-width:26px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:700 11px/16px inherit;font-family:inherit;cursor:pointer}
 .cnt:hover,.cnt:focus-visible{border-color:var(--ok);outline:none}.cnt.bad::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:5px;vertical-align:1px}
@@ -186,12 +191,12 @@ const bytes = n => { n = Number(n) || 0; return n >= 1e12 ? (n / 1e12).toFixed(1
 const LAYERS = ["bronze", "silver", "gold_backup", "gold"], LCOL = { bronze: "--b", silver: "--s", gold_backup: "--gb", gold: "--g" };
 let ME = { role: "viewer" }, timer = null;
 
-let NAV = [["overview", "◈", "Command Center"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
+let NAV = [["overview", "◈", "Dashboard"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
   ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "File Explorer"], ["settings", "⚙", "Settings & Check"]];
-NAV.splice(4, 0, ["loads", "⏱", "Loads & Deltas"], ["data", "▦", "Data Overview"]);
+NAV.splice(4, 0, ["loads", "⏱", "Loads & Deltas"], ["data", "▦", "Data Overview"], ["objects", "◫", "Objects Explorer"]);
 NAV.push(["users", "☺", "Users"]);
 /* Viewers: read-only pages. The server decides what they may read (VIEWER_GET); this list only builds their menu. */
-const VIEWER_NAV = [["overview", "◈", "Command Center"], ["monitor", "≋", "Live Monitor"], ["data", "▦", "Data Overview"], ["loads", "⏱", "Load Times"], ["models", "⬡", "Data Models"], ["reports", "❐", "Reports"]];
+const VIEWER_NAV = [["overview", "◈", "Dashboard"], ["monitor", "≋", "Live Monitor"], ["data", "▦", "Data Overview"], ["objects", "◫", "Objects Explorer"], ["loads", "⏱", "Load Times"], ["models", "⬡", "Data Models"], ["reports", "❐", "Reports"]];
 const isAdmin = () => ME.role === "admin";
 /* idle logout: requests carry X-Sweep-Active only when the person really did something (a page that refreshes itself does not count) */
 let acted = Date.now(), told = 0;
@@ -330,20 +335,57 @@ async function refresh(key) {                                 // key = one card;
 
 /* ---- views ---- */
 const V = {};
+/* Dashboard: clicking a card opens its page (data-go). Counts that need the catalogs of all layers are filled in after the page is drawn. */
+const DASH = { obj: null, scr: null };
+const fresh = f => ({ q: "", f: f || {}, from: "", to: "", sort: "", dir: "desc", page: 0, size: 50 });
+const GO = {
+  data: () => { Object.assign(OVS, { tab: "tables", q: "", schema: "", presence: "", page: 0 }); return "data"; },
+  log: () => { Object.assign(LD, { tab: "log", src: "load_log", layer: "bronze", sel: null }); TS["ld-load_log"] = fresh(); return "loads"; },
+  time: () => { Object.assign(LD, { tab: "time", by: "table", layer: "bronze", sel: null }); TS["ld-time-table"] = fresh(); return "loads"; },
+  rejects: () => { Object.assign(LD, { tab: "rejects", rej: "rejects", layer: "bronze", sel: null }); TS["ld-rejects"] = fresh(); return "loads"; },
+  failed: t => { if (!isAdmin()) return GO.time(); const [s, n] = (t || "").split("."); Object.assign(LD, { tab: "log", src: "attempts", layer: "bronze", sel: null }); TS["ld-attempts"] = fresh(Object.assign({ status: "FAILED" }, n ? { schema: s, table: n } : {})); return "loads"; },
+  jobs: () => { if (!isAdmin()) return "monitor"; PL.track = "jobs"; JP.only = null; JP.q = ""; JP.page = 1; return "pipeline"; },
+  layer: l => isAdmin() && l !== "bronze" ? "promote" : GO.data(), fe: () => "fe", models: () => "models",
+  objects: k => { if (k) Object.assign(OB, { type: k, schema: "", table: "", track: "", missing: "", q: "", page: 1, sort: "schema", dir: "asc" }); return "objects"; } };
+const goA = (k, v, what) => `data-go="${k}" data-v="${esc(v || "")}" role="link" tabindex="0" title="Open ${esc(what)}"`;
+const goRun = e => { const n = e.target.closest ? e.target.closest("[data-go]") : null; if (!n || e.target.closest("button,a,input,select")) return; e.preventDefault(); location.hash = GO[n.dataset.go](n.dataset.v); };
+document.addEventListener("click", e => { if (String(getSelection())) return; goRun(e); });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches && e.target.matches("[data-go]")) goRun(e); });
+function dashObjects() {
+  const d = DASH.obj; if (!d) return '<span class="mut">Counting…</span>'; if (d.error) return `<span class="err">⚠ ${esc(d.error)}</span>`;
+  return Object.entries(d.errors || {}).map(([l, e]) => `<div class="err" style="margin-bottom:8px;font-size:12px">⚠ ${esc(l.replace("_", " "))}: ${esc(e)}</div>`).join("")
+    + `<table><tr><th>Object</th>${d.layers.map(l => `<th class="n" style="color:var(${LCOL[l] || "--fg"})">${esc(l.replace("_", " "))}</th>`).join("")}</tr>${d.rows.map(r => `<tr class="click" ${r.k ? goA("objects", r.k, "Objects Explorer") : goA("data", "", "Data Overview")}><td>${esc(r.label)}</td>${d.layers.map(l => `<td class="n ${r.n[l] ? "" : "mut"}">${r.n[l] === null ? "—" : fmt(r.n[l])}</td>`).join("")}</tr>`).join("")}</table>`;
+}
+const dashFe = () => { const f = (DASH.scr || {}).fe; if (!f) return '<div class="v">…</div>'; if (f.error) return `<div class="err" style="font-size:12px">⚠ ${esc(f.error)}</div>`;
+  const a = Object.entries(f.applied), l = a[a.length - 1]; return `<div class="v">${fmt(f.total)}</div><div class="s" title="applied: ${esc(a.map(([k, n]) => k.replace("_", " ") + " " + (n === null ? "?" : n)).join(" · "))}">${l ? `${l[1] === null ? "?" : fmt(l[1])} applied in ${esc(l[0].replace("_", " "))}` : ""}</div>`; };
+const dashModels = () => { const m = (DASH.scr || {}).models; if (!m) return '<div class="v">…</div>'; if (m.error) return `<div class="err" style="font-size:12px">⚠ ${esc(m.error)}</div>`;
+  return `<div class="v">${fmt(m.total)}</div><div class="s" title="last run: ${m.ok} success · ${m.failed} failed · ${m.never} never run">${m.unknown ? "last runs unknown" : (m.failed ? `<span class="err">${m.failed} failed</span> · ` : "") + `${m.ok} success`}</div>`; };
+const dashPaint = () => [["obj", dashObjects], ["fe", dashFe], ["dm", dashModels]].forEach(([k, f]) => { const e = $("#dash-" + k); if (e) { e.innerHTML = f(); } });
+async function dashLoad(what, url, strict) {
+  let d; try { d = await api(url); } catch (e) { d = { error: e.message }; }
+  if (d.error && strict) throw new Error(d.error);
+  DASH[what] = what === "scr" && d.error ? { fe: d, models: d } : d; dashPaint();
+}
 V.overview = async () => {
-  const d = await api("/api/overview"), k = d.kpi || {};
-  const layerBox = (l, i) => `${i ? '<div class="arrow">➜</div>' : ""}<div class="layer" style="border-top-color:var(${LCOL[l.name]})"><div class="nm" style="color:var(${LCOL[l.name]})">${esc(l.name.toUpperCase())}</div>
-    ${isAdmin() ? `<div class="mut" style="font-size:11px">${esc(l.database)}${l.allow_ddl ? "" : " · DDL refused"}</div>` : ""}
-    ${l.error ? `<div class="err" style="margin-top:10px;font-size:12px">${esc(l.error)}</div>` : `<div style="font-size:24px;font-weight:700;margin:10px 0 2px">${big(l.rows)}</div><div class="mut" style="font-size:12px">rows · ${fmt(l.tables)} tables</div>
+  const d = await api("/api/overview"), k = d.kpi || {}, ad = isAdmin();
+  const layerBox = (l, i) => `${i ? '<div class="arrow">➜</div>' : ""}<div class="layer go" ${goA("layer", l.name, ad && l.name !== "bronze" ? "Promote & Chain" : "Data Overview")} style="border-top-color:var(${LCOL[l.name]})"><div class="nm" style="color:var(${LCOL[l.name]})">${esc(l.name.toUpperCase())}</div>
+    ${ad ? `<div class="mut" style="font-size:11px">${esc(l.database)}${l.allow_ddl ? "" : " · DDL refused"}</div>` : ""}
+    ${l.error ? `<div class="err" style="margin-top:10px;font-size:12px">${esc(l.error)}</div>` : `<div style="font-size:24px;font-weight:700;margin:10px 0 2px">${big(l.rows)}</div><div class="mut" style="font-size:12px">rows</div>
+    <div class="lc"><div><b>${fmt(l.tables)}</b>tables</div><div><b>${fmt(l.schemas)}</b>schemas</div></div>
     <div style="margin-top:8px;font-size:12px"><span class="dot ${l.last_promote ? sc(l.last_promote.status) : ""}"></span>${l.last_promote ? "last promote " + esc(l.last_promote.at) : "no promote yet"}</div>`}</div>`;
+  const obj = s => dashLoad("obj", "/api/objects/summary" + (s ? "?refresh=1" : ""), s), scr = s => dashLoad("scr", "/api/scripts", s);
+  setTimeout(() => { if (!$("#dash-obj")) return; RFN.obj = () => obj(true); RFN.fe = RFN.dm = scrS; const s = RF === "*"; obj(s).catch(() => { /* shown in the card */ }); scr(false); }, 0);
+  const scrS = () => scr(true);
   return `<div class="row">
-   <div class="card kpi" data-rc="k1"><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables)} failed</div></div>
-   <div class="card kpi" data-rc="k2"><h3>Rows loaded</h3><div class="v">${big(k.rows)}</div><div class="s">bronze, from S3</div></div>
-   <div class="card kpi" data-rc="k3"><h3>Rejected rows</h3><div class="v warn">${fmt(k.rejected)}</div><div class="s">${isAdmin() ? "see Table Explorer" : "rows that did not pass the checks"}</div></div>
-   <div class="card kpi" data-rc="k4"><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
+   <div class="card kpi go" data-rc="k1" ${goA("data", "", "Data Overview")}><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables)} failed</div></div>
+   <div class="card kpi go" data-rc="k2" ${goA(ad ? "log" : "time", "", ad ? "the load log" : "Load Times")}><h3>Rows loaded</h3><div class="v">${big(k.rows)}</div><div class="s">bronze, from S3</div></div>
+   <div class="card kpi ${ad ? "go" : ""}" data-rc="k3" ${ad ? goA("rejects", "", "the rejected rows") : ""}><h3>Rejected rows</h3><div class="v warn">${fmt(k.rejected)}</div><div class="s">${ad ? "see Rejects" : "rows that did not pass the checks"}</div></div>
+   <div class="card kpi go" data-rc="k4" ${goA("time", "", ad ? "the load times" : "Load Times")}><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
    ${err(k)}<div class="card" data-rc="chain"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.map(layerBox).join("")}</div></div>
-   <div class="row"><div class="card" data-rc="jobs" style="flex:1.4"><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
-   <div class="card" data-rc="att"><h3>Needs attention</h3>${(d.failed || []).length ? d.failed.map(f => `<div style="margin-bottom:8px"><span class="dot err"></span><b>${esc(f.t)}</b> failed<div class="mut mono">${esc(f.m)}</div></div>`).join("") : '<span class="dot ok"></span>No failed loads'}</div></div>`;
+   <div class="dg"><div class="card go obc" data-rc="obj" ${goA("objects", "", "Objects Explorer")}><h3>Database objects</h3><div id="dash-obj">${dashObjects()}</div></div>
+   <div class="dc"><div class="fm"><div class="card kpi ${ad ? "go" : ""}" data-rc="fe" ${ad ? goA("fe", "", "FE Files") : ""}><h3>FE scripts</h3><div id="dash-fe">${dashFe()}</div></div><div class="card kpi go" data-rc="dm" ${goA("models", "", "Data Models")}><h3>Data model scripts</h3><div id="dash-dm">${dashModels()}</div></div></div>
+   <div class="card go" data-rc="jobs" ${goA("jobs", "", ad ? "the jobs" : "Live Monitor")}><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
+   <div class="card go" data-rc="att" style="flex:1" ${goA("failed", "", ad ? "the failed loads" : "Load Times")}><h3>Needs attention</h3>${(d.failed || []).length ? d.failed.map(f => `<div style="margin-bottom:8px" ${ad ? goA("failed", f.t, "the failed loads of this table") : ""}><span class="dot err"></span><b>${esc(f.t)}</b> failed<div class="mut mono" style="overflow-wrap:anywhere">${esc(f.m)}</div></div>`).join("") : '<span class="dot ok"></span>No failed loads'}</div></div></div>`;
 };
 function jobsTable(js, stop) {
   if (!js || !js.length) return '<span class="mut">No jobs.</span>';
@@ -602,10 +644,9 @@ V.files = async () => {
     : `<table><tr><th class="xc"><input type="checkbox" class="tick" id="xp-all" title="Select all" aria-label="Select all"></th><th>Name</th>${trash ? "<th>Folder</th><th>Deleted by</th>" : ""}<th class="n">Files</th><th class="n">Size</th><th>${trash ? "Deleted" : "Modified"}</th><th></th></tr>`
     + rows.map(x => `<tr>${ck(x)}<td class="mono">${trash ? `${x.isdir ? "📁" : "📄"} ${esc(x.name)}${x.why === "replaced" ? ' <span class="pill">replaced</span>' : ""}` : x.isdir ? `<a class="xa" href="#files" data-dir="${esc(x.id)}">📁 ${esc(x.name)}</a>` : `<a class="xa" href="#files" data-open="${esc(x.id)}">📄 ${esc(x.name)}</a>`}</td>${trash ? `<td class="mono">${esc(where(x).split("/").slice(0, -1).join("/"))}</td><td>${esc(x.user || "—")}</td>` : ""}<td class="n">${x.isdir ? fmt(x.files) : ""}</td><td class="n">${bytes(x.size)}</td><td class="mono">${xpWhen(x.mtime)}</td><td class="xr">${trash ? ic("back", x.id, "↩", x.why === "replaced" ? "Restore: this version and the current one change places" : "Restore", lock) : ic("dl", x.id, "⬇", x.isdir ? "Download as zip" : "Download") + ic("del", x.id, "🗑", "Delete", lock)}</td></tr>`).join("") + "</table>";
   return `<div class="xp"><div class="card" data-rc="tree"><h3>Folders</h3>${xpTree(t)}</div><div class="card" id="xp-card" data-rc="files"><h3 style="text-transform:none;letter-spacing:0;font-size:14px"><span class="mono" style="font-size:13px">${crumbs}</span></h3>
-  <div class="toolbar"><input id="xp-q" class="ts" placeholder="🔍 search files ${trash ? "in the Trash" : "in this folder and its subfolders"}…" value="${esc(XP.q)}"><span class="tr">${trash ? `<button class="btn d" id="xp-empty" ${all.length ? "" : "disabled"}>Empty trash</button>` : `<button class="btn" id="xp-up" ${lock}>⬆ Upload files</button><button class="btn g" id="xp-upd" ${lock}>⬆ Upload folder</button><input type="file" id="xp-f" multiple hidden><input type="file" id="xp-fd" webkitdirectory hidden>`}</span></div>
+  <div class="toolbar"><input id="xp-q" class="ts" placeholder="🔍 search files ${trash ? "in the Trash" : "in this folder and its subfolders"}…" value="${esc(XP.q)}"><span class="tr">${trash ? `<button class="btn d" id="xp-empty" ${all.length ? "" : "disabled"}>Empty trash</button>` : `<button class="btn" id="xp-up" ${lock}>⬆ Upload files</button><button class="btn g" id="xp-upd" ${lock}>⬆ Upload folder</button><input type="file" id="xp-f" multiple hidden><input type="file" id="xp-fd" webkitdirectory hidden>`}${pages > 1 ? `<span class="dr"><button class="btn g" id="xp-prev">‹ Prev</button><span class="mut" style="white-space:nowrap"${d.more ? ' title="Only the first items are shown; use the search"' : ""}>page ${XP.page} of ${pages} · ${fmt(all.length)}${d.more ? "+" : ""}</span><button class="btn g" id="xp-next">Next ›</button></span>` : ""}</span></div>
   ${busy ? `<div class="xw warn">⚠ ${esc(t.busy.slice(0, 3).join(", "))} running: files can be viewed and downloaded, but not changed until the job has finished.</div>` : ""}${!trash && d.note ? `<div class="xw mut">ⓘ ${esc(d.note)}</div>` : ""}
   <div id="xp-bar" class="toolbar" hidden></div>${table}
-  ${pages > 1 ? `<div class="pager"><span class="mut">${fmt(all.length)} items${d.more ? " (only the first are shown; use the search)" : ""}</span><button class="btn g" id="xp-prev">‹ Prev</button><span>page ${XP.page} of ${pages}</span><button class="btn g" id="xp-next">Next ›</button></div>` : ""}
   ${trash ? '<div class="mut" style="margin-top:12px;font-size:12px">Files stay here, and use disk space, until you delete them for good.</div>' : `<div class="mut" style="margin-top:12px;font-size:12px">Drop files or folders here to upload · types: ${esc(d.types.join(" "))} · up to ${fmt(t.max_files)} files, ${bytes(t.max_file)} each</div>`}</div></div>`;
 };
 
@@ -1187,9 +1228,11 @@ async function mountTable(el, cfg) {
     : `<input data-f="${f.k}" placeholder="${esc(f.label)}…" value="${esc(S.f[f.k] || "")}" style="width:130px">`).join("");
   el.innerHTML = `<div class="toolbar"><input data-q placeholder="🔍 search…" value="${esc(S.q)}" class="ts"><span class="tr">${filt}
     ${meta.date ? `<span class="dr"><span class="mut">from</span><input type="date" data-from value="${esc(S.from)}"><span class="mut">to</span><input type="date" data-to value="${esc(S.to)}"></span>` : ""}
-    <span class="dr"><select data-size>${[25, 50, 100, 200, 500].map(n => `<option ${n === S.size ? "selected" : ""}>${n}</option>`).join("")}</select>
+    <span class="dr"><select data-size>${[25, 50, 100, 200, 500].map(n => `<option ${n === S.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" data-prev disabled>‹ Prev</button><span class="mut" data-page style="white-space:nowrap">page 1</span><button class="btn g" data-next disabled>Next ›</button>
     <button class="btn g" data-clear>Clear</button>${isAdmin() ? '<a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a>' : ""}</span></span></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
-  const body = el.querySelector(".dt-body");
+  const body = el.querySelector(".dt-body"), prev = el.querySelector("[data-prev]"), next = el.querySelector("[data-next]");
+  prev.onclick = () => { S.page = Math.max(0, S.page - 1); prev.disabled = next.disabled = true; draw(); };
+  next.onclick = () => { S.page++; prev.disabled = next.disabled = true; draw(); };
   const draw = el._draw = async strict => {
     if (isAdmin()) el.querySelector("[data-export]").href = "/api/export?" + qs({ ds: cfg.exportKey || cfg.ds, page: 0 });
     let d; try { d = await api(cfg.endpoint + "?" + qs({ ds: cfg.ds })); } catch (e) { if (strict === true) throw e; body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
@@ -1198,11 +1241,9 @@ async function mountTable(el, cfg) {
     if (cfg.extra) el.querySelector(".dt-extra").innerHTML = cfg.extra(d);
     const arrow = k => S.sort === k ? (S.dir === "asc" ? " ▲" : " ▼") : "";
     body.innerHTML = `<table><tr>${d.cols.map(c => `<th class="sortable ${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}" data-sort="${c.k}">${esc(c.label)}${arrow(c.k)}</th>`).join("")}</tr>
-      ${d.rows.map((r, i) => `<tr class="${cfg.onRow ? "click" : ""}" data-i="${i}">${d.cols.map(c => `<td class="${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}">${cell(r[c.k], c.kind)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${d.cols.length}" class="mut">No rows match.</td></tr>`}</table>
-      <div class="pager"><span class="mut">${d.rows.length} row(s) · page ${d.page + 1}</span><button class="btn g" data-prev ${d.page ? "" : "disabled"}>‹ Prev</button><button class="btn g" data-next ${d.has_more ? "" : "disabled"}>Next ›</button></div>`;
+      ${d.rows.map((r, i) => `<tr class="${cfg.onRow ? "click" : ""}" data-i="${i}">${d.cols.map(c => `<td class="${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}">${cell(r[c.k], c.kind)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${d.cols.length}" class="mut">No rows match.</td></tr>`}</table>`;
     body.querySelectorAll("[data-sort]").forEach(th => th.onclick = () => { const k = th.dataset.sort; S.dir = S.sort === k && S.dir === "desc" ? "asc" : "desc"; S.sort = k; S.page = 0; draw(); });
-    body.querySelector("[data-prev]").onclick = () => { S.page = Math.max(0, S.page - 1); draw(); };
-    body.querySelector("[data-next]").onclick = () => { S.page++; draw(); };
+    el.querySelector("[data-page]").textContent = `page ${d.page + 1} · ${d.rows.length} row(s)`; prev.disabled = !d.page; next.disabled = !d.has_more;
     if (cfg.onRow) body.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => cfg.onRow(d.rows[+tr.dataset.i]));
   };
   let t = null; const later = () => { clearTimeout(t); t = setTimeout(() => { S.page = 0; draw(); }, 350); };
@@ -1262,6 +1303,64 @@ V.loads = async () => {
 
 /* ---- Data Overview ---- */
 let OVS = { tab: "tables", ctl: "promote_log", layer: "bronze", q: "", schema: "", presence: "", sort: "name", page: 0, size: 50, sel: null }, OVD = null;
+/* ---- Objects Explorer: one tab per object type, the same filters in every tab (they stay when the tab changes) ---- */
+const OB = { type: "pk", schema: "", table: "", track: "", missing: "", q: "", sort: "schema", dir: "asc", page: 1, size: 50 };
+const obQs = x => new URLSearchParams(Object.assign({}, OB, x || {}));
+V.objects = async () => {
+  let d = await api("/api/objects?" + obQs());
+  if (d.error) return err(d);
+  if (d.page !== OB.page) OB.page = d.page;
+  const lab = l => l.replace("_", " "), opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
+  const state = v => v === "yes" ? '<span class="ok" title="exists">✓</span>' : v === "missing" ? '<span class="err">missing</span>' : v === "?" ? '<span class="mut" title="this layer could not be read">?</span>' : '<span class="mut" title="not in this layer or an earlier one">–</span>';
+  const arrow = k => OB.sort === k ? (OB.dir === "asc" ? " ▲" : " ▼") : "";
+  const table = () => Object.entries(d.errors || {}).map(([l, e]) => `<div class="err" style="margin-bottom:8px">⚠ ${esc(lab(l))}: ${esc(e)}</div>`).join("")
+    + `<table><tr>${d.cols.map(c => `<th class="sortable" data-s="${c.k}">${esc(c.label)}${arrow(c.k)}</th>`).join("")}${d.layers.map(l => `<th class="sortable" data-s="${l}" style="text-align:center;color:var(${LCOL[l] || "--fg"})">${esc(lab(l))}${arrow(l)}<div class="mut" style="font-weight:500">${d.counts[l] === null ? "—" : fmt(d.counts[l])}</div></th>`).join("")}</tr>
+    ${d.rows.map(r => `<tr class="${isAdmin() ? "click" : ""}" data-id="${esc(r.id)}">${d.cols.map(c => `<td class="${c.k === "track" ? "" : "mono"}">${c.k === "name" ? `<b>${esc(r.name)}</b>` : r[c.k] ? esc(r[c.k]) : '<span class="mut">–</span>'}</td>`).join("")}${d.layers.map(l => `<td style="text-align:center">${state(r[l])}</td>`).join("")}</tr>`).join("") || `<tr><td class="mut" colspan="${d.cols.length + d.layers.length}">No ${esc(d.what)} match.</td></tr>`}</table>`;
+  const info = () => `page ${fmt(d.page)} of ${fmt(d.pages)} · ${fmt(d.total)}`;
+  const paint = () => {
+    $("#ob-body").innerHTML = table(); $("#ob-info").textContent = info(); $("#ob-prev").disabled = d.page <= 1; $("#ob-next").disabled = d.page >= d.pages;
+    $("#ob-tabs-l").innerHTML = d.tables.map(t => `<option value="${esc(t)}">`).join(""); if ($("#ob-csv")) $("#ob-csv").href = "/api/export?" + obQs({ ds: "objects" });
+    bind();
+  };
+  let seq = 0;
+  const draw = async refresh => { const n = ++seq, r = await api("/api/objects?" + obQs(refresh ? { refresh: 1 } : {})); if (r.error) throw new Error(r.error); if (n === seq && $("#ob-body")) { d = r; OB.page = d.page; paint(); } };
+  const go = o => { Object.assign(OB, { page: 1 }, o); draw().catch(e => toast(e.message, true)); };
+  const bind = () => {
+    document.querySelectorAll("#ob-body [data-s]").forEach(h => h.onclick = () => { const k = h.dataset.s; go({ sort: k, dir: OB.sort === k && OB.dir === "asc" ? "desc" : "asc" }); });
+    if (isAdmin()) document.querySelectorAll("#ob-body [data-id]").forEach(r => r.onclick = () => obSql(r.dataset.id));
+  };
+  setTimeout(() => {
+    if (!$("#ob-body")) return;
+    RFN.objects = () => draw(true);
+    document.querySelectorAll("[data-obt]").forEach(e => { e.onclick = () => { if (e.dataset.obt === OB.type) return; Object.assign(OB, { type: e.dataset.obt, q: "", page: 1, sort: "schema", dir: "asc" }); render(); }; });
+    const on = $(".tabs .on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
+    let tm; const typed = (id, k) => { $(id).oninput = e => { clearTimeout(tm); tm = setTimeout(() => go({ [k]: e.target.value.trim() }), 350); }; };
+    typed("#ob-q", "q"); typed("#ob-t", "table");
+    [["#ob-s", "schema"], ["#ob-k", "track"], ["#ob-m", "missing"]].forEach(([id, k]) => { $(id).onchange = e => go({ [k]: e.target.value }); });
+    $("#ob-n").onchange = e => go({ size: +e.target.value }); $("#ob-prev").onclick = () => go({ page: Math.max(1, OB.page - 1) }); $("#ob-next").onclick = () => go({ page: OB.page + 1 });
+    $("#ob-clear").onclick = () => { Object.assign(OB, { schema: "", table: "", track: "", missing: "", q: "", page: 1, sort: "schema", dir: "asc" }); render(); };
+    bind();
+  }, 0);
+  const schemas = OB.schema && !d.schemas.includes(OB.schema) ? [OB.schema].concat(d.schemas) : d.schemas;
+  return `<div class="tabs obt">${d.tabs.map(t => `<div class="${t.k === OB.type ? "on" : ""}" data-obt="${t.k}">${esc(t.label)}</div>`).join("")}</div>
+  <div class="card" data-rc="objects"><div class="toolbar obf"><input id="ob-q" class="ts" placeholder="🔍 search ${esc(d.what)}…" value="${esc(OB.q)}"><span class="tr"><select id="ob-s" title="Schema">${opt("", "schema", OB.schema)}${schemas.map(s => opt(s, s, OB.schema)).join("")}</select>
+  <input id="ob-t" list="ob-tabs-l" placeholder="${d.no_table ? "table: –" : "table…"}" title="${d.no_table ? `${esc(d.what)} do not belong to a table` : "Table, or a part of its name"}" value="${d.no_table ? "" : esc(OB.table)}" ${d.no_table ? "disabled" : ""}><datalist id="ob-tabs-l">${d.tables.map(t => `<option value="${esc(t)}">`).join("")}</datalist>
+  <select id="ob-k" title="Track">${opt("", "track", OB.track)}${opt("Oracle", "Oracle", OB.track)}${opt("VSAM", "VSAM", OB.track)}${opt("none", "none", OB.track)}</select><select id="ob-m" title="Missing: an earlier layer has it, this one does not">${opt("", "missing in", OB.missing)}${opt("any", "missing somewhere", OB.missing)}${d.layers.slice(1).map(l => opt(l, "missing in " + lab(l), OB.missing)).join("")}</select>
+  <span class="dr"><select id="ob-n" title="Rows per page">${[25, 50, 100, 200, 500].map(n => `<option ${n === OB.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="ob-prev" ${d.page > 1 ? "" : "disabled"}>‹ Prev</button><span class="mut" id="ob-info" style="white-space:nowrap">${info()}</span><button class="btn g" id="ob-next" ${d.page < d.pages ? "" : "disabled"}>Next ›</button>
+  <button class="btn g" id="ob-clear" title="Clear the search and all filters" aria-label="Clear the search and all filters">✕</button>${isAdmin() ? `<a class="btn g" id="ob-csv" download style="text-decoration:none" href="/api/export?${esc(obQs({ ds: "objects" }))}">⬇ CSV</a>` : ""}</span></span></div><div id="ob-body">${table()}</div></div>`;
+};
+async function obSql(id) {
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = '<div class="card wide" style="width:min(1000px,95vw)"><h3><span data-t style="text-transform:none">…</span><span class="acts"><button class="btn g" data-x>✕ Close</button></span></h3><div data-b class="mut">Reading the SQL…</div></div>';
+  document.body.appendChild(m);
+  const key = e => { if (e.key === "Escape") close(); }, close = () => { m.remove(); document.removeEventListener("keydown", key); };
+  document.addEventListener("keydown", key); m.querySelector("[data-x]").onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
+  const b = m.querySelector("[data-b]"); let d; try { d = await api("/api/objects/sql?id=" + encodeURIComponent(id)); } catch (e) { d = { error: e.message }; }
+  if (d.error) { b.innerHTML = `<div class="err">⚠ ${esc(d.error)}</div>`; return; }
+  m.querySelector("[data-t]").innerHTML = `<b class="mono" style="color:var(--fg)">${esc(d.name)}</b> <span class="mut">${esc(d.what)}</span>`; b.className = "";
+  b.innerHTML = (d.parts.length > 1 ? '<div class="warn" style="margin-bottom:10px">The SQL is not the same in every layer.</div>' : "") + d.parts.map(p => `<div style="margin:6px 0">${p.layers.map(l => `<span class="pill" style="color:var(${LCOL[l] || "--fg"})">${esc(l.replace("_", " "))}</span>`).join(" ")}</div><pre class="log" style="max-height:${d.parts.length > 1 ? "30vh" : "60vh"};margin-bottom:14px">${esc(p.sql)}</pre>`).join("");
+}
+
 V.data = async () => {
   const tabs = [["tables", "Tables in all layers"], ["ctl", "Control tables"]].filter(t => isAdmin() || t[0] === "tables");
   let tableHtml = "";
@@ -1275,9 +1374,9 @@ V.data = async () => {
     tableHtml = `${Object.entries(d.errors || {}).map(([l, e]) => `<div class="err">⚠ ${esc(l)}: ${esc(e)}</div>`).join("")}<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(d.note)}</p>
     <div class="toolbar"><input id="ov-q" placeholder="🔍 search schema.table…" value="${esc(OVS.q)}" class="ts"><span class="tr"><select id="ov-s"><option value="">schema: any</option>${schemas.map(s => `<option ${s === OVS.schema ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
     <select id="ov-p"><option value="">presence: any</option><option value="all" ${OVS.presence === "all" ? "selected" : ""}>in all layers</option><option value="any_missing" ${OVS.presence === "any_missing" ? "selected" : ""}>missing somewhere</option>${L.map(l => `<option value="${l}" ${OVS.presence === l ? "selected" : ""}>missing in ${l}</option>`).join("")}</select>
-    <select id="ov-o"><option value="name">sort: name</option><option value="rows" ${OVS.sort === "rows" ? "selected" : ""}>sort: bronze rows</option><option value="size" ${OVS.sort === "size" ? "selected" : ""}>sort: bronze size</option></select></span></div>
-    <table><tr><th>Table</th>${L.map(l => `<th style="color:var(${LCOL[l]})">${esc(l)}</th>`).join("")}</tr>${pages.map(t => `<tr class="${isAdmin() ? "click" : ""}" data-t="${esc(t.schema)}.${esc(t.table)}"><td class="mono">${esc(t.schema)}.${esc(t.table)}${t.kind === "p" ? ' <span class="pill">partitioned</span>' : ""}</td>${L.map(l => `<td>${cellL(t, l)}</td>`).join("")}</tr>`).join("") || '<tr><td class="mut">No tables match.</td></tr>'}</table>
-    <div class="pager"><span class="mut">${rows.length} table(s) · page ${OVS.page + 1}</span><button class="btn g" id="ov-prev" ${OVS.page ? "" : "disabled"}>‹ Prev</button><button class="btn g" id="ov-next" ${(OVS.page + 1) * OVS.size < rows.length ? "" : "disabled"}>Next ›</button></div>`;
+    <select id="ov-o"><option value="name">sort: name</option><option value="rows" ${OVS.sort === "rows" ? "selected" : ""}>sort: bronze rows</option><option value="size" ${OVS.sort === "size" ? "selected" : ""}>sort: bronze size</option></select>
+    <span class="dr"><button class="btn g" id="ov-prev" ${OVS.page ? "" : "disabled"}>‹ Prev</button><span class="mut" style="white-space:nowrap">page ${OVS.page + 1} of ${Math.max(1, Math.ceil(rows.length / OVS.size))} · ${fmt(rows.length)}</span><button class="btn g" id="ov-next" ${(OVS.page + 1) * OVS.size < rows.length ? "" : "disabled"}>Next ›</button></span></span></div>
+    <table><tr><th>Table</th>${L.map(l => `<th style="color:var(${LCOL[l]})">${esc(l)}</th>`).join("")}</tr>${pages.map(t => `<tr class="${isAdmin() ? "click" : ""}" data-t="${esc(t.schema)}.${esc(t.table)}"><td class="mono">${esc(t.schema)}.${esc(t.table)}${t.kind === "p" ? ' <span class="pill">partitioned</span>' : ""}</td>${L.map(l => `<td>${cellL(t, l)}</td>`).join("")}</tr>`).join("") || '<tr><td class="mut">No tables match.</td></tr>'}</table>`;
   } else {
     const m = (await dsMeta()).ctl;
     tableHtml = `<div class="toolbar"><span class="mut" style="font-size:12px">Read-only view of the sweep_ctl tables of the chosen layer.</span><span class="tr">${layerSel("ov-layer", OVS.layer)}<select id="ov-ds">${m.map(k => `<option value="${k}" ${k === OVS.ctl ? "selected" : ""}>${k}</option>`).join("")}</select></span></div><div id="ov-ctl"></div>`;
@@ -2897,11 +2996,11 @@ def monitor():
 
 # ---------------------------------------------------------------- overview
 def _layer_counts(ly):
-    rows = q(ly.name, "SELECT count(*) AS tables, COALESCE(sum(n_live_tup),0)::bigint AS rows FROM pg_stat_user_tables "
-                      "WHERE schemaname NOT IN ('sweep_ctl','sweep_delta','sweep_stage')")
+    rows = q(ly.name, "SELECT count(*) FILTER (WHERE NOT c.relispartition) AS tables, count(DISTINCT n.nspname) AS schemas, COALESCE(sum(s.n_live_tup), 0)::bigint AS rows FROM pg_class c "
+                      f"JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_stat_user_tables s ON s.relid = c.oid WHERE c.relkind IN ('r', 'p') AND {_OBJ_NS} AND {_NOT_EXT.format('pg_class', 'c')}")
     last = q(ly.name, f"SELECT run_id, status, finished_at::timestamp(0) AS at FROM {CTL_SCHEMA}.promote_log WHERE target_layer = {_lit(ly.name)} "
                       "ORDER BY id DESC LIMIT 1")
-    return {"tables": _int(rows[0]["tables"]), "rows": _int(rows[0]["rows"]), "last_promote": last[0] if last else None}
+    return {"tables": _int(rows[0]["tables"]), "schemas": _int(rows[0]["schemas"]), "rows": _int(rows[0]["rows"]), "last_promote": last[0] if last else None}
 
 
 def overview():
@@ -3496,7 +3595,7 @@ def loadtime(p, export=False):
 
 def export_csv(p):
     """(filename, csv text) of the current filter, up to EXPORT_MAX rows."""
-    d = loadtime(p, export=True) if p.get("ds") == "loadtime" else data_page(p, export=True)
+    d = loadtime(p, export=True) if p.get("ds") == "loadtime" else objects_page(p, export=True) if p.get("ds") == "objects" else data_page(p, export=True)
     if d.get("error"):
         raise ValueError(d["error"])
     out = io.StringIO()
@@ -3505,6 +3604,274 @@ def export_csv(p):
     for r in d["rows"]:
         w.writerow([r.get(c["k"], "") for c in d["cols"]])
     return f"sweep_{p.get('ds', 'data')}_{datetime.now():%Y%m%d_%H%M}.csv", out.getvalue()
+
+
+# ---------------------------------------------------------------- Objects Explorer and the Dashboard counts (read from the PostgreSQL catalogs)
+# type -> (tab, one, many, [(row key, column title)]); "tables" = the table(s) the object belongs to, reads or is used by
+OBJ_TYPES = {
+    "pk": ("PK", "Primary keys (PK)", "primary keys", [("tables", "Table"), ("d1", "Columns")]),
+    "fk": ("FK", "Foreign keys (FK)", "foreign keys", [("tables", "Table"), ("d1", "Columns"), ("d2", "References")]),
+    "uk": ("UK / AK", "Unique / alternate keys (UK, AK)", "unique / alternate keys", [("tables", "Table"), ("d1", "Columns")]),
+    "check": ("Checks", "Check constraints", "check constraints", [("tables", "Table"), ("d1", "Condition")]),
+    "index": ("Indexes", "Indexes", "indexes", [("tables", "Table"), ("d1", "Definition"), ("d2", "Unique")]),
+    "view": ("Views", "Views", "views", [("tables", "Reads")]),
+    "matview": ("Mat. views", "Materialized views", "materialized views", [("tables", "Reads")]),
+    "sequence": ("Sequences", "Sequences", "sequences", [("tables", "Table"), ("d1", "Column"), ("d2", "Type")]),
+    "trigger": ("Triggers", "Triggers", "triggers", [("tables", "Table"), ("d1", "Fires"), ("d2", "Function")]),
+    "trigfunc": ("Trigger func.", "Trigger functions", "trigger functions", [("tables", "Used by")]),
+    "function": ("Functions", "Functions", "functions", [("d1", "Arguments"), ("d2", "Returns")]),
+    "procedure": ("Procedures", "Procedures", "procedures", [("d1", "Arguments")]),
+    "type": ("Types", "Types", "types", [("d1", "Kind"), ("d2", "Definition")])}
+OBJ_LOGIC = {("check", "d1"), ("type", "d2"), ("index", "d1")}      # expressions: not for Viewers
+_OBJ_IN_TABLE = {"pk", "fk", "uk", "check", "index", "sequence", "trigger"}        # the table is part of the identity
+_OBJ_NO_TABLE = {"function", "procedure", "type"}
+_OBJ_NS = "n.nspname !~ '^(pg_|sweep_)' AND n.nspname NOT IN ('public', 'information_schema')"
+_NOT_EXT = "NOT EXISTS (SELECT 1 FROM pg_depend x WHERE x.classid = '{0}'::regclass AND x.objid = {1}.oid AND x.deptype = 'e')"
+_OBJ_TAB = f"pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE {_OBJ_NS} AND {_NOT_EXT.format('pg_class', 'c')}"
+_COLS_OF = "(SELECT string_agg(a.attname, ', ' ORDER BY k.i) FROM unnest(k0.{0}) WITH ORDINALITY k(n, i) JOIN pg_attribute a ON a.attrelid = k0.{1} AND a.attnum = k.n)"
+# one row per object; partitions and their own copies of keys, indexes and triggers are left out. n: only for the rows '#table' / '#partition' (counts per schema)
+OBJ_SQL = f"""
+WITH rel AS MATERIALIZED (SELECT c.oid, c.relkind, c.relispartition, n.nspname AS s, c.relname AS r, n.nspname || '.' || c.relname AS f FROM {_OBJ_TAB}),
+     own AS MATERIALIZED (SELECT * FROM rel WHERE NOT relispartition AND relkind IN ('r', 'p', 'm', 'v')),
+     fn AS MATERIALIZED (SELECT p.oid, p.prokind, p.proname, p.prorettype, n.nspname AS s FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE {_OBJ_NS} AND p.prokind IN ('f', 'p', 'w') AND {_NOT_EXT.format('pg_proc', 'p')})
+SELECT CASE WHEN relispartition THEN '#partition' ELSE '#table' END AS type, s AS schema, '' AS name, '' AS tables, '' AS d1, '' AS d2, count(*) AS n
+  FROM rel WHERE relkind IN ('r', 'p') GROUP BY 1, 2
+UNION ALL
+SELECT CASE k0.contype WHEN 'p' THEN 'pk' WHEN 'f' THEN 'fk' WHEN 'u' THEN 'uk' ELSE 'check' END, t.s, k0.conname, t.f,
+       CASE WHEN k0.contype = 'c' THEN left(pg_get_constraintdef(k0.oid), 300) ELSE {_COLS_OF.format('conkey', 'conrelid')} END,
+       CASE WHEN k0.contype = 'f' THEN (SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = k0.confrelid)
+                                       || ' (' || {_COLS_OF.format('confkey', 'confrelid')} || ')' ELSE '' END, 0
+  FROM pg_constraint k0 JOIN own t ON t.oid = k0.conrelid WHERE k0.contype IN ('p', 'f', 'u', 'c') AND k0.conparentid = 0
+UNION ALL
+SELECT 'index', t.s, c.relname, t.f, left(substring(pg_get_indexdef(i.indexrelid) FROM ' USING (.*)$'), 300), CASE WHEN i.indisunique THEN 'yes' ELSE '' END, 0
+  FROM pg_index i JOIN own t ON t.oid = i.indrelid JOIN pg_class c ON c.oid = i.indexrelid
+ WHERE NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid AND k.contype IN ('p', 'u', 'x'))
+UNION ALL
+SELECT CASE t.relkind WHEN 'v' THEN 'view' ELSE 'matview' END, t.s, t.r,
+       (SELECT string_agg(DISTINCT n.nspname || '.' || c.relname, ', ') FROM pg_rewrite w JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = w.oid
+               AND d.refclassid = 'pg_class'::regclass JOIN pg_class c ON c.oid = d.refobjid AND c.oid <> t.oid AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+               JOIN pg_namespace n ON n.oid = c.relnamespace WHERE w.ev_class = t.oid), '', '', 0
+  FROM own t WHERE t.relkind IN ('v', 'm')
+UNION ALL
+SELECT 'sequence', q.s, q.r, t.f, a.attname, format_type(e.seqtypid, NULL), 0
+  FROM rel q JOIN pg_sequence e ON e.seqrelid = q.oid
+  LEFT JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = q.oid AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a', 'i') AND d.refobjsubid > 0
+  LEFT JOIN rel t ON t.oid = d.refobjid LEFT JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+UNION ALL
+SELECT 'trigger', t.s, g.tgname, t.f, CASE WHEN g.tgtype & 2 <> 0 THEN 'BEFORE ' WHEN g.tgtype & 64 <> 0 THEN 'INSTEAD OF ' ELSE 'AFTER ' END || concat_ws(' OR ', CASE WHEN g.tgtype & 4 <> 0 THEN 'INSERT' END,
+            CASE WHEN g.tgtype & 16 <> 0 THEN 'UPDATE' END, CASE WHEN g.tgtype & 8 <> 0 THEN 'DELETE' END, CASE WHEN g.tgtype & 32 <> 0 THEN 'TRUNCATE' END) || CASE g.tgenabled WHEN 'D' THEN ' (disabled)' ELSE '' END,
+       (SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.oid = g.tgfoid), 0
+  FROM pg_trigger g JOIN own t ON t.oid = g.tgrelid WHERE NOT g.tgisinternal
+UNION ALL
+SELECT 'trigfunc', f.s, f.proname, (SELECT string_agg(DISTINCT t.f, ', ') FROM pg_trigger g JOIN own t ON t.oid = g.tgrelid WHERE g.tgfoid = f.oid AND NOT g.tgisinternal), '', '', 0
+  FROM fn f WHERE f.prorettype = 'trigger'::regtype
+UNION ALL
+SELECT CASE f.prokind WHEN 'p' THEN 'procedure' ELSE 'function' END, f.s, f.proname, '', pg_get_function_identity_arguments(f.oid), COALESCE(pg_get_function_result(f.oid), ''), 0
+  FROM fn f WHERE f.prorettype <> 'trigger'::regtype
+UNION ALL
+SELECT 'type', n.nspname, y.typname, '', CASE y.typtype WHEN 'e' THEN 'enum' WHEN 'd' THEN 'domain' WHEN 'r' THEN 'range' ELSE 'composite' END,
+       left(CASE y.typtype WHEN 'e' THEN (SELECT string_agg(e.enumlabel, ', ' ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = y.oid) WHEN 'd' THEN format_type(y.typbasetype, y.typtypmod)
+            WHEN 'c' THEN (SELECT string_agg(a.attname || ' ' || format_type(a.atttypid, a.atttypmod), ', ' ORDER BY a.attnum) FROM pg_attribute a
+                            WHERE a.attrelid = y.typrelid AND a.attnum > 0 AND NOT a.attisdropped) ELSE '' END, 300), 0
+  FROM pg_type y JOIN pg_namespace n ON n.oid = y.typnamespace WHERE {_OBJ_NS} AND {_NOT_EXT.format('pg_type', 'y')}
+   AND (y.typtype IN ('e', 'd', 'r') OR (y.typtype = 'c' AND EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = y.typrelid AND c.relkind = 'c')))
+"""
+OBJ_CACHE = {}                       # "data": the merged list, "at": when it was read (kept OBJ_TTL seconds, one minute when a layer could not be read)
+OBJ_LOCK = threading.Lock()
+OBJ_TTL = 300
+
+
+def _obj_tracks():
+    """{'schema.table': {'Oracle', 'VSAM'}} from the layer manifests, then from the load history for tables that no manifest names."""
+    out, name = {}, {"oracle": "Oracle", "vsam": "VSAM"}
+    for ly in _layers():
+        rows = _safe(manifest_rows, ly, include_disabled=True)
+        for r in rows if isinstance(rows, list) else []:
+            out.setdefault(f"{r['schema']}.{r['table']}", set()).add(name.get(r["track"], r["track"]))
+    seen = _safe(_ro, "bronze", f"SELECT DISTINCT track, lower(target_schema || '.' || target_table) AS t FROM {CTL_SCHEMA}.load_history WHERE track IS NOT NULL")
+    listed = set(out)
+    for r in seen if isinstance(seen, list) else []:
+        if r["t"] not in listed:
+            out.setdefault(r["t"], set()).add(name.get(r["track"], r["track"]))
+    return out
+
+
+def _obj_merge(by_layer, tracks):
+    """One row per object with the layers that have it. by_layer: {layer: rows of OBJ_SQL, or None when the layer could not be read}."""
+    layers, objs, counts, per = list(by_layer), {}, {}, {}
+    for ly, rows in by_layer.items():
+        if rows is None:
+            continue
+        per[ly] = {"tables": 0, "partitions": 0, "schemas": 0}
+        for r in rows:
+            t = r["type"]
+            if t[0] == "#":
+                per[ly]["tables" if t == "#table" else "partitions"] += _int(r["n"])
+                per[ly]["schemas"] += t == "#table"
+                continue
+            key = (t, r["schema"], r["name"], (r["tables"] or "") if t in _OBJ_IN_TABLE else "", r["d1"] if t in ("function", "procedure") else "")
+            o = objs.get(key)
+            if o is None:
+                o = objs[key] = {"id": hashlib.sha1("\0".join(key).encode()).hexdigest()[:16], "type": t, "schema": r["schema"], "name": r["name"], "tables": r["tables"] or "",
+                                 "d1": r["d1"] or "", "d2": r["d2"] or "", "has": set()}
+            o["has"].add(ly)
+            counts[(t, ly)] = counts.get((t, ly), 0) + 1
+    views = {f"{o['schema']}.{o['name']}": o["tables"].split(", ") for o in objs.values() if o["type"] in ("view", "matview") and o["tables"]}
+
+    def track_of(tab, seen):
+        if tab in views and tab not in seen:                   # a view that reads a view: the tables behind it
+            return set().union(*(track_of(x, seen | {tab}) for x in views[tab]))
+        return tracks.get(tab.lower(), set())
+    memo = {}
+    for o in objs.values():
+        tabs = o["tables"].split(", ") if o["tables"] else []
+        # no table at all: only the Oracle schema objects are created that way
+        k = o["tables"]
+        if k not in memo:
+            memo[k] = ", ".join(sorted(set().union(*(track_of(x, frozenset()) for x in tabs)))) if tabs else "Oracle"
+        o["track"] = memo[k]
+        up = False
+        for ly in layers:                                      # yes / missing (an earlier layer has it) / no / ? (the layer could not be read)
+            st = "?" if by_layer[ly] is None else "yes" if ly in o["has"] else "missing" if up else "no"
+            up = up or st == "yes"
+            o[ly] = st
+        del o["has"]
+    return {"layers": layers, "rows": list(objs.values()), "counts": counts, "per": per}
+
+
+def objects_load(refresh=False):
+    with OBJ_LOCK:                                             # one reader at a time; the others get its result
+        age = time.time() - OBJ_CACHE.get("at", 0)
+        d = OBJ_CACHE.get("data")
+        if d and age < (60 if d["errors"] else OBJ_TTL) and not (refresh and age > 5):
+            return d
+        by, errors = {}, {}
+        for ly in _layers():
+            try:
+                by[ly.name] = _ro(ly.name, OBJ_SQL, 60000)
+            except Exception as e:      # noqa: BLE001
+                by[ly.name], errors[ly.name] = None, str(e)[:300]
+        d = {**_obj_merge(by, _obj_tracks()), "errors": errors}
+        OBJ_CACHE.update(data=d, at=time.time())
+        return d
+
+
+def _obj_summary(d):
+    n = lambda f: {ly: None if ly in d["errors"] else f(ly) for ly in d["layers"]}  # noqa: E731
+    rows = [{"k": "", "label": lab, "n": n(lambda ly, k=k: d["per"][ly][k])} for k, lab in (("schemas", "Schemas"), ("tables", "Tables"), ("partitions", "Partitions"))]
+    rows += [{"k": k, "label": t[1], "n": n(lambda ly, k=k: d["counts"].get((k, ly), 0))} for k, t in OBJ_TYPES.items()]
+    return {"layers": d["layers"], "rows": rows, "errors": d["errors"]}
+
+
+def objects_summary(p):
+    return _obj_summary(objects_load(p.get("refresh") == "1"))
+
+
+def objects_page(p, export=False, viewer=False):
+    return _obj_page(objects_load(p.get("refresh") == "1"), p, export, viewer)
+
+
+def _obj_page(d, p, export=False, viewer=False):
+    typ = p.get("type") if p.get("type") in OBJ_TYPES else "pk"
+    tab, _, many, extra = OBJ_TYPES[typ]
+    cols = [("schema", "Schema"), ("name", "Name")] + [x for x in extra if not (viewer and (typ, x[0]) in OBJ_LOGIC)] + [("track", "Track")]
+    s, t, tr, miss, qs = (str(p.get(k) or "").strip() for k in ("schema", "table", "track", "missing", "q"))
+    s, t, qs = s.lower(), "" if typ in _OBJ_NO_TABLE else t.lower(), qs.lower()
+    rows = [r for r in d["rows"] if r["type"] == typ]
+    schemas = sorted({r["schema"] for r in rows})
+    tables = sorted({x for r in rows if not s or r["schema"].lower() == s for x in r["tables"].split(", ") if x})
+    exact = {x.lower() for x in tables}
+    if s:
+        rows = [r for r in rows if r["schema"].lower() == s]
+    if t:                                                      # a full schema.table or table name = exactly that one, anything else = contains
+        full, short = t in exact, any(x.rsplit(".", 1)[-1] == t for x in exact)
+        rows = [r for r in rows if any(x == t if full else x.rsplit(".", 1)[-1] == t if short else t in x for x in r["tables"].lower().split(", "))]
+    if tr:
+        rows = [r for r in rows if (tr in r["track"].split(", ") if tr != "none" else not r["track"])]
+    if miss in d["layers"]:
+        rows = [r for r in rows if r[miss] == "missing"]
+    elif miss == "any":
+        rows = [r for r in rows if "missing" in (r[ly] for ly in d["layers"])]
+    if qs:
+        rows = [r for r in rows if qs in f"{r['schema']}.{r['name']}\n{r['tables']}".lower()]
+    counts = {ly: None if ly in d["errors"] else sum(r[ly] == "yes" for r in rows) for ly in d["layers"]}
+    sort = p.get("sort") if p.get("sort") in [c[0] for c in cols] + d["layers"] else "schema"
+    rows.sort(key=lambda r: (r["schema"].lower(), r["name"].lower(), r["tables"].lower(), r["d1"]))
+    if sort != "schema" or p.get("dir") == "desc":
+        rows.sort(key=lambda r: r[sort].lower(), reverse=p.get("dir") == "desc")
+    size = 100000 if export else {"25": 25, "50": 50, "100": 100, "200": 200, "500": 500}.get(p.get("size", "50"), 50)
+    pages = max(1, -(-len(rows) // size))
+    page = 1 if export else min(max(1, _qint(p.get("page")) or 1), pages)
+    keep = ["id"] + [c[0] for c in cols] + d["layers"]
+    return {"type": typ, "tabs": [{"k": k, "label": v[0]} for k, v in OBJ_TYPES.items()], "what": many,
+            "cols": [{"k": k, "label": lab} for k, lab in cols + ([(ly, ly) for ly in d["layers"]] if export else [])], "layers": d["layers"], "counts": counts,
+            "rows": [{k: r[k] for k in keep} for r in rows[(page - 1) * size: page * size]], "total": len(rows), "page": page, "pages": pages, "size": size,
+            "schemas": schemas, "tables": tables[:2000], "no_table": typ in _OBJ_NO_TABLE, "errors": d["errors"]}
+
+
+def _obj_def_sql(o):
+    """The SELECT that returns the CREATE statement of one object (names come from the catalogs, not from the browser)."""
+    s, n, t = _lit(o["schema"]), _lit(o["name"]), o["type"]
+    if t in _OBJ_IN_TABLE - {"sequence"}:
+        ts, tn = o["schema"], o["tables"][len(o["schema"]) + 1:]
+        rel = f"pg_class c JOIN pg_namespace m ON m.oid = c.relnamespace AND m.nspname = {_lit(ts)} AND c.relname = {_lit(tn)}"
+    if t in ("pk", "fk", "uk", "check"):
+        return (f"SELECT 'ALTER TABLE ' || k.conrelid::regclass || E'\\n  ADD CONSTRAINT ' || quote_ident(k.conname) || ' ' || pg_get_constraintdef(k.oid, true) || ';' AS d "
+                f"FROM pg_constraint k JOIN {rel} ON c.oid = k.conrelid WHERE k.conname = {n}")
+    if t == "index":
+        return (f"SELECT pg_get_indexdef(i.indexrelid) || ';' AS d FROM {rel} JOIN pg_index i ON i.indrelid = c.oid JOIN pg_class x ON x.oid = i.indexrelid WHERE x.relname = {n}")
+    if t == "trigger":
+        return f"SELECT pg_get_triggerdef(g.oid, true) || ';' AS d FROM pg_trigger g JOIN {rel} ON c.oid = g.tgrelid WHERE g.tgname = {n} AND NOT g.tgisinternal"
+    if t in ("view", "matview"):
+        return (f"SELECT 'CREATE {'MATERIALIZED ' if t == 'matview' else ''}VIEW ' || c.oid::regclass || E' AS\\n' || pg_get_viewdef(c.oid, true) AS d FROM pg_class c JOIN pg_namespace m ON m.oid = c.relnamespace "
+                f"WHERE m.nspname = {s} AND c.relname = {n}")
+    if t == "sequence":
+        return (f"SELECT 'CREATE SEQUENCE ' || c.oid::regclass || ' AS ' || format_type(q.seqtypid, NULL) || E'\\n  START ' || q.seqstart || ' INCREMENT ' || q.seqincrement || ' MINVALUE ' || q.seqmin "
+                f"|| ' MAXVALUE ' || q.seqmax || ' CACHE ' || q.seqcache || CASE WHEN q.seqcycle THEN ' CYCLE' ELSE '' END || ';' AS d FROM pg_sequence q JOIN pg_class c ON c.oid = q.seqrelid "
+                f"JOIN pg_namespace m ON m.oid = c.relnamespace WHERE m.nspname = {s} AND c.relname = {n}")
+    if t == "type":
+        return (f"SELECT CASE y.typtype WHEN 'e' THEN 'CREATE TYPE ' || y.oid::regtype || ' AS ENUM (' || (SELECT string_agg(quote_literal(e.enumlabel), ', ' ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = y.oid) || ');' "
+                f"WHEN 'd' THEN 'CREATE DOMAIN ' || y.oid::regtype || ' AS ' || format_type(y.typbasetype, y.typtypmod) || CASE WHEN y.typnotnull THEN ' NOT NULL' ELSE '' END "
+                f"|| COALESCE((SELECT string_agg(E'\\n  CONSTRAINT ' || quote_ident(k.conname) || ' ' || pg_get_constraintdef(k.oid, true), '') FROM pg_constraint k WHERE k.contypid = y.oid AND k.contype = 'c'), '') || ';' "
+                f"WHEN 'c' THEN 'CREATE TYPE ' || y.oid::regtype || E' AS (\\n  ' || (SELECT string_agg(quote_ident(a.attname) || ' ' || format_type(a.atttypid, a.atttypmod), E',\\n  ' ORDER BY a.attnum) "
+                f"FROM pg_attribute a WHERE a.attrelid = y.typrelid AND a.attnum > 0 AND NOT a.attisdropped) || E'\\n);' ELSE 'range type' END AS d "
+                f"FROM pg_type y JOIN pg_namespace m ON m.oid = y.typnamespace WHERE m.nspname = {s} AND y.typname = {n}")
+    args = "" if t == "trigfunc" else f" AND pg_get_function_identity_arguments(p.oid) = {_lit(o['d1'])}"
+    return f"SELECT pg_get_functiondef(p.oid) AS d FROM pg_proc p JOIN pg_namespace m ON m.oid = p.pronamespace WHERE m.nspname = {s} AND p.proname = {n}{args}"
+
+
+def object_sql(p):
+    """The SQL of one object in every layer that has it; layers with the same text are grouped."""
+    d = objects_load()
+    o = next((r for r in d["rows"] if r["id"] == p.get("id")), None)
+    if o is None:
+        return {"error": "This object is not in the list any more. Refresh the page."}
+    out = []
+    for ly in d["layers"]:
+        if o[ly] != "yes":
+            continue
+        r = _safe(_ro, ly, _obj_def_sql(o))
+        text = "⚠ " + r["error"] if isinstance(r, dict) else "\n\n".join(x["d"] for x in r) or "not found any more: refresh the page"
+        same = next((x for x in out if x["sql"] == text), None)
+        if same:
+            same["layers"].append(ly)
+        else:
+            out.append({"layers": [ly], "sql": text})
+    return {"name": f"{o['schema']}.{o['name']}", "what": OBJ_TYPES[o["type"]][1], "parts": out}
+
+
+def scripts():
+    """Numbers of the two script cards of the Dashboard."""
+    f, m = _safe(fe), _safe(models)
+    out = {"fe": f if "error" in f else {"total": len(f["files"]), "applied": {ly: None if any(x[ly] == "error" for x in f["files"]) else sum(x[ly] == "APPLIED" for x in f["files"]) for ly in f["layers"]}}}
+    if "error" in m:
+        out["models"] = m
+    else:
+        st = [str((x.get("last") or {}).get("status") or "").upper() for x in m["models"]]
+        out["models"] = {"total": len(st), "ok": sum(x in ("SUCCESS", "OK", "DONE", "FINISHED") for x in st), "failed": sum(x in ("FAILED", "ERROR", "ERRORED") for x in st), "never": st.count(""),
+                         "unknown": bool(m.get("runs_error"))}
+    return out
 
 
 # ---------------------------------------------------------------- data overview (metadata only: counts, sizes, columns, keys)
@@ -3693,7 +4060,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.30
+    txt = """[+] Framework Version ------- SWEEP v8.31
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -4146,7 +4513,88 @@ def demo_datasets_meta():
 def demo_layers():
     L = [("bronze", "SWEEPB", True, None, 5120, 2_840_000_000, "OK", "07:12"), ("silver", "SWEEPS", True, "bronze", 4980, 2_790_000_000, "RUNNING", "07:24"),
          ("gold_backup", "SWEEPGB", False, "silver", 4975, 2_710_000_000, "OK", "Dec 14"), ("gold", "SWEEPG", False, "gold_backup", 4975, 2_710_000_000, "OK", "Dec 14")]
-    return [{"name": n, "database": d, "allow_ddl": a, "upstream": u, "tables": t, "rows": r, "last_promote": {"run_id": "412", "status": s, "at": at}} for n, d, a, u, t, r, s, at in L]
+    return [{"name": n, "database": d, "allow_ddl": a, "upstream": u, "tables": t, "schemas": 38, "rows": r, "last_promote": {"run_id": "412", "status": s, "at": at}} for n, d, a, u, t, r, s, at in L]
+
+
+_DEMO_OBJ = {}
+
+
+def _demo_objects():
+    if _DEMO_OBJ:
+        return _DEMO_OBJ
+    rnd, layers = random.Random(9), ("bronze", "silver", "gold_backup", "gold")
+    schemas = ["bcs", "bss00098", "bss01001"] + [f"bss01{i}" for i in range(104, 139)]
+    names = ["bank", "program", "account", "customer", "ledger", "ledger_entry", "event", "broker", "cusip", "txn", "program_bank_rate", "customer_xref"]
+    out, tracks = {ly: [] for ly in layers}, {}
+
+    def add(typ, s, name, tables="", d1="", d2="", bronze=True, p=0.002):
+        r = {"type": typ, "schema": s, "name": name, "tables": tables, "d1": d1, "d2": d2, "n": "0"}
+        gone = rnd.random() < p and rnd.choice((2, 3, 3))
+        for i, ly in enumerate(layers):
+            if (i or bronze) and not (gone and i >= gone):
+                out[ly].append(r)
+    for si, s in enumerate(schemas):
+        for ti in range(135 if si else 125):
+            t = names[ti] if ti < len(names) else f"{names[ti % 12]}_{ti:03d}"
+            f, k = f"{s}.{t}", t.split("_")[0]
+            tracks[f] = {"VSAM"} if s == "bss00098" or ti % 6 == 5 else {"Oracle"}
+            if ti % 12 != 11:
+                add("pk", s, f"pk_{t}", f, f"{k}_id")
+            if ti % 5 < 3 and ti:
+                ref = names[ti % 8]
+                add("fk", s, f"fk_{t}_{ref}", f, f"{ref}_id", f"{s}.{ref} ({ref}_id)")
+            if ti % 4 == 1:
+                add("uk", s, f"ak_{t}_code", f, f"{k}_code")
+            if ti % 7 < 3:
+                add("check", s, f"ck_{t}_status", f, "CHECK ((status = ANY (ARRAY['A'::bpchar, 'C'::bpchar])))")
+            for c in ("open_date", "status")[: 1 + ti % 2]:
+                add("index", s, f"ix_{t}_{c}", f, f"btree ({c})", "yes" if ti % 40 == 3 else "")
+            if ti % 15 == 2:
+                add("sequence", s, f"seq_{t}_id", f, f"{k}_id", "bigint")
+            if ti % 5 == 1:
+                add("trigger", s, f"trg_{t}_audit", f, "BEFORE INSERT OR UPDATE", f"{s}.fn_audit_{ti % 3}", bronze=False)
+        for i in range(6):
+            a, b = names[i], names[i + 2]
+            add("view", s, f"v_{a}_{b}", f"{s}.{a}, {s}.{b}", bronze=False, p=0.01)
+        for i in range(3):
+            add("trigfunc", s, f"fn_audit_{i}", ", ".join(f"{s}.{names[x]}" for x in range(12) if x % 5 == 1 and x % 3 == i), bronze=False)
+        for i, n in enumerate(("fn_balance", "fn_rate_at", "fn_status_text", "fn_fiscal_year")):
+            add("function", s, n, "", ("account_id bigint", "program_id bigint, day date", "code character", "day date")[i], ("numeric", "numeric", "text", "integer")[i], bronze=False)
+        add("procedure", s, "sp_close_day", "", "IN day date", "", bronze=False)
+        if si % 3 == 0:
+            add("matview", s, "mv_daily_totals", f"{s}.ledger, {s}.account", bronze=False)
+        if si % 4 == 0:
+            add("type", s, "t_status", "", "enum", "open, closed, hold")
+    size = {x["name"]: x for x in demo_layers()}
+    for i, ly in enumerate(layers):
+        for si, s in enumerate(schemas):
+            k = size[ly]["tables"] // 38 + (si < size[ly]["tables"] % 38)
+            out[ly] += [{"type": "#table", "schema": s, "n": str(k)}, {"type": "#partition", "schema": s, "n": "48"}]
+    _DEMO_OBJ.update(_obj_merge(out, tracks), errors={})
+    return _DEMO_OBJ
+
+
+def demo_objects_summary(p):
+    return _obj_summary(_demo_objects())
+
+
+def demo_objects_page(p, export=False, viewer=False):
+    return _obj_page(_demo_objects(), p, export, viewer)
+
+
+def demo_object_sql(p):
+    d = _demo_objects()
+    o = next((r for r in d["rows"] if r["id"] == p.get("id")), None)
+    if o is None:
+        return {"error": "This object is not in the list any more. Refresh the page."}
+    s, n = o["schema"], o["name"]
+    sql = {"view": f"CREATE VIEW {s}.{n} AS\n SELECT a.*\n   FROM {o['tables'].split(', ')[0]} a\n  WHERE a.status = 'A';", "index": f"CREATE INDEX {n} ON {o['tables']} USING {o['d1']};",
+           "trigger": f"CREATE TRIGGER {n} {o['d1']} ON {o['tables']}\n  FOR EACH ROW EXECUTE FUNCTION {o['d2']}();"}.get(o["type"], f"-- demo: {OBJ_TYPES[o['type']][1]}\n{s}.{n} {o['d1']} {o['d2']}".rstrip())
+    return {"name": f"{s}.{n}", "what": OBJ_TYPES[o["type"]][1], "parts": [{"layers": [ly for ly in d["layers"] if o[ly] == "yes"], "sql": sql}]}
+
+
+def demo_scripts():
+    return {"fe": {"total": 17, "applied": {"silver": 15, "gold_backup": 13, "gold": 12}}, "models": {"total": 11, "ok": 9, "failed": 1, "never": 1, "unknown": False}}
 
 
 def demo_overview():
@@ -4281,7 +4729,7 @@ def _qlayer(q):
 
 def api_get(path, q, who):
     data = _api_get(path, q, who)
-    if not isinstance(data, (dict, list)) or STATE["demo"] or path.startswith("/api/explorer/") or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/lineage", "/api/columns"):
+    if not isinstance(data, (dict, list)) or STATE["demo"] or path.startswith(("/api/explorer/", "/api/objects")) or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/lineage", "/api/columns"):
         return data
     return ist_times(data, _server_offset() if path in ("/api/jobs", "/api/monitor", "/api/steps") else _db_offset())
 
@@ -4340,6 +4788,11 @@ def _api_get(path, q, who):
                       ("/api/delta_gaps", "delta_gaps"), ("/api/delta_layers", "delta_layers")):
         if path == route:
             return _read(fn, q)
+    for route, fn in (("/api/objects", "objects_page"), ("/api/objects/summary", "objects_summary"), ("/api/objects/sql", "object_sql")):
+        if path == route:
+            return _read(fn, q)
+    if path == "/api/scripts":
+        return _read("scripts")
     if path == "/api/fe/sql":
         return _read("fe_sql", one("name"))
     return None
@@ -4759,7 +5212,7 @@ _pick = lambda d, *keys: {k: d.get(k) for k in keys if k in d}      # noqa: E731
 
 def _v_overview(q, who):
     d = api_get("/api/overview", {}, who)
-    lay = [{**_pick(x, "name", "tables", "rows"), "last_promote": _pick(x["last_promote"], "status", "at") if x.get("last_promote") else None, **({"error": NA} if x.get("error") else {})} for x in d["layers"]]
+    lay = [{**_pick(x, "name", "tables", "schemas", "rows"), "last_promote": _pick(x["last_promote"], "status", "at") if x.get("last_promote") else None, **({"error": NA} if x.get("error") else {})} for x in d["layers"]]
     k = d.get("kpi") or {}
     return {"layers": lay, "jobs": [_pick(j, "name", "started_at", "runtime", "status") for j in d["jobs"]], "failed": [{"t": f["t"], "m": ""} for f in d["failed"]],
             "kpi": {"error": NA} if k.get("error") else _pick(k, "ok_tables", "failed_tables", "manifest_tables", "rows", "rejected", "bytes")}
@@ -4770,6 +5223,22 @@ def _v_monitor(q, who):
     tr = lambda x: {"error": NA} if x.get("error") else _pick(x, "pct", "done", "total", "status", "rows_loaded", "speed", "runtime", "alive", "gb_loaded", "gb_planned", "eta")      # noqa: E731
     return {"oracle": tr(d["oracle"]), "vsam": tr(d["vsam"]), "top": [_pick(x, "track", "table", "rows", "dur", "rate") for x in d["top"]] if isinstance(d["top"], list) else [],
             "rate": d["rate"], "now": d["now"], "workers": []}
+
+
+def _v_objects(q, who):
+    p = _pick(q, "type", "schema", "table", "track", "missing", "q", "sort", "dir", "page", "size", "refresh")
+    d = _read("objects_page", p, viewer=True)
+    return {**d, "errors": {k: NA for k in d["errors"]}}
+
+
+def _v_objects_summary(q, who):
+    d = _read("objects_summary", _pick(q, "refresh"))
+    return {**d, "errors": {k: NA for k in d["errors"]}}
+
+
+def _v_scripts(q, who):
+    d = _read("scripts")
+    return {k: {"error": NA} if "error" in d[k] else d[k] for k in ("fe", "models")}
 
 
 def _v_overview_tables(q, who):
@@ -4820,7 +5289,8 @@ def _v_sheet(q, who):
     return api_get("/api/sheet", q, who)
 
 
-VIEWER_GET = {"/api/me": lambda q, who: me(who), "/api/overview": _v_overview, "/api/monitor": _v_monitor, "/api/overview_tables": _v_overview_tables, "/api/loadtime": _v_loadtime,
+VIEWER_GET = {"/api/me": lambda q, who: me(who), "/api/overview": _v_overview, "/api/objects": _v_objects, "/api/objects/summary": _v_objects_summary, "/api/scripts": _v_scripts,
+              "/api/monitor": _v_monitor, "/api/overview_tables": _v_overview_tables, "/api/loadtime": _v_loadtime,
               "/api/datasets": _v_datasets, "/api/models": _v_models, "/api/lineage": _v_lineage, "/api/files": _v_files, "/api/sheet": _v_sheet}
 
 
@@ -5083,7 +5553,7 @@ class Handler(BaseHTTPRequestHandler):
     def _export(self, q):
         if STATE["demo"]:
             q = dict(q, _export="1")
-            d = demo_loadtime(q) if q.get("ds") == "loadtime" else demo_data_page(q)
+            d = demo_loadtime(q) if q.get("ds") == "loadtime" else demo_objects_page(q, export=True) if q.get("ds") == "objects" else demo_data_page(q)
             out = io.StringIO()
             w = csv.writer(out)
             w.writerow([c["label"] for c in d["cols"]])

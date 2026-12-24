@@ -13,7 +13,7 @@ python3 sweep_ui.py --cert cert.pem --key key.pem   # https
 
 Open `http://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
 
-Screens: Command Center, Pipelines (Oracle / VSAM steps and a LAYERS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Chain (delta x layer matrix), Table Explorer, FE Files,
+Screens: Dashboard, Pipelines (Oracle / VSAM steps and a LAYERS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Chain (delta x layer matrix), Objects Explorer, Table Explorer, FE Files,
 Data Models (dependency graph), Validate & Reconcile, File Explorer, Settings & Check. Dark and light theme (toggle, remembered).
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, credentials from `env/sweep.<layer>.env` like the CLI) and the job registry.
@@ -35,9 +35,10 @@ Tests: `python3 -m pytest tests/test_ui.py`.
 
 | Page | Viewer | Admin |
 |---|---|---|
-| Command Center | numbers, progress, job names and status | everything |
+| Dashboard | numbers, progress, object counts, job names and status | everything |
 | Live Monitor | progress, speed, time left, completed tables | also workers, daemon, PID |
 | Data Overview | estimated rows and size per table and layer | also columns, exact counts, control tables |
+| Objects Explorer | lists and counts, without check conditions, index and type definitions | also the SQL and CSV |
 | Load Times (Loads & Deltas) | load time by table or schema | all tabs, by file, CSV |
 | Data Models | graphs, lineage, last status | also columns and Run |
 | Reports | validate and reconcile reports, with download | all reports (Pipelines, REPORTS) |
@@ -150,6 +151,19 @@ The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps:
 ## Step descriptions (8.17)
 
 A line below the step cards on the ORACLE, VSAM and LAYERS tabs describes the selected step; it changes when another step is clicked.
+
+## Dashboard and Objects Explorer (8.31)
+
+Click a card on the Dashboard to open its page; click a row of *Database objects* to open that tab of the Objects Explorer (Schemas, Tables and Partitions open Data Overview).
+
+How the numbers are made (from the PostgreSQL catalogs of each layer, read-only):
+
+- `public`, the `sweep_*` schemas and objects of extensions are left out.
+- A partitioned table counts once; its partitions have their own row. Keys, indexes and triggers that partitions inherit are not counted again.
+- UK / AK are the unique constraints. Indexes are those that do not belong to a primary or unique key.
+- **missing** (red) = an earlier layer has the object and this one does not. **–** = not in this layer or an earlier one. **?** = the layer could not be read.
+- **Track** follows the table (layer manifests, then the load history); views follow the tables they read and can be in both. Functions, procedures, types and sequences without a table count as Oracle. Objects on tables made by data models or FE scripts have no track (filter *none*).
+- The list is kept for 5 minutes (1 minute when a layer could not be read). The refresh icon reads it again.
 
 ## File Explorer (8.30)
 

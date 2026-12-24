@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.30)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.31)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -826,7 +826,8 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 
 | Screen | Use it to |
 |---|---|
-| Command Center | see the state of all layers at a glance |
+| Dashboard | see the state of all layers at a glance |
+| Objects Explorer | see which keys, indexes, views, triggers and other objects each layer has, and what is missing |
 | Pipelines | run Oracle / VSAM steps (forms show only the flags each step accepts, the command is shown and can be edited), the MANIFESTS tab, JOBS & LOGS with live logs |
 | Live Monitor | progress, speed, estimated time left, workers |
 | Promote & Chain | the delta x layer matrix; dry-run buttons on the left, buttons that write on the right |

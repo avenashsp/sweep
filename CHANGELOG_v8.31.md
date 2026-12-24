@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.31] - 2026-12-24
+
+### Added (web UI)
+- **Objects Explorer** (new page, Admin and Viewer): primary, foreign and unique / alternate keys, checks, indexes, views, materialized views, sequences, triggers, trigger functions, functions, procedures and types of all layers, one tab per type. Each tab has a search bar, filters for schema, table, track and "missing in" a layer, sorting, paging and CSV; the count per layer follows the filters. Admins click a row to read its SQL, grouped by layer when it differs. The list is read from the database catalogs (read-only) and kept for 5 minutes; the refresh icon reads it again.
+- **Dashboard:** schemas and tables in each layer box, a table with the number of every object type per layer, and cards for the FE and data model scripts.
+
+### Changed (web UI)
+- **Command Center is now Dashboard**, and its cards open the page they belong to (mouse or keyboard).
+- **Table counts on the Dashboard:** a partitioned table counts once and its partitions have their own row; `public` and the SWEEP schemas are left out. The number of tables can therefore be lower than before.
+- **Paging is at the top right** on Loads & Deltas, Data Overview and File Explorer too.
+
 ## [8.30] - 2026-12-24
 
 ### Added (web UI)
