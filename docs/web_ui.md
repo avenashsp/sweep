@@ -20,7 +20,7 @@ Data Models (dependency graph), Validate & Reconcile, DDLs & Scripts, Settings &
   A layer that cannot be read shows its error on the page; the rest keeps working.
 * **Actions:** each button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job, so `sweep.py status` / `monitor` see it.
   Dry run is on by default in the forms.
-* **Login** with two groups, see *Login, Admins and Viewers* below. Keep the port restricted in the security group as well.
+* **Login** with two roles, see *Login: Admin and Viewer* below. Keep the port restricted in the security group as well.
   Also: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into gold (Promote `gold_backup -> gold`, Chain `--until gold`; never for a dry run); validated arguments (no shell,
   no free text); a CSRF header; log / report paths confined to the logs / reports folders; an audit log of every action with the user and client IP in
   `logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
@@ -29,11 +29,11 @@ The flags per step live in `FLAG_SPEC` inside `sweep_ui.py`; `tests/test_ui.py` 
 
 Tests: `python3 -m pytest tests/test_ui.py`.
 
-## Login, Admins and Viewers
+## Login: Admin and Viewer
 
-**First admin.** `python3 sweep_ui.py --add-admin NAME` asks for a password; there is no default password. The same command is the way back in when an admin password is lost, also while the UI runs. All other users are managed on the **Users** page (Admins): add, change group, reset password, disable, enable, delete. A new user gets a temporary password and has to choose a new one at the first login. The last active admin cannot be removed.
+**First admin.** `python3 sweep_ui.py --add-admin NAME` asks for a password; there is no default password. The same command is the way back in when an admin password is lost, also while the UI runs. All other users are managed on the **Users** page (Admins): add, change role, reset password, disable, enable, delete. A new user gets a temporary password and has to choose a new one at the first login. The last active admin cannot be removed.
 
-| Page | Viewers | Admins |
+| Page | Viewer | Admin |
 |---|---|---|
 | Command Center | numbers, progress, job names and status | everything |
 | Live Monitor | progress, speed, time left, completed tables | also workers, daemon, PID |

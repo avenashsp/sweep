@@ -9,7 +9,7 @@ sweep_ui.py - the SWEEP web UI in ONE file (HTML, CSS, JS and server inside). Py
     python3 sweep_ui.py --host 127.0.0.1     # reachable from this host only
     python3 sweep_ui.py --cert c.pem --key k.pem   # https
 
-Login: two groups. Admins can use everything; Viewers only read the pages in VIEWER_GET (status, numbers, validate / reconcile reports), and the server
+Login: two roles. An Admin can use everything; a Viewer only reads the pages in VIEWER_GET (status, numbers, validate / reconcile reports), and the server
 refuses everything else. Users are in env/ui_users.json (salted password hashes, not in git); sessions are in memory. --demo has no login.
 Also: a typed confirmation (CONFIRM PROMOTE when promoting data into gold, the table name when resetting a table), a command whitelist with validated arguments (no shell,
 no free text), a CSRF header, and an audit log of every action with the user and client IP (logs/ui_audit.jsonl).
@@ -130,7 +130,7 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf,body.mini #who .wt{display:none}body.mini #who{padding:6px 4px;text-align:center}body.mini #who .wb{margin:0;justify-content:center}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
 #burger{padding:5px 11px;font-size:16px}
 @media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%);transition:transform .15s}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #who .wt,body.mini #brand .lf{display:revert}body.mini #brand .mk{display:none}}
-#who .wb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}#who .btn{padding:4px 9px;font-size:12px}#who b{overflow-wrap:anywhere}
+#who .wb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}#who .btn{padding:4px 9px;font-size:12px}#who .me{display:flex;align-items:center;gap:8px}#who b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#who .me .pill{flex:none}
 #login{flex:1;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}#login .card{width:380px;max-width:100%;padding:28px}#login .logo{padding:0 0 4px;font-size:22px;text-align:center}#login label{display:block;font-size:12px;color:var(--mut);margin:14px 0 5px}#login input{width:100%;padding:10px 12px;font-size:14px}#login .btn{width:100%;margin-top:20px;padding:10px}#login .msg{min-height:20px;margin-top:12px;font-size:13px}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}@media(max-width:900px){.cols2{grid-template-columns:1fr}}
 .fh{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0 0 4px;padding-bottom:6px;border-bottom:1px solid var(--line)}
@@ -999,19 +999,19 @@ V.users = async () => {
   const op = async (o, msg) => { await post("/api/users", o); toast(msg); render(); };
   const gsel = cur => `<select data-g style="width:100%">${Object.entries(d.groups).map(([k, t]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${t}${k === "admin" ? " (full access)" : " (read-only pages)"}</option>`).join("")}</select>`;
   setTimeout(() => {
-    $("#us-add").onclick = () => bindGen(formDialog("Add user", field("Username", '<input data-n autocomplete="off" autocapitalize="off" style="width:100%">') + field("Group", gsel("viewer")) + tempField(d.min_password), "Add user", m => { const n = m.querySelector("[data-n]").value.trim().toLowerCase(); return op({ op: "add", name: n, group: m.querySelector("[data-g]").value, password: m.querySelector("[data-pw]").value }, "Added " + n); }));
+    $("#us-add").onclick = () => bindGen(formDialog("Add user", field("Username", '<input data-n autocomplete="off" autocapitalize="off" style="width:100%">') + field("Role", gsel("viewer")) + tempField(d.min_password), "Add user", m => { const n = m.querySelector("[data-n]").value.trim().toLowerCase(); return op({ op: "add", name: n, group: m.querySelector("[data-g]").value, password: m.querySelector("[data-pw]").value }, "Added " + n); }));
     document.querySelectorAll("[data-uop]").forEach(b => b.onclick = () => {
       const n = b.dataset.u, u = d.users.find(x => x.name === n), k = b.dataset.uop;
-      if (k === "group") formDialog("Change group of " + n, field("Group", gsel(u.group)), "Save", m => op({ op: k, name: n, group: m.querySelector("[data-g]").value }, "Saved " + n));
+      if (k === "group") formDialog("Change role of " + n, field("Role", gsel(u.group)), "Save", m => op({ op: k, name: n, group: m.querySelector("[data-g]").value }, "Saved " + n));
       else if (k === "reset") bindGen(formDialog("Reset password of " + n, tempField(d.min_password), "Reset password", m => op({ op: k, name: n, password: m.querySelector("[data-pw]").value }, "Password reset for " + n)));
       else formDialog({ disable: "Disable ", enable: "Enable ", delete: "Delete " }[k] + n + "?", `<p class="mut">${{ disable: "The user is logged out and cannot log in until you enable the account again.", enable: "The user can log in again with the same password.", delete: "The user is logged out and the account is removed. The audit log keeps its entries." }[k]}</p>`, { disable: "Disable", enable: "Enable", delete: "Delete" }[k], () => op({ op: k, name: n }, "Done: " + n));
     });
   }, 0);
   const btn = (k, t, c) => n => `<button class="btn ${c || "g"}" style="padding:3px 10px" data-uop="${k}" data-u="${esc(n)}">${t}</button>`;
-  return usTabs() + `<div class="card" id="us-wrap" data-rc="users"><h3>Users <span class="mut" style="text-transform:none">Admins use everything · Viewers only see status, numbers and the validate / reconcile reports</span></h3>
+  return usTabs() + `<div class="card" id="us-wrap" data-rc="users"><h3>Users <span class="mut" style="text-transform:none">Admin: everything · Viewer: only status, numbers and the validate / reconcile reports</span></h3>
   <div class="toolbar"><input data-filter="#us-wrap" placeholder="🔍 search users…" class="ts"><span class="tr"><button class="btn" id="us-add">+ Add user</button></span></div>
-  <table><tr><th>Username</th><th>Group</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr>${d.users.map(u => `<tr><td><b>${esc(u.name)}</b>${u.name === ME.user ? ' <span class="mut">(you)</span>' : ""}</td><td>${pill(d.groups[u.group], u.group === "admin" ? "err" : "run")}</td><td>${u.disabled ? pill("disabled", "warn") : u.must_change ? pill("temporary password", "") : pill("active", "ok")}</td><td class="mono">${when(u.last_login)}</td><td class="mono">${when(u.created)}</td>
-    <td><span style="display:inline-flex;gap:6px">${btn("group", "Group")(u.name)}${btn("reset", "Reset password")(u.name)}${u.disabled ? btn("enable", "Enable")(u.name) : btn("disable", "Disable")(u.name)}${btn("delete", "Delete", "d")(u.name)}</span></td></tr>`).join("")}</table></div>`;
+  <table><tr><th>Username</th><th>Role</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr>${d.users.map(u => `<tr><td><b>${esc(u.name)}</b>${u.name === ME.user ? ' <span class="mut">(you)</span>' : ""}</td><td>${pill(d.groups[u.group], u.group === "admin" ? "err" : "run")}</td><td>${u.disabled ? pill("disabled", "warn") : u.must_change ? pill("temporary password", "") : pill("active", "ok")}</td><td class="mono">${when(u.last_login)}</td><td class="mono">${when(u.created)}</td>
+    <td><span style="display:inline-flex;gap:6px">${btn("group", "Role")(u.name)}${btn("reset", "Reset password")(u.name)}${u.disabled ? btn("enable", "Enable")(u.name) : btn("disable", "Disable")(u.name)}${btn("delete", "Delete", "d")(u.name)}</span></td></tr>`).join("")}</table></div>`;
 };
 
 /* ---- shell ---- */
@@ -1282,8 +1282,8 @@ function loginPage(change) {
   }
   if (ME.must_change) return loginPage(true);
   if (!isAdmin()) NAV = VIEWER_NAV;
-  $("#who").innerHTML = `<span class="wt"><b>${esc(ME.user)}</b><br><span class="pill ${isAdmin() ? "err" : "run"}">${esc(ME.group)}</span></span><div class="wb">${ME.auth ? '<button class="btn g wt" id="me-pw" title="Change your password">Password</button><button class="btn g" id="me-out" title="Log out">⏻<span class="wt"> Log out</span></button>'
-    : `<button class="btn g wt" id="me-pre" title="Demo only: see the pages of the other group">Preview as ${isAdmin() ? "Viewer" : "Admin"}</button>`}</div>`;
+  $("#who").innerHTML = `<span class="wt"><span class="me"><b title="${esc(ME.user)}">${esc(ME.user)}</b><span class="pill ${isAdmin() ? "err" : "run"}">${esc(ME.group)}</span></span></span><div class="wb">${ME.auth ? '<button class="btn g wt" id="me-pw" title="Change your password">Password</button><button class="btn g" id="me-out" title="Log out">⏻<span class="wt"> Log out</span></button>'
+    : `<button class="btn g wt" id="me-pre" title="Demo only: see the pages of the other role">Preview as ${isAdmin() ? "Viewer" : "Admin"}</button>`}</div>`;
   if ($("#me-out")) $("#me-out").onclick = async () => { try { await post("/api/logout"); } catch (e) { /* the page asks again */ } sessionStorage.removeItem("sweep-msg"); location.hash = ""; location.reload(); };
   if ($("#me-pw")) $("#me-pw").onclick = passwordDialog;
   if ($("#me-pre")) $("#me-pre").onclick = () => { document.cookie = "sweep_demo_role=" + (isAdmin() ? "viewer" : "admin") + "; path=/; samesite=strict"; location.hash = ""; location.reload(); };
@@ -3068,7 +3068,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.29
+    txt = """[+] Framework Version ------- SWEEP v8.30
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -3772,7 +3772,7 @@ def api_post(path, body, who):
 # so a restart logs everybody out. The file is read again whenever it changes, so --add-admin works while the UI runs.
 # =====================================================================================================================
 USERS_FILE = ROOT / "env" / "ui_users.json"
-GROUPS = {"admin": "Admins", "viewer": "Viewers"}
+GROUPS = {"admin": "Admin", "viewer": "Viewer"}          # the role names people see; the user file and the API keep the field name "group"
 HASH_ROUNDS = 600_000
 IDLE_SECONDS, SESSION_SECONDS, SESSIONS_PER_USER = 30 * 60, 12 * 3600, 10
 MAX_FAILS, MAX_FAILS_IP, LOCK_SECONDS = 5, 30, 15 * 60
@@ -3974,7 +3974,7 @@ def users_change(body, who):
     if not _USER_NAME.match(name):
         raise HttpError(400, "username: 2 to 64 of a-z 0-9 . _ @ - (starts with a letter or digit)")
     if op in ("add", "group") and group not in GROUPS:
-        raise HttpError(400, "group: admin or viewer")
+        raise HttpError(400, "role: admin or viewer")
     entry = {}
     if op in ("add", "reset"):
         try:
@@ -4143,7 +4143,7 @@ def _v_overview_tables(q, who):
 def _v_loadtime(q, who):
     p = _pick(q, "layer", "by", "f_track", "f_schema", "f_table", "f_status", "from", "to", "sort", "dir", "page", "size")
     if p.get("by", "table") not in ("table", "schema"):                 # by file would list the S3 paths
-        raise HttpError(403, "not available for Viewers")
+        raise HttpError(403, "not available for the Viewer role")
     if q.get("q"):                                                      # the normal search also looks into paths and messages
         p["f_table"] = q["q"]
     return api_get("/api/loadtime", p, who)
@@ -4179,7 +4179,7 @@ def _v_files(q, who):
 
 def _v_sheet(q, who):
     if not viewer_report(q.get("id", "")):
-        raise HttpError(403, "not available for Viewers")
+        raise HttpError(403, "not available for the Viewer role")
     return api_get("/api/sheet", q, who)
 
 
@@ -4190,7 +4190,7 @@ VIEWER_GET = {"/api/me": lambda q, who: me(who), "/api/overview": _v_overview, "
 def viewer_get(path, q, who):
     fn = VIEWER_GET.get(path)
     if fn is None:
-        raise HttpError(403, "not available for Viewers")
+        raise HttpError(403, "not available for the Viewer role")
     try:
         d = fn(q, who)
     except (KeyError, TypeError) as e:     # the page could not be read (it returned an error instead of its data)
@@ -4453,7 +4453,7 @@ class Handler(BaseHTTPRequestHandler):
                 if method == "GET" and u.path == "/api/files/download" and viewer_report(q.get("id", "")):
                     return self._download(u.path, q)
                 if method != "GET":
-                    raise HttpError(403, "not available for Viewers")
+                    raise HttpError(403, "not available for the Viewer role")
                 return self._json(200, viewer_get(u.path, q, who))
             if method == "GET":
                 if u.path == "/api/reports/download":
@@ -4575,7 +4575,7 @@ def main(argv_=None):
     ap.add_argument("--bg", action="store_true", help="run in the background (keeps running after you log out)")
     ap.add_argument("--stop", action="store_true", help="stop the background UI")
     ap.add_argument("--status", action="store_true", help="is the background UI running?")
-    ap.add_argument("--add-admin", metavar="NAME", help="create an admin (or give an existing user a new password and the admin group); asks for the password")
+    ap.add_argument("--add-admin", metavar="NAME", help="create an admin (or give an existing user a new password and the Admin role); asks for the password")
     ap.add_argument("--cert", metavar="FILE", help="https: certificate (PEM, with the chain)")
     ap.add_argument("--key", metavar="FILE", help="https: private key (PEM), when it is not in the certificate file")
     a = ap.parse_args(argv_)

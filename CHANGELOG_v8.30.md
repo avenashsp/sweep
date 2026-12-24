@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.30] - 2026-12-24
+
+### Changed (web UI)
+- **Users page: "Group" is now "Role"**, and the roles are called **Admin** and **Viewer** (were Admins and Viewers), also in the sidebar and in messages. Existing users keep their role; the user file does not change.
+- **Sidebar:** the role badge is beside the username; a long username is cut off and shown in full on hover.
+
 ## [8.29] - 2026-12-24
 
 ### Added (web UI)

@@ -1,4 +1,4 @@
-"""sweep_ui.py: login, sessions, the Admins / Viewers groups and the user file. Demo data, no database."""
+"""sweep_ui.py: login, sessions, the Admin / Viewer roles and the user file. Demo data, no database."""
 import http.client
 import json
 import os
@@ -332,3 +332,9 @@ def test_only_admins_reset_the_counters(client, boss, monkeypatch):
 
 def test_certificate_page_is_for_admins(client, boss):
     assert client("/api/https")[0] == 403 and boss("/api/https")[1]["on"]
+
+
+def test_roles_are_called_admin_and_viewer(client, boss):
+    assert boss("/api/users")[1]["groups"] == {"admin": "Admin", "viewer": "Viewer"}
+    assert client("/api/me")[1]["group"] == "Viewer" and boss("/api/me")[1]["group"] == "Admin"
+    assert "Viewer role" in json.dumps(client("/api/settings")[1]) and "<th>Role</th>" in ui.APP_JS and "<th>Group</th>" not in ui.APP_JS
