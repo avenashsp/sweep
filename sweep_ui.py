@@ -54,12 +54,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
     from engine.core.sweep_common import (BASE_DIR, CTL_SCHEMA, psql_base_args, psql_env, run_subprocess_checked,
-                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, parse_env_line, resolve_env_file, refresh_db_settings)
-    from engine.pipeline.sweep_layers import load_layers, use_layer, manifest_rows
+                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, ENV_FILE_BASIC, ENV_FILE_ADVANCED, parse_env_line, resolve_env_file, refresh_db_settings,
+                                          set_env_from_file)
+    from engine.pipeline.sweep_layers import LAYERS_FILE, OBJECTS_MODES, LayerError, load_layers, use_layer, manifest_rows
 except ImportError:                      # --demo works even when only this file is present
     BASE_DIR, CTL_SCHEMA = ROOT, "sweep_ctl"
-    load_layers = use_layer = manifest_rows = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = refresh_db_settings = resolve_env_file = parse_env_line = None
-    ENV_REGISTRY = []
+    load_layers = use_layer = manifest_rows = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = refresh_db_settings = resolve_env_file = parse_env_line = set_env_from_file = None
+    ENV_REGISTRY, ENV_FILE_BASIC, ENV_FILE_ADVANCED = [], (), ()
+    LAYERS_FILE, OBJECTS_MODES, LayerError = ROOT / "sweep_layers.json", ("apply", "report"), ValueError
     AUTH_HELP = "engine not found"
 
 
@@ -75,7 +77,7 @@ STYLE_CSS = r'''
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:14px/1.45 Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;min-height:100vh}
 aside{width:220px;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;flex:none;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
-#nav{flex:1;min-height:0;overflow:auto}#brand{flex:none;text-align:center;padding:12px 0 0;line-height:0}#brand .mk,body.mini #brand .lf{display:none}body.mini #brand .mk{display:inline}#login .brand{display:block;margin:0 auto 14px}#who{flex:none;margin:12px 4px 0;padding:10px;font-size:12px}
+#nav{flex:1;min-height:0;overflow:auto}#brand{flex:none;text-align:center;padding:12px 0 0;line-height:0}#brand .mk,body.mini #brand .lf{display:none}body.mini #brand .mk{display:inline}#login .brand{display:block;margin:0 auto 22px}#arr{line-height:1.4;font-size:10.5px;color:var(--mut);margin-top:7px;letter-spacing:.3px;white-space:nowrap}
 .logo{flex:none;font-weight:800;font-size:16px;white-space:nowrap;padding:5px 10px 17px}.logo .d{color:var(--gb)}
 .nav{display:flex;gap:10px;padding:9px 12px;border-radius:8px;color:var(--mut);margin-bottom:2px;cursor:pointer;text-decoration:none}
 .nav:hover{background:var(--hov)}.nav.on{background:var(--hov);color:var(--fg);font-weight:600}.nav i{font-style:normal;width:16px;text-align:center}
@@ -121,7 +123,7 @@ input[type=checkbox][data-flag="--force-truncate"]:checked,input[type=checkbox][
 input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag="--reload"]:checked,input[type=checkbox][data-flag="--fast-bulk"]:checked,input[type=checkbox]#dm-full:checked{background:var(--warn);border-color:var(--warn)}
 label.f:has(input[data-flag="--force-truncate"]:checked),label.f:has(input[data-flag="--allow-ddl"]:checked){color:var(--err)}
 label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--reload"]:checked),label.f:has(input[data-flag="--fast-bulk"]:checked),label.f:has(#dm-full:checked){color:var(--warn)}
-tr.sel td{background:var(--line)}.env-tabs{margin:4px 0 10px}.vpre div{min-height:1em}
+tr.sel td{background:var(--line)}.vpre div{min-height:1em}
 .sgbox{position:fixed;z-index:60;display:none;max-height:340px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}.sgi{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;cursor:pointer}.sgi.on,.sgi:hover{background:var(--line)}.sgi.off{opacity:.5}.sgn,.sgf{padding:6px 10px;color:var(--mut);font-size:12px}.sgf{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.sgf a{cursor:pointer;color:var(--run);white-space:nowrap}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 /* every page: the search bar (.ts) fills the row up to the filters / paging (.tr) on its right; filters that do not fit get their own row and share its full width */
@@ -136,14 +138,17 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 .ck-sum{display:flex;gap:8px;margin-bottom:12px}.ck-g{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px 12px;background:var(--card2)}.ck-h,.ck-g summary{display:flex;gap:8px;align-items:center;margin-bottom:4px;cursor:default}.ck-g summary{cursor:pointer}
 .ck-row{display:grid;grid-template-columns:30px 220px 1fr;gap:6px;align-items:center;padding:3px 0;border-top:1px solid var(--line);font-size:13px}.ck-row.sub{padding-left:28px}.ck-d{color:var(--mut);overflow-wrap:anywhere}
 .ck-run{display:flex;gap:10px;align-items:center;color:var(--mut)}.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--run);border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
-.env-s{margin:16px 0 4px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.6px}.env-info{margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.env-row{display:grid;grid-template-columns:minmax(220px,1fr) 1.2fr 90px;gap:12px;align-items:center;padding:7px 4px;border-top:1px solid var(--line)}.env-row.dirty{background:var(--warnbg);border-radius:6px}
+.env-info{margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
-aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf,body.mini #who .wt{display:none}body.mini #who{padding:6px 4px;text-align:center}body.mini #who .wb{margin:0;justify-content:center}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
+aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf{display:none}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
 #burger{padding:5px 11px;font-size:16px}
-@media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%);transition:transform .15s}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #who .wt,body.mini #brand .lf{display:revert}body.mini #brand .mk{display:none}}
-#who .wb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}#who .btn{padding:4px 9px;font-size:12px}#who .me{display:flex;align-items:center;gap:8px}#who b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#who .me .pill{flex:none}
-#login{flex:1;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}#login .card{width:380px;max-width:100%;padding:28px}#login .logo{padding:0 0 4px;font-size:22px;text-align:center}#login label{display:block;font-size:12px;color:var(--mut);margin:14px 0 5px}#login input{width:100%;padding:10px 12px;font-size:14px}#login .btn{width:100%;margin-top:20px;padding:10px}#login .msg{min-height:20px;margin-top:12px;font-size:13px}
+@media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%);transition:transform .15s}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #brand .lf{display:revert}body.mini #brand .mk{display:none}}
+#me{position:relative;flex:none}#me-b{display:flex;align-items:center;gap:9px;padding:4px 12px 4px 5px;border:1px solid var(--line);border-radius:99px;background:var(--card);cursor:pointer;color:var(--fg);font:600 13px Inter,system-ui,Segoe UI,Arial,sans-serif}#me-n{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#me .av{width:26px;height:26px;border-radius:50%;background:var(--btn);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+#me .mm{display:none;position:absolute;right:0;top:100%;padding-top:8px;width:230px}#me:hover .mm,#me.open .mm,#me:has(.mm :focus-visible) .mm{display:block}#me .mb{background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:6px}#me .mi{display:flex;width:100%;justify-content:space-between;align-items:center;padding:9px 10px;border-radius:7px;font:13px Inter,system-ui,Segoe UI,Arial,sans-serif;background:none;border:0;color:var(--fg);text-align:left;cursor:pointer}#me .mi:not(.ro):hover{background:var(--hov)}#me .ro{border-bottom:1px solid var(--line);border-radius:0;margin-bottom:4px;cursor:default}
+@media(max-width:560px){.tabs{flex-wrap:wrap}#me-n,#hdr>.mut{display:none}#me-b{padding:4px}header{padding:0 12px;gap:8px}}
+.ev{padding:10px 6px;border-bottom:1px solid var(--line)}.ev.dirty{background:var(--warnbg);border-radius:6px}.ev .eh{display:flex;gap:8px;align-items:center;margin-bottom:6px;min-height:22px;flex-wrap:wrap}.ev .eh .btn{margin-left:auto;padding:1px 9px;font-size:12px}.ev .ed{font-size:12px;margin-top:4px}.evv{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-height:33px;overflow-wrap:anywhere}.ev input:not([type=checkbox]),.ev select{width:100%}
+.lpt input:not([type=checkbox]),.lpt select{width:100%;min-width:90px}.lpt td.dirty{background:var(--warnbg)}
+#login{flex:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}#login .card{width:380px;max-width:100%;padding:28px}#login .logo{padding:0 0 4px;font-size:22px;text-align:center}#login label{display:block;font-size:12px;color:var(--mut);margin:14px 0 5px}#login input{width:100%;padding:10px 12px;font-size:14px}#login .btn{width:100%;margin-top:20px;padding:10px}#login .msg{min-height:20px;margin-top:12px;font-size:13px}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}@media(max-width:900px){.cols2{grid-template-columns:1fr}}
 .fh{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0 0 4px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .frow{display:flex;padding:9px 0;border-bottom:1px solid var(--line)}.frow.sw{gap:12px;align-items:flex-start}.frow.sw input{margin-top:2px}.frow.vl{flex-direction:column;gap:5px}.frow.vl input,.frow.vl select{width:100%}
@@ -173,7 +178,7 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .obt{overflow-x:auto;scrollbar-width:thin}.obt div{white-space:nowrap;flex:none;padding:8px 11px}.toolbar .btn{white-space:nowrap}.tr .dr [data-size]{flex:0 0 74px}.tr .dr:has([data-size]){justify-content:flex-end}
 .obf .ts{min-width:150px}.obf .tr>#ob-t{flex:0 1 112px}.obf .tr>select,.obf .tr>.dr,.obf #ob-n{flex:0 0 auto}.obf #ob-s{width:100px}.obf #ob-k{width:84px}.obf #ob-m{width:112px}.obf .tr{flex:0 1 auto}
 @media(min-width:1240px){.obf,.obf .tr{flex-wrap:nowrap}}@media(max-width:800px){.dr{flex-wrap:wrap}.obf .tr{flex:1 1 100%;justify-content:flex-start}.obf .tr>.dr{flex:0 1 auto}}
-.tabs .btn{margin-left:auto;align-self:center;padding:4px 12px;font-size:12px}
+.tabs .btn+.btn{margin-left:0!important}.tabs:has(.btn){flex-wrap:wrap}.tabs .btn{margin-left:auto;align-self:center;padding:4px 12px;font-size:12px}
 .steps{padding-top:8px}.step{position:relative}.cnt{position:absolute;top:-9px;right:-5px;z-index:1;min-width:26px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:700 11px/16px inherit;font-family:inherit;cursor:pointer}
 .cnt:hover,.cnt:focus-visible{border-color:var(--ok);outline:none}.cnt.bad::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:5px;vertical-align:1px}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
@@ -194,9 +199,8 @@ const LAYERS = ["bronze", "silver", "gold_backup", "gold"], LCOL = { bronze: "--
 let ME = { role: "viewer" }, timer = null;
 
 let NAV = [["overview", "◈", "Dashboard"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
-  ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "File Explorer"], ["settings", "⚙", "Settings & Check"]];
+  ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "File Explorer"], ["settings", "⚙", "Settings"]];
 NAV.splice(4, 0, ["loads", "⏱", "Loads & Deltas"], ["data", "▦", "Data Overview"], ["objects", "◫", "Objects Explorer"]);
-NAV.push(["users", "☺", "Users"]);
 /* Viewers: read-only pages. The server decides what they may read (VIEWER_GET); this list only builds their menu. */
 const VIEWER_NAV = [["overview", "◈", "Dashboard"], ["monitor", "≋", "Live Monitor"], ["data", "▦", "Data Overview"], ["objects", "◫", "Objects Explorer"], ["loads", "⏱", "Load Times"], ["models", "⬡", "Data Models"], ["reports", "❐", "Reports"]];
 const isAdmin = () => ME.role === "admin";
@@ -288,7 +292,7 @@ async function rejectsDialog(f) {          // the filters match parts of a name:
 /* ---- refresh icons: one in the top bar (whole page) and one on every card that shows server data (<div class="card" data-rc="key">) ----
    A card is refreshed by its own function in RFN, or else by building the page again off screen and swapping in only that card, so
    forms, open details and typed text elsewhere stay. Pages in RF_FULL have nothing to lose and are simply drawn again. */
-const RFN = {}, RF_FULL = ["overview", "monitor", "files", "reports", "tables", "users"]; let RF = null, RSEQ = 0;
+const RFN = {}, RF_FULL = ["overview", "monitor", "files", "reports", "tables"]; let RF = null, RSEQ = 0;
 const pageKey = () => (location.hash || "#overview").slice(1).split("?")[0];
 const rfTitle = (b, what) => { b.title = `Refresh this ${what} · last updated ${new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" })} IST`; b.setAttribute("aria-label", "Refresh this " + what); };
 const rfStamp = k => { document.querySelectorAll("#view [data-rc]>.rb").forEach(b => { if (!k || b.parentElement.dataset.rc === k) rfTitle(b, "card"); }); const p = $("#rb-page"); if (p && !k) rfTitle(p, "page"); };
@@ -315,7 +319,7 @@ async function refresh(key) {                                 // key = one card;
   const page = pageKey(), t0 = Date.now(), seq = RSEQ; RF = key || "*"; rfBusy();
   try {
     const cards = [...document.querySelectorAll("#view [data-rc]")].map(c => c.dataset.rc), want = key ? [key] : cards;
-    if ((!key && RF_FULL.includes(page)) || !cards.length || (page === "users" && US.tab === "https")) await render();
+    if ((!key && RF_FULL.includes(page)) || !cards.length || (page === "settings" && (ST.tab === "users" || ST.tab === "https"))) await render();
     else {
       const own = want.filter(k => RFN[k]), rest = want.filter(k => !RFN[k]);
       const res = await Promise.allSettled([...new Set(own.map(k => RFN[k]))].map(f => f()));
@@ -428,9 +432,11 @@ function mountViewer(el, o) {
 }
 const JP = { page: 1, size: 20, q: "", hlUntil: 0, only: null };      // only: {label, names} = the runs of one step (click on its counter)
 let JOBS = [];
-const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs", "reports"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" || t === "reports" ? t.toUpperCase() : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}${can("admin") ? '<button class="btn g" id="pl-reset-n" title="Start every ×N counter again, in all tabs and all layers">↺ Reset counters</button>' : ""}</div>`;
+const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs", "reports"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" || t === "reports" ? t.toUpperCase() : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}${can("admin") ? '<button class="btn g" id="pl-reset-n" title="Start every ×N counter again, in all tabs and all layers">↺ Reset counters</button><button class="btn" id="pl-pf" title="Python modules, psql, the database connection, S3 access and the input files">▶ Pre-Flight Check</button><button class="btn" id="pl-lc" title="Every layer: connection, PostgreSQL version, privileges, sweep_ctl, manifests, drift, sequences">▶ Layers Check</button>' : ""}</div>`;
 const plBindTabs = () => {
   document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; JP.only = null; render(); });
+  if ($("#pl-pf")) $("#pl-pf").onclick = () => openCheck("Pre-Flight Check", "Checking the host, database and S3 …", "/api/preflight");
+  if ($("#pl-lc")) $("#pl-lc").onclick = () => openCheck("Layers Check", "Checking the databases of all layers … this can take a few minutes", "/api/layers_check");
   const b = $("#pl-reset-n"); if (b) b.onclick = async () => {
     if (!confirm("Reset all run counters, in all tabs and layers?\n\nJobs, logs and step status are kept.")) return;
     b.disabled = true; try { await post("/api/counters/reset", {}); toast("All run counters were reset"); if (RFN.steps) await RFN.steps(); } catch (e) { toast(e.message, true); } b.disabled = false; };
@@ -1037,7 +1043,7 @@ V.validate = async () => {
   <div class="card" data-rc="xl"><h3>Excel reports</h3>${err(rep)}${Array.isArray(rep) && rep.length ? `<table>${rep.map(r => `<tr><td class="mono">${esc(r.name)}</td><td class="n">${bytes(r.size)}</td><td class="n"><button class="btn" data-dl="/api/reports/download?name=${encodeURIComponent(r.name)}">⬇ Download</button></td></tr>`).join("")}</table>` : '<span class="mut">No reports yet. Run validate or reconcile; the verdict is in the job log and the Excel report.</span>'}</div>`;
 };
 
-/* ---- Settings & Check: graphical pre-flight check + env file editor (read-only until Edit is clicked) ---- */
+/* ---- pre-flight and layers check pop-up; Settings: layer profiles and env file editors (read-only until Edit is clicked), users, certificate ---- */
 const CKI = { ok: "✓", err: "✕", warn: "!", skip: "–", info: "i" };
 const ck = (st, n) => `<span class="ck ${st}" title="${st}">${CKI[st] || "i"}</span>`;
 function drawCheck(r) {
@@ -1052,56 +1058,86 @@ function drawCheck(r) {
         : `<div class="ck-g"><div class="ck-h">${ck(bad ? st : "ok")} <b>${esc(g.title)}</b></div>${rows}</div>`;
     }).join("");
 }
-const EV = { file: "sweep.env", edit: false, d: null, q: "", tab: "basic" };
-function envField(v, ro) {
-  const val = v.value, id = `ev-${v.name}`;
-  if (v.kind === "switch") return `<label class="f"><input type="checkbox" data-env="${v.name}" data-orig="${esc(val)}" ${val === "1" ? "checked" : ""} ${ro ? "disabled" : ""}> <span class="mono">${val === "1" ? "on" : val === "0" ? "off" : "default (" + esc(v.default || "0") + ")"}</span></label>`;
-  if (ro) return v.kind === "secret" ? (v.set ? '<span class="mono mut">•••••••• (set)</span>' : '<span class="mut">not set</span>') : val ? `<span class="mono">${esc(val)}</span>` : `<span class="mut">${v.default ? "default: " + esc(v.default) : "not set"}</span>`;
-  if (v.kind === "secret") return `<input type="password" autocomplete="new-password" data-env="${v.name}" data-orig="" placeholder="${v.set ? "•••••••• (unchanged)" : "not set"}" style="width:100%">`;
-  if (v.kind === "choice") return `<select data-env="${v.name}" data-orig="${esc(val)}"><option value="">(not set${v.default ? " — default " + esc(v.default) : ""})</option>${v.choices.filter(c => c !== "").map(c => `<option ${c === val ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
-  return `<input data-env="${v.name}" data-orig="${esc(val)}" value="${esc(val)}" placeholder="${v.default ? esc(v.default) + " (default)" : v.example ? "e.g. " + esc(v.example) : ""}" style="width:100%" ${v.kind === "int" || v.kind === "float" ? 'inputmode="decimal"' : ""}>`;
+const EV = { file: "sweep.env", edit: false, d: null, q: "" }, ST = { tab: "profiles" }, LP = { d: null, edit: false };
+function envField(v) {
+  const val = v.value, at = `data-env="${v.name}" data-orig="${esc(val)}" aria-label="${v.name}"`;
+  if (v.kind === "switch") return `<label class="f"><input type="checkbox" ${at} ${val === "1" ? "checked" : ""}> <span class="mono">1 = on, 0 = off</span></label>`;
+  if (v.kind === "secret") return `<input type="password" autocomplete="new-password" ${at} placeholder="${v.set ? "•••••••• (unchanged)" : "not set"}">`;
+  if (v.kind === "choice") return `<select ${at}>${(val && v.choices.includes(val) ? v.choices : [val, ...v.choices]).map(c => `<option value="${esc(c)}" ${c === val ? "selected" : ""}>${esc(c || "(not set)")}</option>`).join("")}</select>`;
+  return `<input ${at} value="${esc(val)}" placeholder="${v.default ? esc(v.default) + " (default)" : "not set"}" ${v.kind === "int" || v.kind === "float" ? 'inputmode="decimal"' : ""}>`;
 }
-const envTab = v => v.state === "file" ? "basic" : "extras";
-/* tab and search only hide rows, so unsaved changes of the other tab (or of rows the search hides) are never lost */
+/* the search only hides rows, so unsaved changes of hidden rows are never lost */
 function showEnv() {
-  const box = $("#env-body"), q = EV.q.trim().toLowerCase(), n = { basic: 0, extras: 0 };
-  box.querySelectorAll("[data-row]").forEach(r => { const hit = !q || r.dataset.find.includes(q); if (hit) n[r.dataset.tab]++; r.style.display = hit && r.dataset.tab === EV.tab ? "" : "none"; });
-  box.querySelectorAll("[data-envsec]").forEach(s => { s.style.display = [...s.querySelectorAll("[data-row]")].some(r => r.style.display !== "none") ? "" : "none"; });
-  box.querySelectorAll("[data-envtab]").forEach(t => { t.classList.toggle("on", t.dataset.envtab === EV.tab); t.querySelector("[data-n]").textContent = n[t.dataset.envtab]; });
-  const o = EV.tab === "basic" ? "extras" : "basic";
-  $("#env-none").textContent = n[EV.tab] ? "" : q ? `No variables match here${n[o] ? `; ${n[o]} in ${o.toUpperCase()}` : ""}.` : EV.tab === "basic" ? "Nothing is set in this file: every variable is in EXTRAS and uses its default." : "Every variable is set in this file.";
+  const q = EV.q.trim().toLowerCase(); let n = 0;
+  document.querySelectorAll("#env-body [data-row]").forEach(r => { const hit = !q || r.dataset.find.includes(q); n += hit; r.style.display = hit ? "" : "none"; });
+  $("#env-none").textContent = n ? "" : "No variables match.";
 }
 function drawEnv() {
-  const d = EV.d, box = $("#env-body"), secs = [...new Set(d.vars.map(v => v.section))];
-  const row = v => `<div class="env-row" data-row="${v.name}" data-tab="${envTab(v)}" data-find="${esc((v.name + " " + v.desc + " " + v.section).toLowerCase())}">
-      <div><span class="mono"><b>${esc(v.name)}</b></span> ${v.state === "file" ? "" : v.state === "commented" ? '<span class="pill">commented out</span>' : '<span class="pill">default</span>'}${v.in_force ? ` <span class="pill warn" title="the running UI process / shell has a different value">in force: ${esc(v.in_force)}</span>` : ""}<div class="mut" style="font-size:12px">${esc(v.desc)}</div></div>
-      <div>${envField(v, !EV.edit)}</div><div>${EV.edit && v.state === "file" ? `<button class="btn g" data-unset="${v.name}" title="comment this line out (use the default)">↺ unset</button>` : ""}</div></div>`;
+  const d = EV.d, box = $("#env-body"), noDef = ["PGHOST", "PGDATABASE", "PGUSER"];
+  const row = v => `<div class="ev" data-row="${v.name}" data-find="${esc((v.name + " " + v.desc).toLowerCase())}"><div class="eh"><b class="mono">${v.name}</b>${v.state === "missing" && d.missing.includes(v.name) ? '<span class="pill" title="Not in this file yet: this value applies and is written with the next save">not in the file yet</span>' : ""}${v.in_force ? `<span class="pill warn" title="the running UI process / shell has a different value">in force: ${esc(v.in_force)}</span>` : ""}${EV.edit && v.default && !noDef.includes(v.name) ? `<button class="btn g" data-def="${esc(v.default)}" title="Reset to the default: ${esc(v.default)}">↺ default</button>` : ""}</div>
+    ${EV.edit ? envField(v) : `<div class="mono evv">${v.kind === "secret" ? (v.set ? "••••••••" : '<span class="mut">not set</span>') : v.value ? esc(v.value) : '<span class="mut">not set</span>'}</div>`}<div class="mut ed">${esc(v.desc)}</div></div>`;
+  const col = (k, t) => `<div><h4 class="fh">${t}</h4>${d.vars.filter(v => v.col === k).map(row).join("")}</div>`;
   box.innerHTML = `<div class="env-info">${d.exists ? "" : pill("file does not exist yet — it is created from the sample when you save", "warn") + " "}<span class="mono mut">${esc(d.files.find(f => f.name === d.file).path)}</span>
-    ${EV.edit ? pill("EDITING", "warn") : pill("read-only", "")} <span class="mut">${d.backups} backup(s) kept</span></div>` +
-    `<div class="tabs env-tabs">${[["basic", "Basic", "set in this file"], ["extras", "Extras", "commented out or not set: the default is used"]].map(([k, t, h]) => `<div data-envtab="${k}" title="${h}">${t} <span class="mut" data-n></span><span class="warn" data-chg></span></div>`).join("")}</div>` +
-    secs.map(s => `<div data-envsec><h4 class="env-s">${esc(s)}</h4>${d.vars.filter(v => v.section === s).map(row).join("")}</div>`).join("") + '<p class="mut" id="env-none" style="margin:14px 0 4px"></p>';
-  box.querySelectorAll("[data-envtab]").forEach(t => t.onclick = () => { EV.tab = t.dataset.envtab; showEnv(); });
+    ${EV.edit ? pill("EDITING", "warn") : pill("read-only", "")} <span class="mut">${d.backups} backup(s) kept</span></div>
+    ${d.others.length ? `<p class="mut" style="font-size:12px;margin:0 0 8px">Also set in this file, kept but not shown: <span class="mono">${esc(d.others.join(", "))}</span></p>` : ""}
+    <p class="mut" id="env-none"></p><div class="cols2">${col("basic", "Basic settings")}${col("advanced", "Advanced settings")}</div>`;
   showEnv();
-  if (EV.edit) {
-    const mark = e => { if (e && e.target && e.target.type === "checkbox") e.target.dataset.touched = "1"; document.querySelectorAll("[data-row]").forEach(r => { const i = r.querySelector("[data-env]"); r.classList.toggle("dirty", !!i && envChanged(i) !== undefined); });
-      const n = Object.keys(envChanges()).length; $("#env-save").disabled = !n; $("#env-save").textContent = n ? `Save ${n} change(s)` : "Save";
-      box.querySelectorAll("[data-envtab]").forEach(t => { const k = box.querySelectorAll(`.dirty[data-tab=${t.dataset.envtab}]`).length; t.querySelector("[data-chg]").textContent = k ? ` ● ${k}` : ""; }); };
-    box.oninput = box.onchange = mark;
-    box.querySelectorAll("[data-unset]").forEach(b => b.onclick = () => { const r = b.closest("[data-row]"), i = r.querySelector("[data-env]"); i.dataset.unset = "1"; if (i.type === "checkbox") i.checked = false; else i.value = ""; r.classList.add("dirty"); b.disabled = true; mark(); });
-    mark();
-  }
+  if (!EV.edit) { box.oninput = box.onchange = null; return; }
+  const mark = () => { box.querySelectorAll("[data-row]").forEach(r => { const i = r.querySelector("[data-env]"), b = r.querySelector("[data-def]"); r.classList.toggle("dirty", envChanged(i) !== undefined); if (b) b.disabled = envVal(i) === b.dataset.def; });
+    const n = Object.keys(envChanges()).length, s = $("#env-save"); s.disabled = !n && d.tidy; s.textContent = n ? `Save ${n} change${n > 1 ? "s" : ""}` : d.tidy ? "Save" : "Save (tidy up the file)"; };
+  box.oninput = box.onchange = mark;
+  box.querySelectorAll("[data-def]").forEach(b => b.onclick = () => { const i = b.closest("[data-row]").querySelector("[data-env]"); if (i.type === "checkbox") i.checked = b.dataset.def === "1"; else i.value = b.dataset.def; mark(); });
+  mark();
 }
-function envChanged(i) {
-  if (i.dataset.unset) return null;
-  const v = i.type === "checkbox" ? (i.checked ? "1" : "0") : i.value.trim();
-  if (i.type === "password") return v === "" ? undefined : v;
-  if (i.type === "checkbox" && !i.dataset.touched) return undefined;
-  return v === i.dataset.orig ? undefined : v;
-}
+const envVal = i => i.type === "checkbox" ? (i.checked ? "1" : "0") : i.value.trim();
+const envChanged = i => { const v = envVal(i); return v === (i.type === "checkbox" ? i.dataset.orig || "0" : i.dataset.orig) ? undefined : v; };
 function envChanges() { const c = {}; document.querySelectorAll("#env-body [data-env]").forEach(i => { const v = envChanged(i); if (v !== undefined) c[i.dataset.env] = v; }); return c; }
 async function loadEnv(file) { EV.file = file; EV.edit = false; EV.d = await api("/api/env?file=" + encodeURIComponent(file)); drawEnv(); drawEnvBar(); }
 function drawEnvBar() {
   $("#env-edit").style.display = EV.edit ? "none" : ""; $("#env-save").style.display = $("#env-cancel").style.display = EV.edit ? "" : "none"; $("#env-file").disabled = EV.edit;
+}
+async function saveEnv() {
+  const d = EV.d, ch = envChanges(), names = Object.keys(ch), path = d.files.find(f => f.name === EV.file).path; if (!names.length && d.tidy) return;
+  const add = d.missing.filter(n => !names.includes(n)), also = [];
+  if (d.commented) also.push(`- ${d.commented} commented-out variable(s) and all notes are removed`);
+  if (add.length) also.push(`- ${add.length} missing variable(s) are added with the value shown`);
+  if (d.dropped.length) also.push(`- removed, not used by SWEEP: ${d.dropped.join(", ")}`);
+  if (d.others.length) also.push(`- kept at the bottom: ${d.others.join(", ")}`);
+  if (!confirm(`${names.length ? `Save ${names.length} change(s) to ${path}?\n\n${names.join(", ")}` : `Tidy up ${path}?`}${!d.tidy && also.length ? "\n\nThe file is also brought into its new form:\n" + also.join("\n") : ""}\n\n${d.exists ? "A backup of the file is made first. " : ""}Steps that are already running keep their old values.`)) return;
+  try { const r = await post("/api/env/save", { file: EV.file, mtime: d.mtime, changes: ch }); toast((r.saved.length ? `Saved ${r.saved.length} change(s)` : "File tidied up") + (r.backup ? " · backup " + r.backup : "")); await loadEnv(EV.file); }
+  catch (e) { toast(e.message, true); }
+}
+/* layer profiles: values of sweep_layers.json; layer names, their order, env files and manifests are not editable */
+const LPF = [["database", "Database"], ["allow_ddl", "DDL"], ["lock_timeout", "Lock timeout"], ["statement_timeout", "Statement timeout"], ["objects", "Objects"]];
+const LPH = { lock_timeout: "How long a statement waits for a lock: 0 = no limit, or a number with a unit (30s, 5min)", statement_timeout: "How long one statement may run: 0 = no limit, or a number with a unit (30min, 2h)", allow_ddl: "Whether steps may change tables, keys and indexes without --allow-ddl", objects: "apply = schema-obj creates the views and other objects of the layer; report = it only reports them" };
+function drawLP() {
+  const d = LP.d, E = LP.edit;
+  const cell = (l, f) => { const v = l[f], at = `data-lp="${l.name}" data-f="${f}" aria-label="${l.name} ${f}"`;
+    if (f === "allow_ddl") return E ? `<label class="f"><input type="checkbox" ${at} ${v ? "checked" : ""}> <span>${v ? "allowed" : "refused"}</span></label>` : pill(v ? "allowed" : "refused", v ? "ok" : "err");
+    if (!E) return `<span class="mono">${esc(v)}</span>`;
+    return f === "objects" ? `<select ${at}>${["apply", "report"].map(o => `<option ${o === v ? "selected" : ""}>${o}</option>`).join("")}</select>` : `<input ${at} value="${esc(v)}" autocomplete="off" spellcheck="false">`; };
+  $("#prof-t").innerHTML = `<div class="toolbar"><span class="mono mut">${esc(d.file || "sweep_layers.json")}</span>${E ? pill("EDITING", "warn") : pill("read-only", "")}<span class="tr">${d.error ? "" : E ? '<button class="btn" id="lp-save">Save</button><button class="btn g" id="lp-cancel">Cancel</button>' : '<button class="btn g" id="lp-edit" title="Unlock the fields to change them">✎ Edit</button>'}</span></div>${err(d)}
+    <table class="lpt"><tr><th>Layer</th>${LPF.map(([f, t]) => `<th title="${esc(LPH[f] || "")}">${t}</th>`).join("")}</tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td>${LPF.map(([f]) => `<td>${cell(l, f)}</td>`).join("")}</tr>`).join("")}</table>`;
+  if ($("#lp-edit")) $("#lp-edit").onclick = () => { LP.edit = true; drawLP(); };
+  if (!E) return;
+  const mark = () => { document.querySelectorAll("[data-lp]").forEach(i => { i.closest("td").classList.toggle("dirty", lpVal(i) !== lpOrig(i)); if (i.type === "checkbox") i.nextElementSibling.textContent = i.checked ? "allowed" : "refused"; });
+    const n = lpCount(); $("#lp-save").disabled = !n; $("#lp-save").textContent = n ? `Save ${n} change${n > 1 ? "s" : ""}` : "Save"; };
+  $("#prof-t").oninput = $("#prof-t").onchange = mark; mark();
+  $("#lp-cancel").onclick = () => { if (lpCount() && !confirm("Discard your changes?")) return; LP.edit = false; drawLP(); };
+  $("#lp-save").onclick = saveLP;
+}
+const lpVal = i => i.type === "checkbox" ? i.checked : i.value.trim(), lpOrig = i => LP.d.layers.find(l => l.name === i.dataset.lp)[i.dataset.f];
+function lpChanges() { const c = {}; document.querySelectorAll("[data-lp]").forEach(i => { if (lpVal(i) !== lpOrig(i)) (c[i.dataset.lp] = c[i.dataset.lp] || {})[i.dataset.f] = lpVal(i); }); return c; }
+const lpCount = () => Object.values(lpChanges()).reduce((n, c) => n + Object.keys(c).length, 0);
+async function saveLP() {
+  const ch = lpChanges(), L = LP.d.layers, of = n => L.find(l => l.name === n), list = [], ddl = [], db = [];
+  Object.entries(ch).forEach(([n, c]) => { Object.entries(c).forEach(([f, v]) => { const s = x => f === "allow_ddl" ? (x ? "allowed" : "refused") : x; list.push(`${n} ${LPF.find(x => x[0] === f)[1]}: ${s(of(n)[f])} → ${s(v)}`); });
+    if (c.allow_ddl && (n === "gold" || n === "gold_backup")) ddl.push(n);
+    if (c.database && of(n).env_database && of(n).env_database.toLowerCase() !== c.database.toLowerCase()) db.push(`${n}: the env file still says PGDATABASE=${of(n).env_database}. SWEEP refuses to run this layer until both names match.`); });
+  if (!confirm(`Save to ${LP.d.file}?\n\n${list.join("\n")}${db.length ? "\n\n⚠ " + db.join("\n⚠ ") : ""}\n\nA backup is made first. Steps that are already running keep their old values.\nThe file is tracked in git: a git pull that also changes it will stop with an error.`)) return;
+  if (ddl.length && !confirm(`Allow DDL on ${ddl.join(" and ")}?\n\nSteps can then change tables, keys and indexes there without --allow-ddl.`)) return;
+  try { const r = await post("/api/layers/save", { mtime: LP.d.mtime, changes: ch, ddl_ok: ddl.length > 0 }); toast(`Saved ${r.saved.length} change(s)` + (r.backup ? " · backup " + r.backup : "")); LP.d = await api("/api/settings"); LP.edit = false; if ($("#prof-t")) drawLP(); }
+  catch (e) { toast(e.message, true); }
 }
 function openCheck(title, busy, url) {
   const m = document.createElement("div"); m.className = "modal";
@@ -1113,34 +1149,37 @@ function openCheck(title, busy, url) {
     try { body.innerHTML = drawCheck(await post(url)); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } re.disabled = false; };
   re.onclick = run; run();
 }
+const STABS = [["profiles", "Layer profiles"], ["env", "Environment"], ["users", "Users"], ["https", "Security"]];
 V.settings = async () => {
-  const prof = d => `${err(d)}<table><tr><th>Layer</th><th>DB</th><th>DDL</th><th>Lock</th><th>Stmt timeout</th></tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${esc(l.database)}</td><td>${pill(l.allow_ddl ? "allowed" : "refused", l.allow_ddl ? "ok" : "err")}</td><td class="mono">${esc(l.lock_timeout)}</td><td class="mono">${esc(l.statement_timeout)}</td></tr>`).join("")}</table>`;
-  const d = await api("/api/settings"), ef = await api("/api/env?file=" + encodeURIComponent(EV.file)).catch(e => ({ error: e.message }));
+  const tab = ST.tab, pane = await { profiles: profilesTab, env: environmentTab, users: usersTab, https: httpsTab }[tab]();
+  after(() => document.querySelectorAll("[data-sttab]").forEach(e => e.onclick = () => {
+    if (e.dataset.sttab === tab) return;
+    if (((tab === "env" && EV.edit && Object.keys(envChanges()).length) || (tab === "profiles" && LP.edit && lpCount())) && !confirm("Discard your changes?")) return;
+    ST.tab = e.dataset.sttab; render(); }));
+  return `<div class="tabs">${STABS.map(([k, t]) => `<div class="${k === tab ? "on" : ""}" data-sttab="${k}">${t}</div>`).join("")}</div>` + pane;
+};
+const editing = what => new Error(`the ${what} being edited (Save or Cancel first). Nothing you typed was changed.`);
+async function profilesTab() {
+  const d = await api("/api/settings");
+  after(() => { LP.d = d; LP.edit = false; drawLP(); RFN.prof = async () => { if (LP.edit) throw editing("layer profiles are"); LP.d = await api("/api/settings"); drawLP(); }; });
+  return '<div class="card" data-rc="prof"><h3>Layer profiles</h3><div id="prof-t"></div></div>';
+}
+async function environmentTab() {
+  const ef = await api("/api/env?file=" + encodeURIComponent(EV.file)).catch(e => ({ error: e.message }));
   after(() => {
-    $("#pf").onclick = () => openCheck("Pre-flight check", "Checking the host, database and S3 …", "/api/preflight");
-    $("#lc").onclick = () => openCheck("Layers check", "Checking the databases of all layers … this can take a few minutes", "/api/layers_check");
-    RFN.prof = async () => { const n = await api("/api/settings"); if ($("#prof-t")) $("#prof-t").innerHTML = prof(n); };
     if (ef.error) return;
-    RFN.env = async () => { if (EV.edit) throw new Error("the environment file is being edited (Save or Cancel first). Nothing you typed was changed."); await loadEnv(EV.file); };
+    RFN.env = async () => { if (EV.edit) throw editing("environment file is"); await loadEnv(EV.file); };
     EV.d = ef; EV.edit = false; drawEnv(); drawEnvBar();
     $("#env-file").onchange = e => loadEnv(e.target.value).catch(x => toast(x.message, true));
     $("#env-q").oninput = e => { EV.q = e.target.value; showEnv(); };
     $("#env-edit").onclick = () => { EV.edit = true; drawEnv(); drawEnvBar(); };
     $("#env-cancel").onclick = () => { if (Object.keys(envChanges()).length && !confirm("Discard your changes?")) return; EV.edit = false; drawEnv(); drawEnvBar(); };
-    $("#env-save").onclick = async () => {
-      const ch = envChanges(), names = Object.keys(ch); if (!names.length) return;
-      if (!confirm(`Save ${names.length} change(s) to ${EV.d.files.find(f => f.name === EV.file).path}?\n\n${names.join(", ")}\n\nA backup of the file is made first. Jobs that are already running keep their old values.`)) return;
-      try { const r = await post("/api/env/save", { file: EV.file, mtime: EV.d.mtime, changes: ch }); toast("Saved " + r.saved.length + " change(s)" + (r.backup ? " · backup " + r.backup : "")); await loadEnv(EV.file); }
-      catch (e) { toast(e.message, true); }
-    };
+    $("#env-save").onclick = saveEnv;
   });
-  return `<div class="card" data-rc="prof"><h3>Layer profiles <span class="mut" style="text-transform:none">sweep_layers.json · no secrets</span></h3><div id="prof-t">${prof(d)}</div>
-    <div class="acts" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="pf" title="Python modules, psql, the database connection, S3 access and the input files">▶ Run Check</button><button class="btn" id="lc" title="Every layer: connection, PostgreSQL version, privileges, sweep_ctl, manifests, drift, sequences">▶ Layers Check</button></div></div>
-  <div class="card" data-rc="env"><h3>Environment file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" class="ts"><span class="tr"><span class="mut">File</span><select id="env-file">${ef.files.map(f => `<option value="${f.name}" ${f.name === EV.file ? "selected" : ""}>${esc(f.name)}${f.exists ? "" : " (not created yet)"}</option>`).join("")}</select>
+  return `<div class="card" data-rc="env"><h3>Environment file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" class="ts"><span class="tr"><span class="mut">File</span><select id="env-file">${ef.files.map(f => `<option value="${f.name}" ${f.name === EV.file ? "selected" : ""}>${esc(f.name)}${f.exists ? "" : " (not created yet)"}</option>`).join("")}</select>
     <button class="btn g" id="env-edit" title="Unlock the fields to change them">✎ Edit</button><button class="btn" id="env-save" style="display:none">Save</button><button class="btn g" id="env-cancel" style="display:none">Cancel</button></span></div>
     <p class="mut" style="font-size:12px;margin:0 0 10px">Read-only until you click Edit. Pick the file first. Saving makes a timestamped backup, never shows passwords, and applies to jobs started afterwards.</p><div id="env-body"></div>`}</div>`;
-};
-
+}
 
 /* ---- Users (admins) ---- */
 function formDialog(title, body, word, run) {
@@ -1157,9 +1196,6 @@ const tempField = min => field(`Temporary password (at least ${min} characters; 
 function bindGen(m) { const g = () => { const A = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = crypto.getRandomValues(new Uint32Array(16)); m.querySelector("[data-pw]").value = [...b].map((x, i) => (i && i % 4 === 0 ? "-" : "") + A[x % A.length]).join(""); }; m.querySelector("[data-gen]").onclick = g; g(); }
 const passwordDialog = () => formDialog("Change password", field("Current password", '<input type="password" data-old autocomplete="current-password" style="width:100%">') + field(`New password (at least ${ME.min_password} characters)`, '<input type="password" data-new autocomplete="new-password" style="width:100%">') + field("Repeat the new password", '<input type="password" data-rep autocomplete="new-password" style="width:100%">'), "Change password", async m => {
   const v = k => m.querySelector(`[data-${k}]`).value; if (v("new") !== v("rep")) throw new Error("The new passwords are not the same."); await post("/api/password", { old: v("old"), new: v("new") }); toast("Password changed"); });
-let US = { tab: "users" };
-const usTabs = () => { setTimeout(() => document.querySelectorAll("[data-ustab]").forEach(e => e.onclick = () => { US.tab = e.dataset.ustab; render(); }), 0);
-  return `<div class="tabs">${[["users", "Users"], ["https", "HTTPS cert &amp; keys"]].map(([k, t]) => `<div class="${k === US.tab ? "on" : ""}" data-ustab="${k}">${t}</div>`).join("")}</div>`; };
 const ME_CERT = { warn: 30, red: 7 };      // the same limits as CERT_WARN_DAYS / CERT_RED_DAYS
 const certState = n => n === null || n === undefined ? "" : n < ME_CERT.red ? "err" : n < ME_CERT.warn ? "warn" : "ok";
 const certLeft = n => n < 0 ? "expired" : n === 0 ? "expires within 24 hours" : `${fmt(n)} day${n === 1 ? "" : "s"} left`;
@@ -1185,8 +1221,7 @@ async function httpsTab() {
       ${row("Readable only by its owner", d.mode ? (d.key_private ? pill("yes", "ok") : pill("no", "err")) + ` <span class="mut mono">${esc(d.mode)}</span>` : "—")}${row("File", `<span class="mono">${esc(d.key)}</span>`)}</table>
       ${d.mode && !d.key_private ? `<p class="err" style="margin-top:12px">Other users of the server can open the key. Run:</p>${cmd("chmod 600 " + d.key)}` : ""}<p class="mut" style="font-size:12px;margin-top:12px">The content of the key is never shown here: whoever has it can pretend to be this site.</p></div></div>`;
 }
-V.users = async () => {
-  if (US.tab === "https") { const pane = await httpsTab(); return usTabs() + pane; }      // the tabs are bound only once the pane is ready
+async function usersTab() {
   const d = await api("/api/users"), when = t => t ? new Date((t + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16) : "never";
   const op = async (o, msg) => { await post("/api/users", o); toast(msg); render(); };
   const gsel = cur => `<select data-g style="width:100%">${Object.entries(d.groups).map(([k, t]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${t}${k === "admin" ? " (full access)" : " (read-only pages)"}</option>`).join("")}</select>`;
@@ -1200,11 +1235,11 @@ V.users = async () => {
     });
   });
   const btn = (k, t, c) => n => `<button class="btn ${c || "g"}" style="padding:3px 10px" data-uop="${k}" data-u="${esc(n)}">${t}</button>`;
-  return usTabs() + `<div class="card" id="us-wrap" data-rc="users"><h3>Users <span class="mut" style="text-transform:none">Admin: everything · Viewer: only status, numbers and the validate / reconcile reports</span></h3>
+  return `<div class="card" id="us-wrap" data-rc="users"><h3>Users <span class="mut" style="text-transform:none">Admin: everything · Viewer: only status, numbers and the validate / reconcile reports</span></h3>
   <div class="toolbar"><input data-filter="#us-wrap" placeholder="🔍 search users…" class="ts"><span class="tr"><button class="btn" id="us-add">+ Add user</button></span></div>
   <table><tr><th>Username</th><th>Role</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr>${d.users.map(u => `<tr><td><b>${esc(u.name)}</b>${u.name === ME.user ? ' <span class="mut">(you)</span>' : ""}</td><td>${pill(d.groups[u.group], u.group === "admin" ? "err" : "run")}</td><td>${u.disabled ? pill("disabled", "warn") : u.must_change ? pill("temporary password", "") : pill("active", "ok")}</td><td class="mono">${when(u.last_login)}</td><td class="mono">${when(u.created)}</td>
     <td><span style="display:inline-flex;gap:6px">${btn("group", "Role")(u.name)}${btn("reset", "Reset password")(u.name)}${u.disabled ? btn("enable", "Enable")(u.name) : btn("disable", "Disable")(u.name)}${btn("delete", "Delete", "d")(u.name)}</span></td></tr>`).join("")}</table></div>`;
-};
+}
 
 /* ---- shell ---- */
 /* ---- generic filterable, sortable, paged table (search, filters, date range, page size, CSV export) ---- */
@@ -1496,6 +1531,7 @@ async function render(quiet) {
   if (timer) { clearInterval(timer); timer = null; }
   vClear(); RSEQ++; Object.keys(RFN).forEach(k => delete RFN[k]);
   if ((location.hash || "").slice(1).split("?")[0] === "logs") { location.hash = "#pipeline"; return; }
+  if (location.hash === "#users" && isAdmin()) { ST.tab = "users"; location.replace("#settings"); return; }      // old address of the Users page
   const key = (location.hash || "#overview").slice(1).split("?")[0], nav = NAV.find(n => n[0] === key) || NAV[0];
   $("#nav").innerHTML = NAV.map(([k, ic, n]) => `<a class="nav ${k === nav[0] ? "on" : ""}" href="#${k}" title="${n}"><i>${ic}</i><span class="nl">${n}</span></a>`).join("");
   $("#title").textContent = nav[2];
@@ -1511,10 +1547,15 @@ async function render(quiet) {
   view.querySelectorAll("[data-stop]").forEach(b => { if (!b.onclick) b.onclick = async () => { if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); render(); } catch (e) { toast(e.message, true); } }; });
   applyFilters(); wire(); rfAdd(); rfStamp();
 }
-function applyTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem("sweep-theme", t); }
+function applyTheme(t) { document.documentElement.dataset.theme = t; $("#theme").checked = t === "dark"; localStorage.setItem("sweep-theme", t); }
 applyTheme(localStorage.getItem("sweep-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
 $("#rb-page").onclick = () => refresh();
-$("#theme").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+$("#theme").onchange = e => applyTheme(e.target.checked ? "dark" : "light");
+/* user menu: opens on hover, on click / touch and with the keyboard; Esc or a click elsewhere closes it */
+const meOpen = on => { $("#me").classList.toggle("open", on); $("#me-b").setAttribute("aria-expanded", on); };
+$("#me-b").onclick = () => meOpen(!$("#me").classList.contains("open"));
+document.addEventListener("click", e => { if ($("#me") && !$("#me").contains(e.target)) meOpen(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#me") && $("#me").classList.contains("open")) { meOpen(false); $("#me-b").focus(); } });
 window.addEventListener("hashchange", () => { document.body.classList.remove("navopen"); render(); });
 if (localStorage.getItem("sweep-mini") === "1") document.body.classList.add("mini");
 $("#burger").onclick = () => { if (matchMedia("(max-width:800px)").matches) document.body.classList.toggle("navopen"); else localStorage.setItem("sweep-mini", document.body.classList.toggle("mini") ? "1" : "0"); };
@@ -1522,7 +1563,7 @@ $("#burger").onclick = () => { if (matchMedia("(max-width:800px)").matches) docu
 function loginPage(change) {
   const msg = sessionStorage.getItem("sweep-msg") || ""; sessionStorage.removeItem("sweep-msg");
   const inp = (id, label, type, ac) => `<label for="${id}">${label}</label><input id="${id}" type="${type}" autocomplete="${ac}" ${type === "text" ? 'autocapitalize="off" spellcheck="false"' : ""}>`;
-  document.body.innerHTML = `<div id="login"><form class="card"><img class="brand" src="/static/logo.png" alt="Capgemini" width="160"><div class="logo">DCC <span class="d">|</span> FDICSWEEP</div><p class="mut" style="text-align:center">${change ? "Choose a new password to continue" : "Log in to continue"}</p>
+  document.body.innerHTML = `<div id="login"><img class="brand" src="/static/logo.png" alt="Capgemini" width="160"><form class="card"><div class="logo">DCC <span class="d">|</span> FDICSWEEP</div><p class="mut" style="text-align:center">${change ? "Choose a new password to continue" : "Log in to continue"}</p>
     ${change ? inp("lg-o", "Temporary password", "password", "current-password") + inp("lg-n", `New password (at least ${ME.min_password} characters)`, "password", "new-password") + inp("lg-r", "Repeat the new password", "password", "new-password") : inp("lg-u", "Username", "text", "username") + inp("lg-p", "Password", "password", "current-password")}
     <button class="btn" id="lg-go">${change ? "Save password" : "Log in"}</button><div class="msg err" id="lg-m" role="alert">${esc(msg)}</div>
     ${location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname) ? "" : '<p class="mut" style="font-size:12px;margin-top:6px">⚠ This connection is not encrypted (http).</p>'}</form></div>`;
@@ -1544,14 +1585,16 @@ function loginPage(change) {
   }
   if (ME.must_change) return loginPage(true);
   if (!isAdmin()) NAV = VIEWER_NAV;
-  $("#who").innerHTML = `<span class="wt"><span class="me"><b title="${esc(ME.user)}">${esc(ME.user)}</b><span class="pill ${isAdmin() ? "err" : "run"}">${esc(ME.group)}</span></span></span><div class="wb">${ME.auth ? '<button class="btn g wt" id="me-pw" title="Change your password">Password</button><button class="btn g" id="me-out" title="Log out">⏻<span class="wt"> Log out</span></button>'
-    : `<button class="btn g wt" id="me-pre" title="Demo only: see the pages of the other role">Preview as ${isAdmin() ? "Viewer" : "Admin"}</button>`}</div>`;
+  $("#me-n").textContent = ME.user; $("#me-b").title = ME.user; $("#me").hidden = false;
+  $("#me-r").innerHTML = pill(ME.group, isAdmin() ? "err" : "run");
+  $("#me-x").innerHTML = ME.auth ? '<button class="mi" id="me-pw">Change password</button><button class="mi" id="me-out">Log out<span>⏻</span></button>'
+    : `<button class="mi" id="me-pre" title="Demo only: see the pages of the other role">Preview as ${isAdmin() ? "Viewer" : "Admin"}</button>`;
   if ($("#me-out")) $("#me-out").onclick = async () => { try { await post("/api/logout"); } catch (e) { /* the page asks again */ } sessionStorage.removeItem("sweep-msg"); location.hash = ""; location.reload(); };
-  if ($("#me-pw")) $("#me-pw").onclick = passwordDialog;
+  if ($("#me-pw")) $("#me-pw").onclick = () => { meOpen(false); passwordDialog(); };
   if ($("#me-pre")) $("#me-pre").onclick = () => { document.cookie = "sweep_demo_role=" + (isAdmin() ? "viewer" : "admin") + "; path=/; samesite=strict"; location.hash = ""; location.reload(); };
   const cd = ME.cert_days;
-  $("#hdr").innerHTML = (isAdmin() && typeof cd === "number" && cd < ME_CERT.warn ? `<a id="cert-note" class="pill ${certState(cd)}" href="#users" style="text-decoration:none;margin-right:6px">⚠ HTTPS certificate: ${certLeft(cd)}</a>` : "") + (ME.demo ? pill("DEMO DATA", "warn") + " " : "") + '<span class="mut" style="font-size:12px">Times in IST</span>';
-  if ($("#cert-note")) $("#cert-note").onclick = () => { US.tab = "https"; if (location.hash === "#users") render(); };
+  $("#hdr").innerHTML = (isAdmin() && typeof cd === "number" && cd < ME_CERT.warn ? `<a id="cert-note" class="pill ${certState(cd)}" href="#settings" style="text-decoration:none;margin-right:6px">⚠ HTTPS certificate: ${certLeft(cd)}</a>` : "") + (ME.demo ? pill("DEMO DATA", "warn") + " " : "") + '<span class="mut" style="font-size:12px">Times in IST</span>';
+  if ($("#cert-note")) $("#cert-note").onclick = () => { ST.tab = "https"; if (location.hash === "#settings") render(); };
   if (ME.auth) setInterval(() => { api("/api/me").catch(() => { /* 401 reloads the page: login */ }); }, 60000);
   render();
 })();
@@ -1561,11 +1604,11 @@ INDEX_HTML = """<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DCC | FDICSWEEP</title><link rel="stylesheet" href="/static/style.css"></head>
 <body><aside><div class="logo">DCC<span class="lf"> <span class="d">|</span> FDICSWEEP</span></div><nav id="nav"></nav>
-<div id="brand"><img class="lf" src="/static/logo.png" alt="Capgemini" width="110"><img class="mk" src="/static/mark.png" alt="Capgemini" width="26"></div>
-<div class="card" id="who">…</div></aside>
+<div id="brand"><img class="lf" src="/static/logo.png" alt="Capgemini" width="110"><img class="mk" src="/static/mark.png" alt="Capgemini" width="26"><div class="lf" id="arr">All Rights Reserved</div></div></aside>
 <main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
 <button class="rb" id="rb-page" title="Refresh this page" aria-label="Refresh this page"><span>↻</span></button>
-<button class="btn g" id="theme" title="Toggle dark / light">☾ / ☀</button></header>
+<div id="me" hidden><button id="me-b" aria-haspopup="true" aria-expanded="false"><span class="av"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.3 2.7-5 6-5s6 1.7 6 5z"/></svg></span><span id="me-n"></span></button>
+<div class="mm"><div class="mb"><div class="mi ro"><span class="mut">Role</span><span id="me-r"></span></div><label class="mi">Dark mode<input type="checkbox" id="theme"></label><div id="me-x"></div></div></div></div></header>
 <div class="content" id="view">Loading…</div></main>
 <script src="/static/app.js"></script></body></html>
 """
@@ -3417,11 +3460,96 @@ def report_path(name):
 # ---------------------------------------------------------------- settings
 def settings():
     prof = [{"name": ly.name, "database": ly.database, "allow_ddl": ly.allow_ddl, "lock_timeout": ly.lock_timeout,
-             "statement_timeout": ly.statement_timeout, "upstream": ly.upstream} for ly in _layers()]
-    import os
-    env = {k: ("••••••••" if re.search(r"PASS|SECRET|TOKEN|KEY", k) else os.environ.get(k, "")) for k in
-           ("PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "SWEEP_STAGING", "SWEEP_STAGING_MIN_MB", "SWEEP_AGILE_MODE") if os.environ.get(k)}
-    return {"layers": prof, "env": env}
+             "statement_timeout": ly.statement_timeout, "objects": ly.objects, "upstream": ly.upstream, "env_database": _env_database(ly)} for ly in _layers()]
+    return {"layers": prof, "file": LAYERS_FILE.name, "mtime": str(LAYERS_FILE.stat().st_mtime_ns)}
+
+
+def _env_database(ly):
+    """PGDATABASE of the layer's env file ('' when it has none): it has to be the database of the layer, or the layer guard refuses every run."""
+    try:
+        return env_parse(ly.env_path.read_text(encoding="utf-8").splitlines()).get("PGDATABASE", {}).get("value", "")
+    except OSError:
+        return ""
+
+
+# ---- layer profiles editor: only these fields of sweep_layers.json can be changed; name, order, env file and manifest stay as they are
+LAYERS_LOCK = threading.Lock()
+
+
+def _layer_value(layer, field, v):
+    if field == "database" and isinstance(v, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$-]{0,62}", v):
+        return v
+    if field in ("lock_timeout", "statement_timeout") and isinstance(v, str) and re.fullmatch(r"0|[1-9]\d{0,8}(us|ms|s|min|h|d)", v):
+        return v
+    if field == "allow_ddl" and isinstance(v, bool):
+        return v
+    if field == "objects" and v in OBJECTS_MODES:
+        return v
+    hint = {"database": "a database name (letters, digits, _ $ -)", "lock_timeout": "0 or a number with a unit, e.g. 30s, 5min", "statement_timeout": "0 or a number with a unit, e.g. 30s, 5min",
+            "allow_ddl": "on or off", "objects": " or ".join(OBJECTS_MODES)}
+    if field not in hint:
+        raise ValueError(f"{field}: this value cannot be changed here")
+    raise ValueError(f"{layer}: {field.replace('_', ' ')} must be {hint[field]}")
+
+
+def layers_save(body, who):
+    """Changes values of sweep_layers.json: {"mtime", "changes": {layer: {field: value}}, "ddl_ok"}. Backup first; the result must load, or nothing is written."""
+    changes = body.get("changes")
+    if not isinstance(changes, dict) or not changes or not all(isinstance(c, dict) and c for c in changes.values()):
+        raise ValueError("nothing to save")
+    demo = STATE["demo"]
+    with LAYERS_LOCK:
+        if demo:
+            cur, token = demo_settings()["layers"], str(STATE.get("demo_layers_mtime", 1))
+        else:
+            token = str(LAYERS_FILE.stat().st_mtime_ns)
+            doc = json.loads(LAYERS_FILE.read_text(encoding="utf-8"))
+            cur = doc["layers"]
+        if str(body.get("mtime")) != token:
+            raise PermissionError("the file changed since you opened it; reload and try again")
+        by = {ly["name"]: ly for ly in cur}
+        for name, fields in changes.items():
+            if name not in by:
+                raise ValueError(f"unknown layer {name!r}")
+            for f, v in fields.items():
+                v = _layer_value(name, f, v)
+                if f == "allow_ddl" and v and not by[name].get("allow_ddl", True) and name in ("gold_backup", "gold") and body.get("ddl_ok") is not True:
+                    raise PermissionError(f"allowing DDL on {name} has to be confirmed")
+                by[name][f] = v
+        dbs = [str(ly["database"]).lower() for ly in cur]
+        if len(set(dbs)) != len(dbs):
+            raise ValueError("every layer needs its own database")
+        backup = None
+        if demo:
+            STATE["demo_layers"], STATE["demo_layers_mtime"] = cur, int(token) + 1
+        else:
+            tmp = LAYERS_FILE.with_name(f".{LAYERS_FILE.name}.tmp{os.getpid()}")
+            try:
+                tmp.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                shutil.copymode(LAYERS_FILE, tmp)
+                load_layers(tmp)
+                backup = _new_backup(LAYERS_FILE)
+                os.replace(tmp, LAYERS_FILE)
+            except LayerError as e:
+                raise ValueError(str(e)) from None
+            finally:
+                tmp.unlink(missing_ok=True)
+    changed = sorted(f"{n}.{f}" for n, c in changes.items() for f in c)
+    audit(who, "layers_edit", file=LAYERS_FILE.name, names=changed, backup=backup)
+    return {"saved": changed, "backup": backup}
+
+
+def _new_backup(p):
+    """Copies p to <name>.bak.<time> and keeps the newest ENV_BACKUPS_KEEP; returns the name of the copy."""
+    stamp, n_ = f"{p.name}.bak.{datetime.now():%Y%m%d_%H%M%S}", 0
+    b = p.with_name(stamp)
+    while b.exists():
+        n_ += 1
+        b = p.with_name(f"{stamp}_{n_}")
+    shutil.copy2(p, b)
+    for o in sorted(p.parent.glob(p.name + ".bak.*"))[:-ENV_BACKUPS_KEEP]:
+        o.unlink()
+    return b.name
 
 
 # ---------------------------------------------------------------- read-only paged queries: load logs, load time, deltas, control tables
@@ -4090,7 +4218,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.31
+    txt = """[+] Framework Version ------- SWEEP v8.32
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -4124,31 +4252,30 @@ def demo_check():
 
 
 # ---------------------------------------------------------------- env file editor (Settings page)
-ENV_SWITCHES = {"SWEEP_FAST_BULK", "SWEEP_PLAIN_INSERT", "VSAM_S3_ASSUME_DEFAULTS", "SWEEP_ALLOW_NO_PASSWORD"}
+ENV_SWITCHES = {"SWEEP_FAST_BULK", "SWEEP_PLAIN_INSERT"}
+ENV_DROPPED = {"VSAM_CHUNK_ROWS", "VSAM_ENABLE_FINTEC"}          # were in the old sample files, never read by the code: a save removes them
 ENV_CHOICES = {"SWEEP_TRIGGER_MODE": ["auto", "replica", "disable"], "SWEEP_STAGING": ["auto", "cluster", "temp"], "SWEEP_PROMOTE_TRANSPORT": ["auto", "stream", "program"],
                "SWEEP_AGILE_MODE": ["cpy", "infer"], "VSAM_TBL_COL": ["headers", "copybook"], "VSAM_COMMON_SCHEMA_CASE": ["lower", "upper"],
-               "SWEEP_LAYER": list(LAYERS), "PGSSLMODE": ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]}
+               "PGSSLMODE": ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]}
 _ENV_CORE = [("Database connection", "PGHOST", "localhost", "Aurora / PostgreSQL host name"), ("Database connection", "PGPORT", "5432", "Database port"),
              ("Database connection", "PGDATABASE", "sweep", "Database to connect to (the layer profiles set it per layer)"), ("Database connection", "PGUSER", "postgres", "Database user"),
              ("Database connection", "PGPASSWORD", "", "Database password (never shown; leave empty to keep it)"), ("Database connection", "PGSSLMODE", "prefer", "SSL mode of the connection"),
              ("AWS & S3", "AWS_DEFAULT_REGION", "", "AWS region used by the AWS CLI"), ("AWS & S3", "AWS_REGION", "", "AWS region used by boto3"),
              ("AWS & S3", "ORACLE_S3_BUCKET", "", "S3 location of the Oracle files, e.g. s3://bucket/oracle/"), ("AWS & S3", "VSAM_S3_BUCKET", "", "S3 location of the VSAM files, e.g. s3://bucket/vsam/")]
-_ENV_DENY = re.compile(r"^(LD_|DYLD_|PYTHON|PATH$|HOME$|SHELL$|BASH_|IFS$|PS[0-9]$)")
-_ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+_ENV_NOFILL = {r[1] for r in _ENV_CORE}          # connection, region and buckets: never written with a guessed value
 ENV_BACKUPS_KEEP = 30
 ENV_LOCK = threading.Lock()
 
 
 def env_catalog():
-    cat = {}
-    for sec, name, default, desc in _ENV_CORE + [(s, n, d, t) for s, n, d, t in ENV_REGISTRY]:
-        if name in cat:
-            continue
-        secret = any(w in name.upper() for w in ("PASSWORD", "SECRET", "TOKEN", "CREDENTIAL"))
-        kind = "secret" if secret else "switch" if name in ENV_SWITCHES else "choice" if name in ENV_CHOICES else "int" if re.fullmatch(r"\d+", default or "x") else "float" if re.fullmatch(r"\d+\.\d+", default or "x") else "text"
-        if name in ("PGHOST", "PGDATABASE", "PGUSER"):
-            kind = "text"
-        cat[name] = {"name": name, "section": sec, "default": default, "desc": desc, "kind": kind, "choices": ENV_CHOICES.get(name)}
+    """The variables of an env file in file order, with their column (basic | advanced), default, description and kind."""
+    known, cat = {r[1]: r for r in _ENV_CORE + list(ENV_REGISTRY)}, {}
+    for col, names in (("basic", ENV_FILE_BASIC), ("advanced", ENV_FILE_ADVANCED)):
+        for name in names:
+            _, _, default, desc = known[name]
+            kind = ("secret" if "PASSWORD" in name else "switch" if name in ENV_SWITCHES else "choice" if name in ENV_CHOICES else
+                    "int" if re.fullmatch(r"\d+", default) else "float" if re.fullmatch(r"\d+\.\d+", default) else "text")
+            cat[name] = {"name": name, "col": col, "default": default, "desc": desc, "kind": kind, "choices": ENV_CHOICES.get(name)}
     return cat
 
 
@@ -4186,47 +4313,77 @@ def _env_read(name):
     return (sample.read_text(encoding="utf-8").splitlines() if sample.exists() else []), "0", False
 
 
-_ACTIVE = lambda n: re.compile(r"^\s*(?:export\s+)?" + re.escape(n) + r"\s*=")                    # noqa: E731
-_COMMENTED = lambda n: re.compile(r"^\s*#\s*(?:export\s+)?" + re.escape(n) + r"\s*=")             # noqa: E731
-
-
 def env_parse(lines):
-    """{name: {'value': str, 'state': 'file' | 'commented'}} - the loader keeps the FIRST active line of a name."""
+    """{name: {'value': str, 'line': str}} of the active lines; the loader keeps the FIRST line of a name."""
     out = {}
     for ln in lines:
         kv = parse_env_line(ln)
         if kv and kv[0] not in out:
-            out[kv[0]] = {"value": kv[1], "state": "file"}
-    for ln in lines:
-        m = re.match(r"^\s*#\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=(.*)$", ln)
-        if m and m.group(1) not in out:
-            out[m.group(1)] = {"value": re.split(r"\s+#", m.group(2).strip())[0].strip("'\""), "state": "commented"}
+            out[kv[0]] = {"value": kv[1], "line": ln.strip()}
     return out
+
+
+def _env_fill(name):
+    """{variable: value} for the variables a file does not have yet: the value of sweep.env (jobs without the variable in their layer file use that
+    one), else the default. Not for the connection, region and bucket variables: those are never guessed."""
+    general = {}
+    if name != "sweep.env":
+        lines, _, exists = _env_read("sweep.env")
+        general = env_parse(lines) if exists else {}
+    return {n: general.get(n, {}).get("value") or c["default"] for n, c in env_catalog().items() if n not in _ENV_NOFILL}
+
+
+def env_render(name, lines, changes, fill):
+    """The whole file again: the variables in their fixed order, no commented-out ones, then every other line that sets something. An unchanged line is kept as it is."""
+    cur, out = env_parse(lines), [f"# SWEEP settings ({name}), written by the SWEEP UI. What each variable does: Settings > ENVIRONMENT, or docs/flag_arguments.md"]
+    for title, names in (("Basic settings", ENV_FILE_BASIC), ("Advanced settings", ENV_FILE_ADVANCED)):
+        out += ["", "# " + title]
+        for n in names:
+            if n in changes:
+                value = changes[n] or fill.get(n, "")
+                line = f"export {n}={_env_quote(value)}" if value else None
+            elif n in cur and (cur[n]["value"] or n not in fill):
+                line = cur[n]["line"]
+            else:
+                line = f"export {n}={_env_quote(fill[n])}" if n in fill else None
+            if line:
+                out.append(line)
+    listed, rest, seen = {*ENV_FILE_BASIC, *ENV_FILE_ADVANCED, *ENV_DROPPED}, [], set()
+    for ln in lines:
+        s, kv = ln.strip(), parse_env_line(ln)
+        if s and not s.startswith("#") and not (kv and (kv[0] in listed or kv[0] in seen)):
+            rest.append(s)
+            seen |= {kv[0]} if kv else set()
+    return out + (["", "# Other variables (not shown in the UI)"] + rest if rest else [])
+
+
+def _env_tidy(name, lines, fill):
+    """True when a save without changes would not change anything but notes."""
+    sets = lambda ls: [ln.strip() for ln in ls if ln.strip() and not ln.strip().startswith("#")]      # noqa: E731
+    return not _env_commented(lines) and sets(env_render(name, lines, {}, fill)) == sets(lines)
+
+
+def _env_commented(lines):
+    return {m.group(1) for ln in lines for m in [re.match(r"^\s*#\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=", ln)] if m}
 
 
 def env_view(name):
     cat = env_catalog()
     with ENV_LOCK:
         lines, mtime, exists = _env_read(name)
-    cur = env_parse(lines)
-    vars_ = []
+        fill = _env_fill(name)
+    cur, vars_ = env_parse(lines), []
     for n, c in cat.items():
-        v = dict(c)
-        e = cur.get(n)
-        v["state"] = e["state"] if e else "default"
-        secret = c["kind"] == "secret"
-        v["set"] = bool(e and e["state"] == "file" and e["value"])
-        v["value"] = "" if (secret or not e or e["state"] != "file") else e["value"]
-        v["example"] = "" if (secret or not e or e["state"] == "file") else e["value"]
-        if not secret and not STATE["demo"] and e and e["state"] == "file" and name == "sweep.env" and os.environ.get(n) not in (None, e["value"]):
+        e, v = cur.get(n), dict(c)
+        in_file = bool(e and (e["value"] or n not in fill))
+        v["state"], v["set"] = "file" if in_file else "missing", bool(e and e["value"])
+        v["value"] = "" if c["kind"] == "secret" else e["value"] if in_file else fill.get(n, "")
+        if c["kind"] != "secret" and not STATE["demo"] and in_file and name == "sweep.env" and os.environ.get(n) not in (None, e["value"]):
             v["in_force"] = os.environ.get(n)
         vars_.append(v)
-    for n, e in cur.items():
-        if n not in cat and e["state"] == "file" and not _ENV_DENY.match(n):
-            secret = any(w in n.upper() for w in ("PASSWORD", "SECRET", "TOKEN", "CREDENTIAL"))
-            vars_.append({"name": n, "section": "Other variables in this file", "default": "", "desc": "", "kind": "secret" if secret else "text", "choices": None, "state": "file",
-                          "set": bool(e["value"]), "value": "" if secret else e["value"], "example": ""})
     return {"file": name, "files": env_files(), "exists": exists, "mtime": mtime, "vars": vars_, "demo": STATE["demo"],
+            "others": [n for n in cur if n not in cat and n not in ENV_DROPPED], "dropped": [n for n in cur if n in ENV_DROPPED], "commented": len(_env_commented(lines)),
+            "missing": [v["name"] for v in vars_ if v["state"] == "missing" and v["name"] in fill], "tidy": _env_tidy(name, lines, fill),
             "backups": 0 if STATE["demo"] else len(list(resolve_env_file(name).parent.glob(name + ".bak.*")))}
 
 
@@ -4260,50 +4417,23 @@ def env_validate(name, value, entry):
         raise ValueError(f"{name} must start with s3://")
 
 
-def env_apply(lines, changes):
-    """New file lines: a changed name replaces its first active line (else uncomments its example line, else is appended); None / '' comments it out."""
-    lines = list(lines)
-    appended = []
-    for name, value in changes.items():
-        act, com = _ACTIVE(name), _COMMENTED(name)
-        idx = [i for i, ln in enumerate(lines) if act.match(ln) and not ln.lstrip().startswith("#")]
-        if not value:
-            for i in idx:
-                lines[i] = "# " + lines[i].lstrip()
-            continue
-        new = f"export {name}={_env_quote(value)}"
-        if idx:
-            lines[idx[0]] = new
-            for i in idx[1:]:
-                lines[i] = "# " + lines[i].lstrip()
-            continue
-        cidx = next((i for i, ln in enumerate(lines) if com.match(ln)), None)
-        if cidx is not None:
-            lines[cidx] = new
-        else:
-            appended.append(new)
-    if appended:
-        lines += ["", f"# added by SWEEP UI {datetime.now():%Y-%m-%d %H:%M}"] + appended
-    return lines
-
-
 def env_save(name, mtime, changes, who):
-    if not isinstance(changes, dict) or not changes:
+    """Writes the changed values and brings the file into its fixed form (env_render). Without changes it only tidies the file up."""
+    if not isinstance(changes, dict):
         raise ValueError("nothing to save")
     cat = env_catalog()
     with ENV_LOCK:
         lines, cur_mtime, exists = _env_read(name)
         if str(mtime) != cur_mtime:
             raise PermissionError("the file changed since you opened it; reload and try again")
-        present = {n for n, e in env_parse(lines).items() if e["state"] == "file"}
-        clean = {}
         for n, v in changes.items():
-            if not _ENV_NAME.match(str(n)) or _ENV_DENY.match(n) or not (n in cat or n in present):
+            if n not in cat:
                 raise ValueError(f"{n}: not an editable variable")
-            if v is not None:
-                env_validate(n, v, cat.get(n))
-            clean[n] = v
-        new = env_apply(lines, clean)
+            env_validate(n, v, cat[n])
+        fill = _env_fill(name)
+        new = env_render(name, lines, changes, fill)
+        if not changes and _env_tidy(name, lines, fill):
+            raise ValueError("nothing to save")
         backup = None
         if STATE["demo"]:
             st = STATE["demo_env"][name]
@@ -4312,35 +4442,23 @@ def env_save(name, mtime, changes, who):
         else:
             p = resolve_env_file(name)
             p.parent.mkdir(parents=True, exist_ok=True)
-            if exists:
-                backup = p.with_name(f"{name}.bak.{datetime.now():%Y%m%d_%H%M%S}")
-                n_ = 0
-                while backup.exists():
-                    n_ += 1
-                    backup = p.with_name(f"{name}.bak.{datetime.now():%Y%m%d_%H%M%S}_{n_}")
-                shutil.copy2(p, backup)
-                mode = p.stat().st_mode & 0o777
-            else:
-                mode = 0o600
+            mode = p.stat().st_mode & 0o777 if exists else 0o600
+            backup = _new_backup(p) if exists else None
             tmp = p.with_name(f".{name}.tmp{os.getpid()}")
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write("\n".join(new) + "\n")
             os.replace(tmp, p)
             token = str(p.stat().st_mtime_ns)
-            old = sorted(p.parent.glob(name + ".bak.*"))
-            for o in old[:-ENV_BACKUPS_KEEP]:
-                o.unlink()
-            if name == "sweep.env":           # jobs the UI starts inherit this process's environment, which wins over the file
-                for n, v in clean.items():
-                    if v:
-                        os.environ[n] = v
-                    else:
+            if name == "sweep.env":           # jobs the UI starts inherit this process's environment
+                now = env_parse(new)
+                for n in changes:
+                    if n not in now:
                         os.environ.pop(n, None)
-                if refresh_db_settings:
-                    refresh_db_settings()
-    audit(who, "env_edit", file=name, names=sorted(clean), backup=backup.name if backup else None)       # names only, never values
-    return {"saved": sorted(clean), "backup": backup.name if backup else None, "mtime": token}
+                set_env_from_file({n: e["value"] for n, e in now.items() if n in changes or n not in os.environ})
+                refresh_db_settings()
+    audit(who, "env_edit", file=name, names=sorted(changes), backup=backup)       # names only, never values
+    return {"saved": sorted(changes), "backup": backup, "mtime": token}
 
 
 # =====================================================================================================================
@@ -4712,9 +4830,11 @@ def demo_models():
 
 
 def demo_settings():
-    return {"layers": [{"name": n, "database": d, "allow_ddl": a, "lock_timeout": lt, "statement_timeout": st, "upstream": u} for n, d, a, lt, st, u in
-                       [("bronze", "SWEEPB", True, "30s", "0", None), ("silver", "SWEEPS", True, "30s", "0", "bronze"), ("gold_backup", "SWEEPGB", False, "5s", "30min", "silver"), ("gold", "SWEEPG", False, "5s", "30min", "gold_backup")]],
-            "env": {"PGHOST": "aurora-cluster.xyz.us-east-2.rds.amazonaws.com", "PGUSER": "qardsuser", "PGPASSWORD": "••••••••", "SWEEP_STAGING": "auto"}}
+    base = STATE.get("demo_layers") or [
+        {"name": n, "database": d, "allow_ddl": a, "lock_timeout": lt, "statement_timeout": st, "objects": o, "upstream": u, "env_database": d} for n, d, a, lt, st, o, u in
+        [("bronze", "SWEEPB", True, "30s", "0", "apply", None), ("silver", "SWEEPS", True, "30s", "0", "apply", "bronze"),
+         ("gold_backup", "SWEEPGB", False, "5s", "30min", "apply", "silver"), ("gold", "SWEEPG", False, "5s", "30min", "report", "gold_backup")]]
+    return {"layers": [dict(ly) for ly in base], "file": "sweep_layers.json", "mtime": str(STATE.get("demo_layers_mtime", 1))}
 
 
 def demo_reports():
@@ -4843,9 +4963,9 @@ def api_post(path, body, who):
     if path == "/api/layers_check":
         audit(who, "layers check")
         return demo_layers_check() if STATE["demo"] else run_layers_check()
-    if path == "/api/env/save":
+    if path in ("/api/env/save", "/api/layers/save"):
         try:
-            return env_save(str(body.get("file", "")), body.get("mtime", ""), body.get("changes"), who)
+            return layers_save(body, who) if path == "/api/layers/save" else env_save(str(body.get("file", "")), body.get("mtime", ""), body.get("changes"), who)
         except PermissionError as e:
             raise HttpError(409, str(e))
         except (ValueError, OSError) as e:

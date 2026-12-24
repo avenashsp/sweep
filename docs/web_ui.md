@@ -14,7 +14,7 @@ python3 sweep_ui.py --cert cert.pem --key key.pem   # https
 Open `http://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
 
 Screens: Dashboard, Pipelines (Oracle / VSAM steps and a LAYERS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Chain (delta x layer matrix), Objects Explorer, Table Explorer, FE Files,
-Data Models (dependency graph), Validate & Reconcile, File Explorer, Settings & Check. Dark and light theme (toggle, remembered).
+Data Models (dependency graph), Validate & Reconcile, File Explorer, Settings. The user menu at the top right holds the role, dark mode (remembered), change password and log out.
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, credentials from `env/sweep.<layer>.env` like the CLI) and the job registry.
   A layer that cannot be read shows its error on the page; the rest keeps working.
@@ -49,7 +49,7 @@ Tests: `python3 -m pytest tests/test_ui.py`.
 - **The server decides**, not the menu: Viewers get the routes in `VIEWER_GET` (`sweep_ui.py`) and only the fields listed there. Every other request is answered with 403, so a new page stays closed for Viewers until it is added to that list. Error texts are replaced by *not available right now*.
 - **Why not all reports:** the type gate reports contain sample values of the data files and the load reports list rejected rows. Viewers do see schema, table, column (lineage) and model names; the VSAM validate report also lists file names.
 - **Passwords** are stored as salted PBKDF2 hashes in `env/ui_users.json` (mode 600, ignored by git, not in the package). Back it up with the env files. At least 12 characters.
-- **Lock:** 5 wrong passwords lock the account for 15 minutes (30 from one address lock that address). A new password (Users page or `--add-admin`) unlocks the account.
+- **Lock:** 5 wrong passwords lock the account for 15 minutes (30 from one address lock that address). A new password (Settings → USERS or `--add-admin`) unlocks the account.
 - **Sessions** end after 30 minutes without mouse or keyboard activity (a page that refreshes itself does not count), after 12 hours, when the user is changed, and when the UI is restarted.
 - **https:** without a certificate the passwords cross the network unencrypted, so use `--cert` / `--key` (or an SSH tunnel) as soon as people outside your network log in. A certificate from your company or a public CA avoids browser warnings. For a test:
 
@@ -59,9 +59,9 @@ chmod 600 env/key.pem
 python3 sweep_ui.py --bg --cert env/cert.pem --key env/key.pem
 ```
 
-- **Users → HTTPS CERT & KEYS** (Admins, read-only) shows the days left, expiry date, covered names, issuer, file paths, whether the key matches and has safe permissions, and whether a replaced certificate needs a restart. Admins get a notice at the top of every page from 30 days before expiry (red from 7 days). Certificates are created and replaced in the terminal; the key is never shown.
+- **Settings → SECURITY** (Admins, read-only) shows the days left, expiry date, covered names, issuer, file paths, whether the key matches and has safe permissions, and whether a replaced certificate needs a restart. Admins get a notice at the top of every page from 30 days before expiry (red from 7 days). Certificates are created and replaced in the terminal; the key is never shown.
 - The login protects the UI only: whoever has SSH access to the host can run `sweep.py` directly.
-- `--demo` has no login; *Preview as Viewer* in the sidebar shows the Viewer pages.
+- `--demo` has no login; *Preview as Viewer* in the user menu shows the Viewer pages.
 
 ## Loads & Deltas, Data Overview, switches and filters
 
@@ -83,24 +83,35 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 
 **Switches.** Every on/off option is a sliding switch (Tab to focus, Space to toggle). Green = on. Risky flags change colour when on: `--force-truncate` and `--allow-ddl` red, `--full`, `--reload`, `--fast-bulk` amber. `--dry-run` is on by default and shows green.
 
-## Settings & Check
+## Settings
 
-**Run Check** (bottom right of *Layer profiles*) shows the pre-flight result as ticks and lights instead of terminal text: a green tick for SUCCESS / OK / AVAILABLE, amber for warnings and not-configured items, red for failures, grey for information, with totals on top. The environment listing is collapsed. Nothing is printed raw. **Layers Check** next to it runs `python3 sweep.py layers check` for all layers (connection, PostgreSQL version, privileges, `sweep_ctl` version, manifests, drift, sequences, staging leftovers) and shows the result the same way, grouped by layer. It only reads and stops after 5 minutes.
+Four tabs, for Admins only.
 
-**Environment file editor.** Pick the file first (`sweep.env` or one of the `sweep.<layer>.env` files; a file that does not exist yet is created from its `.sample`), then click **✎ Edit**: until then every value is read-only. Every setting of the engine's `ENV_REGISTRY` plus the database and AWS/S3 settings has its own field (switch, drop-down, number or text, with its description and default), and any other variable already in the file is listed under *Other variables in this file*. Changed rows are highlighted, **Save** lists the changes for confirmation, **↺ unset** comments a line out (the default applies again).
+**LAYER PROFILES** shows `sweep_layers.json`. **✎ Edit** unlocks database, DDL, lock timeout, statement timeout and objects (`apply` = `schema-obj` creates the views and other objects of the layer, `report` = it only reports them). Layer names, their order, the env file and the manifest are not editable here.
 
-- Passwords and tokens are never sent to the browser; leave the field empty to keep the stored value.
+- A save validates the values and keeps a backup `sweep_layers.json.bak.<time>` (newest 30). A file changed since you opened it is refused (409).
+- Allowing DDL on gold or gold_backup asks once more.
+- The database must be the one in `PGDATABASE` of the layer's env file; SWEEP refuses to run the layer otherwise. The save warns when they differ.
+- The file is tracked in git: a `git pull` that also changes it stops with an error. Put your copy aside, pull, then enter your values again (or commit them).
+
+**ENVIRONMENT** edits `sweep.env` and the `sweep.<layer>.env` files. Pick the file first, then **✎ Edit**. Basic settings are on the left, Advanced settings on the right; the search covers both. *↺ default* puts the default back.
+
+- A save writes the 41 variables in a fixed order without commented-out ones. Missing variables are added with the value of `sweep.env`, else the default; the connection, region and buckets are never guessed. Other settings in the file stay at its end and are named on the page.
+- Passwords are never sent to the browser; leave the field empty to keep the stored one.
 - Values are validated (numbers, choices, `s3://` buckets, port range); a value mixing quote characters is refused.
-- A timestamped backup `<file>.bak.<time>` is written before every save (the newest 30 are kept); the file is replaced atomically and keeps its permissions (new files: 600). A file changed by someone else since you opened it is refused (409).
-- Saving `sweep.env` also updates the UI process, because jobs the UI starts inherit its environment; jobs already running keep their old values. Layer files are read by a job when it runs with that layer.
-- The audit log records the file and the variable **names**, never the values. Only Admins can open or edit these files.
+- A backup `<file>.bak.<time>` is made before every save (newest 30). The file is replaced atomically and keeps its permissions (new files: 600). A file changed since you opened it is refused (409).
+- Steps that already run keep their old values. In a job for a layer, the layer's file wins over `sweep.env`; a variable exported in the shell that started the UI wins over both.
+- The audit log records the file and the variable **names**, never the values.
+
+**USERS** manages the accounts and **SECURITY** shows the HTTPS certificate, see *Login: Admin and Viewer*.
+
+**Pre-Flight Check** and **Layers Check** are on the Pipelines page, right of *Reset counters*. They show ticks and lights in a pop-up (Esc or Close to leave, Re-run to repeat). Layers Check runs `python3 sweep.py layers check` for all layers; it only reads and stops after 5 minutes.
 
 ## Layout, Pipelines, Promote, pre-flight pop-up and lineage
 
 - **☰** (top left) collapses the sidebar to icons and back; the choice is remembered. On a narrow window the menu slides in over the page.
 - **Pipelines** opens on step 1 of the chosen track. Run all steps / Run step are at the top right of the options card. Options are split in two columns: *Switches* and *Values*; the flag is printed under the topic. `--owners` is an alias of `--schemas` and is not shown.
 - **Promote & Chain**: the left panel holds the dry-run buttons, the right panel the buttons that write. Gold needs the typed confirmation as before.
-- **Settings & Check**: *Run Check* and *Layers Check* open a pop-up with the ticks and lights (Esc or Close to leave, Re-run to repeat).
 - **Data Models**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). The **Lineage** tab adds source, S3, bronze, silver, model output, gold backup and gold for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
 
 ## Column lineage and name suggestions
@@ -115,7 +126,6 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 - **Manifests tab** on Pipelines: `layers init-manifests` (`--force`), `scan-models`, `accept-drafts` (`--layers`, `--dry-run`), `sync-manifests` (`--layer`, `--all-layers`). They only write `layers/*.csv`, so no typed gold confirmation.
 - **Option order**: layer, object stage, schemas, tables, workers, exclude tables, S3 file, S3 file name first, then the rest alphabetically. Text / number / drop-down fields are on the left, switches on the right.
 - **Reports & DDL** page (read-only): reports (`reports/`, `track_oracle/reports`, `track_vsam/reports`; `.xlsx` shown as sheets, 500 rows per page), pre-load DDL (`track_oracle/outputs/pre_load/<layer>`, `track_vsam/outputs/gen_ddl/<layer>`), post-load DDL (`track_oracle/outputs/post_load/<layer>`) and forward DDL (`fe_ddl/`). Filter by type, track, layer and file name; open a file in the chunked viewer; download. Only files under those folders can be opened.
-- **Settings & Check**: the environment file has two tabs: **BASIC** (variables set in the file) and **EXTRAS** (commented out or not set, the default is used). Search and Save cover both tabs.
 
 ## Tables, steps, jobs tab, editable command (8.09)
 

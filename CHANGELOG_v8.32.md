@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.32] - 2026-12-24
+
+### Added (web UI)
+- **Layer profiles can be edited** (Admins): database, DDL, lock timeout, statement timeout and objects of `sweep_layers.json`. Edit unlocks the fields; a save checks the values, makes a backup and writes the audit log. Allowing DDL on gold or gold_backup asks once more, and a database name that differs from `PGDATABASE` in the layer's env file gives a warning.
+- **User menu** at the top right: role, dark mode, change password and log out. It opens on hover, click or with the keyboard.
+- "All Rights Reserved" below the logo in the sidebar.
+
+### Changed (web UI)
+- **Settings & Check is now Settings**, with the tabs LAYER PROFILES, ENVIRONMENT, USERS and SECURITY (was HTTPS CERT & KEYS). The Users page and the user card are gone from the sidebar.
+- **Pre-Flight Check** (was Run Check) and **Layers Check** are on the Pipelines page, next to Reset counters.
+- **ENVIRONMENT tab:** two columns, Basic and Advanced settings, with the value under the name. *↺ default* replaces *unset*.
+- The logo is above the card on the login and new password screens.
+
+### Changed
+- **Env files hold 41 variables** (19 basic, 22 advanced) in a fixed order, without commented-out ones; all five `env/*.env.sample` files are rewritten. The first save of a real env file in the UI brings it into this form, after a backup. Missing variables are added with the value of `sweep.env`, else the default (never the connection, region or buckets). Other settings that are already set stay at the end of the file and keep working.
+- Removed from the env files: `VSAM_CHUNK_ROWS` and `VSAM_ENABLE_FINTEC`, which the code never read.
+
+### Fixed
+- **The env file of a layer now wins over `sweep.env` in jobs started from the UI and in the steps of `chain`.** Before, these used the `sweep.env` value when both files set a variable. A variable exported in the shell still wins over both.
+
 ## [8.31] - 2026-12-24
 
 ### Added (web UI)

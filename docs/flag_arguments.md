@@ -481,4 +481,6 @@ All parameters can be pre-configured via `env/sweep.env` in the `env/` folder at
 | `PSQL` | `psql` executable to use | `psql` |
 | `NO_COLOR` | Disable ANSI colours in the dashboard | unset |
 
-> `env/sweep.env.sample` also lists `VSAM_CHUNK_ROWS` and `VSAM_ENABLE_FINTEC`; the current code does not read them, so they have no effect.
+> The env files and the UI list 41 of these variables (see `env/sweep.env.sample`). The others are optional: add the line yourself when you need one.
+
+> With `--layer X` only `env/sweep.X.env` is read, not `env/sweep.env`. In jobs started from the UI and in the steps of `chain`, a variable that is missing in the layer file keeps its `sweep.env` value.

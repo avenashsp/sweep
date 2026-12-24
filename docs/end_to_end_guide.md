@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.31)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.32)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -835,7 +835,7 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | FE Files, Data Models | FE status per layer; model dependency graph and column lineage |
 | Validate & Reconcile | verdicts, Excel reports |
 | File Explorer | view, upload, download and delete files in the inputs, outputs, `fe_ddl` and `data_models` folders |
-| Settings & Check | the pre-flight check as ticks and lights; editor for the env files |
+| Settings | layer profiles, env files, users and the HTTPS certificate |
 
 Rules: every button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job (so `status` and `monitor` see it); dry run is on by
 default; promoting data into gold (Promote to gold, Chain until gold) needs the typed confirmation `CONFIRM PROMOTE`; everybody logs in: Admins can use everything, Viewers

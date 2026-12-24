@@ -21,6 +21,8 @@ venv/
 .sweep_trash/
 .upload-*.part
 .sweep_run_counters.json*
+sweep_layers.json.bak.*
+.sweep_layers.json.tmp*
 run_all_tracks.py
 logs/
 reports/

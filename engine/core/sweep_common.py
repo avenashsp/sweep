@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import csv
+import hashlib
 import io
 import logging
 import subprocess
@@ -21,7 +22,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.31"
+__version__ = "8.32"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -214,7 +215,7 @@ def find_oracle_dump(explicit=None):
 # -----------------------------------------------------------------------------
 # The variables of the env file: ONE registry of every setting the code reads (the PostgreSQL / AWS / bucket ones are described in the env file
 # itself). `sweep.py check` lists every one of them with the value in force and where it comes from (default | env file | shell);
-# tests/test_env_registry.py keeps this list, the code and env/sweep.env.sample in step.
+# tests/test_env_registry.py keeps this list and the code in step. The env files hold ENV_FILE_BASIC + ENV_FILE_ADVANCED only (below).
 # (section, name, default shown, what it does). Precedence: command-line flag > shell > env file > this default.
 # -----------------------------------------------------------------------------
 ENV_REGISTRY = [
@@ -269,12 +270,25 @@ ENV_REGISTRY = [
     ("VSAM track", "VSAM_MASTER_OVERRIDES", "", "Path of vsam_master_overrides.xlsx (blank = track_vsam/inputs/vsam_master_overrides.xlsx)"),
     ("Security", "SWEEP_ALLOW_NO_PASSWORD", "0", "1 = allow trust / peer authentication without a password"),
 ]
+# The variables of an env file, in file order: the *.env.sample files, the UI's Environment tab and the files it saves hold exactly these.
+# The other registered settings still work when they are set, but are not offered.
+ENV_FILE_BASIC = ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "PGSSLMODE", "AWS_DEFAULT_REGION", "AWS_REGION", "ORACLE_S3_BUCKET",
+                  "VSAM_S3_BUCKET", "ORACLE_WORKERS", "VSAM_WORKERS", "VSAM_DELIM", "VSAM_QUOTE", "VSAM_ENCODING", "VSAM_COMMON_SCHEMA_CASE",
+                  "VSAM_TBL_COL", "VSAM_MAP_ACCEPT", "VSAM_MAP_MIN")
+ENV_FILE_ADVANCED = ("SWEEP_AGILE_MODE", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "SWEEP_CHUNK_MIN_MB", "SWEEP_CHUNK_ROWS", "SWEEP_CONNECT_RETRIES",
+                     "SWEEP_DELTA_BATCH_ROWS", "SWEEP_DELTA_RETENTION_DAYS", "SWEEP_DELTA_WORK_MEM", "SWEEP_FAST_BULK", "SWEEP_FILE_RETRIES",
+                     "SWEEP_FILE_RETRY_PAUSE", "SWEEP_LOAD_TIMEOUT", "SWEEP_MAX_REJECTS", "SWEEP_MERGE_LOCK_TIMEOUT", "SWEEP_MODEL_TIMEOUT",
+                     "SWEEP_PLAIN_INSERT", "SWEEP_PROMOTE_TRANSPORT", "SWEEP_PSQL_TIMEOUT", "SWEEP_STAGING", "SWEEP_STAGING_MIN_MB",
+                     "SWEEP_STALL_WARN_MIN", "SWEEP_TRIGGER_MODE")
+ENV_MARK = "SWEEP_ENV_FROM_FILE"      # names (and value fingerprints) that load_env_file put into the environment; child processes inherit it
 # names in the code that are not settings of the env file (set by SWEEP itself, aliases, internal markers, removed settings, or the PG / AWS / bucket ones)
-ENV_INTERNAL = {"SWEEP_DAEMON", "SWEEP_JOB_NAME", "SWEEP_LOG_FILE", "SWEEP_LOADER_TAG", "SWEEP_RUN_ID", "SWEEP_WORKERS", "SWEEP_S3_BUCKET",
+ENV_INTERNAL = {ENV_MARK, "SWEEP_DAEMON", "SWEEP_JOB_NAME", "SWEEP_LOG_FILE", "SWEEP_LOADER_TAG", "SWEEP_RUN_ID", "SWEEP_WORKERS", "SWEEP_S3_BUCKET",
                 "ORACLE_S3_BUCKET", "VSAM_S3_BUCKET", "VSAM_ANALYZE_MAX_ROWS", "SWEEP_TEST_ONLY_FILE", "SWEEP_TEST_VAR",
                 # set by SWEEP for the data model scripts it starts (see sweep_models.py) and names of other constants
                 "SWEEP_MODEL", "SWEEP_MODE", "SWEEP_MODEL_RESULT", "SWEEP_MODEL_WORKDIR", "SWEEP_MODEL_CONFIG", "SWEEP_INPUT_DELTAS", "SWEEP_",
-                "VSAM_GEN_DDL_DIR", "VSAM_PRE_LOAD_DIR", "VSAM_POST_LOAD_DIR"}
+                "VSAM_GEN_DDL_DIR", "VSAM_PRE_LOAD_DIR", "VSAM_POST_LOAD_DIR",
+                # were in the old env samples, never read: the UI removes them from an env file
+                "VSAM_CHUNK_ROWS", "VSAM_ENABLE_FINTEC"}
 
 
 def env_int(name, default):
@@ -378,21 +392,46 @@ def env_file_settings(filepath=None, skip_known=False):
     return p, out
 
 
+def _env_print(value):
+    return hashlib.sha256(value.encode("utf-8", "surrogateescape")).hexdigest()[:16]
+
+
+def _env_marks():
+    return dict(m.split(":", 1) for m in os.environ.get(ENV_MARK, "").split(",") if ":" in m)
+
+
+def set_env_from_file(values):
+    """Puts values of an env file into os.environ and remembers that they come from a file, not from the shell (see load_env_file)."""
+    marks = _env_marks()
+    for name, value in values.items():
+        os.environ[name] = value
+        marks[name] = _env_print(value)
+    os.environ[ENV_MARK] = ",".join(f"{n}:{h}" for n, h in sorted(marks.items()))
+
+
 def load_env_file(filepath=None):
     """
     Loads KEY=VALUE pairs from env/sweep.env (or sweep_env.sh, qa.env, .env; env/ first, then the project root) into os.environ.
     Variables ALREADY present in the real process environment win over the file, so an operator
     can always override a setting with `export VAR=...` or `VAR=... python3 sweep.py ...`.
+    One exception: a value that a parent SWEEP process (the UI, chain) read from ITS env file and passed on is not a shell setting,
+    so the env file of the selected layer wins over it.
     """
     layer_env = env_candidates(f"sweep.{LAYER}.env") if LAYER else []   # sweep.<layer>.env wins when a layer is selected (env/ first, then the root)
     paths_to_check = [filepath] + layer_env + [c for n in ENV_FILE_NAMES for c in env_candidates(n)]
     for p in paths_to_check:
         if p and Path(p).exists():
+            marks = _env_marks() if p in layer_env else {}
+            new = {}
             with open(p, "r", encoding="utf-8") as f:
                 for raw in f:
                     kv = parse_env_line(raw)
-                    if kv:
-                        os.environ.setdefault(kv[0], kv[1])
+                    if not kv or kv[0] in new:
+                        continue
+                    now = os.environ.get(kv[0])
+                    if now is None or (kv[0] in marks and marks[kv[0]] == _env_print(now)):
+                        new[kv[0]] = kv[1]
+            set_env_from_file(new)
             break
     refresh_db_settings()
 

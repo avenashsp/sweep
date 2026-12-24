@@ -1,5 +1,6 @@
 """sweep_ui.py (single-file UI; the demo has no login, see test_ui_login.py): action whitelist, gold confirmation, CSRF header, static assets, path confinement. Demo data, no database."""
 import json
+import re
 import sys
 import threading
 import urllib.error
@@ -200,7 +201,7 @@ def test_sql_builder_is_safe():
     assert "row_data" not in inspect.getsource(ui.table_detail).split("# never row_data")[0].split("rej = ")[1]
 
 
-# ---------------------------------------------------------------- Settings & Check: graphical check, env file editor
+# ---------------------------------------------------------------- pre-flight check; Settings: env file and layer profile editors
 def post_json(base, path, data):
     return call(base, path, H, data)
 
@@ -219,7 +220,7 @@ def test_env_edit_roundtrip_and_validation(base):
     v = get(base, "/api/env?file=sweep.silver.env").json()
     assert v["file"] == "sweep.silver.env" and any(x["kind"] == "secret" and x["value"] == "" for x in v["vars"])      # secrets never sent
     assert not any("your-db-password" in json.dumps(x) for x in v["vars"])
-    bad = [{"PGPORT": "70000"}, {"SWEEP_STAGING": "nope"}, {"ORACLE_S3_BUCKET": "bucket"}, {"LD_PRELOAD": "/x"}, {"ORACLE_WORKERS": "four"}, {"PGPASSWORD": "a\"b'c"}, {"NOT_A_VAR": "1"}]
+    bad = [{"PGPORT": "70000"}, {"SWEEP_STAGING": "nope"}, {"ORACLE_S3_BUCKET": "bucket"}, {"LD_PRELOAD": "/x"}, {"ORACLE_WORKERS": "four"}, {"PGPASSWORD": "a\"b'c"}, {"NOT_A_VAR": "1"}, {"PSQL": "/tmp/x"}, {"SWEEP_STAGING": None}]
     for ch in bad:
         assert post_json(base, "/api/env/save", {"file": "sweep.silver.env", "mtime": v["mtime"], "changes": ch}).status_code == 400, ch
     assert post_json(base, "/api/env/save", {"file": "../../etc/passwd", "mtime": "1", "changes": {"PGHOST": "x"}}).status_code == 400
@@ -232,12 +233,78 @@ def test_env_edit_roundtrip_and_validation(base):
     assert get(base, "/api/env?file=nope.env").status_code == 400
 
 
-def test_env_apply_lines():
-    lines = ["export A=1", "# export B=2", "# note", "export A=9"]
-    out = ui.env_apply(lines, {"A": "x y", "B": "3", "C": "4", "D": None})
-    assert out[0] == 'export A="x y"' and out[3].startswith("# export A=9") and out[1] == "export B=3" and "export C=4" in out
-    assert ui.env_apply(["export A=1"], {"A": ""}) == ["# export A=1"]
-    assert ui.env_parse(["# export SWEEP_X=5   # comment"])["SWEEP_X"]["value"] == "5"
+def test_env_view_lists_the_offered_variables_in_order(base):
+    vs = get(base, "/api/env?file=sweep.gold.env").json()["vars"]
+    assert [v["name"] for v in vs] == [*ui.ENV_FILE_BASIC, *ui.ENV_FILE_ADVANCED] and len(vs) == 41
+    assert all(v["desc"] for v in vs) and {v["col"] for v in vs} == {"basic", "advanced"}
+
+
+OLD_ENV = ["# my notes", "export PSQL=/opt/psql", "export SWEEP_MODEL_PGPASSWORD='s3 x'", "export PGHOST=h1", "export PGPASSWORD=a$b\"c", "export VSAM_CHUNK_ROWS=200000",
+           "export VSAM_ENABLE_FINTEC=1", "# export SWEEP_STAGING=auto", "ORACLE_WORKERS=8", "export ORACLE_WORKERS=9"]
+
+
+def test_env_render_fixed_form():
+    fill = {"ORACLE_WORKERS": "4", "SWEEP_STAGING": "cluster", "VSAM_DELIM": "|"}
+    out = ui.env_render("sweep.env", OLD_ENV, {"PGHOST": "h 2"}, fill)
+    cur = {n: e["value"] for n, e in ui.env_parse(out).items()}
+    assert cur == {"PGHOST": "h 2", "PGPASSWORD": 'a$b"c', "ORACLE_WORKERS": "8", "VSAM_DELIM": "|", "SWEEP_STAGING": "cluster", "PSQL": "/opt/psql", "SWEEP_MODEL_PGPASSWORD": "s3 x"}
+    assert not any(re.match(r"#\s*export", ln) for ln in out) and "VSAM_CHUNK_ROWS" not in "\n".join(out)
+    assert "export PGPASSWORD=a$b\"c" in out and "PGDATABASE" not in cur            # unchanged lines stay as written; a database is never guessed
+    assert ui.env_render("sweep.env", out, {}, fill) == out                      # stable
+    assert "PGHOST" not in ui.env_parse(ui.env_render("sweep.env", out, {"PGHOST": ""}, fill))
+    assert ui.env_parse(ui.env_render("sweep.env", out, {"SWEEP_STAGING": ""}, fill))["SWEEP_STAGING"]["value"] == "cluster"
+
+
+def test_env_save_on_disk(tmp_path, monkeypatch):
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    monkeypatch.setattr(ui, "resolve_env_file", lambda n: tmp_path / n)
+    monkeypatch.setattr(ui, "audit", lambda who, what, **k: seen.append((what, k)))
+    seen = []
+    (tmp_path / "sweep.env").write_text("export SWEEP_FILE_RETRIES=6\n")
+    f = tmp_path / "sweep.silver.env"
+    f.write_text("\n".join(OLD_ENV) + "\n")
+    f.chmod(0o640)
+    v = ui.env_view("sweep.silver.env")
+    by = {x["name"]: x for x in v["vars"]}
+    assert v["others"] == ["PSQL", "SWEEP_MODEL_PGPASSWORD"] and v["dropped"] == ["VSAM_CHUNK_ROWS", "VSAM_ENABLE_FINTEC"] and v["commented"] == 1 and not v["tidy"]
+    assert by["SWEEP_FILE_RETRIES"]["value"] == "6" and "SWEEP_FILE_RETRIES" in v["missing"] and "PGDATABASE" not in v["missing"]      # sweep.env first, then the default
+    assert 'a$b' not in json.dumps(v) and "s3 x" not in json.dumps(v)
+    r = ui.env_save("sweep.silver.env", v["mtime"], {}, "t")                      # nothing changed: only tidied up
+    assert (tmp_path / r["backup"]).read_text().splitlines() == OLD_ENV and f.stat().st_mode & 0o777 == 0o640
+    now = {n: e["value"] for n, e in ui.env_parse(f.read_text().splitlines()).items()}
+    assert now["SWEEP_FILE_RETRIES"] == "6" and now["SWEEP_MAX_REJECTS"] == "0" and now["PGHOST"] == "h1" and now["PSQL"] == "/opt/psql"
+    v = ui.env_view("sweep.silver.env")
+    assert v["tidy"] and not v["missing"] and not v["commented"]
+    with pytest.raises(ValueError):
+        ui.env_save("sweep.silver.env", v["mtime"], {}, "t")
+    assert seen == [("env_edit", {"file": "sweep.silver.env", "names": [], "backup": r["backup"]})]
+
+
+def test_layer_profiles_edit(base, tmp_path, monkeypatch):
+    real = ui.load_layers
+    d = get(base, "/api/settings").json()
+    assert [ly["name"] for ly in d["layers"]] == list(ui.LAYERS) and d["layers"][3]["objects"] == "report"
+    save = lambda ch, **k: post_json(base, "/api/layers/save", {"mtime": d["mtime"], "changes": ch, **k})        # noqa: E731
+    for bad in ({}, {"nope": {"database": "x"}}, {"gold": {"name": "x"}}, {"gold": {"env_file": "/etc/passwd"}}, {"gold": {"database": "a;b"}}, {"gold": {"database": "sweepb"}},
+                {"gold": {"lock_timeout": "5 parsecs"}}, {"gold": {"statement_timeout": "10"}}, {"gold": {"allow_ddl": "yes"}}, {"gold": {"objects": "drop"}}):
+        assert save(bad).status_code == 400, bad
+    assert save({"gold": {"allow_ddl": True}}).status_code == 409                  # has to be confirmed
+    assert get(base, "/api/settings").json() == d
+    f = tmp_path / "sweep_layers.json"
+    f.write_text((ui.ROOT / "sweep_layers.json").read_text())
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    monkeypatch.setattr(ui, "LAYERS_FILE", f)
+    monkeypatch.setattr(ui, "load_layers", lambda p=None: real(p or f))
+    monkeypatch.setattr(ui, "audit", lambda *a, **k: None)
+    before = f.read_text()
+    s = ui.settings()
+    r = ui.layers_save({"mtime": s["mtime"], "changes": {"silver": {"lock_timeout": "1min"}, "gold": {"allow_ddl": True}}, "ddl_ok": True}, "t")
+    assert r["saved"] == ["gold.allow_ddl", "silver.lock_timeout"] and (tmp_path / r["backup"]).read_text() == before
+    a, b = before.splitlines(), f.read_text().splitlines()
+    assert len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == 2              # only the two values changed, the layout stays
+    with pytest.raises(PermissionError):
+        ui.layers_save({"mtime": s["mtime"], "changes": {"silver": {"lock_timeout": "2min"}}}, "t")          # stale
+    assert sorted(x.name for x in tmp_path.iterdir()) == ["sweep_layers.json", r["backup"]]
 
 
 def test_models_chain_for_lineage_and_owners_alias(base):

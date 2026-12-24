@@ -1,4 +1,4 @@
-"""8.01: the env file is the central control file - the registry, the code and env/sweep.env.sample agree; `check` lists every variable."""
+"""8.01: the env file is the central control file - the registry and the code agree, the samples hold the offered variables; `check` lists every variable."""
 import ast
 import os
 import re
@@ -12,28 +12,42 @@ import engine.core.sweep_common as sc
 ROOT = Path(__file__).resolve().parent.parent
 PREFIXES = ("SWEEP_", "VSAM_", "ORACLE_")
 SAMPLE = ROOT / "env" / "sweep.env.sample"
-SAMPLE_NOT_READ = {"VSAM_CHUNK_ROWS", "VSAM_ENABLE_FINTEC"}          # listed in the sample, not read by the code (documented in flag_arguments.md)
 
 
-def _names(path):
-    out = set()
-    for line in path.read_text().splitlines():
-        m = re.match(r"#?\s*export\s+([A-Z][A-Z0-9_]*)=", line)
-        if m:
-            out.add(m.group(1))
-    return out
+def test_the_samples_hold_exactly_the_offered_variables_in_order():
+    offered = [*sc.ENV_FILE_BASIC, *sc.ENV_FILE_ADVANCED]
+    assert len(offered) == len(set(offered)) == 41 and list(sc.ENV_FILE_ADVANCED) == sorted(sc.ENV_FILE_ADVANCED)
+    reg = {r[1]: r[2] for r in sc.ENV_REGISTRY}
+    assert all(n in reg or n.startswith(("PG", "AWS_")) or n in sc.ENV_HIDDEN_NAMES for n in offered)
+    samples = sorted((ROOT / "env").glob("sweep*.env.sample"))
+    assert len(samples) == 5 and SAMPLE in samples
+    for s in samples:
+        text = s.read_text()
+        got = [sc.parse_env_line(ln) for ln in text.splitlines() if sc.parse_env_line(ln)]
+        assert [n for n, _ in got] == offered, s.name
+        assert not re.search(r"^\s*#\s*(export\s+)?[A-Z][A-Z0-9_]*=", text, re.M), s.name          # no commented-out variables
+        assert all(v == reg[n] for n, v in got if n in reg), s.name
 
 
-def test_every_registered_variable_is_in_the_sample_and_vice_versa():
-    registry = {r[1] for r in sc.ENV_REGISTRY}
-    sample = _names(SAMPLE)
-    assert registry <= sample, sorted(registry - sample)
-    extra = {n for n in sample - registry if not n.startswith(("PG", "AWS_")) and n not in sc.ENV_HIDDEN_NAMES and n not in SAMPLE_NOT_READ}
-    assert not extra, f"in env/sweep.env.sample but not in ENV_REGISTRY: {sorted(extra)}"
-    for layer_sample in (ROOT / "env").glob("sweep.*.env.sample"):                 # a layer sample only names variables that exist
-        unknown = {n for n in _names(layer_sample) if n not in registry and not n.startswith(("PG", "AWS_")) and n not in sc.ENV_HIDDEN_NAMES
-                   and n not in SAMPLE_NOT_READ}
-        assert not unknown, (layer_sample.name, sorted(unknown))
+def test_the_layer_file_wins_over_values_a_parent_read_from_the_general_file(tmp_path):
+    """The UI and chain start steps with their own environment: a sweep.env value in it must not beat the layer's env file; a shell value must."""
+    (tmp_path / "env").mkdir()
+    (tmp_path / "env" / "sweep.env").write_text("export SWEEP_FILE_RETRIES=2\nexport SWEEP_STALL_WARN_MIN=7\nexport PGPASSWORD=general\n")
+    (tmp_path / "env" / "sweep.silver.env").write_text("export SWEEP_FILE_RETRIES=9\nexport PGPASSWORD=layer\n")
+    child = "import json, os, sys; sys.path.insert(0, %r); import pathlib; import engine.core.sweep_common as c" % str(ROOT)
+    show = "; print(json.dumps([os.environ.get(n) for n in ('SWEEP_FILE_RETRIES', 'SWEEP_STALL_WARN_MIN', 'PGPASSWORD')]))"
+    # both processes read the env files of tmp_path instead of the repository
+    use = "; c.BASE_DIR = pathlib.Path(%r); [os.environ.pop(n, None) for n in %s]; c.load_env_file()"
+    names = "('SWEEP_FILE_RETRIES', 'SWEEP_STALL_WARN_MIN', 'PGPASSWORD')"
+    inner = child + "; c.BASE_DIR = pathlib.Path(%r); c.load_env_file()" % str(tmp_path) + show
+    outer = child + use % (str(tmp_path), names) + "; import subprocess; %s subprocess.run([sys.executable, '-c', " + repr(inner) + ", '--layer', 'silver'])"
+
+    def run(extra=""):
+        env = {k: v for k, v in os.environ.items() if k not in ("SWEEP_FILE_RETRIES", "SWEEP_STALL_WARN_MIN", "PGPASSWORD", "SWEEP_LAYER", sc.ENV_MARK)}
+        r = subprocess.run([sys.executable, "-c", outer.replace("%s", extra)], env=env, capture_output=True, text=True, timeout=60)
+        return __import__("json").loads(r.stdout.strip().splitlines()[-1])
+    assert run() == ["9", "7", "layer"]                                     # the layer file wins; what it does not set stays
+    assert run("os.environ['SWEEP_FILE_RETRIES'] = '5';") == ["5", "7", "layer"]        # set on purpose, not read from a file: it wins
 
 
 def test_every_setting_the_code_reads_is_registered():
@@ -47,7 +61,7 @@ def test_every_setting_the_code_reads_is_registered():
             if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.fullmatch(r"[A-Z][A-Z0-9_]+", n.value) and n.value.startswith(PREFIXES):
                 found.setdefault(n.value, rel)
     missing = {k: v for k, v in found.items() if k not in known}
-    assert not missing, f"read by the code but not in sweep_common.ENV_REGISTRY (add it and to env/sweep.env.sample): {missing}"
+    assert not missing, f"read by the code but not in sweep_common.ENV_REGISTRY (add it): {missing}"
 
 
 def test_the_registry_defaults_match_the_code():
