@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.33] - 2026-12-24
+
+### Changed (web UI)
+- **https is the default.** `python3 sweep_ui.py` uses `ui/sweep_certificate.pem` and `ui/sweep_key.pem`. If one is missing, damaged or does not match, the UI does not start and shows the command that creates both. `--http` starts it without https; `--demo` always runs without.
+- **New folder `ui/`** for everything the UI writes: certificate, key, `ui_users.json` and `logs/` (audit log, background output, PID). It is readable only by the user who runs the UI; only its README is in git.
+- **The files of older versions are moved on the first start:** `env/ui_users.json` (kept as `env/ui_users.json.old`) and the UI logs in `logs/`. Users keep their password and role. The certificate and key have to be copied once, see `docs/web_ui.md`.
+- A certificate that has expired or expires within 30 days gives a warning at the start.
+
+### Removed (web UI)
+- `--cert` and `--key`: remove them from your start scripts, the UI does not start with them.
+
 ## [8.32] - 2026-12-24
 
 ### Added (web UI)

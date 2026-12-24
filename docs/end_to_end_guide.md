@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.32)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.33)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -819,7 +819,8 @@ Everything in this guide can also be started from a browser. The UI is one file,
 
 ```bash
 python3 sweep_ui.py --add-admin NAME # first time: create an admin (asks for a password)
-python3 sweep_ui.py                  # http://<host-ip>:8000 (listens on 0.0.0.0)
+python3 sweep_ui.py                  # https://<host-ip>:8000 (listens on 0.0.0.0; needs ui/sweep_certificate.pem and ui/sweep_key.pem)
+python3 sweep_ui.py --http           # without https
 python3 sweep_ui.py --host 127.0.0.1 # this host only (then use an SSH / SSM tunnel)
 python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 ```

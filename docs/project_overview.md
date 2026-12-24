@@ -116,6 +116,7 @@ sweep/
 ├── make_package.py              # builds the encoded docx package of the codebase (without tests/)
 ├── sweep_stream.sh              # Zero-disk S3-to-PostgreSQL streaming Unix pipe
 ├── sweep_layers.json            # layer profiles (database names, guards)
+├── ui/                                 # web UI: certificate, key, users and logs (only the README is in git)
 ├── env/                                # env/sweep.env.sample, env/sweep.<layer>.env.sample templates (the real env/*.env files are git-ignored)
 ├── .gitattributes               # LF line endings for every text file (a Windows copy must not add CR characters)
 ├── pyproject.toml               # Packaging (`pip install -e .`), pytest config
@@ -212,7 +213,7 @@ sweep/
 │   ├── fe_ddl.md               # FE SQL files: fe-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.32.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v8.33.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

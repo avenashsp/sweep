@@ -22,7 +22,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.32"
+__version__ = "8.33"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -66,7 +66,6 @@ PIPELINE_DIR = BASE_DIR
 INPUTS_DIR = BASE_DIR / "inputs"
 OUTPUTS_DIR = BASE_DIR / "outputs"
 REPORTS_DIR = BASE_DIR / "reports"
-LOGS_DIR = BASE_DIR / "logs"
 
 
 
@@ -588,7 +587,7 @@ def get_logger(name, step_name=None, to_file=None, track=None):
             else:
                 prefix = db_prefix
 
-            # Determine target track directory (logs/oracle vs logs/vsam vs logs/)
+            # Determine target track directory (track_oracle/logs or track_vsam/logs)
             target_log_dir = LOGS_DIR
             determined_track = track
             if not determined_track:

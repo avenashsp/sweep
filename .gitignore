@@ -68,6 +68,9 @@ sweep.*.env
 !sweep.*.env.sample
 env/*
 !env/*.sample
+# web UI: certificate, private key, users, audit log (only the README is in git)
+ui/*
+!ui/README.md
 data_models/work/
 data_models/logs/
 !data_models/config/**/*.csv

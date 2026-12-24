@@ -4,14 +4,14 @@ One file, Python 3.9+ standard library only (nothing to install). HTML, CSS and 
 
 ```bash
 python3 sweep_ui.py --add-admin NAME # first time: create an admin (asks for a password)
-python3 sweep_ui.py                  # http://<this-host-ip>:8000  (listens on 0.0.0.0)
+python3 sweep_ui.py                  # https://<this-host-ip>:8000  (listens on 0.0.0.0; needs the certificate, see "https" below)
+python3 sweep_ui.py --http           # without https: passwords are not encrypted on the network
 python3 sweep_ui.py --port 9090      # another port
 python3 sweep_ui.py --host 127.0.0.1 # this host only (then use an SSM / SSH tunnel)
-python3 sweep_ui.py --demo           # sample data, no database, no login, nothing is run
-python3 sweep_ui.py --cert cert.pem --key key.pem   # https
+python3 sweep_ui.py --demo           # sample data, no database, no login, no https, nothing is run
 ```
 
-Open `http://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
+Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
 
 Screens: Dashboard, Pipelines (Oracle / VSAM steps and a LAYERS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Chain (delta x layer matrix), Objects Explorer, Table Explorer, FE Files,
 Data Models (dependency graph), Validate & Reconcile, File Explorer, Settings. The user menu at the top right holds the role, dark mode (remembered), change password and log out.
@@ -25,7 +25,7 @@ Data Models (dependency graph), Validate & Reconcile, File Explorer, Settings. T
 * **Login** with two roles, see *Login: Admin and Viewer* below. Keep the port restricted in the security group as well.
   Also: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into gold (Promote `gold_backup -> gold`, Chain `--until gold`; never for a dry run); validated arguments (no shell,
   no free text); a CSRF header; log / report paths confined to the logs / reports folders; an audit log of every action with the user and client IP in
-  `logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
+  `ui/logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
 
 The flags per step live in `FLAG_SPEC` inside `sweep_ui.py`; `tests/test_ui.py` checks every flag (and choice list) against the real `sweep.py` parsers, so a renamed flag fails the test.
 
@@ -48,15 +48,23 @@ Tests: `python3 -m pytest tests/test_ui.py`.
 
 - **The server decides**, not the menu: Viewers get the routes in `VIEWER_GET` (`sweep_ui.py`) and only the fields listed there. Every other request is answered with 403, so a new page stays closed for Viewers until it is added to that list. Error texts are replaced by *not available right now*.
 - **Why not all reports:** the type gate reports contain sample values of the data files and the load reports list rejected rows. Viewers do see schema, table, column (lineage) and model names; the VSAM validate report also lists file names.
-- **Passwords** are stored as salted PBKDF2 hashes in `env/ui_users.json` (mode 600, ignored by git, not in the package). Back it up with the env files. At least 12 characters.
+- **Passwords** are stored as salted PBKDF2 hashes in `ui/ui_users.json` (mode 600, ignored by git, not in the package). Back up `ui/` together with `env/`. At least 12 characters.
 - **Lock:** 5 wrong passwords lock the account for 15 minutes (30 from one address lock that address). A new password (Settings → USERS or `--add-admin`) unlocks the account.
 - **Sessions** end after 30 minutes without mouse or keyboard activity (a page that refreshes itself does not count), after 12 hours, when the user is changed, and when the UI is restarted.
-- **https:** without a certificate the passwords cross the network unencrypted, so use `--cert` / `--key` (or an SSH tunnel) as soon as people outside your network log in. A certificate from your company or a public CA avoids browser warnings. For a test:
+- **https:** the UI needs `ui/sweep_certificate.pem` and `ui/sweep_key.pem` and does not start without them. Put the files of your IT team there under these names (no passphrase on the key), or create them yourself; a self-made certificate shows a browser warning. With `--http` the UI runs without https and passwords cross the network unencrypted.
 
 ```bash
-openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:YOUR_EC2_IP" -keyout env/key.pem -out env/cert.pem
-chmod 600 env/key.pem
-python3 sweep_ui.py --bg --cert env/cert.pem --key env/key.pem
+mkdir -p ui && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:$(hostname -I | cut -d' ' -f1)" -keyout ui/sweep_key.pem -out ui/sweep_certificate.pem && chmod 600 ui/sweep_key.pem
+python3 sweep_ui.py --bg
+```
+
+- **Upgrade from 8.32 or older** (users and certificate were in `env/`, UI logs in `logs/`): stop the UI, get the new code, copy the certificate and key once, start. The start moves the users and the UI logs to `ui/`; the old users file is kept as `env/ui_users.json.old`. In a new folder, copy the old `env/` and `logs/` into it first.
+
+```bash
+python3 sweep_ui.py --stop
+git pull
+cp env/cert.pem ui/sweep_certificate.pem && cp env/key.pem ui/sweep_key.pem && chmod 600 ui/sweep_key.pem
+python3 sweep_ui.py --bg
 ```
 
 - **Settings → SECURITY** (Admins, read-only) shows the days left, expiry date, covered names, issuer, file paths, whether the key matches and has safe permissions, and whether a replaced certificate needs a restart. Admins get a notice at the top of every page from 30 days before expiry (red from 7 days). Certificates are created and replaced in the terminal; the key is never shown.
@@ -152,7 +160,7 @@ The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps:
 
 ## Background run, step status and times (8.16)
 
-- `python3 sweep_ui.py --bg` starts the UI detached from the terminal (add `--port` / `--host` / `--demo` as usual); `--status` and `--stop` manage it. PID: `logs/sweep_ui.pid`, output: `logs/sweep_ui.out`. Stopping the UI does not stop jobs.
+- `python3 sweep_ui.py --bg` starts the UI detached from the terminal (add `--port` / `--host` / `--demo` as usual); `--status` and `--stop` manage it. PID: `ui/logs/sweep_ui.pid`, output: `ui/logs/sweep_ui.out`. Stopping the UI does not stop jobs.
 - The ORACLE and VSAM step cards show **running / completed / failed** for the layer chosen in "status for layer". The source is the job registry (jobs started from the UI or with `--bg`); commands run in a terminal without `--bg` are not shown. Steps without a `--layer` flag (extract, inventory, gate) count for every layer. A dry run never marks a step completed.
 - **×N on a step** is how many times it ran, from the same job registry: completed, failed, stopped and running runs of the chosen layer (LAYERS tab: all layers together). Dry runs are listed in the tooltip but not counted; run-all adds one to each step it started. A red dot means that at least one run failed. Click it to see only those runs in JOBS & LOGS. A `--bg` run that reuses a job name replaces the earlier entry, and the count starts again when `.sweep_bg_jobs.json` is deleted or not copied to a new folder.
 - **Reset counters** (Admins, right end of the tab row) starts every ×N again, in all tabs and layers. Jobs, logs and step status are kept. Only runs started after the reset are counted. The reset time is in `.sweep_run_counters.json`; copy it together with `.sweep_bg_jobs.json` when you move to a new folder.

@@ -3,16 +3,17 @@
 sweep_ui.py - the SWEEP web UI in ONE file (HTML, CSS, JS and server inside). Python 3.9+ standard library only: nothing to install.
 
     python3 sweep_ui.py --add-admin NAME     # first: create an admin (asks for a password)
-    python3 sweep_ui.py                      # http://<this-host-ip>:8000   (run from the repository root; uses sweep.py and the engine)
+    python3 sweep_ui.py                      # https://<this-host-ip>:8000   (run from the repository root; uses sweep.py and the engine)
+    python3 sweep_ui.py --http               # without https: passwords are not encrypted on the network
     python3 sweep_ui.py --port 9090          # another port
     python3 sweep_ui.py --demo               # sample data, no database, nothing is run
     python3 sweep_ui.py --host 127.0.0.1     # reachable from this host only
-    python3 sweep_ui.py --cert c.pem --key k.pem   # https
 
+https needs ui/sweep_certificate.pem and ui/sweep_key.pem; without them the UI does not start, and the message shows how to create them.
 Login: two roles. An Admin can use everything; a Viewer only reads the pages in VIEWER_GET (status, numbers, validate / reconcile reports), and the server
-refuses everything else. Users are in env/ui_users.json (salted password hashes, not in git); sessions are in memory. --demo has no login.
+refuses everything else. Users are in ui/ui_users.json (salted password hashes, not in git); sessions are in memory. --demo has no login.
 Also: a typed confirmation (CONFIRM PROMOTE when promoting data into gold, the table name when resetting a table), a command whitelist with validated arguments (no shell,
-no free text), a CSRF header, and an audit log of every action with the user and client IP (logs/ui_audit.jsonl).
+no free text), a CSRF header, and an audit log of every action with the user and client IP (ui/logs/ui_audit.jsonl).
 Reads: the sweep_ctl tables of each layer (read-only) and the job registry. Actions: `python3 sweep.py ...` started as background jobs.
 """
 import argparse
@@ -1203,16 +1204,16 @@ async function httpsTab() {
   const d = await api("/api/https"); if (d.error) return err(d);
   const day = t => t ? new Date((t + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16) + " IST" : "—", row = (k, v) => `<tr><td class="mut" style="width:210px">${k}</td><td>${v}</td></tr>`;
   const cmd = c => `<div class="log" style="margin:6px 0 12px;white-space:pre-wrap;user-select:all">${esc(c)}</div>`, ip = /^\d+(\.\d+){3}$/.test(location.hostname) && location.hostname !== "127.0.0.1" ? location.hostname : "YOUR_EC2_IP";
-  const make = `openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:${ip}" -keyout env/key.pem -out env/cert.pem`;
-  const start = (c, k) => cmd("python3 sweep_ui.py --stop") + cmd(`python3 sweep_ui.py --bg${d.port === 8000 ? "" : " --port " + d.port} --cert ${c}${k && k !== c ? " --key " + k : ""}`);
-  if (!d.on) return `<div class="card" data-rc="cert"><h3><span>HTTPS certificate</span>${pill("HTTPS is off", "warn")}</h3><p style="margin-bottom:12px">Passwords and pages cross the network unencrypted. Run these commands on the server, in the SWEEP folder, to turn HTTPS on.</p>
-    <p class="mut">1. Create a certificate (skip this when your IT team gives you one):</p>${cmd(make)}<p class="mut">2. Make the key readable only by you:</p>${cmd("chmod 600 env/key.pem")}<p class="mut">3. Restart the UI with it:</p>${start("env/cert.pem", "env/key.pem")}
+  const make = `mkdir -p ui && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:${ip}" -keyout ui/sweep_key.pem -out ui/sweep_certificate.pem && chmod 600 ui/sweep_key.pem`;
+  const start = cmd("python3 sweep_ui.py --stop") + cmd(`python3 sweep_ui.py --bg${d.port === 8000 ? "" : " --port " + d.port}`);
+  if (!d.on) return `<div class="card" data-rc="cert"><h3><span>HTTPS certificate</span>${pill("HTTPS is off", "warn")}</h3><p style="margin-bottom:12px">Passwords and pages cross the network unencrypted. The UI was started with <span class="mono">--http</span>. Run these commands on the server, in the SWEEP folder, to turn HTTPS on.</p>
+    <p class="mut">1. Create a certificate. Skip this when you have one: then put it into the ui folder as <span class="mono">sweep_certificate.pem</span> and <span class="mono">sweep_key.pem</span>.</p>${cmd(make)}<p class="mut">2. Restart the UI without <span class="mono">--http</span>:</p>${start}
     <p class="mut">Then open <b>https://</b> instead of http://. A certificate you made yourself shows a browser warning; one from your company or a public CA does not.</p></div>`;
   const st = certState(d.days), total = d.until && d.since ? (d.until - d.since) / 86400 : 0;
   const note = (c, t) => `<div class="card" style="border-left:4px solid var(--${c})">${t}</div>`;
   return (d.problem ? note("err", `<b class="err">⚠ Problem with the files:</b> ${esc(d.problem)}`) : "")
-    + (d.changed ? note("warn", `<b class="warn">Restart needed.</b> The files were replaced after the UI started${d.new_until ? `; the new certificate is valid until <b>${day(d.new_until)}</b>` : ""}. The UI uses the old one until you restart it:${start(d.cert, d.key)}`) : "")
-    + (!d.changed && (st === "warn" || st === "err") ? note(st, `<b class="${st}">⚠ The certificate ${d.days < 0 ? "has expired" : "expires soon"}.</b> Replace the two files with a new certificate and key, then restart the UI:${start(d.cert, d.key)}`) : "")
+    + (d.changed ? note("warn", `<b class="warn">Restart needed.</b> The files were replaced after the UI started${d.new_until ? `; the new certificate is valid until <b>${day(d.new_until)}</b>` : ""}. The UI uses the old one until you restart it:${start}`) : "")
+    + (!d.changed && (st === "warn" || st === "err") ? note(st, `<b class="${st}">⚠ The certificate ${d.days < 0 ? "has expired" : "expires soon"}.</b> Replace the two files with a new certificate and key, then restart the UI.${d.self_signed ? cmd(make) : ""}${start}`) : "")
     + `<div class="row"><div class="card" data-rc="cert"><h3><span>Certificate</span>${pill("HTTPS is on", "ok")}</h3>
       <div style="font-size:30px;font-weight:700" class="${st}">${d.days === null ? "Expiry unknown" : certLeft(d.days)}</div>${total ? bar(100 * Math.max(0, d.days) / total, st === "ok" ? "ok" : "") : ""}
       <table style="margin-top:12px">${row("Expires", `<b>${day(d.until)}</b>`)}${row("Valid from", day(d.since))}${row("Issued to", esc(d.subject || "—"))}${row("Names and addresses covered", (d.names || []).map(n => `<span class="pill">${esc(n)}</span>`).join(" ") || "—")}
@@ -4218,7 +4219,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.32
+    txt = """[+] Framework Version ------- SWEEP v8.33
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -4846,7 +4847,9 @@ def demo_reports():
 # =====================================================================================================================
 STATE = {"demo": False, "auth": True, "port": 8000, "tls": False, "cert": None}
 MAX_BODY = 64 * 1024
-AUDIT = ROOT / "logs" / "ui_audit.jsonl"
+UI_DIR = ROOT / "ui"                      # certificate, key, users and logs of the UI; not in git
+CERT_FILE, KEY_FILE = UI_DIR / "sweep_certificate.pem", UI_DIR / "sweep_key.pem"
+AUDIT = UI_DIR / "logs" / "ui_audit.jsonl"
 
 
 class HttpError(Exception):
@@ -5008,10 +5011,10 @@ def api_post(path, body, who):
 
 
 # =====================================================================================================================
-# Users, login and groups. env/ui_users.json (mode 600, ignored by git, not in the package) holds salted password hashes; sessions live in memory,
+# Users, login and groups. ui/ui_users.json (mode 600, ignored by git, not in the package) holds salted password hashes; sessions live in memory,
 # so a restart logs everybody out. The file is read again whenever it changes, so --add-admin works while the UI runs.
 # =====================================================================================================================
-USERS_FILE = ROOT / "env" / "ui_users.json"
+USERS_FILE = UI_DIR / "ui_users.json"
 GROUPS = {"admin": "Admin", "viewer": "Viewer"}          # the role names people see; the user file and the API keep the field name "group"
 HASH_ROUNDS = 600_000
 IDLE_SECONDS, SESSION_SECONDS, SESSIONS_PER_USER = 30 * 60, 12 * 3600, 10
@@ -5041,7 +5044,7 @@ def me(who):
             "min_password": MIN_PASSWORD, **({"cert_days": cert_days()} if who.role == "admin" else {})}
 
 
-# ---------------------------------------------------------------- https certificate (Users page, second tab): dates, names, paths; the key itself is never read out
+# ---------------------------------------------------------------- https certificate (Settings > SECURITY): dates, names, paths; the key itself is never read out
 CERT_WARN_DAYS, CERT_RED_DAYS = 30, 7
 
 
@@ -5115,7 +5118,7 @@ def https_info():
 def demo_https_info():
     now = time.time()
     return {"on": True, "port": STATE["port"], "warn": CERT_WARN_DAYS, "red": CERT_RED_DAYS, "days": 312, "until": now + 312.4 * 86400, "since": now - 52.6 * 86400, "subject": "sweep.example.com",
-            "issuer": "Example Company CA", "names": ["sweep.example.com", "10.0.0.15"], "self_signed": False, "cert": "/opt/sweep/env/cert.pem", "key": "/opt/sweep/env/key.pem", "changed": False,
+            "issuer": "Example Company CA", "names": ["sweep.example.com", "10.0.0.15"], "self_signed": False, "cert": "/opt/sweep/ui/sweep_certificate.pem", "key": "/opt/sweep/ui/sweep_key.pem", "changed": False,
             "problem": "", "new_until": None, "mode": "600", "key_private": True, "match": "yes"}
 
 
@@ -5150,6 +5153,11 @@ def _demo_users():
     return _DEMO_USERS
 
 
+def _check_users(users):
+    if not all(isinstance(u, dict) and u.get("group") in GROUPS and u.get("hash") and u.get("salt") and u.get("epoch") for u in users.values()):
+        raise ValueError(f"{USERS_FILE} is damaged")
+
+
 def load_users():
     """{name: entry}. No file = no users yet. A damaged file is an error (nobody gets in, nothing is overwritten)."""
     if not STATE["auth"]:
@@ -5163,8 +5171,7 @@ def load_users():
         key = (str(USERS_FILE), st.st_mtime_ns, st.st_size, st.st_ino)
         if key != _USERS_CACHE["key"]:
             users = json.loads(USERS_FILE.read_text(encoding="utf-8"))["users"]
-            if not all(isinstance(u, dict) and u.get("group") in GROUPS and u.get("hash") and u.get("salt") and u.get("epoch") for u in users.values()):
-                raise ValueError(f"{USERS_FILE} is damaged")
+            _check_users(users)
             _USERS_CACHE.update(key=key, users=users)
         return _USERS_CACHE["users"]
 
@@ -5801,7 +5808,7 @@ def make_server(host="0.0.0.0", port=8000, demo=False, auth=None, cert=None, key
         try:
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-            ctx.load_cert_chain(cert, key)
+            ctx.load_cert_chain(cert, key, password=lambda: "")
             STATE["cert"] = _cert_loaded(cert, key)
         except (OSError, ValueError):
             srv.server_close()
@@ -5811,10 +5818,106 @@ def make_server(host="0.0.0.0", port=8000, demo=False, auth=None, cert=None, key
     return srv
 
 
+MAKE_CERT = ('mkdir -p ui && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:$(hostname -I | cut -d\' \' -f1)" '
+             "-keyout ui/sweep_key.pem -out ui/sweep_certificate.pem && chmod 600 ui/sweep_key.pem")
+
+
+def _rel(p):
+    return p.relative_to(ROOT).as_posix() if ROOT in p.parents else str(p)
+
+
+def cert_problem():
+    """Why the UI cannot start with https (text), or None."""
+    missing = [_rel(p) for p in (CERT_FILE, KEY_FILE) if not p.is_file()]
+    if missing:
+        return f"HTTPS certificate not found: {' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} missing."
+    for p in (CERT_FILE, KEY_FILE):
+        try:
+            text = p.read_bytes()
+        except OSError as e:
+            return f"HTTPS certificate not readable: {_rel(p)}: {e.strerror}."
+        if (b"BEGIN CERTIFICATE" if p == CERT_FILE else b"PRIVATE KEY") not in text:
+            return f"{_rel(p)} is damaged or not a PEM {'certificate' if p == CERT_FILE else 'private key'}."
+    match = _key_match(CERT_FILE, KEY_FILE)
+    if match == "no":
+        return f"{_rel(KEY_FILE)} does not belong to {_rel(CERT_FILE)}."
+    return None if match == "yes" else f"{_rel(CERT_FILE)} or {_rel(KEY_FILE)} is {match}."
+
+
+def _cert_error(problem):
+    return (f"ERROR: {problem}\nCreate both files (this replaces existing ones):\n    {MAKE_CERT}\n"
+            f"or copy your own files to {_rel(CERT_FILE)} and {_rel(KEY_FILE)},\nor start without https: python3 sweep_ui.py --http\nThe UI was not started.")
+
+
+# ---- up to 8.32 the users were in env/ and the UI logs in logs/: moved once, nothing in ui/ is overwritten
+OLD_USERS, OLD_LOGS = ROOT / "env" / "ui_users.json", ROOT / "logs"
+
+
+def _ui_dir():
+    (UI_DIR / "logs").mkdir(parents=True, exist_ok=True)
+    try:
+        UI_DIR.chmod(0o700)
+    except OSError:                        # the folder belongs to somebody else
+        pass
+
+
+def move_old_files():
+    """Raises OSError / ValueError when the old users cannot be taken over (then the UI must not start: nobody could log in)."""
+    pid = _ui_pid(OLD_LOGS / "sweep_ui.pid")
+    if pid:
+        raise ValueError(f"the UI of the previous version is still running (pid {pid}); stop it first: python3 sweep_ui.py --stop")
+    _ui_dir()
+    if OLD_USERS.is_file() and not USERS_FILE.exists():
+        try:
+            data = json.loads(OLD_USERS.read_text(encoding="utf-8"))
+            _check_users(data["users"])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise ValueError(f"{_rel(OLD_USERS)} is damaged; restore it from a backup (nothing was changed)") from None
+        tmp = USERS_FILE.with_name(f"{USERS_FILE.name}.{os.getpid()}.tmp")
+        try:
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, USERS_FILE)
+        finally:
+            tmp.unlink(missing_ok=True)
+        kept, n = OLD_USERS.with_name(OLD_USERS.name + ".old"), 0
+        while kept.exists():
+            n += 1
+            kept = OLD_USERS.with_name(f"{OLD_USERS.name}.old{n}")
+        try:
+            OLD_USERS.rename(kept)
+            OLD_USERS.with_suffix(".lock").unlink(missing_ok=True)
+        except OSError as e:
+            print(f"note: {_rel(OLD_USERS)} is not used any more, but could not be renamed: {e.strerror}")
+        print(f"Moved {len(data['users'])} user(s) to {_rel(USERS_FILE)}; the old file is kept as {_rel(kept if kept.exists() else OLD_USERS)}")
+    try:
+        for name in ("ui_audit.jsonl", "sweep_ui.out"):
+            old, new = OLD_LOGS / name, UI_DIR / "logs" / name
+            if not old.is_file():
+                continue
+            if new.exists():               # for example written by --demo: the old lines go first
+                tmp = new.with_name(f"{name}.{os.getpid()}.tmp")
+                with open(tmp, "wb") as out:
+                    for src in (old, new):
+                        with open(src, "rb") as f:
+                            shutil.copyfileobj(f, out)
+                os.replace(tmp, new)
+                old.unlink()
+            else:
+                shutil.move(str(old), str(new))
+            print(f"Moved {_rel(old)} to {_rel(new)}")
+        (OLD_LOGS / "sweep_ui.pid").unlink(missing_ok=True)
+        if OLD_LOGS.is_dir() and not any(OLD_LOGS.iterdir()):
+            OLD_LOGS.rmdir()
+    except OSError as e:
+        print(f"note: the old UI logs could not be moved to {_rel(UI_DIR / 'logs')}: {e}")
+
+
 def _pid_files():
-    d = ROOT / "logs"
-    d.mkdir(parents=True, exist_ok=True)
-    return d / "sweep_ui.pid", d / "sweep_ui.out"
+    _ui_dir()
+    return UI_DIR / "logs" / "sweep_ui.pid", UI_DIR / "logs" / "sweep_ui.out"
 
 
 def _ui_pid(pid_file):
@@ -5839,13 +5942,39 @@ def _login_note(a):
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         return f"WARNING: nobody can log in, the user file cannot be read: {e}"
     return ("no users yet, nobody can log in: run  python3 sweep_ui.py --add-admin NAME" if not n else f"{n} user(s)") + (
-        "" if a.cert else "; WARNING: http only, passwords are not encrypted on the network (use --cert and --key, or an SSH tunnel)")
+        "; WARNING: http only, passwords are not encrypted on the network" if a.http else _expiry_note())
+
+
+def _expiry_note():
+    try:
+        left = _cert_details(CERT_FILE)["until"] - time.time()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return ""
+    return "" if left > CERT_WARN_DAYS * 86400 else "; WARNING: the HTTPS certificate " + ("has expired" if left < 0 else f"expires in {int(left // 86400)} day(s)") + " (see Settings > SECURITY)"
+
+
+def _ready(a):
+    """Before a start: take over the files of older versions and check the certificate. Prints why the UI cannot start."""
+    if a.demo:
+        return True
+    try:
+        move_old_files()
+    except (OSError, ValueError) as e:
+        print(f"ERROR: {e}\nThe UI was not started.", file=sys.stderr)
+        return False
+    problem = None if a.http else cert_problem()
+    if problem:
+        print(_cert_error(problem), file=sys.stderr)
+    return not problem
 
 
 def background(a):
     """--bg / --stop / --status."""
     pid_file, out = _pid_files()
     pid = _ui_pid(pid_file)
+    if not pid and _ui_pid(OLD_LOGS / "sweep_ui.pid"):           # started by 8.32 or older and still running
+        pid_file, out = OLD_LOGS / "sweep_ui.pid", OLD_LOGS / "sweep_ui.out"
+        pid = _ui_pid(pid_file)
     if a.status:
         print(f"SWEEP UI is running in the background (pid {pid}); output: {out}" if pid else "SWEEP UI is not running in the background")
         return 0 if pid else 1
@@ -5860,7 +5989,9 @@ def background(a):
     if pid:
         print(f"SWEEP UI is already running (pid {pid}); stop it first: python3 sweep_ui.py --stop")
         return 1
-    cmd = [sys.executable, str(Path(__file__).resolve()), "--host", a.host, "--port", str(a.port)] + (["--demo"] if a.demo else []) + (["--cert", a.cert] if a.cert else []) + (["--key", a.key] if a.key else [])
+    if not _ready(a):
+        return 1
+    cmd = [sys.executable, str(Path(__file__).resolve()), "--host", a.host, "--port", str(a.port)] + (["--demo"] if a.demo else []) + (["--http"] if a.http else [])
     with open(out, "ab") as f:
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, cwd=str(ROOT), start_new_session=True)
     time.sleep(1.5)
@@ -5869,7 +6000,7 @@ def background(a):
         print("\n".join(_log_text(out).splitlines()[-8:]))
         return 1
     pid_file.write_text(str(proc.pid))
-    print(f"SWEEP UI started in the background (pid {proc.pid}) -> http{'s' if a.cert else ''}://<this-host-ip>:{a.port}")
+    print(f"SWEEP UI started in the background (pid {proc.pid}) -> http{'' if a.http else 's'}://<this-host-ip>:{a.port}")
     print(_login_note(a))
     print(f"output: {out}    stop: python3 sweep_ui.py --stop    status: python3 sweep_ui.py --status")
     return 0
@@ -5884,19 +6015,22 @@ def main(argv_=None):
     ap.add_argument("--stop", action="store_true", help="stop the background UI")
     ap.add_argument("--status", action="store_true", help="is the background UI running?")
     ap.add_argument("--add-admin", metavar="NAME", help="create an admin (or give an existing user a new password and the Admin role); asks for the password")
-    ap.add_argument("--cert", metavar="FILE", help="https: certificate (PEM, with the chain)")
-    ap.add_argument("--key", metavar="FILE", help="https: private key (PEM), when it is not in the certificate file")
+    ap.add_argument("--http", action="store_true", help="run without https (default: https with ui/sweep_certificate.pem and ui/sweep_key.pem)")
     a = ap.parse_args(argv_)
-    if a.key and not a.cert:
-        ap.error("--key needs --cert")
-    a.cert, a.key = (str(Path(p).resolve()) if p else None for p in (a.cert, a.key))
+    a.http = a.http or a.demo              # sample data and no login: no certificate needed
     os.chdir(ROOT)
     if a.add_admin is not None:
+        try:
+            move_old_files()
+        except (OSError, ValueError) as e:
+            sys.exit(f"ERROR: {e}")
         sys.exit(add_admin(a.add_admin))
     if a.bg or a.stop or a.status:
         sys.exit(background(a))
-    srv = make_server(a.host, a.port, a.demo, cert=a.cert, key=a.key)
-    print(f"SWEEP UI listening on {a.host}:{a.port}  ->  open http{'s' if a.cert else ''}://<this-host-ip>:{a.port}   ({_login_note(a)})", flush=True)
+    if not _ready(a):
+        sys.exit(1)
+    srv = make_server(a.host, a.port, a.demo, **({} if a.http else {"cert": str(CERT_FILE), "key": str(KEY_FILE)}))
+    print(f"SWEEP UI listening on {a.host}:{a.port}  ->  open http{'' if a.http else 's'}://<this-host-ip>:{a.port}   ({_login_note(a)})", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

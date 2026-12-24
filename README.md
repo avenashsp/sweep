@@ -115,6 +115,8 @@ VSAM datatypes (7.4.0, raw bronze): the type of a column always comes from the m
 
 ```
 sweep.py                master CLI (run from the repository root)
+sweep_ui.py             the web UI (one file)
+ui/                     its certificate, key, users and logs (only the README is in git)
 make_package.py         builds the Word package of the git-tracked files (except tests/)
 sweep_stream.sh         S3 -> stdout streaming pipe
 sweep_layers.json       layer profiles (database names, guards)
@@ -140,7 +142,7 @@ docs/                   overview, command and flag references, output descriptio
 
 The repository root is importable because every entry point is run from it (`python3 sweep.py`, `python3 -m track_vsam.vsam_07_load_data`); `sweep.py` puts the root first on `PYTHONPATH` for the steps it starts, and the scripts run by path (`engine/monitor/sweep_bg.py`, `data_models/*.py`) insert the root themselves.
 
-Generated `logs/`, `reports/` and `outputs/` folders are git-ignored.
+Generated `logs/` (in `track_*/`, `data_models/` and `ui/`), `reports/` and `outputs/` folders are git-ignored.
 
 ## Development
 
@@ -164,4 +166,4 @@ python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ 
 - [Flag and environment reference](docs/flag_arguments.md)
 - [Sample outputs](docs/sweep_outputs.md)
 - [Web UI](docs/web_ui.md) (`python3 sweep_ui.py`, one file, no install)
-- [Changelog](CHANGELOG_v8.32.md)
+- [Changelog](CHANGELOG_v8.33.md)
