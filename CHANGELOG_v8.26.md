@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.26] - 2026-12-24
+
+### Added (web UI)
+- **Users page: tab *HTTPS CERT & KEYS*** (Admins). Shows whether https is on, the days left, expiry date, covered names, issuer and file paths, whether the key belongs to the certificate and is readable only by its owner, and whether a replaced certificate still needs a restart. Without https it shows the commands to turn it on. The content of the key is never shown.
+- Admins see a notice at the top of every page from 30 days before the certificate expires (red from 7 days).
+
 ## [8.25] - 2026-12-23
 
 ### Added (web UI)

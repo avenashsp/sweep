@@ -882,8 +882,36 @@ const tempField = min => field(`Temporary password (at least ${min} characters; 
 function bindGen(m) { const g = () => { const A = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = crypto.getRandomValues(new Uint32Array(16)); m.querySelector("[data-pw]").value = [...b].map((x, i) => (i && i % 4 === 0 ? "-" : "") + A[x % A.length]).join(""); }; m.querySelector("[data-gen]").onclick = g; g(); }
 const passwordDialog = () => formDialog("Change password", field("Current password", '<input type="password" data-old autocomplete="current-password" style="width:100%">') + field(`New password (at least ${ME.min_password} characters)`, '<input type="password" data-new autocomplete="new-password" style="width:100%">') + field("Repeat the new password", '<input type="password" data-rep autocomplete="new-password" style="width:100%">'), "Change password", async m => {
   const v = k => m.querySelector(`[data-${k}]`).value; if (v("new") !== v("rep")) throw new Error("The new passwords are not the same."); await post("/api/password", { old: v("old"), new: v("new") }); toast("Password changed"); });
-const UQ = { q: "" };
+let US = { tab: "users" };
+const usTabs = () => { setTimeout(() => document.querySelectorAll("[data-ustab]").forEach(e => e.onclick = () => { US.tab = e.dataset.ustab; render(); }), 0);
+  return `<div class="tabs">${[["users", "Users"], ["https", "HTTPS cert &amp; keys"]].map(([k, t]) => `<div class="${k === US.tab ? "on" : ""}" data-ustab="${k}">${t}</div>`).join("")}</div>`; };
+const ME_CERT = { warn: 30, red: 7 };      // the same limits as CERT_WARN_DAYS / CERT_RED_DAYS
+const certState = n => n === null || n === undefined ? "" : n < ME_CERT.red ? "err" : n < ME_CERT.warn ? "warn" : "ok";
+const certLeft = n => n < 0 ? "expired" : n === 0 ? "expires within 24 hours" : `${fmt(n)} day${n === 1 ? "" : "s"} left`;
+async function httpsTab() {
+  const d = await api("/api/https"); if (d.error) return err(d);
+  const day = t => t ? new Date((t + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16) + " IST" : "—", row = (k, v) => `<tr><td class="mut" style="width:210px">${k}</td><td>${v}</td></tr>`;
+  const cmd = c => `<div class="log" style="margin:6px 0 12px;white-space:pre-wrap;user-select:all">${esc(c)}</div>`, ip = /^\d+(\.\d+){3}$/.test(location.hostname) && location.hostname !== "127.0.0.1" ? location.hostname : "YOUR_EC2_IP";
+  const make = `openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:${ip}" -keyout env/key.pem -out env/cert.pem`;
+  const start = (c, k) => cmd("python3 sweep_ui.py --stop") + cmd(`python3 sweep_ui.py --bg${d.port === 8000 ? "" : " --port " + d.port} --cert ${c}${k && k !== c ? " --key " + k : ""}`);
+  if (!d.on) return `<div class="card"><h3><span>HTTPS certificate</span>${pill("HTTPS is off", "warn")}</h3><p style="margin-bottom:12px">Passwords and pages cross the network unencrypted. Run these commands on the server, in the SWEEP folder, to turn HTTPS on.</p>
+    <p class="mut">1. Create a certificate (skip this when your IT team gives you one):</p>${cmd(make)}<p class="mut">2. Make the key readable only by you:</p>${cmd("chmod 600 env/key.pem")}<p class="mut">3. Restart the UI with it:</p>${start("env/cert.pem", "env/key.pem")}
+    <p class="mut">Then open <b>https://</b> instead of http://. A certificate you made yourself shows a browser warning; one from your company or a public CA does not.</p></div>`;
+  const st = certState(d.days), total = d.until && d.since ? (d.until - d.since) / 86400 : 0;
+  const note = (c, t) => `<div class="card" style="border-left:4px solid var(--${c})">${t}</div>`;
+  return (d.problem ? note("err", `<b class="err">⚠ Problem with the files:</b> ${esc(d.problem)}`) : "")
+    + (d.changed ? note("warn", `<b class="warn">Restart needed.</b> The files were replaced after the UI started${d.new_until ? `; the new certificate is valid until <b>${day(d.new_until)}</b>` : ""}. The UI uses the old one until you restart it:${start(d.cert, d.key)}`) : "")
+    + (!d.changed && (st === "warn" || st === "err") ? note(st, `<b class="${st}">⚠ The certificate ${d.days < 0 ? "has expired" : "expires soon"}.</b> Replace the two files with a new certificate and key, then restart the UI:${start(d.cert, d.key)}`) : "")
+    + `<div class="row"><div class="card"><h3><span>Certificate</span>${pill("HTTPS is on", "ok")}</h3>
+      <div style="font-size:30px;font-weight:700" class="${st}">${d.days === null ? "Expiry unknown" : certLeft(d.days)}</div>${total ? bar(100 * Math.max(0, d.days) / total, st === "ok" ? "ok" : "") : ""}
+      <table style="margin-top:12px">${row("Expires", `<b>${day(d.until)}</b>`)}${row("Valid from", day(d.since))}${row("Issued to", esc(d.subject || "—"))}${row("Names and addresses covered", (d.names || []).map(n => `<span class="pill">${esc(n)}</span>`).join(" ") || "—")}
+      ${row("Issued by", `${esc(d.issuer || "—")} ${d.self_signed ? pill("self-signed", "warn") : ""}`)}${row("File", `<span class="mono">${esc(d.cert)}</span>`)}</table>${d.self_signed ? '<p class="mut" style="font-size:12px;margin-top:10px">Self-signed: the connection is encrypted, but browsers show a warning.</p>' : ""}</div>
+    <div class="card"><h3>Private key</h3><table>${row("Belongs to the certificate", d.match === "yes" ? pill("yes", "ok") : d.match ? pill(d.match, "err") : "—")}
+      ${row("Readable only by its owner", d.mode ? (d.key_private ? pill("yes", "ok") : pill("no", "err")) + ` <span class="mut mono">${esc(d.mode)}</span>` : "—")}${row("File", `<span class="mono">${esc(d.key)}</span>`)}</table>
+      ${d.mode && !d.key_private ? `<p class="err" style="margin-top:12px">Other users of the server can open the key. Run:</p>${cmd("chmod 600 " + d.key)}` : ""}<p class="mut" style="font-size:12px;margin-top:12px">The content of the key is never shown here: whoever has it can pretend to be this site.</p></div></div>`;
+}
 V.users = async () => {
+  if (US.tab === "https") { const pane = await httpsTab(); return usTabs() + pane; }      // the tabs are bound only once the pane is ready
   const d = await api("/api/users"), when = t => t ? new Date((t + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16) : "never";
   const op = async (o, msg) => { await post("/api/users", o); toast(msg); render(); };
   const gsel = cur => `<select data-g style="width:100%">${Object.entries(d.groups).map(([k, t]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${t}${k === "admin" ? " (full access)" : " (read-only pages)"}</option>`).join("")}</select>`;
@@ -897,7 +925,7 @@ V.users = async () => {
     });
   }, 0);
   const btn = (k, t, c) => n => `<button class="btn ${c || "g"}" style="padding:3px 10px" data-uop="${k}" data-u="${esc(n)}">${t}</button>`;
-  return `<div class="card" id="us-wrap"><h3>Users <span class="mut" style="text-transform:none">Admins use everything · Viewers only see status, numbers and the validate / reconcile reports</span></h3>
+  return usTabs() + `<div class="card" id="us-wrap"><h3>Users <span class="mut" style="text-transform:none">Admins use everything · Viewers only see status, numbers and the validate / reconcile reports</span></h3>
   <div class="toolbar"><input data-filter="#us-wrap" placeholder="🔍 search users…" class="ts"><span class="tr"><button class="btn" id="us-add">+ Add user</button></span></div>
   <table><tr><th>Username</th><th>Group</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr>${d.users.map(u => `<tr><td><b>${esc(u.name)}</b>${u.name === ME.user ? ' <span class="mut">(you)</span>' : ""}</td><td>${pill(d.groups[u.group], u.group === "admin" ? "err" : "run")}</td><td>${u.disabled ? pill("disabled", "warn") : u.must_change ? pill("temporary password", "") : pill("active", "ok")}</td><td class="mono">${when(u.last_login)}</td><td class="mono">${when(u.created)}</td>
     <td><span style="display:inline-flex;gap:6px">${btn("group", "Group")(u.name)}${btn("reset", "Reset password")(u.name)}${u.disabled ? btn("enable", "Enable")(u.name) : btn("disable", "Disable")(u.name)}${btn("delete", "Delete", "d")(u.name)}</span></td></tr>`).join("")}</table></div>`;
@@ -1174,7 +1202,9 @@ function loginPage(change) {
   if ($("#me-out")) $("#me-out").onclick = async () => { try { await post("/api/logout"); } catch (e) { /* the page asks again */ } sessionStorage.removeItem("sweep-msg"); location.hash = ""; location.reload(); };
   if ($("#me-pw")) $("#me-pw").onclick = passwordDialog;
   if ($("#me-pre")) $("#me-pre").onclick = () => { document.cookie = "sweep_demo_role=" + (isAdmin() ? "viewer" : "admin") + "; path=/; samesite=strict"; location.hash = ""; location.reload(); };
-  $("#hdr").innerHTML = (ME.demo ? pill("DEMO DATA", "warn") + " " : "") + '<span class="mut" style="font-size:12px">Times in IST</span>';
+  const cd = ME.cert_days;
+  $("#hdr").innerHTML = (isAdmin() && typeof cd === "number" && cd < ME_CERT.warn ? `<a id="cert-note" class="pill ${certState(cd)}" href="#users" style="text-decoration:none;margin-right:6px">⚠ HTTPS certificate: ${certLeft(cd)}</a>` : "") + (ME.demo ? pill("DEMO DATA", "warn") + " " : "") + '<span class="mut" style="font-size:12px">Times in IST</span>';
+  if ($("#cert-note")) $("#cert-note").onclick = () => { US.tab = "https"; if (location.hash === "#users") render(); };
   if (ME.auth) setInterval(() => { api("/api/me").catch(() => { /* 401 reloads the page: login */ }); }, 60000);
   render();
 })();
@@ -2856,7 +2886,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.25
+    txt = """[+] Framework Version ------- SWEEP v8.26
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -3397,7 +3427,7 @@ def demo_reports():
 # =====================================================================================================================
 # HTTP server (standard library)
 # =====================================================================================================================
-STATE = {"demo": False, "auth": True, "port": 8000, "tls": False}
+STATE = {"demo": False, "auth": True, "port": 8000, "tls": False, "cert": None}
 MAX_BODY = 64 * 1024
 AUDIT = ROOT / "logs" / "ui_audit.jsonl"
 
@@ -3432,7 +3462,7 @@ def _qlayer(q):
 
 def api_get(path, q, who):
     data = _api_get(path, q, who)
-    if not isinstance(data, (dict, list)) or STATE["demo"] or path in ("/api/spec", "/api/me", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/lineage", "/api/columns"):
+    if not isinstance(data, (dict, list)) or STATE["demo"] or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/lineage", "/api/columns"):
         return data
     return ist_times(data, _server_offset() if path in ("/api/jobs", "/api/monitor", "/api/steps") else _db_offset())
 
@@ -3443,6 +3473,8 @@ def _api_get(path, q, who):
         return FLAG_SPEC
     if path == "/api/users":
         return users_view()
+    if path == "/api/https":
+        return _read("https_info")
     if path == "/api/me":
         return {**me(who), "gold_phrase": GOLD_PHRASE}
     simple = {"/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix",
@@ -3570,7 +3602,85 @@ def _who(ip, user="", role="", must_change=False):
 
 def me(who):
     return {"user": who.user, "role": who.role, "group": GROUPS.get(who.role, ""), "must_change": who.must_change, "demo": STATE["demo"], "auth": STATE["auth"],
-            "min_password": MIN_PASSWORD}
+            "min_password": MIN_PASSWORD, **({"cert_days": cert_days()} if who.role == "admin" else {})}
+
+
+# ---------------------------------------------------------------- https certificate (Users page, second tab): dates, names, paths; the key itself is never read out
+CERT_WARN_DAYS, CERT_RED_DAYS = 30, 7
+
+
+def _cert_details(path):
+    """Names and dates of the first certificate in a PEM file. The standard library has only this (undocumented) reader; openssl is the fallback for the end date."""
+    try:
+        d = ssl._ssl._test_decode_cert(str(path))
+    except AttributeError:
+        r = subprocess.run(["openssl", "x509", "-in", str(path), "-noout", "-enddate"], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+        if r.returncode:
+            raise ValueError("not a readable certificate")
+        return {"until": ssl.cert_time_to_seconds(r.stdout.strip().split("=", 1)[1]), "since": None, "subject": "", "issuer": "", "names": [], "self_signed": None}
+    name = lambda parts: ", ".join(v for rdn in parts for k, v in rdn if k in ("commonName", "organizationName"))      # noqa: E731
+    return {"until": ssl.cert_time_to_seconds(d["notAfter"]), "since": ssl.cert_time_to_seconds(d["notBefore"]), "subject": name(d.get("subject", ())), "issuer": name(d.get("issuer", ())),
+            "names": [v for _, v in d.get("subjectAltName", ())], "self_signed": d.get("subject") == d.get("issuer")}
+
+
+def _files_sum(*paths):
+    return hashlib.sha256(b"".join(hashlib.sha256(Path(p).read_bytes()).digest() for p in paths)).hexdigest()
+
+
+def _cert_loaded(cert, key):
+    """What the running server uses; kept, because the files can be replaced while it runs."""
+    try:
+        details = _cert_details(cert)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:         # https still works, only the page has no dates
+        sys.stderr.write(f"certificate details not readable: {e!r}\n")
+        details = None
+    return {"cert": str(cert), "key": str(key or cert), "details": details, "sum": _files_sum(cert, key or cert)}
+
+
+def cert_days():
+    """Whole days until the certificate in use expires (negative = expired); None without https."""
+    if STATE["demo"]:
+        return demo_https_info()["days"]
+    c = STATE["cert"]
+    return math.floor((c["details"]["until"] - time.time()) / 86400) if c and c["details"] else None
+
+
+def _key_match(cert, key):
+    """'yes', 'no', or why it cannot be tested."""
+    try:
+        ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(cert, key, password=lambda: "")
+        return "yes"
+    except ssl.SSLError as e:
+        return "no" if "MISMATCH" in str(e).upper() else "not readable (damaged, or it has a passphrase)"
+    except (OSError, ValueError):
+        return "not readable"
+
+
+def https_info():
+    base = {"on": bool(STATE["cert"]), "port": STATE["port"], "warn": CERT_WARN_DAYS, "red": CERT_RED_DAYS, "days": cert_days()}
+    c = STATE["cert"]
+    if not c:
+        return base
+    out = {**base, **(c["details"] or {}), "cert": c["cert"], "key": c["key"], "changed": False, "problem": "", "new_until": None}
+    try:
+        out["mode"] = oct(os.stat(c["key"]).st_mode & 0o777)[2:]
+        out["key_private"] = not os.stat(c["key"]).st_mode & 0o077
+        out["match"] = _key_match(c["cert"], c["key"])
+        out["changed"] = _files_sum(c["cert"], c["key"]) != c["sum"]
+        if out["changed"]:
+            out["new_until"] = _cert_details(c["cert"])["until"]
+    except FileNotFoundError as e:
+        out["problem"] = f"{e.filename} is missing: the UI keeps running, but it cannot start with https again"
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        out["problem"] = "the certificate files cannot be read now: check them before you restart the UI"
+    return out
+
+
+def demo_https_info():
+    now = time.time()
+    return {"on": True, "port": STATE["port"], "warn": CERT_WARN_DAYS, "red": CERT_RED_DAYS, "days": 312, "until": now + 312.4 * 86400, "since": now - 52.6 * 86400, "subject": "sweep.example.com",
+            "issuer": "Example Company CA", "names": ["sweep.example.com", "10.0.0.15"], "self_signed": False, "cert": "/opt/sweep/env/cert.pem", "key": "/opt/sweep/env/key.pem", "changed": False,
+            "problem": "", "new_until": None, "mode": "600", "key_private": True, "match": "yes"}
 
 
 def _hash(password, salt, rounds):
@@ -4109,12 +4219,13 @@ class Handler(BaseHTTPRequestHandler):
 def make_server(host="0.0.0.0", port=8000, demo=False, auth=None, cert=None, key=None):
     """auth: None = a login unless demo. cert / key: PEM files for https."""
     srv = ThreadingHTTPServer((host, port), Handler)
-    STATE.update(demo=bool(demo), auth=not demo if auth is None else bool(auth), port=srv.server_address[1], tls=bool(cert))
+    STATE.update(demo=bool(demo), auth=not demo if auth is None else bool(auth), port=srv.server_address[1], tls=bool(cert), cert=None)
     if cert:
         try:
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             ctx.load_cert_chain(cert, key)
+            STATE["cert"] = _cert_loaded(cert, key)
         except (OSError, ValueError):
             srv.server_close()
             raise

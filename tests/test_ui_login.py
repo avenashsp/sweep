@@ -51,7 +51,7 @@ def srv(tmp_path, monkeypatch):
     yield s.server_address[1]
     s.shutdown()
     s.server_close()
-    ui.STATE.update(demo=False, auth=True, tls=False)
+    ui.STATE.update(demo=False, auth=True, tls=False, cert=None)
 
 
 @pytest.fixture
@@ -287,4 +287,43 @@ def test_https(tmp_path, monkeypatch):
     finally:
         s.shutdown()
         s.server_close()
-        ui.STATE.update(demo=False, auth=True, tls=False)
+        ui.STATE.update(demo=False, auth=True, tls=False, cert=None)
+
+
+def make_cert(d, name, days):
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", str(days), "-subj", "/CN=sweep-test", "-addext", "subjectAltName=IP:127.0.0.1,DNS:sweep.test",
+                    "-keyout", str(d / f"{name}.key"), "-out", str(d / f"{name}.pem")], check=True, capture_output=True)
+    (d / f"{name}.key").chmod(0o600)
+    return d / f"{name}.pem", d / f"{name}.key"
+
+
+@pytest.mark.skipif(not shutil.which("openssl"), reason="needs openssl")
+def test_certificate_page(tmp_path):
+    c, k = make_cert(tmp_path, "a", 20)
+    c2, k2 = make_cert(tmp_path, "b", 400)
+    s = ui.make_server("127.0.0.1", 0, cert=str(c), key=str(k))
+    try:
+        i = ui.https_info()
+        assert i["on"] and i["days"] == 19 and i["self_signed"] and i["subject"] == "sweep-test" and i["names"] == ["127.0.0.1", "sweep.test"]
+        assert i["match"] == "yes" and i["key_private"] and i["mode"] == "600" and not i["changed"] and not i["problem"]
+        assert ui.me(ui._who("x", "boss", "admin"))["cert_days"] == 19 and "cert_days" not in ui.me(ui._who("x", "client", "viewer"))
+        assert "PRIVATE" not in json.dumps(i) and k.read_text().splitlines()[1] not in json.dumps(i)
+        k.chmod(0o644)
+        assert not ui.https_info()["key_private"]
+        shutil.copyfile(c2, c)                                          # replaced while the UI runs: only the certificate, then also the key
+        i = ui.https_info()
+        assert i["changed"] and i["match"] == "no" and i["days"] == 19 and i["new_until"] > i["until"]
+        shutil.copyfile(k2, k)
+        assert ui.https_info()["match"] == "yes"
+        c.write_text("broken")
+        assert "cannot be read" in ui.https_info()["problem"]
+        c.unlink()
+        assert "missing" in ui.https_info()["problem"]
+    finally:
+        s.server_close()
+        ui.STATE.update(demo=False, auth=True, tls=False, cert=None)
+    assert ui.https_info()["on"] is False and ui.cert_days() is None
+
+
+def test_certificate_page_is_for_admins(client, boss):
+    assert client("/api/https")[0] == 403 and boss("/api/https")[1]["on"]

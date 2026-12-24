@@ -51,9 +51,12 @@ Tests: `python3 -m pytest tests/test_ui.py`.
 - **https:** without a certificate the passwords cross the network unencrypted, so use `--cert` / `--key` (or an SSH tunnel) as soon as people outside your network log in. A certificate from your company or a public CA avoids browser warnings. For a test:
 
 ```bash
-openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -keyout key.pem -out cert.pem
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:YOUR_EC2_IP" -keyout env/key.pem -out env/cert.pem
+chmod 600 env/key.pem
+python3 sweep_ui.py --bg --cert env/cert.pem --key env/key.pem
 ```
 
+- **Users → HTTPS CERT & KEYS** (Admins, read-only) shows the days left, expiry date, covered names, issuer, file paths, whether the key matches and has safe permissions, and whether a replaced certificate needs a restart. Admins get a notice at the top of every page from 30 days before expiry (red from 7 days). Certificates are created and replaced in the terminal; the key is never shown.
 - The login protects the UI only: whoever has SSH access to the host can run `sweep.py` directly.
 - `--demo` has no login; *Preview as Viewer* in the sidebar shows the Viewer pages.
 
