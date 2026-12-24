@@ -17,6 +17,7 @@ Reads: the sweep_ctl tables of each layer (read-only) and the job registry. Acti
 """
 import argparse
 import ast
+import atexit
 import base64
 import contextlib
 import csv
@@ -35,13 +36,15 @@ import ssl
 import subprocess
 import signal
 import sys
+import tempfile
 import threading
 import time
+import zipfile
 from datetime import datetime, timedelta
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 DB_LOCK = threading.Lock()        # use_layer() switches process-wide connection settings, so every database read is serialised
@@ -97,6 +100,14 @@ td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-wi
 .cell{text-align:center;padding:4px;border-radius:5px;font-size:12px;font-weight:600;background:var(--line);color:var(--mut)}.cell.ok{background:var(--okbg);color:var(--ok)}.cell.run{background:var(--runbg);color:var(--run)}.cell.err{background:var(--errbg);color:var(--err)}.cell.warn{background:var(--warnbg);color:var(--warn)}
 .log{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow:auto;max-height:520px}
 input,select,textarea{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px}
+/* File Explorer: tree + list; ticks are small boxes, not switches */
+.xp{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}@media(max-width:900px){.xp{grid-template-columns:minmax(0,1fr)}}
+.xn{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px}.xn:hover{background:var(--hov)}.xn.on{background:var(--hov);font-weight:600}.xn a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);text-decoration:none}.xn .mut{font-size:11px;white-space:nowrap}
+.xt{border:0;background:none;color:var(--mut);width:18px;flex:none;cursor:pointer;font-size:12px;padding:2px 0}#xp-card h3 a{color:var(--run);text-decoration:none}.xa{color:var(--fg);text-decoration:none}.xa:hover{color:var(--run);text-decoration:underline}
+#xp-card.drop{outline:2px dashed var(--run);outline-offset:-6px}#xp-bar[hidden]{display:none}#xp-bar{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px 12px}.xw{font-size:12px;margin-bottom:10px}td.xc,th.xc{width:34px}td.xr{text-align:right;width:90px}.xi{padding:3px 8px;margin-left:6px}
+.xl{max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--card2)}.xl>div{padding:2px 0;overflow-wrap:anywhere}.xl>.xu{display:grid;grid-template-columns:minmax(0,1fr) 80px 170px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.xu .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+input[type=checkbox].tick{width:16px;height:16px;border-radius:4px;background:var(--inp)}input[type=checkbox].tick::after{content:none}input[type=checkbox].tick:checked,input[type=checkbox].tick:indeterminate{background:var(--ok);border-color:var(--ok)}
+input[type=checkbox].tick:checked::after{content:"✓";inset:0;width:auto;height:auto;background:none;color:#fff;font:700 12px/14px Arial;text-align:center;transform:none}input[type=checkbox].tick:indeterminate::after{content:"–";inset:0;width:auto;height:auto;background:none;color:#fff;font:700 12px/13px Arial;text-align:center;transform:none}
 label.f{display:inline-flex;gap:6px;align-items:center;margin:2px 10px 2px 0}.form{display:grid;grid-template-columns:140px 1fr;gap:10px;align-items:center}
 /* switches: every checkbox is a sliding switch; green when on, amber/red for risky flags */
 input[type=checkbox]{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:99px;background:var(--line);border:1px solid var(--mut);position:relative;cursor:pointer;flex:none;padding:0;transition:background .15s,border-color .15s;vertical-align:middle}
@@ -176,7 +187,7 @@ const LAYERS = ["bronze", "silver", "gold_backup", "gold"], LCOL = { bronze: "--
 let ME = { role: "viewer" }, timer = null;
 
 let NAV = [["overview", "◈", "Command Center"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
-  ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "DDLs & Scripts"], ["settings", "⚙", "Settings & Check"]];
+  ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "File Explorer"], ["settings", "⚙", "Settings & Check"]];
 NAV.splice(4, 0, ["loads", "⏱", "Loads & Deltas"], ["data", "▦", "Data Overview"]);
 NAV.push(["users", "☺", "Users"]);
 /* Viewers: read-only pages. The server decides what they may read (VIEWER_GET); this list only builds their menu. */
@@ -413,38 +424,30 @@ function jobsTab(tabs, js) {
 }
 document.addEventListener("jobstarted", () => { if ((location.hash || "").startsWith("#pipeline")) { PL.track = "jobs"; JP.only = null; JP.page = 1; JP.hlUntil = Date.now() + 20000; setTimeout(render, 1200); } });
 
-/* ---- DDLs & Scripts page and the REPORTS tab of Pipelines: file viewer (read-only) ---- */
-const FTYPE = { report: "report", pre: "pre-load", post: "post-load", fe: "forward", "in-oracle": "input", "in-vsam": "input", model: "data model" };
-const FTABS = [["", "All"], ["pre", "Pre-load DDL"], ["post", "Post-load DDL"], ["fe", "Forward DDL (FE)"], ["in-oracle", "Oracle inputs"], ["in-vsam", "VSAM inputs"], ["model", "Data model scripts"]];
-const FS = { scope: "ddl", group: "", track: "", layer: "", q: "", page: 1, sel: null, sheet: "", off: 0 };
-const RS = { scope: "report", group: "report", track: "", layer: "", q: "", page: 1, sel: null, sheet: "", off: 0 };
+/* ---- the REPORTS tab of Pipelines and the file pop-up (read-only) ---- */
+const RS = { track: "", layer: "", q: "", page: 1, sel: null, sheet: "", off: 0 };
 async function filesPane(S, title, note, empty) {
-  const d = await api("/api/files?" + new URLSearchParams({ scope: S.scope, group: S.group, track: S.track, layer: S.layer, q: S.q, page: S.page, size: 50 }));
+  const d = await api("/api/files?" + new URLSearchParams({ scope: "report", group: "report", track: S.track, layer: S.layer, q: S.q, page: S.page, size: 50 }));
   if (d.error) return err(d);
-  const pages = Math.max(1, Math.ceil(d.total / d.size)), rep = S === RS, noLayer = rep || ["fe", "in-oracle", "in-vsam", "model"].includes(S.group), noTrack = ["fe", "in-oracle", "in-vsam", "model"].includes(S.group);
+  const pages = Math.max(1, Math.ceil(d.total / d.size));
   setTimeout(() => {
     const go = (k, v) => { S[k] = v; S.page = 1; render(); };
-    document.querySelectorAll("[data-fg]").forEach(b => b.onclick = () => { if (!["", "pre", "post"].includes(b.dataset.fg)) S.track = S.layer = ""; go("group", b.dataset.fg); });
     if ($("#fs-t")) $("#fs-t").onchange = e => go("track", e.target.value);
-    if ($("#fs-l")) $("#fs-l").onchange = e => go("layer", e.target.value);
     let tm; const box = $("#fs-q"); if (!box) return;
     box.oninput = e => { clearTimeout(tm); tm = setTimeout(async () => { if (!box.isConnected) return; S.q = e.target.value; S.page = 1; await render(); const i = $("#fs-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 400); };
     $("#fs-prev").onclick = () => { if (S.page > 1) { S.page--; render(); } }; $("#fs-next").onclick = () => { if (S.page < pages) { S.page++; render(); } };
     document.querySelectorAll("[data-fid]").forEach(r => r.onclick = () => { S.sel = d.rows.find(x => x.id === r.dataset.fid); S.sheet = ""; S.off = 0; openFile(S); });
   }, 0);
-  const tabs = rep ? "" : `<div class="tabs">${FTABS.map(([k, t]) => `<div class="${S.group === k ? "on" : ""}" data-fg="${k}">${t}${k ? ` <span class="mut">${fmt(d.counts[k])}</span>` : ""}</div>`).join("")}</div>`;
-  return tabs + `<div class="card" data-rc="files"><h3>${title} <span class="mut" style="text-transform:none">${note}</span></h3>
-  <div class="toolbar"><input id="fs-q" placeholder="🔍 search files by name…" value="${esc(S.q)}" class="ts"><span class="tr">${noTrack ? "" : `<select id="fs-t"><option value="">track: any</option>${["oracle", "vsam"].concat(rep ? ["all"] : []).map(t => `<option ${t === S.track ? "selected" : ""}>${t}</option>`).join("")}</select>`}
-  ${noLayer ? "" : `<select id="fs-l"><option value="">layer: any</option>${LAYERS.map(t => `<option ${t === S.layer ? "selected" : ""}>${t}</option>`).join("")}</select>`}
+  return `<div class="card" data-rc="files"><h3>${title} <span class="mut" style="text-transform:none">${note}</span></h3>
+  <div class="toolbar"><input id="fs-q" placeholder="🔍 search files by name…" value="${esc(S.q)}" class="ts"><span class="tr"><select id="fs-t"><option value="">track: any</option>${["oracle", "vsam", "all"].map(t => `<option ${t === S.track ? "selected" : ""}>${t}</option>`).join("")}</select>
   <button class="btn g" id="fs-prev">‹ Prev</button><span class="mut" style="white-space:nowrap">page ${d.page} of ${pages} · ${fmt(d.total)} file(s)</span><button class="btn g" id="fs-next">Next ›</button></span></div>
-  ${d.rows.length ? `<table><tr><th>File</th><th>Type</th><th>Track</th><th>Layer</th><th class="n">Size</th><th>Modified</th></tr>${d.rows.map(r => `<tr class="click ${S.sel && S.sel.id === r.id ? "sel" : ""}" data-fid="${esc(r.id)}"><td class="mono">${esc(r.name)}</td><td>${esc(FTYPE[r.group] || r.group)}</td><td>${esc(r.track || "—")}</td><td>${esc(r.layer || "—")}</td><td class="n">${bytes(r.size)}</td><td class="mono">${esc(new Date((r.mtime + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16))}</td></tr>`).join("")}</table>` : `<span class="mut">${empty}</span>`}</div>`;
+  ${d.rows.length ? `<table><tr><th>File</th><th>Track</th><th class="n">Size</th><th>Modified</th></tr>${d.rows.map(r => `<tr class="click ${S.sel && S.sel.id === r.id ? "sel" : ""}" data-fid="${esc(r.id)}"><td class="mono">${esc(r.name)}</td><td>${esc(r.track || "—")}</td><td class="n">${bytes(r.size)}</td><td class="mono">${esc(new Date((r.mtime + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16))}</td></tr>`).join("")}</table>` : `<span class="mut">${empty}</span>`}</div>`;
 }
-V.files = () => filesPane(FS, "DDLs &amp; scripts", "read-only · click a file to open it", "No files here. Pre-load and post-load DDL appear after gen-ddl; input files are read from track_oracle/inputs and track_vsam/inputs.");
 V.reports = () => filesPane(RS, "Reports", "validation and reconciliation results · click a report to open it", "No validate or reconcile reports yet.");
 async function openFile(FS) {
   const f = FS.sel; if (!f) return;
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="card wide" style="width:min(1150px,95vw)"><h3><span>${esc(f.name)} <span class="mut" style="text-transform:none">${esc(f.track)} · ${esc(f.layer || "—")} · ${bytes(f.size)}</span></span><span class="acts"><button class="btn g" id="fv-x">✕ Close</button></span></h3><div id="fs-body"></div></div>`;
+  m.innerHTML = `<div class="card wide" style="width:min(1150px,95vw)"><h3><span>${esc(f.name)} <span class="mut" style="text-transform:none">${esc(f.track)} · ${bytes(f.size)}</span></span><span class="acts"><button class="btn g" id="fv-x">✕ Close</button></span></h3><div id="fs-body"></div></div>`;
   document.body.appendChild(m);
   const close = () => { m.remove(); document.removeEventListener("keydown", k); }, k = e => { if (e.key === "Escape" && !CP) close(); };
   document.addEventListener("keydown", k); $("#fv-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
@@ -463,6 +466,148 @@ async function openFile(FS) {
   };
   load();
 }
+
+/* ---- File Explorer (Admin): folder tree on the left, the selected folder on the right; delete moves to the trash ---- */
+const XP = { dir: "x-oracle-in:", q: "", page: 1, sel: new Map(), closed: new Set(), last: "" }, XPN = 200;
+const xpWhen = t => t ? new Date((t + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16) : "—", xpN = (n, w) => `${fmt(n)} ${w}${n === 1 ? "" : "s"}`;
+const xpGo = d => { XP.dir = d; XP.q = ""; XP.page = 1; XP.sel.clear(); render(); };
+function xpBox(title, body, buttons) {                        // dialog; the answer is the key of the button, or "" for Escape
+  return new Promise(done => {
+    const m = document.createElement("div"); m.className = "modal";
+    m.innerHTML = `<div class="card" style="width:min(560px,94vw)"><h3><span style="overflow-wrap:anywhere">${esc(title)}</span></h3>${body}<div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">${buttons.map(([k, t, c]) => `<button class="btn ${c || ""}" data-k="${k}">${esc(t)}</button>`).join("")}</div></div>`;
+    const end = k => { m.remove(); document.removeEventListener("keydown", key); done(k); }, key = e => { if (e.key === "Escape") end(""); };
+    document.addEventListener("keydown", key); document.body.appendChild(m);
+    m.querySelectorAll("[data-k]").forEach(b => b.onclick = () => end(b.dataset.k)); m.querySelector("[data-k]").focus();
+  });
+}
+const xpNames = (l, max) => `<div class="xl mono">${l.slice(0, max || 200).map(x => `<div>${x}</div>`).join("")}${l.length > (max || 200) ? `<div class="mut">… and ${fmt(l.length - (max || 200))} more</div>` : ""}</div>`;
+const xpErrors = (title, l) => xpBox(title, xpNames(l.map(e => `${esc(e.name || e.path)} <span class="err">${esc(e.why)}</span>`)), [["", "Close", "g"]]);
+async function xpDo(path, ids, word) {
+  try { const r = await post("/api/explorer/" + path, { ids }); XP.sel.clear(); if (r.done) toast(`${word} ${xpN(r.done, "item")}`); await render(); if (r.errors.length) xpErrors(`${xpN(r.errors.length, "item")} not done`, r.errors); }
+  catch (e) { toast(e.message, true); }
+}
+const xpSum = l => { const d = l.filter(x => x.isdir), f = l.length - d.length, all = f + d.reduce((a, x) => a + x.files, 0); return { d: d.length, f, all, size: l.reduce((a, x) => a + (x.size || 0), 0), txt: [d.length ? xpN(d.length, "folder") : "", f ? xpN(f, "file") : ""].filter(Boolean).join(", ") }; };
+async function xpDelete(items) {
+  const s = xpSum(items), keep = items.filter(x => x.keep);
+  const k = await xpBox(`Delete ${items.length === 1 ? items[0].name : s.txt}?`, xpNames(items.map(x => `${x.isdir ? "📁 " : "📄 "}${esc(x.name)}${x.isdir ? ` <span class="mut">${xpN(x.files, "file")}</span>` : ""}`))
+    + `<p style="margin-top:12px"><b>${xpN(s.all, "file")} · ${bytes(s.size)}</b> will move to the Trash. You can restore them from there.</p>` + (keep.length ? `<p class="mut" style="margin-top:6px">SWEEP needs ${esc(keep.map(x => x.name).join(", "))}: the files go to the Trash, the empty folder stays.</p>` : ""), [["", "Cancel", "g"], ["go", "Delete", "d"]]);
+  if (k) xpDo("delete", items.map(x => x.id), "Moved to the Trash:");
+}
+async function xpDownload(items) {
+  if (items.length === 1 && !items[0].isdir) { location.href = "/api/files/download?id=" + encodeURIComponent(items[0].id); return; }
+  try { const r = await post("/api/explorer/zip", { ids: items.map(x => x.id) }); toast(`Downloading ${xpN(r.files, "file")} as one zip`); location.href = "/api/explorer/download?token=" + r.token; } catch (e) { toast(e.message, true); }
+}
+async function xpDropped(dt) {                                // files and folders dropped on the page
+  const out = [], walk = async (en, pre) => {
+    if (en.isFile) { const f = await new Promise((ok, no) => en.file(ok, no)); out.push({ file: f, path: pre + f.name }); return; }
+    const rd = en.createReader(); for (;;) { const l = await new Promise((ok, no) => rd.readEntries(ok, no)); if (!l.length) break; for (const x of l) await walk(x, pre + en.name + "/"); }
+  };
+  const ens = [...dt.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!ens.length) return [...dt.files].map(f => ({ file: f, path: f.name }));
+  for (const e of ens) await walk(e, "");
+  return out;
+}
+let XPUP = false;
+async function xpUpload(list, dir, d) {
+  if (XPUP || !list.length) return;
+  XPUP = true;
+  try {
+    const c = await post("/api/explorer/check", { dir, files: list.map(x => ({ path: x.path, size: x.file.size })) });
+    const why = new Map(c.refused.map(r => [r.path, r.why])), exists = new Set(c.exists); let mode = "";
+    if (c.exists.length) {
+      mode = await xpBox(`${xpN(c.exists.length, "file")} already exist${c.exists.length === 1 ? "s" : ""}`, xpNames(c.exists.map(esc)) + '<p class="mut" style="margin-top:12px">Replaced files move to the Trash.</p>', [["", "Cancel", "g"], ["skip", "Skip existing", "g"], ["replace", c.exists.length === 1 ? "Replace" : "Replace all"]]);
+      if (!mode) return;
+    }
+    const jobs = list.map(x => ({ ...x, state: why.has(x.path) ? "refused" : mode === "skip" && exists.has(x.path) ? "skipped" : "waiting", why: why.get(x.path) || "", pc: 0 }));
+    const m = document.createElement("div"); m.className = "modal"; let xhr = null, stop = false;
+    m.innerHTML = `<div class="card" style="width:min(720px,94vw)"><h3><span>Upload to ${esc(d.path)}</span></h3><div class="mut" data-sum style="margin-bottom:10px"></div><div class="xl" style="max-height:52vh">${jobs.map((j, i) => `<div class="xu" data-i="${i}"><span class="mono" title="${esc(j.path)}">${esc(j.path)}</span><span class="mut n">${bytes(j.file.size)}</span><span class="xs"></span></div>`).join("")}</div><div style="margin-top:16px;text-align:right"><button class="btn g" data-x>Cancel</button></div></div>`;
+    document.body.appendChild(m);
+    const draw = i => { const j = jobs[i]; m.querySelector(`[data-i="${i}"] .xs`).innerHTML = j.state === "sending" ? `<div class="bar"><b style="width:${j.pc}%"></b></div>` : pill(j.state, { done: "ok", replaced: "ok", failed: "err", refused: "err", skipped: "warn" }[j.state]) + (j.why ? `<div class="err" style="font-size:12px">${esc(j.why)}</div>` : "");
+      const n = s => jobs.filter(x => s.includes(x.state)).length; m.querySelector("[data-sum]").textContent = `${n(["done", "replaced"])} of ${jobs.length} uploaded` + (n(["skipped"]) ? ` · ${n(["skipped"])} skipped` : "") + (n(["failed", "refused"]) ? ` · ${n(["failed", "refused"])} not uploaded` : ""); };
+    jobs.forEach((_, i) => draw(i));
+    const leave = e => { e.preventDefault(); e.returnValue = ""; }; window.addEventListener("beforeunload", leave);
+    const x = m.querySelector("[data-x]"); x.onclick = () => { stop = true; if (xhr) xhr.abort(); };
+    for (let i = 0; i < jobs.length; i++) {
+      const j = jobs[i]; if (j.state !== "waiting") continue;
+      if (stop) { j.state = "skipped"; draw(i); continue; }
+      j.state = "sending"; draw(i); m.querySelector(`[data-i="${i}"]`).scrollIntoView({ block: "nearest" });
+      await new Promise(end => {
+        xhr = new XMLHttpRequest(); xhr.open("POST", "/api/explorer/upload?" + new URLSearchParams({ dir, path: j.path, replace: mode === "replace" ? 1 : 0 }));
+        xhr.setRequestHeader("X-Requested-With", "sweep-ui"); xhr.setRequestHeader("X-Sweep-Active", "1"); xhr.setRequestHeader("Content-Type", "application/octet-stream");
+        xhr.upload.onprogress = e => { if (e.lengthComputable) { j.pc = Math.round(100 * e.loaded / e.total); const b = m.querySelector(`[data-i="${i}"] .bar>b`); if (b) b.style.width = j.pc + "%"; } };
+        xhr.onloadend = () => { let r = {}; try { r = JSON.parse(xhr.responseText); } catch (e) { /* no answer */ } if (xhr.status === 200) j.state = r.replaced ? "replaced" : "done"; else { j.state = "failed"; j.why = stop ? "cancelled" : r.detail || "the connection was lost"; } end(); };
+        xhr.send(j.file);
+      });
+      draw(i);
+    }
+    window.removeEventListener("beforeunload", leave); xhr = null;
+    x.textContent = "Close"; x.onclick = () => m.remove(); x.focus(); await render();
+  } catch (e) { toast(e.message, true); } finally { XPUP = false; }
+}
+function xpTree(t) {
+  const node = (n, lv) => {
+    const kids = n.dirs.length, shut = XP.closed.has(n.id);
+    return `<div class="xn ${n.id === XP.dir ? "on" : ""}" style="padding-left:${6 + lv * 16}px" data-dir="${esc(n.id)}" title="${esc(n.label)} · ${fmt(n.files)} file(s) · ${bytes(n.size)}"><button class="xt" ${kids ? `data-tg="${esc(n.id)}" aria-label="Open or close ${esc(n.label)}"` : 'tabindex="-1" style="visibility:hidden"'}>${shut ? "▸" : "▾"}</button><a href="#files">📁 ${esc(n.label)}</a><span class="mut">${fmt(n.files)}</span></div>` + (shut ? "" : n.dirs.map(c => node(c, lv + 1)).join(""));
+  };
+  return t.groups.map(g => `<div class="fh" style="margin:10px 0 4px">${esc(g.title)}</div>${g.roots.map(r => node(r, 0)).join("")}`).join("")
+    + `<div class="fh" style="margin:14px 0 4px">Trash</div><div class="xn ${XP.dir === "trash" ? "on" : ""}" style="padding-left:6px" data-dir="trash"><button class="xt" tabindex="-1" style="visibility:hidden">▾</button><a href="#files">🗑 Trash</a><span class="mut">${t.trash.items ? `${fmt(t.trash.items)} · ${bytes(t.trash.size)}` : "empty"}</span></div>`;
+}
+V.files = async () => {
+  const trash = XP.dir === "trash", [t, d] = await Promise.all([api("/api/explorer/tree"), trash ? api("/api/explorer/trash") : api("/api/explorer/list?" + new URLSearchParams({ dir: XP.dir, q: XP.q }))]);
+  const busy = t.busy.length > 0, lock = busy ? `disabled title="Files cannot be changed while a job is running"` : "";
+  let all = trash ? d.items.map(x => ({ ...x, isdir: x.dir, mtime: x.time })) : d.dirs.map(x => ({ ...x, isdir: true })).concat(d.files);
+  if (trash && XP.q) all = all.filter(x => (x.name + " " + x.from).toLowerCase().includes(XP.q.toLowerCase()));
+  const ids = new Map(all.map(x => [x.id, x])); [...XP.sel.keys()].forEach(k => { if (ids.has(k)) XP.sel.set(k, ids.get(k)); else XP.sel.delete(k); });
+  const pages = Math.max(1, Math.ceil(all.length / XPN)); XP.page = Math.min(XP.page, pages); const rows = all.slice((XP.page - 1) * XPN, XP.page * XPN);
+  setTimeout(() => {
+    const card = $("#xp-card"); if (!card) return;
+    const picked = () => [...XP.sel.values()];
+    const bar = () => {
+      const l = picked(), s = xpSum(l), b = $("#xp-bar"); b.hidden = !l.length; const a = $("#xp-all"); if (a) { a.checked = !!all.length && l.length === all.length; a.indeterminate = !!l.length && l.length < all.length; }
+      b.innerHTML = l.length ? `<b>${s.txt}</b><span class="mut">${s.d ? xpN(s.all, "file") + " in total · " : ""}${bytes(s.size)}</span><span style="flex:1"></span>` + (trash ? `<button class="btn" data-b="restore" ${lock}>↩ Restore</button><button class="btn d" data-b="purge">Delete for good</button>` : `<button class="btn g" data-b="dl">⬇ Download${l.length > 1 || s.d ? " as zip" : ""}</button><button class="btn d" data-b="del" ${lock}>🗑 Delete</button>`) + '<button class="btn g" data-b="clear">Clear</button>' : "";
+      const on = (k, f) => { const e = b.querySelector(`[data-b="${k}"]`); if (e) e.onclick = f; };
+      on("dl", () => xpDownload(picked())); on("del", () => xpDelete(picked())); on("restore", () => xpDo("restore", l.map(x => x.id), "Restored")); on("purge", () => purge(picked()));
+      on("clear", () => { XP.sel.clear(); marks(); });
+    };
+    const marks = () => { card.querySelectorAll("[data-ck]").forEach(c => { c.checked = XP.sel.has(c.dataset.ck); c.closest("tr").classList.toggle("sel", c.checked); }); bar(); };
+    const purge = async l => { const s = xpSum(l); if (await xpBox(l.length === all.length && !XP.q ? "Empty the Trash?" : `Delete ${xpN(l.length, "item")} for good?`, xpNames(l.map(x => `${x.isdir ? "📁 " : "📄 "}${esc(x.name)}`)) + `<p style="margin-top:12px"><b>${xpN(s.all, "file")} · ${bytes(s.size)}</b> will be deleted for good. This cannot be undone.</p>`, [["", "Cancel", "g"], ["go", "Delete for good", "d"]])) xpDo("purge", l.map(x => x.id), "Deleted for good:"); };
+    marks();
+    card.querySelectorAll("[data-ck]").forEach((c, i, l) => c.onclick = e => {
+      const at = [...l].findIndex(x => x.dataset.ck === XP.last), r = e.shiftKey && at >= 0 ? [...l].slice(Math.min(at, i), Math.max(at, i) + 1) : [c];      // Shift + click = a range
+      r.forEach(x => { if (c.checked) XP.sel.set(x.dataset.ck, ids.get(x.dataset.ck)); else XP.sel.delete(x.dataset.ck); }); XP.last = c.dataset.ck; marks();
+    });
+    if ($("#xp-all")) $("#xp-all").onclick = e => { XP.sel.clear(); if (e.target.checked) all.forEach(x => XP.sel.set(x.id, x)); marks(); };
+    document.querySelectorAll("#view [data-dir]").forEach(n => n.onclick = e => { e.preventDefault(); xpGo(n.dataset.dir); });
+    document.querySelectorAll("#view [data-tg]").forEach(n => n.onclick = e => { e.preventDefault(); e.stopPropagation(); const k = n.dataset.tg; if (!XP.closed.delete(k)) XP.closed.add(k); render(); });
+    card.querySelectorAll("[data-open]").forEach(n => n.onclick = e => { e.preventDefault(); const f = ids.get(n.dataset.open); if (f.kind) openFile({ sel: { ...f, track: d.path }, sheet: "", off: 0 }); else toast("This file type cannot be shown here. Download it instead."); });
+    card.querySelectorAll("[data-dl]").forEach(n => n.onclick = () => xpDownload([ids.get(n.dataset.dl)]));
+    card.querySelectorAll("[data-del]").forEach(n => n.onclick = () => xpDelete([ids.get(n.dataset.del)]));
+    card.querySelectorAll("[data-back]").forEach(n => n.onclick = () => xpDo("restore", [n.dataset.back], "Restored"));
+    if ($("#xp-empty")) $("#xp-empty").onclick = () => purge(all);
+    let tm; const box = $("#xp-q"); box.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { if (!box.isConnected) return; XP.q = box.value.trim(); XP.page = 1; XP.sel.clear(); await render(); const i = $("#xp-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 400); };
+    if ($("#xp-prev")) { $("#xp-prev").onclick = () => { if (XP.page > 1) { XP.page--; render(); } }; $("#xp-next").onclick = () => { if (XP.page < pages) { XP.page++; render(); } }; }
+    if (trash) return;
+    [["#xp-up", "#xp-f"], ["#xp-upd", "#xp-fd"]].forEach(([b, i]) => { $(b).onclick = () => $(i).click(); $(i).onchange = e => { const l = [...e.target.files].map(f => ({ file: f, path: f.webkitRelativePath || f.name })); e.target.value = ""; xpUpload(l, XP.dir, d); }; });
+    card.ondragover = e => { if (busy || ![...e.dataTransfer.types].includes("Files")) return; e.preventDefault(); card.classList.add("drop"); };
+    card.ondragleave = e => { if (!card.contains(e.relatedTarget)) card.classList.remove("drop"); };
+    card.ondrop = async e => { if (busy) return; e.preventDefault(); card.classList.remove("drop"); const dir = XP.dir; try { xpUpload(await xpDropped(e.dataTransfer), dir, d); } catch (x) { toast("The dropped files could not be read", true); } };
+  }, 0);
+  const ck = x => `<td class="xc"><input type="checkbox" class="tick" data-ck="${esc(x.id)}" aria-label="Select ${esc(x.name)}"></td>`, ic = (k, id, s, tip, l) => `<button class="btn g xi" data-${k}="${esc(id)}" title="${tip}" aria-label="${tip}" ${l || ""}>${s}</button>`;
+  let crumbs = "";
+  if (trash) crumbs = "<b>Trash</b>";
+  else { const root = XP.dir.split(":")[0] + ":", parts = XP.dir.slice(root.length).split("/").filter(Boolean), top = d.path.split("/").slice(0, d.path.split("/").length - parts.length).join(" / "), last = parts.length - 1;
+    crumbs = (parts.length ? `<a href="#files" data-dir="${esc(root)}">${esc(top)}</a>` : `<b>${esc(top)}</b>`) + parts.map((p, i) => " / " + (i === last ? `<b>${esc(p)}</b>` : `<a href="#files" data-dir="${esc(root + parts.slice(0, i + 1).join("/"))}">${esc(p)}</a>`)).join(""); }
+  const where = x => x.from.replace(":", "/").replace(/^x-oracle-in/, "track_oracle/inputs").replace(/^x-oracle-out/, "track_oracle/outputs").replace(/^x-vsam-in/, "track_vsam/inputs").replace(/^x-vsam-out/, "track_vsam/outputs").replace(/^x-fe/, "fe_ddl").replace(/^x-models/, "data_models");
+  const table = !all.length ? `<div class="mut" style="padding:18px 4px">${XP.q ? "Nothing found." : trash ? "The Trash is empty." : "This folder is empty. Drop files here or use Upload files."}</div>`
+    : `<table><tr><th class="xc"><input type="checkbox" class="tick" id="xp-all" title="Select all" aria-label="Select all"></th><th>Name</th>${trash ? "<th>Folder</th><th>Deleted by</th>" : ""}<th class="n">Files</th><th class="n">Size</th><th>${trash ? "Deleted" : "Modified"}</th><th></th></tr>`
+    + rows.map(x => `<tr>${ck(x)}<td class="mono">${trash ? `${x.isdir ? "📁" : "📄"} ${esc(x.name)}${x.why === "replaced" ? ' <span class="pill">replaced</span>' : ""}` : x.isdir ? `<a class="xa" href="#files" data-dir="${esc(x.id)}">📁 ${esc(x.name)}</a>` : `<a class="xa" href="#files" data-open="${esc(x.id)}">📄 ${esc(x.name)}</a>`}</td>${trash ? `<td class="mono">${esc(where(x).split("/").slice(0, -1).join("/"))}</td><td>${esc(x.user || "—")}</td>` : ""}<td class="n">${x.isdir ? fmt(x.files) : ""}</td><td class="n">${bytes(x.size)}</td><td class="mono">${xpWhen(x.mtime)}</td><td class="xr">${trash ? ic("back", x.id, "↩", x.why === "replaced" ? "Restore: this version and the current one change places" : "Restore", lock) : ic("dl", x.id, "⬇", x.isdir ? "Download as zip" : "Download") + ic("del", x.id, "🗑", "Delete", lock)}</td></tr>`).join("") + "</table>";
+  return `<div class="xp"><div class="card" data-rc="tree"><h3>Folders</h3>${xpTree(t)}</div><div class="card" id="xp-card" data-rc="files"><h3 style="text-transform:none;letter-spacing:0;font-size:14px"><span class="mono" style="font-size:13px">${crumbs}</span></h3>
+  <div class="toolbar"><input id="xp-q" class="ts" placeholder="🔍 search files ${trash ? "in the Trash" : "in this folder and its subfolders"}…" value="${esc(XP.q)}"><span class="tr">${trash ? `<button class="btn d" id="xp-empty" ${all.length ? "" : "disabled"}>Empty trash</button>` : `<button class="btn" id="xp-up" ${lock}>⬆ Upload files</button><button class="btn g" id="xp-upd" ${lock}>⬆ Upload folder</button><input type="file" id="xp-f" multiple hidden><input type="file" id="xp-fd" webkitdirectory hidden>`}</span></div>
+  ${busy ? `<div class="xw warn">⚠ ${esc(t.busy.slice(0, 3).join(", "))} running: files can be viewed and downloaded, but not changed until the job has finished.</div>` : ""}${!trash && d.note ? `<div class="xw mut">ⓘ ${esc(d.note)}</div>` : ""}
+  <div id="xp-bar" class="toolbar" hidden></div>${table}
+  ${pages > 1 ? `<div class="pager"><span class="mut">${fmt(all.length)} items${d.more ? " (only the first are shown; use the search)" : ""}</span><button class="btn g" id="xp-prev">‹ Prev</button><span>page ${XP.page} of ${pages}</span><button class="btn g" id="xp-next">Next ›</button></div>` : ""}
+  ${trash ? '<div class="mut" style="margin-top:12px;font-size:12px">Files stay here, and use disk space, until you delete them for good.</div>' : `<div class="mut" style="margin-top:12px;font-size:12px">Drop files or folders here to upload · types: ${esc(d.types.join(" "))} · up to ${fmt(t.max_files)} files, ${bytes(t.max_file)} each</div>`}</div></div>`;
+};
 
 let PL = { track: "oracle", step: "", vals: {}, spec: null, steps: (() => { try { return JSON.parse(localStorage.getItem("sweep.plsteps") || "{}"); } catch (e) { return {}; } })() };
 V.pipeline = async () => {
@@ -2112,7 +2257,7 @@ def _scan_files():
 
 def _files_filter(rows, q):
     g, tr, ly, qs = q.get("group", ""), q.get("track", ""), q.get("layer", ""), (q.get("q") or "").lower()
-    if q.get("scope") == "ddl":                                # the DDLs & Scripts page; reports are a tab of Pipelines
+    if q.get("scope") == "ddl":                                # everything but the reports
         rows = [r for r in rows if r["group"] != "report"]
     rows = [r for r in rows if (not tr or r["track"] == tr) and (not ly or r["layer"] == ly) and (not qs or qs in r["name"].lower())]
     counts = {k: sum(1 for r in rows if r["group"] == k) for k, _ in FILE_GROUPS}         # chip counts ignore the group chip itself
@@ -2149,6 +2294,12 @@ def demo_files_list(q):
 
 def file_path(fid):
     key, _, rel = str(fid).partition(":")
+    if key.startswith("x-"):                                   # File Explorer
+        try:
+            p = _x_path(fid)[3]
+        except HttpError:
+            return None
+        return p if p.is_file() else None
     root = _file_roots().get(key)
     if not root or not rel:
         return None
@@ -2161,7 +2312,7 @@ def file_path(fid):
 
 def file_view(q):
     p = file_path(q.get("id", ""))
-    if p is None:
+    if p is None or (str(q.get("id")).startswith("x-") and _x_kind(p.name) != "text"):
         return {"error": "file not found", "size": 0, "start": 0, "end": 0, "text": ""}
     return {"file": p.name, **_file_slice(p, _qint(q.get("start")), _qint(q.get("end")), q.get("tail") == "1", q.get("exact") == "1")}
 
@@ -2174,7 +2325,6 @@ def demo_file_view(q):
 
 
 def _xlsx_sheets(path):
-    import zipfile
     from xml.etree import ElementTree as ET
     with zipfile.ZipFile(path) as z:
         wb = ET.fromstring(z.read("xl/workbook.xml"))
@@ -2199,6 +2349,482 @@ def demo_sheet_view(q):
     rows = [hdr] + [[f"bss01{104 + i % 9:03d}", f"table_{i:04d}", str(1000 + i * 7), str(1000 + i * 7 - (i % 11 == 0)), str(int(i % 11 == 0))] for i in range(1200)]
     off, lim = _qint(q.get("offset")) or 0, min(_qint(q.get("limit")) or 500, 2000)
     return {"sheets": ["counts", "key_hash"], "sheet": q.get("sheet") or "counts", "total": len(rows), "offset": off, "rows": rows[off:off + lim]}
+
+
+# ---------------------------------------------------------------- File Explorer: view, upload, download, delete and restore (Admin only)
+# Ids are "<root>:<path in it>". Links are not listed and never followed. Deleted and replaced files go to X_TRASH and stay there until it is emptied.
+X_ROOTS = (("x-oracle-in", "ORACLE", "inputs", "track_oracle/inputs"), ("x-oracle-out", "ORACLE", "outputs", "track_oracle/outputs"),
+           ("x-vsam-in", "VSAM", "inputs", "track_vsam/inputs"), ("x-vsam-out", "VSAM", "outputs", "track_vsam/outputs"),
+           ("x-fe", "FE DDL", "fe_ddl", "fe_ddl"), ("x-models", "DATA MODELS", "data_models", "data_models"))
+X_KEEP = {"x-oracle-out": {"pre_load", "post_load", "oracle_metadata", "objects"}, "x-vsam-in": {"copybooks"}, "x-vsam-out": {"gen_ddl", "approvals"},
+          "x-models": {"analysis", "config", "lineage"}}           # deleting one of these empties it: the steps expect the folder
+_X_IN = TEXT_EXT | COPYBOOK_EXT | {".xlsx", ".gz", ".dat"}
+X_UPLOAD = {"x-oracle-in": _X_IN, "x-vsam-in": _X_IN | {""}, "x-oracle-out": TEXT_EXT | {".xlsx"}, "x-vsam-out": TEXT_EXT | {".xlsx"}, "x-fe": {".sql"},
+            "x-models": {".py", ".sql", ".json", ".csv", ".md", ".txt", ".xlsx"}}
+X_NOTE = {"x-oracle-out": "SWEEP writes this folder: a step can overwrite uploaded files, and later steps can need the files you delete.",
+          "x-fe": "Names must be FE<number>_<description>.sql. Deleting a file does not undo it in a database. This folder is in git: commit the changes you want to keep.",
+          "x-models": "Python files here run as programs on this server. This folder is in git: commit the changes you want to keep."}
+X_NOTE["x-vsam-out"] = X_NOTE["x-oracle-out"]
+X_ENV = {"x-fe": ("SWEEP_FE_DDL_DIR", "SWEEP_FWD_DDL_DIR"), "x-models": ("SWEEP_MODELS_DIR",)}
+X_MAX_FILE, X_MAX_FILES, X_MAX_LIST, X_SPARE = 2 * 10 ** 9, 500, 5000, 200 * 10 ** 6
+X_LOCK = threading.RLock()
+X_ZIPS = {}                      # token -> (expires, user, [(path, name in the zip)], file name)
+_X_DEMO = {}
+_X_BAD = re.compile(r'[\x00-\x1f\\:*?"<>|]')
+
+
+def _x_base():
+    """The repository; for --demo a temporary folder with sample files, so everything can be tried."""
+    if not STATE["demo"]:
+        return Path(BASE_DIR)
+    with X_LOCK:
+        if "dir" not in _X_DEMO:
+            d = Path(tempfile.mkdtemp(prefix="sweep_ui_demo_"))
+            atexit.register(shutil.rmtree, d, ignore_errors=True)
+            _x_demo_files(d)
+            _X_DEMO["dir"] = d
+        return _X_DEMO["dir"]
+
+
+def _x_demo_files(d):
+    sql = _demo_text("ddl:", 600)
+    names = ["track_oracle/inputs/oracle_master_ddl.sql", "track_vsam/inputs/vsam_master_mapping.xlsx", "track_oracle/outputs/oracle_metadata/columns.csv", "track_vsam/outputs/approvals/fintec_approved.json",
+             "fe_ddl/FE1_create_program_bank_capacity.sql", "fe_ddl/FE2_add_cusip_status.sql", "fe_ddl/FE3_widen_account_name.sql", "data_models/DM01_cusip.py", "data_models/DM02_bank.py", "data_models/DM03_program.py",
+             "data_models/config/dm10_brokerglpair/pairs.csv", "data_models/analysis/dm01_cusip.md", "data_models/lineage/dm01_cusip.json"]
+    names += [f"track_vsam/inputs/copybooks/{n}.cpy" for n in ("ACCTMAST", "BANKMAST", "CUSTXREF", "TRANHIST")]
+    names += [f"track_oracle/outputs/pre_load/{ly}/{s}_ddl.sql" for ly in ("silver", "gold") for s in ("bcs", "bss01104", "bss01105")] + ["track_oracle/outputs/post_load/silver/bcs_post_load.sql"]
+    names += [f"track_vsam/outputs/gen_ddl/silver/{s}_ddl.sql" for s in ("fintec", "bcs")]
+    for i, n in enumerate(names):
+        p = d / n
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if p.suffix == ".xlsx":
+            _x_demo_xlsx(p)
+        else:
+            p.write_bytes({".sql": sql[:4000 + 9137 * i % len(sql)], ".cpy": b"       01  RECORD-AREA.\n           05  ACCT-ID      PIC 9(10).\n           05  ACCT-NAME    PIC X(40).\n" * (i % 7 + 1),
+                           ".py": b'"""Data model script (demo)."""\nimport sys\n\n\ndef main():\n    print("demo")\n\n\nif __name__ == "__main__":\n    sys.exit(main())\n' * (i % 5 + 1)}.get(p.suffix, b"demo,file\n1,2\n" * (i + 3)))
+        t = time.time() - 7000 * (i + 1)
+        os.utime(p, (t, t))
+
+
+def _x_demo_xlsx(p):
+    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    rows = [["vsam_file", "schema", "table", "copybook"], ["ACCT.MASTER", "fintec", "account", "ACCTMAST"], ["BANK.MASTER", "bcs", "bank", "BANKMAST"]]
+    body = "".join(f'<row r="{i}">' + "".join(f'<c r="{"ABCD"[j]}{i}" t="inlineStr"><is><t>{v}</t></is></c>' for j, v in enumerate(r)) + "</row>" for i, r in enumerate(rows, 1))
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/workbook.xml", f'<workbook {ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="mapping" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr("xl/worksheets/sheet1.xml", f"<worksheet {ns}><sheetData>{body}</sheetData></worksheet>")
+
+
+def _x_hidden(name):
+    return name.startswith(".") or name == "__pycache__"
+
+
+def _x_path(fid):
+    """(root key, root folder, parts, path) of an id. Refuses everything that leaves the root, hidden names and links."""
+    key, _, rel = str(fid).partition(":")
+    sub = next((r[3] for r in X_ROOTS if r[0] == key), None)
+    parts = [p for p in rel.split("/") if p]
+    if sub is None or "\\" in rel or "\x00" in rel or any(_x_hidden(p) for p in parts):
+        raise HttpError(400, "this path is not allowed")
+    base = (_x_base() / sub).resolve()
+    p = base
+    for part in parts:
+        p = p / part
+        if p.is_symlink():
+            raise HttpError(400, "links are not opened")
+    if parts and base not in p.parents:
+        raise HttpError(400, "this path is not allowed")
+    return key, base, parts, p
+
+
+def _x_id(key, parts):
+    return f"{key}:{'/'.join(parts)}"
+
+
+def _x_scan(d):
+    """(folders, files) directly in d, as DirEntry lists sorted by name; no hidden names, no links."""
+    try:
+        with os.scandir(d) as it:
+            e = sorted((x for x in it if not _x_hidden(x.name) and not x.is_symlink()), key=lambda x: x.name.lower())
+    except OSError:
+        return [], []
+    return [x for x in e if x.is_dir()], [x for x in e if x.is_file()]
+
+
+def _x_files(d):
+    """Every file below d (path, stat)."""
+    dirs, files = _x_scan(d)
+    for f in files:
+        try:
+            yield Path(f.path), f.stat()
+        except OSError:
+            continue
+    for s in dirs:
+        yield from _x_files(s.path)
+
+
+def _x_count(p):
+    if p.is_file():
+        return 1, p.stat().st_size
+    n = size = 0
+    for _, st in _x_files(p):
+        n, size = n + 1, size + st.st_size
+    return n, size
+
+
+def _x_kind(name):
+    ext = Path(name).suffix.lower()
+    return "sheet" if ext == ".xlsx" else "text" if ext in TEXT_EXT | COPYBOOK_EXT | {".py", ""} else ""
+
+
+def _x_busy():
+    """Names of the running jobs: files do not change under a job."""
+    if STATE["demo"]:
+        return []
+    return [str(j.get("name")) for j in jobs() if j.get("alive")]
+
+
+def _x_check_busy():
+    b = _x_busy()
+    if b:
+        raise HttpError(409, f"Files cannot be changed while a job is running: {', '.join(b[:3])}{' …' if len(b) > 3 else ''}. Try again when it has finished.")
+
+
+def _x_why(e):
+    return e.detail if isinstance(e, HttpError) else (getattr(e, "strerror", None) or str(e) or type(e).__name__)[:200]
+
+
+def _x_trash_dir():
+    return _x_base() / ".sweep_trash"
+
+
+def _x_trash():
+    out = []
+    try:
+        ids = os.listdir(_x_trash_dir())
+    except OSError:
+        return out
+    for i in ids:
+        try:
+            m = json.loads((_x_trash_dir() / i / "meta.json").read_text(encoding="utf-8"))
+            if (_x_trash_dir() / i / "item").exists():
+                out.append({k: m.get(k) for k in ("name", "from", "dir", "files", "size", "user", "time", "why")} | {"id": i})
+        except (OSError, ValueError, AttributeError):
+            continue
+    return sorted(out, key=lambda m: -(m["time"] or 0))
+
+
+def explorer_tree():
+    def node(key, d, parts, label):
+        dirs, files = _x_scan(d)
+        kids = [node(key, s.path, parts + [s.name], s.name) for s in dirs]
+        size = 0
+        for f in files:
+            with contextlib.suppress(OSError):
+                size += f.stat().st_size
+        return {"id": _x_id(key, parts), "label": label, "files": len(files) + sum(k["files"] for k in kids), "size": size + sum(k["size"] for k in kids), "dirs": kids}
+    groups = []
+    for key, title, label, sub in X_ROOTS:
+        if not groups or groups[-1]["title"] != title:
+            groups.append({"title": title, "roots": []})
+        groups[-1]["roots"].append(node(key, (_x_base() / sub).resolve(), [], label))
+    t = _x_trash()
+    return {"groups": groups, "trash": {"items": len(t), "size": sum(m["size"] or 0 for m in t)}, "busy": _x_busy(), "max_file": 5 * 10 ** 6 if STATE["demo"] else X_MAX_FILE, "max_files": X_MAX_FILES}
+
+
+def explorer_list(q):
+    key, base, parts, d = _x_path(q.get("dir", ""))
+    qs = (q.get("q") or "").strip().lower()
+    row = lambda p, st: {"id": _x_id(key, list(p.relative_to(base).parts)), "name": p.relative_to(d).as_posix(), "size": st.st_size, "mtime": st.st_mtime, "kind": _x_kind(p.name)}  # noqa: E731
+    dirs, files, more = [], [], False
+    if qs:
+        for p, st in _x_files(d):
+            if qs in p.relative_to(d).as_posix().lower():
+                if len(files) >= X_MAX_LIST:
+                    more = True
+                    break
+                files.append(row(p, st))
+    else:
+        ds, fs = _x_scan(d)
+        for s in ds:
+            n, size = _x_count(Path(s.path))
+            dirs.append({"id": _x_id(key, parts + [s.name]), "name": s.name, "files": n, "size": size, "mtime": s.stat().st_mtime, "keep": not parts and s.name in X_KEEP.get(key, ())})
+        more = len(fs) > X_MAX_LIST
+        for f in fs[:X_MAX_LIST]:
+            with contextlib.suppress(OSError):
+                files.append(row(Path(f.path), f.stat()))
+    note = X_NOTE.get(key, "")
+    other = next((os.environ[v] for v in X_ENV.get(key, ()) if os.environ.get(v)), "")
+    if other and not STATE["demo"] and Path(other).resolve() != base:
+        note = f"SWEEP does not use this folder now: {X_ENV[key][0]} points to {other}."
+    return {"dir": _x_id(key, parts), "path": "/".join([next(r[3] for r in X_ROOTS if r[0] == key)] + parts), "dirs": dirs, "files": files, "more": more, "note": note,
+            "types": sorted(x or "(no extension)" for x in X_UPLOAD[key])}
+
+
+def _x_target(dir_id, rel, size):
+    """Where an uploaded file goes; raises HttpError when it is not allowed."""
+    names = str(rel or "").split("/")
+    for n in names:
+        if not n or _x_hidden(n) or _X_BAD.search(n) or n != n.strip() or n.endswith(".") or len(n.encode("utf-8", "replace")) > 200:
+            raise HttpError(400, "this file name is not allowed")
+    if len(names) > 12:
+        raise HttpError(400, "too many subfolders")
+    key, base, parts, d = _x_path(f"{dir_id}/{rel}" if not str(dir_id).endswith(":") else f"{dir_id}{rel}")
+    ext = d.suffix.lower()
+    if ext not in X_UPLOAD[key]:
+        raise HttpError(400, f"{ext or 'files without an extension'} is not a file type of this folder" if ext else "files without an extension do not belong in this folder")
+    limit = 5 * 10 ** 6 if STATE["demo"] else X_MAX_FILE
+    if size > limit:
+        raise HttpError(413, f"larger than {limit // 10 ** 6:,} MB")
+    if d.is_dir():
+        raise HttpError(409, "a folder with this name exists")
+    q = base
+    for n in parts[:-1]:
+        q = q / n
+        if q.exists() and not q.is_dir():
+            raise HttpError(409, f"{n} is a file, not a folder")
+    return key, base, parts, d
+
+
+def explorer_check(body):
+    """Before an upload: which files are refused, which exist already, is there room."""
+    files = body.get("files")
+    if not isinstance(files, list) or not files:
+        raise HttpError(400, "no files")
+    if len(files) > X_MAX_FILES:
+        raise HttpError(400, f"at most {X_MAX_FILES} files at a time")
+    _x_check_busy()
+    refused, exists, total = [], [], 0
+    for f in files:
+        rel, size = str((f or {}).get("path") or ""), _int((f or {}).get("size"))
+        try:
+            p = _x_target(body.get("dir", ""), rel, size)[3]
+            total += size
+            if p.exists():
+                exists.append(rel)
+        except HttpError as e:
+            refused.append({"path": rel, "why": e.detail})
+    free = shutil.disk_usage(_x_base()).free
+    if total + X_SPARE > free:
+        raise HttpError(507, f"not enough disk space: {total // 10 ** 6:,} MB to upload, {free // 10 ** 6:,} MB free (200 MB must stay free)")
+    return {"refused": refused, "exists": exists}
+
+
+def explorer_upload(q, size, read, who):
+    """One file from the request body: written beside the target under a hidden name, then moved in place."""
+    key, base, parts, p = _x_target(q.get("dir", ""), q.get("path", ""), size)
+    replace = q.get("replace") == "1"
+    _x_check_busy()
+    if p.exists() and not replace:
+        raise HttpError(409, "the file exists already")
+    if size + X_SPARE > shutil.disk_usage(_x_base()).free:
+        raise HttpError(507, "not enough disk space")
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        for old in p.parent.glob(".upload-*.part"):            # left over from an upload that was cut off
+            if time.time() - old.stat().st_mtime > 3600:
+                old.unlink()
+        tmp = p.parent / f".upload-{secrets.token_hex(8)}.part"
+        try:
+            left = size
+            with open(tmp, "xb") as f:
+                while left:
+                    b = read(min(1 << 20, left))
+                    if not b:
+                        raise HttpError(400, "the upload was cut off")
+                    f.write(b)
+                    left -= len(b)
+            with X_LOCK:
+                _x_check_busy()                                # a job may have started during the upload
+                _x_target(q.get("dir", ""), q.get("path", ""), size)
+                had = p.exists()
+                if had and not replace:
+                    raise HttpError(409, "the file exists already")
+                if had:
+                    _x_to_trash(key, parts, p, who, "replaced")
+                os.replace(tmp, p)
+        finally:
+            tmp.unlink(missing_ok=True)
+    except OSError as e:
+        raise HttpError(500, f"not saved: {_x_why(e)}")
+    audit(who, "file replaced" if had else "file uploaded", target=_x_id(key, parts), size=size)
+    return {"ok": True, "replaced": had}
+
+
+def _x_to_trash(key, parts, p, who, why):
+    """Moves a file or folder to the trash. A folder that the steps expect stays, empty."""
+    is_dir = p.is_dir()
+    n, size = _x_count(p)
+    d = _x_trash_dir() / f"{int(time.time())}-{secrets.token_hex(6)}"
+    d.mkdir(parents=True)
+    (d / "meta.json").write_text(json.dumps({"name": p.name, "from": _x_id(key, parts), "dir": is_dir, "files": n, "size": size, "user": who.user, "time": time.time(), "why": why}), encoding="utf-8")
+    try:
+        if is_dir and len(parts) == 1 and parts[0] in X_KEEP.get(key, ()):
+            (d / "item").mkdir()
+            for c in list(p.iterdir()):
+                if not c.name.startswith("."):
+                    shutil.move(str(c), str(d / "item" / c.name))
+        else:
+            shutil.move(str(p), str(d / "item"))
+    except OSError:
+        if not (d / "item").exists():                          # nothing was moved
+            shutil.rmtree(d, ignore_errors=True)
+        raise
+    return n
+
+
+def _x_ids(body):
+    ids = body.get("ids")
+    if not isinstance(ids, list) or not ids or len(ids) > X_MAX_LIST or not all(isinstance(i, str) for i in ids):
+        raise HttpError(400, "select files or folders first")
+    ids = sorted(set(i.rstrip("/") for i in ids))
+    have = set(ids)                                            # an item inside a selected folder goes with the folder
+    return [i for i in ids if not any(i[:k] in have for k, c in enumerate(i) if c == "/")]
+
+
+def explorer_delete(body, who):
+    done, errors = 0, []
+    with X_LOCK:
+        _x_check_busy()
+        for i in _x_ids(body):
+            try:
+                key, _, parts, p = _x_path(i)
+                if not parts:
+                    raise HttpError(400, "the main folders cannot be deleted")
+                if not p.exists():
+                    raise HttpError(404, "not found")
+                n = _x_to_trash(key, parts, p, who, "deleted")
+                audit(who, "file deleted", target=i, files=n)
+                done += 1
+            except (HttpError, OSError) as e:
+                errors.append({"name": i.partition(":")[2], "why": _x_why(e)})
+    return {"done": done, "errors": errors}
+
+
+def _x_trash_item(i):
+    if not re.fullmatch(r"\d+-[0-9a-f]{12}", str(i)):
+        raise HttpError(400, "not a trash item")
+    d = _x_trash_dir() / i
+    try:
+        return d, json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise HttpError(404, "not in the trash any more")
+
+
+def _x_put_back(src, dst):
+    """Moves src to dst; folders are merged. Files that exist at the destination stay in the trash. Returns how many."""
+    if not dst.exists() and not dst.is_symlink():
+        shutil.move(str(src), str(dst))
+        return 0
+    if not (src.is_dir() and dst.is_dir()) or dst.is_symlink():
+        return 1
+    left = sum(_x_put_back(c, dst / c.name) for c in list(src.iterdir()))
+    if not left:
+        src.rmdir()
+    return left
+
+
+def explorer_restore(body, who):
+    done, errors = 0, []
+    with X_LOCK:
+        _x_check_busy()
+        for i in _x_ids(body):
+            name = i
+            try:
+                d, m = _x_trash_item(i)
+                name = str(m["name"])
+                key, _, parts, p = _x_path(m["from"])
+                p.parent.mkdir(parents=True, exist_ok=True)
+                if m.get("why") == "replaced" and p.is_file():         # the two versions change places
+                    _x_to_trash(key, parts, p, who, "replaced")
+                left = _x_put_back(d / "item", p)
+                if left:
+                    raise HttpError(409, f"{left} file(s) stay in the trash because a file with the same name exists in the folder")
+                shutil.rmtree(d, ignore_errors=True)
+                audit(who, "file restored", target=m["from"])
+                done += 1
+            except (HttpError, OSError, KeyError) as e:
+                errors.append({"name": name, "why": _x_why(e)})
+    return {"done": done, "errors": errors}
+
+
+def explorer_purge(body, who):
+    """Deletes trash items for good."""
+    done, errors = 0, []
+    with X_LOCK:
+        for i in _x_ids(body):
+            name = i
+            try:
+                d, m = _x_trash_item(i)
+                name = str(m.get("name"))
+                shutil.rmtree(d)
+                audit(who, "trash item deleted for good", target=m.get("from"))
+                done += 1
+            except (HttpError, OSError) as e:
+                errors.append({"name": name, "why": _x_why(e)})
+    return {"done": done, "errors": errors}
+
+
+def explorer_zip(body, who):
+    """Prepares a zip of the selection; the browser then fetches it with the token."""
+    items = [_x_path(i) for i in _x_ids(body)]
+    if any(not p.exists() for _, _, _, p in items):
+        raise HttpError(404, "a selected file does not exist any more; refresh the page")
+    if len({(k, str(b)) for k, b, _, _ in items}) != 1:
+        raise HttpError(400, "select items of one main folder")
+    base = Path(os.path.commonpath([str(p.parent if parts else p) for _, _, parts, p in items]))
+    files = []
+    for _, _, _, p in items:
+        files += [(p, p.relative_to(base).as_posix())] if p.is_file() else [(f, f.relative_to(base).as_posix()) for f, _ in _x_files(p)]
+    if not files:
+        raise HttpError(400, "the selected folders are empty")
+    token, now = secrets.token_urlsafe(24), time.time()
+    name = f"{items[0][3].name if len(items) == 1 else base.name}_{datetime.now():%Y%m%d_%H%M}.zip"
+    with X_LOCK:
+        for t in [t for t, z in X_ZIPS.items() if z[0] < now]:
+            del X_ZIPS[t]
+        X_ZIPS[token] = (now + 300, who.user, files, name)
+    audit(who, "files downloaded", target=", ".join(_x_id(k, parts) for k, _, parts, _ in items)[:500], files=len(files))
+    return {"token": token, "files": len(files)}
+
+
+def x_write_zip(out, files):
+    """Streams a zip, no temporary file. A file that cannot be read is named in _NOT_INCLUDED.txt."""
+    missed = []
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+        for p, name in files:
+            try:
+                f = open(p, "rb")
+            except OSError as e:
+                missed.append(f"{name}: {_x_why(e)}")
+                continue
+            with f:
+                info = zipfile.ZipInfo.from_file(p, name, strict_timestamps=False)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                with z.open(info, "w", force_zip64=info.file_size > 1 << 30) as t:
+                    shutil.copyfileobj(f, t, 1 << 20)
+        if missed:
+            z.writestr("_NOT_INCLUDED.txt", "\n".join(missed) + "\n")
+
+
+class _Chunked:
+    """File object that writes HTTP chunks, so the browser notices a download that was cut off."""
+    def __init__(self, w):
+        self.w = w
+
+    def write(self, b):
+        if len(b):
+            self.w.write(b"%x\r\n" % len(b) + bytes(b) + b"\r\n")
+        return len(b)
+
+    def flush(self):
+        self.w.flush()
+
+
+def _attachment(name):
+    safe = re.sub(r'[^A-Za-z0-9 ._()+-]', "_", name)
+    return {"Content-Disposition": f"attachment; filename=\"{safe}\"; filename*=UTF-8''{quote(name, safe='')}"}
 
 
 # ---------------------------------------------------------------- monitor
@@ -2471,7 +3097,6 @@ def demo_columns_info(layer, tables):
 
 def _xlsx_rows(path, sheet):
     """Minimal standard-library .xlsx reader: rows of one sheet as lists of strings."""
-    import zipfile
     from xml.etree import ElementTree as ET
     ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -3656,7 +4281,7 @@ def _qlayer(q):
 
 def api_get(path, q, who):
     data = _api_get(path, q, who)
-    if not isinstance(data, (dict, list)) or STATE["demo"] or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/lineage", "/api/columns"):
+    if not isinstance(data, (dict, list)) or STATE["demo"] or path.startswith("/api/explorer/") or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/lineage", "/api/columns"):
         return data
     return ist_times(data, _server_offset() if path in ("/api/jobs", "/api/monitor", "/api/steps") else _db_offset())
 
@@ -3671,6 +4296,14 @@ def _api_get(path, q, who):
         return _read("https_info")
     if path == "/api/me":
         return {**me(who), "gold_phrase": GOLD_PHRASE}
+    if path == "/api/explorer/tree":
+        return explorer_tree()
+    if path == "/api/explorer/list":
+        return explorer_list(q)
+    if path == "/api/explorer/trash":
+        return {"items": _x_trash()}
+    if path in ("/api/file", "/api/sheet") and q.get("id", "").startswith("x-"):
+        return _safe(file_view if path == "/api/file" else sheet_view, q)
     simple = {"/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix",
               "/api/fe": "fe", "/api/models": "models", "/api/reports": "reports", "/api/settings": "settings"}
     if path in simple:
@@ -3715,6 +4348,10 @@ def _api_get(path, q, who):
 def api_post(path, body, who):
     if path == "/api/users":
         return users_change(body, who)
+    run = {"/api/explorer/check": lambda b, w: explorer_check(b), "/api/explorer/zip": explorer_zip, "/api/explorer/delete": explorer_delete,
+           "/api/explorer/restore": explorer_restore, "/api/explorer/purge": explorer_purge}.get(path)
+    if run:
+        return run(body, who)
     if path == "/api/counters/reset":
         return reset_counters(who)
     if path == "/api/preflight":
@@ -4379,17 +5016,64 @@ class Handler(BaseHTTPRequestHandler):
         if origin and host and origin.split("://", 1)[-1] != host:
             raise HttpError(403, "cross-origin request refused")
 
-    def _download(self, path, q):
-        if STATE["demo"]:
+    def _upload(self, u, q):
+        """POST with the file as the body. The login is checked before anything is read; a refused large body closes the connection."""
+        try:
+            n = int(self.headers.get("Content-Length") or -1)
+        except ValueError:
+            n = -1
+        left = [max(n, 0)]
+
+        def read(k):
+            b = self.rfile.read(min(k, left[0]))
+            left[0] -= len(b)
+            return b
+        try:
+            self._csrf()
+            who = self._login_state()
+            if not who.role:
+                raise HttpError(401, "log in")
+            if who.role != "admin" or who.must_change:
+                raise HttpError(403, "not available for the Viewer role" if who.role != "admin" else "choose a new password first")
+            if n < 0 or self.headers.get("Transfer-Encoding"):
+                self.close_connection = True
+                raise HttpError(400, "bad request")
+            return self._json(200, explorer_upload(q, n, read, who))
+        finally:
+            if 0 < left[0] <= 1 << 20:
+                self.rfile.read(left[0])
+            elif left[0]:
+                self.close_connection = True
+
+    def _zip_download(self, q, who):
+        with X_LOCK:
+            z = X_ZIPS.get(q.get("token", ""))
+        if not z or z[0] < time.time() or z[1] != who.user:
+            raise HttpError(404, "this download has expired; start it again")
+        self.send_response(200)
+        for k, v in {"Content-Type": "application/zip", "Transfer-Encoding": "chunked", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", **_attachment(z[3])}.items():
+            self.send_header(k, v)
+        self.end_headers()
+        try:
+            x_write_zip(_Chunked(self.wfile), z[2])
+            self.wfile.write(b"0\r\n\r\n")
+        except Exception as e:      # noqa: BLE001 - the answer has started: cut the connection, so the browser reports a failed download
+            sys.stderr.write(f"zip download stopped: {e!r}\n")
+            self.close_connection = True
+
+    def _download(self, path, q, who=None):
+        if STATE["demo"] and not q.get("id", "").startswith("x-"):
             data = _demo_text("log" if "logs" in path else "ddl:x")
             return self._send(200, data, "text/plain; charset=utf-8", {"Content-Disposition": 'attachment; filename="demo.txt"'})
         p = log_path(q.get("file") or None) if "logs" in path else file_path(q.get("id", ""))
         if p is None:
             raise HttpError(404, "file not found")
+        if q.get("id", "").startswith("x-"):
+            audit(who, "files downloaded", target=q["id"], files=1)
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(p.stat().st_size))
-        self.send_header("Content-Disposition", f'attachment; filename="{p.name}"')
+        self.send_header("Content-Disposition", _attachment(p.name)["Content-Disposition"])
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         if self.command != "HEAD":
@@ -4413,15 +5097,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise HttpError(400, str(e)[:300])
         self._send(200, text.encode("utf-8-sig"), "text/csv; charset=utf-8", {"Content-Disposition": f'attachment; filename="{name}"'})
 
-    def _body(self):
+    def _body(self, limit=MAX_BODY):
         """The JSON body. Read before any refusal, so the next request on this connection starts in the right place."""
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             n = -1
-        if n < 0 or n > MAX_BODY or self.headers.get("Transfer-Encoding"):
+        if n < 0 or n > limit or self.headers.get("Transfer-Encoding"):
             self.close_connection = True
-            raise HttpError(413 if n > MAX_BODY else 400, "request too large" if n > MAX_BODY else "bad request")
+            raise HttpError(413 if n > limit else 400, "request too large" if n > limit else "bad request")
         raw = self.rfile.read(n) if n else b"{}"
         self._csrf()
         try:
@@ -4439,7 +5123,9 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET" and u.path in ASSETS:
                 data, ctype = ASSETS[u.path]
                 return self._send(200, data if isinstance(data, bytes) else data.encode("utf-8"), ctype)
-            body = self._body() if method == "POST" else None
+            if method == "POST" and u.path == "/api/explorer/upload":
+                return self._upload(u, q)
+            body = self._body(1 << 20 if u.path.startswith("/api/explorer/") else MAX_BODY) if method == "POST" else None
             if not u.path.startswith("/api/"):
                 raise HttpError(404, "not found")
             who = self._login_state()
@@ -4463,7 +5149,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, p.read_bytes(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                       {"Content-Disposition": f'attachment; filename="{p.name}"'})
                 if u.path in ("/api/logs/download", "/api/files/download"):
-                    return self._download(u.path, q)
+                    return self._download(u.path, q, who)
+                if u.path == "/api/explorer/download":
+                    return self._zip_download(q, who)
                 if u.path == "/api/export":
                     return self._export(q)
                 r = api_get(u.path, q, who)

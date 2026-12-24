@@ -18,6 +18,8 @@ venv/
 
 # --- SWEEP runtime state (generated at run time) ---
 .sweep_bg_jobs.json
+.sweep_trash/
+.upload-*.part
 .sweep_run_counters.json*
 run_all_tracks.py
 logs/

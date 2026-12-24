@@ -832,7 +832,8 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Promote & Chain | the delta x layer matrix; dry-run buttons on the left, buttons that write on the right |
 | Table Explorer / Data Overview | tables in all four layers side by side, row estimates, exact counts |
 | FE Files, Data Models | FE status per layer; model dependency graph and column lineage |
-| Validate & Reconcile, DDLs & Scripts | verdicts, Excel reports, generated and forward DDL, input files, data model scripts |
+| Validate & Reconcile | verdicts, Excel reports |
+| File Explorer | view, upload, download and delete files in the inputs, outputs, `fe_ddl` and `data_models` folders |
 | Settings & Check | the pre-flight check as ticks and lights; editor for the env files |
 
 Rules: every button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job (so `status` and `monitor` see it); dry run is on by

@@ -14,7 +14,7 @@ python3 sweep_ui.py --cert cert.pem --key key.pem   # https
 Open `http://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
 
 Screens: Command Center, Pipelines (Oracle / VSAM steps and a LAYERS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Chain (delta x layer matrix), Table Explorer, FE Files,
-Data Models (dependency graph), Validate & Reconcile, DDLs & Scripts, Settings & Check. Dark and light theme (toggle, remembered).
+Data Models (dependency graph), Validate & Reconcile, File Explorer, Settings & Check. Dark and light theme (toggle, remembered).
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, credentials from `env/sweep.<layer>.env` like the CLI) and the job registry.
   A layer that cannot be read shows its error on the page; the rest keeps working.
@@ -151,10 +151,21 @@ The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps:
 
 A line below the step cards on the ORACLE, VSAM and LAYERS tabs describes the selected step; it changes when another step is clicked.
 
-## DDLs & Scripts, REPORTS tab, options layout (8.18)
+## File Explorer (8.30)
 
-- **REPORTS** is a tab of the Pipelines page (both tracks). The Reports & DDL page is now **DDLs & Scripts** with the tabs All, Pre-load DDL, Post-load DDL, Forward DDL (FE), Oracle inputs, VSAM inputs and Data model scripts. Everything is read-only.
-- The input tabs read `track_oracle/inputs` and `track_vsam/inputs`; large files load in parts. Only Admins can open and download these files. Links that point outside the folders are not opened.
+- **Admin only.** The tree shows `track_oracle` and `track_vsam` inputs and outputs, `fe_ddl` and `data_models` in the repository folder. Other folders cannot be reached. Hidden files and links are not listed and never followed. Reports are in the REPORTS tab of Pipelines.
+- **Select** files and folders with the tick boxes (Shift + click selects a range). **Download**: one file as it is, several files or a folder as one zip. **Delete** moves everything to the Trash.
+- **Upload** files or a folder with the buttons or by dropping them on the list: up to 500 files at a time, 2 GB each, 200 MB of the disk stay free. Only the types listed under the table are accepted. A file appears in the folder only when it has arrived completely.
+- **Main folders** cannot be deleted. Folders that the steps expect (`copybooks`, `pre_load`, `post_load`, `oracle_metadata`, `objects`, `gen_ddl`, `approvals`, and `analysis`, `config`, `lineage` of the data models) are emptied, not removed.
+- **Trash:** `.sweep_trash/` in the repository folder (not in git). It uses disk space until it is emptied. Restoring a *replaced* file swaps it with the current one; restoring a deleted file never overwrites a newer file.
+- **Running jobs:** uploads, deletes and restores are refused while a job of the job list is running. Steps started by hand in a terminal are not seen.
+- **Data model scripts are programs.** A Python file uploaded to `data_models` runs on the server when the model is run, so an Admin login is as powerful as a login on the host. Use HTTPS and keep the number of Admins small.
+- `fe_ddl` and `data_models` are in git: commit the files you want to keep, or the next `git pull` can stop with a conflict. Deleting an FE file does not undo it in a database.
+- With `--demo` the page works on sample files in a temporary folder (5 MB per file).
+
+## REPORTS tab, options layout (8.18)
+
+- **REPORTS** is a tab of the Pipelines page (both tracks). It is read-only. DDL, inputs and data model scripts are in the File Explorer.
 - Options: value fields on both sides, switches always on the right.
 - LAYERS steps and their jobs have no step number (`LAYERS_AcceptDrafts_<epoch>`).
 - Live Monitor: RUNNING needs a job or a real Python load process; one that is not in the job list is labelled "not started from the UI".

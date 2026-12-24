@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [8.30] - 2026-12-24
 
+### Added (web UI)
+- **File Explorer** (was DDLs & Scripts, Admin only): a folder tree of the inputs and outputs of both tracks, `fe_ddl` and `data_models`, with the files of the selected folder. View, download, upload and delete; several files and folders at once. Downloads of more than one file come as one zip.
+- **Upload** of many files or a whole folder, also by dropping them on the page: progress per file, up to 500 files of 2 GB, only the file types of the folder. Existing files: replace all, skip or cancel.
+- **Trash:** deleted and replaced files move to `.sweep_trash/` and can be restored until an Admin deletes them for good.
+- Files cannot be changed while a job is running. Every upload, download, delete and restore is in the audit log.
+
 ### Changed (web UI)
 - **Users page: "Group" is now "Role"**, and the roles are called **Admin** and **Viewer** (were Admins and Viewers), also in the sidebar and in messages. Existing users keep their role; the user file does not change.
 - **Sidebar:** the role badge is beside the username; a long username is cut off and shown in full on hover.
