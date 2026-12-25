@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-sweep_fe_ddl.py - `sweep.py fe-ddl`: the forward-engineering (FE) SQL files, applied by the Database team in SILVER and then moved on to gold and app. They never run in bronze,
+sweep_fe_ddl.py - `sweep.py fe-ddl`: the forward-engineering (FE) SQL files, applied by the Database team in SILVER and then moved on to gold and diamond. They never run in bronze,
 which stays the raw mirror of the source; `promote` bridges the difference (the rules below are applied while bronze deltas enter silver).
 
 FE asks for tables to be created and Oracle / VSAM tables to be altered (add / drop / rename columns, retype ...). The changes are
@@ -192,7 +192,7 @@ class FeFile:
     path: Path
     text: str
     checksum: str
-    layers: tuple = ("silver", "gold", "app")
+    layers: tuple = ("silver", "gold", "diamond")
     rules: list = field(default_factory=list)          # (rule, schema, table, column, new_name, expression)
     no_transaction: bool = False
     statements: list = field(default_factory=list)     # (text, line)
@@ -216,8 +216,9 @@ def parse_file(path):
         try:
             if kind == "layers":
                 names = tuple(x.strip().lower() for x in arg.split(",") if x.strip())
-                if "gold_backup" in names:                 # a file written before 8.35: gold_backup is now gold, gold is now app
-                    names = tuple({"gold_backup": "gold", "gold": "app"}.get(x, x) for x in names)
+                if "gold_backup" in names:                 # a file written before 8.35: gold_backup is now gold, gold is now diamond
+                    names = tuple({"gold_backup": "gold", "gold": "diamond"}.get(x, x) for x in names)
+                names = tuple("diamond" if x == "app" else x for x in names)          # 8.35 to 8.39
                 known = [l.name for l in chain()]
                 bad = [x for x in names if x not in known]
                 if not names or bad:
@@ -359,7 +360,7 @@ def fk_parents(f):
 def check_fk_parent_keys(files, layer):
     """
     7.4.2: before pending FE files are applied to a layer, every table a FOREIGN KEY of a file references must have a primary / unique key in that layer
-    (a layer whose keys are not created yet - gold / app right after the DDL - cannot take the foreign key). Stops BEFORE anything runs, naming
+    (a layer whose keys are not created yet - gold / diamond right after the DDL - cannot take the foreign key). Stops BEFORE anything runs, naming
     the file, the table and the command. A parent that does not exist yet is created by an earlier file or by this one: it is not checked.
     """
     have = {}
@@ -583,7 +584,7 @@ def refuse_data(f, allow_data):
         if classify_statement(stmt)[0] == "data":
             first = " ".join(strip_comments(stmt).split())[:70]
             raise FeError(f"{f.name}:{ln}: FE files are STRUCTURE ONLY - this statement inserts or changes data: {first!r} "
-                           f"(--allow-data overrides; data belongs to the application in app, not to FE files)")
+                           f"(--allow-data overrides; data belongs to the application in diamond, not to FE files)")
 
 
 def warnings_of(f):
@@ -595,7 +596,7 @@ def warnings_of(f):
 
 
 def _run(script, layer, retries=LOCK_RETRIES):
-    """Runs a script on the connected database; retries with backoff when a lock timeout hit (short lock_timeout on app)."""
+    """Runs a script on the connected database; retries with backoff when a lock timeout hit (short lock_timeout on diamond)."""
     res = None
     for attempt in range(retries):
         res = run_psql_script(script, options="-c statement_timeout=0", timeout=3600)
@@ -758,7 +759,7 @@ def print_results(layer, results, sel=None):
 
 
 NOT_IN_BRONZE = ("FE files are never applied in {name}: bronze is the raw mirror of the source. Apply them in silver "
-                 "(`python3 sweep.py fe-ddl apply --layer silver`); `fe-ddl promote` moves them silver -> gold -> app")
+                 "(`python3 sweep.py fe-ddl apply --layer silver`); `fe-ddl promote` moves them silver -> gold -> diamond")
 
 
 def fe_layers():
@@ -767,7 +768,7 @@ def fe_layers():
 
 
 def cmd_status(args):
-    """Read-only. Without --layer: every FE layer (silver, gold, app), and which layers are behind."""
+    """Read-only. Without --layer: every FE layer (silver, gold, diamond), and which layers are behind."""
     if getattr(args, "layer", None) and get_layer(args.layer).upstream is None:
         print(NOT_IN_BRONZE.format(name=get_layer(args.layer).name))
         return 0
@@ -899,7 +900,7 @@ def cmd_promote(args):
 
 
 def cmd_check(args):
-    """Dry-run of every pending file (and the compatibility check) in each layer; nothing is written. app / gold need --allow-ddl."""
+    """Dry-run of every pending file (and the compatibility check) in each layer; nothing is written. diamond / gold need --allow-ddl."""
     if getattr(args, "layer", None) and get_layer(args.layer).upstream is None:
         print(f"Error: {NOT_IN_BRONZE.format(name=get_layer(args.layer).name)}")
         return 2

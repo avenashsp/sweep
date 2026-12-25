@@ -6,7 +6,7 @@ Day-1 was loaded into each database separately, so before the first chained delt
 
   reconcile --from A --to B   per-table row counts plus a key-hash comparison (exact = every row, default = a 1 percent
                               sample of the keys), Excel report, exit code. Bronze vs silver vs gold must match for
-                              the Oracle tables (and model outputs); for app the report is informational only (the
+                              the Oracle tables (and model outputs); for diamond the report is informational only (the
                               application changes data there); VSAM tables are informational.
   check [--layer X]           database reachable, PostgreSQL >= 16, privilege to set session_replication_role, sweep_ctl
                               migrated, schema drift summary, sequence status.
@@ -68,7 +68,7 @@ def fingerprint(schema, table, dbname, cols, key, exact):
 
 def superset_missing(src, tgt, schema, table, cols, key, exact):
     """
-    App check: how many of the (sampled) keys of the source table do NOT exist in the target. The keys are streamed from the
+    Diamond check: how many of the (sampled) keys of the source table do NOT exist in the target. The keys are streamed from the
     source database into the target (the same cross-database pipe promote uses) and compared there in one read-only transaction.
     Returns (keys checked, keys missing).
     """
@@ -116,7 +116,7 @@ def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
             continue
         mode = (f"superset, {'exact' if exact else f'sample 1/{SAMPLE_MOD}'}" if superset else "exact" if exact else f"sample 1/{SAMPLE_MOD}")
         row = {"table": f"{key[0]}.{key[1]}", "track": r["track"], "mode": mode}
-        # app: every key of gold must still exist (the application adds and changes rows there, it never removes them).
+        # diamond: every key of gold must still exist (the application adds and changes rows there, it never removes them).
         # VSAM tables are enforced in silver (bronze must equal silver) and informational elsewhere.
         row["enforced"] = r["track"] in ("oracle", "model_output") or (r["track"] == "vsam" and tgt.name == "silver")
         try:
@@ -173,7 +173,7 @@ def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
 def partition_report(src, tgt, rows):
     """
     The Partitions sheet of a comparison src -> tgt: one row per partition child of the compared partitioned parents (kind=partitioned in the target
-    manifest), plus the failures split by how strict the parent's track is (Oracle / model_output enforced, VSAM and app informational).
+    manifest), plus the failures split by how strict the parent's track is (Oracle / model_output enforced, VSAM and diamond informational).
     Returns (rows, enforced failures, informational failures).
     """
     strict = {r["table"]: r["enforced"] for r in rows}
@@ -188,13 +188,13 @@ def partition_report(src, tgt, rows):
     return prow, bad, info
 
 
-STRICT_TRACKS = ("oracle", "model_output")        # row counts must be equal after a hop; VSAM (informational outside silver) and app (the application changes it) are not enforced
+STRICT_TRACKS = ("oracle", "model_output")        # row counts must be equal after a hop; VSAM (informational outside silver) and diamond (the application changes it) are not enforced
 
 
 def verify_hop(src, tgt, results):
     """
     Post-promote verification (7.0.0) of the tables a hop APPLIED (status SUCCESS): row count equality source vs target per table and per partition for
-    the strict tracks (Oracle, model outputs), the partitions' index sets, and no rows in a default partition. app is informational (the application
+    the strict tracks (Oracle, model outputs), the partitions' index sets, and no rows in a default partition. diamond is informational (the application
     changes data there) and VSAM stays informational. Returns {table: [gap, ...]}; the data itself is never rolled back.
     """
     if tgt.final:

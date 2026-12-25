@@ -1,4 +1,4 @@
-"""Delta capture in bronze and the promote chain bronze -> silver -> gold -> app (needs PostgreSQL; four temp databases)."""
+"""Delta capture in bronze and the promote chain bronze -> silver -> gold -> diamond (needs PostgreSQL; four temp databases)."""
 import subprocess
 import sys
 import time
@@ -47,8 +47,8 @@ def test_promote_chain_applies_the_delta_in_every_layer_and_is_idempotent(chain_
     for l in LAYERS[1:]:
         assert psql(env.dbs[l], "SELECT seq || '|' || origin_layer FROM sweep_ctl.delta_registry") == "1|bronze"
     assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_delta.app__customer WHERE _seq = 1") == "2"        # silver recorded its own delta
-    assert psql(env.dbs["app"], "SELECT delta_table IS NULL FROM sweep_ctl.delta_registry") == "t"               # app has no next hop
-    assert psql(env.dbs["app"], "SELECT to_regclass('sweep_delta.app__customer') IS NULL") == "t"
+    assert psql(env.dbs["diamond"], "SELECT delta_table IS NULL FROM sweep_ctl.delta_registry") == "t"               # app has no next hop
+    assert psql(env.dbs["diamond"], "SELECT to_regclass('sweep_delta.app__customer') IS NULL") == "t"
     log = psql(env.dbs["silver"], "SELECT source_layer || '>' || target_layer || ' ' || inserted || '/' || updated || '/' || unchanged || ' ' || status "
                                   "FROM sweep_ctl.promote_log")
     assert log == "bronze>silver 1/1/0 SUCCESS"
@@ -83,17 +83,17 @@ def test_a_failure_stops_that_tables_chain_and_app_is_only_reached_through_gold(
     assert code == 1 and results[0]["status"] == "FAILED" and "schema drift: column(s) qty" in results[0]["message"]
     assert rows(env, "silver", cols="id, name") == "1:a,2:b,3:c"                    # nothing applied
     assert psql(env.dbs["silver"], "SELECT status FROM sweep_ctl.promote_log") == "FAILED"
-    for a, b in (("silver", "gold"), ("gold", "app")):               # the chain stops: nothing to take
+    for a, b in (("silver", "gold"), ("gold", "diamond")):               # the chain stops: nothing to take
         results, code = env.promote(a, b)
         assert code == 0 and results[0]["status"] == "UP_TO_DATE"
-    assert rows(env, "app") == "1:a:10,2:b:20,3:c:30"
+    assert rows(env, "diamond") == "1:a:10,2:b:20,3:c:30"
     matrix, _ = sp.promote_status()
-    assert matrix == [{"table": "app.customer", "seq": 1, "bronze": "SUCCESS", "silver": "FAILED", "gold": "BLOCKED", "app": "BLOCKED"}]
+    assert matrix == [{"table": "app.customer", "seq": 1, "bronze": "SUCCESS", "silver": "FAILED", "gold": "BLOCKED", "diamond": "BLOCKED"}]
     # repair silver, re-run: resumes and the chain continues
     psql(env.dbs["silver"], "ALTER TABLE app.customer ADD COLUMN qty int; UPDATE app.customer SET qty = id * 10")
     assert env.promote("bronze", "silver")[1] == 0
-    assert env.promote("silver", "gold")[1] == 0 and env.promote("gold", "app")[1] == 0
-    assert rows(env, "app") == "1:a:10,2:b2:20,3:c:30,4:d:40"
+    assert env.promote("silver", "gold")[1] == 0 and env.promote("gold", "diamond")[1] == 0
+    assert rows(env, "diamond") == "1:a:10,2:b2:20,3:c:30,4:d:40"
     assert [r["silver"] for r in sp.promote_status()[0]] == ["SUCCESS"]
 
 
@@ -101,7 +101,7 @@ def test_promote_refuses_to_skip_a_layer(chain_env):
     env = chain_env
     day1(env)
     with pytest.raises(sl.LayerError, match="ONE hop"):
-        sp.promote("bronze", "app")
+        sp.promote("bronze", "diamond")
     with pytest.raises(sl.LayerError, match="first layer"):
         sp.promote("silver", "bronze")
 
@@ -152,14 +152,14 @@ def test_sequences_advance_but_never_move_backwards(chain_env):
     env.everywhere(ddl)
     for l in LAYERS:
         env.manifest(l, [{"schema": "app", "table": "ident"}])
-    psql(env.dbs["app"], "SELECT setval(pg_get_serial_sequence('app.ident', 'id'), 500)")        # the application inserts a lot in app
+    psql(env.dbs["diamond"], "SELECT setval(pg_get_serial_sequence('app.ident', 'id'), 500)")        # the application inserts a lot in app
     psql(env.dbs["silver"], "SELECT setval(pg_get_serial_sequence('app.ident', 'id'), 1, false)")
     env.bronze_load("id,v\n1,seed\n7,seven\n9,nine\n", table="ident")
     assert env.promote("bronze", "silver")[1] == 0
     assert psql(env.dbs["silver"], "SELECT last_value FROM app.ident_id_seq") == "9"                # advanced to max(id)
-    assert env.promote("silver", "gold")[1] == 0 and env.promote("gold", "app")[1] == 0
-    assert psql(env.dbs["app"], "SELECT last_value FROM app.ident_id_seq") == "500"                # never moved backwards
-    assert psql(env.dbs["app"], "WITH x AS (INSERT INTO app.ident (v) VALUES ('app') RETURNING id) SELECT id FROM x") == "501"
+    assert env.promote("silver", "gold")[1] == 0 and env.promote("gold", "diamond")[1] == 0
+    assert psql(env.dbs["diamond"], "SELECT last_value FROM app.ident_id_seq") == "500"                # never moved backwards
+    assert psql(env.dbs["diamond"], "WITH x AS (INSERT INTO app.ident (v) VALUES ('app') RETURNING id) SELECT id FROM x") == "501"
 
 
 def test_replace_is_for_silver_and_refused_in_app(chain_env):
@@ -194,11 +194,11 @@ def test_model_outputs_upsert_changed_rows_only_and_keyless_outputs_are_skipped(
     assert "verification: rows 3 in silver -> 4 in gold" in by["models.summary"]["message"]
     assert (by["models.summary"]["inserted"], by["models.summary"]["updated"], by["models.summary"]["unchanged"]) == (1, 1, 1)
     assert rows(env, "gold", "models.summary", "id, total") == "1:100,2:200,3:300,5:500"     # nothing deleted
-    psql(env.dbs["app"], "INSERT INTO models.summary VALUES (1, 100), (2, 999), (3, 3), (5, 500)")  # app is in step; the application changed row 3
-    results, code = env.promote("gold", "app")
+    psql(env.dbs["diamond"], "INSERT INTO models.summary VALUES (1, 100), (2, 999), (3, 3), (5, 500)")  # app is in step; the application changed row 3
+    results, code = env.promote("gold", "diamond")
     by = {r["table"]: r for r in results}
     assert code == 0 and by["models.summary"]["status"] == "SUCCESS"
-    assert rows(env, "app", "models.summary", "id, total") == "1:100,2:200,3:300,5:500"             # only the changed rows were applied (via the delta)
+    assert rows(env, "diamond", "models.summary", "id, total") == "1:100,2:200,3:300,5:500"             # only the changed rows were applied (via the delta)
 
 
 def test_stream_transport_gives_the_same_result(chain_env):
@@ -216,16 +216,16 @@ def test_app_lock_timeout_is_retried_then_fails_cleanly(chain_env, monkeypatch):
     env.bronze_load(DELTA1)
     assert env.promote("bronze", "silver")[1] == 0 and env.promote("silver", "gold")[1] == 0
     monkeypatch.setattr(sp, "LOCK_RETRIES", 2)
-    holder = subprocess.Popen([c.PSQL_BIN, "-X", "-w", "-h", c.PGHOST, "-p", str(c.PGPORT), "-U", c.PGUSER, "-d", env.dbs["app"], "-c",
+    holder = subprocess.Popen([c.PSQL_BIN, "-X", "-w", "-h", c.PGHOST, "-p", str(c.PGPORT), "-U", c.PGUSER, "-d", env.dbs["diamond"], "-c",
                                "BEGIN; LOCK TABLE app.customer IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(6); COMMIT;"],
                               env=c.psql_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.5)
     t0 = time.time()
-    results, code = env.promote("gold", "app")
+    results, code = env.promote("gold", "diamond")
     assert code == 1 and "lock timeout" in results[0]["message"].lower() and time.time() - t0 < 5.5     # short lock_timeout, not a hang
-    assert rows(env, "app") == "1:a:10,2:b:20,3:c:30"                                                  # app untouched
+    assert rows(env, "diamond") == "1:a:10,2:b:20,3:c:30"                                                  # app untouched
     holder.wait()
-    assert env.promote("gold", "app")[1] == 0 and rows(env, "app") == "1:a:10,2:b2:20,3:c:30,4:d:40"
+    assert env.promote("gold", "diamond")[1] == 0 and rows(env, "diamond") == "1:a:10,2:b2:20,3:c:30,4:d:40"
 
 
 def test_purge_removes_deltas_only_after_every_layer_applied_them(chain_env):
@@ -235,16 +235,16 @@ def test_purge_removes_deltas_only_after_every_layer_applied_them(chain_env):
     env.promote("bronze", "silver")
     assert sp.purge_deltas(retention_days=0) == []                                # gold / app have not applied it yet
     env.promote("silver", "gold")
-    env.promote("gold", "app")
-    for name in ("silver", "gold", "app"):                                        # 5 decimals: Python 3.9 cannot read them as they are
+    env.promote("gold", "diamond")
+    for name in ("silver", "gold", "diamond"):                                        # 5 decimals: Python 3.9 cannot read them as they are
         psql(env.dbs[name], "UPDATE sweep_ctl.delta_registry SET applied_at = date_trunc('second', applied_at) - interval '0.05938 s'")
-    assert psql(env.dbs["app"], "SELECT DISTINCT applied_at::text LIKE '%.94062%' FROM sweep_ctl.delta_registry") == "t"
+    assert psql(env.dbs["diamond"], "SELECT DISTINCT applied_at::text LIKE '%.94062%' FROM sweep_ctl.delta_registry") == "t"
     assert sp.purge_deltas(retention_days=14) == []                               # retention not over
     purged = sp.purge_deltas(retention_days=0)
     assert {p[0] for p in purged} == {"bronze", "silver", "gold"}
     assert psql(env.dbs["bronze"], "SELECT count(*) FROM sweep_delta.app__customer") == "0"
     assert psql(env.dbs["bronze"], "SELECT purged_at IS NOT NULL FROM sweep_ctl.delta_registry") == "t"
-    assert rows(env, "app") == "1:a:10,2:b2:20,3:c:30,4:d:40"                    # data never touched by a purge
+    assert rows(env, "diamond") == "1:a:10,2:b2:20,3:c:30,4:d:40"                    # data never touched by a purge
 
 
 def test_purge_of_one_layer_and_the_numbers_of_the_ui(chain_env, monkeypatch):
@@ -267,11 +267,11 @@ def test_purge_of_one_layer_and_the_numbers_of_the_ui(chain_env, monkeypatch):
     assert psql(env.dbs["bronze"], "SELECT count(*) FROM sweep_delta.app__customer") == "2" and psql(env.dbs["silver"], "SELECT count(*) FROM sweep_delta.app__customer") == "0"
     assert all(rows(env, name) == "1:a:10,2:b2:20,3:c:30,4:d:40" for name in LAYERS)
     with pytest.raises(sl.LayerError, match="no deltas to purge"):
-        sp.purge_deltas(layer="app")
+        sp.purge_deltas(layer="diamond")
     env.bronze_load("id,name,qty\n5,e,50\n")                                       # the next delta still goes through
     for a, b in zip(LAYERS, LAYERS[1:]):
         assert env.promote(a, b)[1] == 0
-    assert rows(env, "app").endswith("5:e:50")
+    assert rows(env, "diamond").endswith("5:e:50")
 
 
 def test_wrong_database_for_a_layer_is_refused_by_promote(chain_env, tmp_path, monkeypatch):
@@ -487,7 +487,7 @@ def test_post_promote_verification_passes_when_counts_match_and_is_informational
     for a, b in zip(LAYERS, LAYERS[1:]):
         results, code = env.promote(a, b)
         assert code == 0 and results[0]["message"] == ""
-    psql(env.dbs["app"], "INSERT INTO app.customer (id, name, qty) VALUES (500, 'application row', 1)")                  # the application adds a row in app
+    psql(env.dbs["diamond"], "INSERT INTO app.customer (id, name, qty) VALUES (500, 'application row', 1)")                  # the application adds a row in app
     env.bronze_load("id,name,qty\n4,d,41\n")
     for a, b in zip(LAYERS, LAYERS[1:]):
         results, code = env.promote(a, b)

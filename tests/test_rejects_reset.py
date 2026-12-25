@@ -130,7 +130,7 @@ def test_insert_only_table_never_updates_and_keeps_the_clash(env):
     (r,), _ = _rejects(env, tables=[BAD])
     assert (r.loaded, r.left) == (1, 1) and env.b(LEFT) == "2:DUPLICATE_KEY" and env.b(f"SELECT v FROM {BAD} WHERE id = 1") == "first"
     _promote_all(env)
-    assert psql(env.dbs["app"], f"SELECT count(*) FROM {BAD}") == "2" and _ledger(env, "app") == {"brokeraccountdetail": "LEDGER_MATCH"}
+    assert psql(env.dbs["diamond"], f"SELECT count(*) FROM {BAD}") == "2" and _ledger(env, "diamond") == {"brokeraccountdetail": "LEDGER_MATCH"}
 
 
 @pytest.mark.integration
@@ -145,7 +145,7 @@ def test_keyless_table_gets_the_rows_added_unless_a_later_delivery_replaced_it(e
     (r,), _ = _rejects(env)
     assert r.loaded == 1 and env.b("SELECT count(*) FROM app.t") == "2"
     _promote_all(env)
-    assert psql(env.dbs["app"], "SELECT count(*) FROM app.t") == "2"
+    assert psql(env.dbs["diamond"], "SELECT count(*) FROM app.t") == "2"
     monkeypatch.setenv("SWEEP_RUN_ID", "d2")
     env.load({"t": {"b.csv.gz": "id,code\n3,c\nx,d\n"}}, keyless=("t",))
     monkeypatch.setenv("SWEEP_RUN_ID", "d3")
@@ -185,7 +185,7 @@ def test_vsam_rules_schema_bytea_and_promote(env):
     assert env.b("SELECT string_agg(concat_ws(':', k, name, encode(raw, 'hex'), amt), ',' ORDER BY k) FROM bcs.v") == "A1:long:0aff:1.50,A2:b:0b:2.00"
     assert env.b(LEFT) == "3:PK_BLANK,4:BAD_VALUE" and env.b("SELECT loaded_rows FROM sweep_ctl.vsam_load_log") == "2"
     _promote_all(env)
-    assert psql(env.dbs["app"], "SELECT count(*) FROM bcs.v") == "2" and _ledger(env, "bronze") == {"v": "LEDGER_MATCH"}
+    assert psql(env.dbs["diamond"], "SELECT count(*) FROM bcs.v") == "2" and _ledger(env, "bronze") == {"v": "LEDGER_MATCH"}
 
 
 @pytest.mark.integration
@@ -264,9 +264,9 @@ def test_reset_of_every_layer_and_of_a_later_layer_only(env):
     _key(env)
     env.load({"brokeraccountdetail": {"a.csv.gz": _csv(range(10))}})
     _promote_all(env)
-    with pytest.raises(sl.LayerError, match="allow-app"):
+    with pytest.raises(sl.LayerError, match="allow-diamond"):
         _reset(BAD, ",".join(LAYERS))
-    assert _reset(BAD, ",".join(LAYERS), allow_app=True) == 0
+    assert _reset(BAD, ",".join(LAYERS), allow_final=True) == 0
     assert {psql(env.dbs[l], f"SELECT count(*) FROM {BAD}") for l in LAYERS} == {"0"}
     env.load({"brokeraccountdetail": {"b.csv.gz": _csv(range(5, 17))}})
     _promote_all(env)

@@ -18,11 +18,12 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+from engine.core import sweep_upgrade
 from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL      # the six audit columns (single source: sweep_audit), re-exported
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.39"
+__version__ = "8.40"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -81,7 +82,7 @@ def _peek_layer():
     return (os.environ.get("SWEEP_LAYER") or "").strip().lower() or None
 
 
-LAYER = _peek_layer()          # bronze | silver | gold | app | None (not layer specific)
+LAYER = _peek_layer()          # bronze | silver | gold | diamond | None (not layer specific)
 
 
 def layer_dir(base):
@@ -160,16 +161,16 @@ EXCLUDED_SCHEMAS_SQL = "(" + ", ".join(f"'{_s}'" for _s in EXCLUDED_SCHEMAS) + "
 
 
 # -----------------------------------------------------------------------------
-# The settings file: ONE file for all layers (8.35). app/ also holds the web UI's certificate, key, users and logs; nothing of it is in git
+# The settings file: ONE file for all layers (8.35). settings/ also holds the web UI's certificate, key, users and logs; nothing of it is in git
 # except its README and the sample.
 # -----------------------------------------------------------------------------
 SETTINGS_NAME = "sweep_settings.env"
-MAIN_LAYERS = ("bronze", "silver", "gold", "app")          # in chain order; the number of a layer (PGDATABASE_<n>) is its position
+MAIN_LAYERS = ("bronze", "silver", "gold", "diamond")          # in chain order; the number of a layer (PGDATABASE_<n>) is its position
 
 
 def settings_file():
-    """Path of the settings file (it may not exist): SWEEP_SETTINGS_FILE, else app/sweep_settings.env in the repository."""
-    return Path(os.environ.get("SWEEP_SETTINGS_FILE") or BASE_DIR / "app" / SETTINGS_NAME)
+    """Path of the settings file (it may not exist): SWEEP_SETTINGS_FILE, else settings/sweep_settings.env in the repository."""
+    return Path(os.environ.get("SWEEP_SETTINGS_FILE") or BASE_DIR / "settings" / SETTINGS_NAME)
 
 
 def settings_label():
@@ -198,8 +199,8 @@ DB_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_$-]{0,62}$")
 def extra_name_problem(name, used=()):
     """Why `name` cannot be the name of an extra layer, or None. used: the layer names that exist."""
     if not re.match(r"^[a-z][a-z0-9_]{0,30}$", name or ""):
-        return "a layer name has lower-case letters, digits and _ and starts with a letter (at most 31), for example app_1"
-    if name in ("models", "gold_backup", "all"):
+        return "a layer name has lower-case letters, digits and _ and starts with a letter (at most 31), for example diamond_1"
+    if name in ("models", "gold_backup", "app", "all"):
         return f"{name} is a reserved word; choose another layer name"
     return f"layer {name} already exists" if name in used else None
 
@@ -251,11 +252,13 @@ def settings_problem():
     """Text when only env files of an older version exist (a job must not start with half of its settings), else None."""
     if os.environ.get("SWEEP_SETTINGS_FILE") or settings_file().exists():
         return None
+    if (BASE_DIR / sweep_upgrade.OLD_DIR / SETTINGS_NAME).exists():         # 8.35 to 8.39; normally moved at the start
+        return "; ".join(UPGRADE_LEFT) or f"{settings_label()} does not exist; move {sweep_upgrade.OLD_DIR}/{SETTINGS_NAME} there"
     old = old_env_files()
     if not old:
         return None
     return (f"{settings_label()} does not exist. Since 8.35 all settings are in this ONE file; the old files are not read any more: "
-            f"{', '.join(p.relative_to(BASE_DIR).as_posix() for p in old)}. Create it (cp app/{SETTINGS_NAME}.sample app/{SETTINGS_NAME} && chmod 600 app/{SETTINGS_NAME}), "
+            f"{', '.join(p.relative_to(BASE_DIR).as_posix() for p in old)}. Create it (cp settings/{SETTINGS_NAME}.sample settings/{SETTINGS_NAME} && chmod 600 settings/{SETTINGS_NAME}), "
             f"fill in the connection, the database names and the S3 locations, and start again")
 
 
@@ -325,7 +328,7 @@ ENV_REGISTRY = [
     ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_BATCH_ROWS", "5000000", "Rows per committed batch of a big keyed file (0 = one transaction per file)"),
     ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_WORK_MEM", "1GB", "work_mem of the batch transactions"),
     ("Oracle Step 06 - staging & batches", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "100", "Cap in GB on temporary files while the key and foreign key probes run (0 = no cap)"),
-    ("Layers, promote & models", "SWEEP_LAYER", "", "Layer the run works on (the --layer flag wins): bronze | silver | gold | app"),
+    ("Layers, promote & models", "SWEEP_LAYER", "", "Layer the run works on (the --layer flag wins): bronze | silver | gold | diamond"),
     ("Layers, promote & models", "SWEEP_LAYERS_FILE", "", "Path of the layer definitions (blank = sweep_layers.json in the repository folder)"),
     ("Layers, promote & models", "SWEEP_PROMOTE_TRANSPORT", "auto", "How promote copies rows between layers: auto | stream | program"),
     ("Layers, promote & models", "SWEEP_DELTA_RETENTION_DAYS", "14", "Days a captured delta is kept before `layers purge-deltas` may remove it"),
@@ -356,7 +359,7 @@ ENV_REGISTRY = [
 # The other registered settings still work when they are set, but are not offered.
 ENV_SECTIONS = (
     ("Database connection (all layers)", ("PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGSSLMODE")),
-    ("Database of each layer: 1 = bronze, 2 = silver, 3 = gold, 4 = app", tuple(f"PGDATABASE_{i}" for i in range(1, len(MAIN_LAYERS) + 1))),
+    ("Database of each layer: 1 = bronze, 2 = silver, 3 = gold, 4 = diamond", tuple(f"PGDATABASE_{i}" for i in range(1, len(MAIN_LAYERS) + 1))),
     ("AWS / S3 (used by bronze only)", ("AWS_DEFAULT_REGION", "AWS_REGION", "ORACLE_S3_BUCKET", "VSAM_S3_BUCKET")),
     ("Global settings (all layers)", ("ORACLE_WORKERS", "VSAM_WORKERS", "VSAM_DELIM", "VSAM_QUOTE", "VSAM_ENCODING", "VSAM_COMMON_SCHEMA_CASE",
                                       "VSAM_TBL_COL", "VSAM_MAP_ACCEPT", "VSAM_MAP_MIN")),
@@ -478,6 +481,11 @@ def set_env_from_file(values):
     os.environ[ENV_MARK] = ",".join(f"{n}:{h}" for n, h in sorted(marks.items()))
 
 
+def old_name_hint(name):
+    """Text for an error about a layer name that an older version used, else ''."""
+    return {"app": " (app is called diamond since 8.40)", "gold_backup": " (gold_backup is called gold since 8.35)"}.get(str(name or "").strip().lower(), "")
+
+
 def load_env_file(filepath=None):
     """
     Loads the settings file into os.environ.
@@ -542,6 +550,11 @@ def refresh_db_settings():
         os.environ["PGPASSWORD"] = PGPASSWORD
 
 
+# Local files of an older version get their new names before the settings are read; UPGRADE_LEFT: what could not be moved
+UPGRADED, UPGRADE_LEFT = sweep_upgrade.take_over(BASE_DIR)
+for _line in sweep_upgrade.report(UPGRADED):
+    print(_line, file=sys.stderr, flush=True)
+
 # Initial load (also defines the PG* module globals)
 PGHOST = PGPORT = PGDATABASE = PGUSER = PGPASSWORD = PGSSLMODE = None
 load_env_file()
@@ -568,7 +581,7 @@ def has_db_auth():
 
 
 AUTH_HELP = (
-    "No database credentials found. Set PGPASSWORD in app/sweep_settings.env (export PGPASSWORD=...), "
+    "No database credentials found. Set PGPASSWORD in settings/sweep_settings.env (export PGPASSWORD=...), "
     "or provide ~/.pgpass / PGPASSFILE / PGSERVICE, or set SWEEP_ALLOW_NO_PASSWORD=1 for trust auth."
 )
 

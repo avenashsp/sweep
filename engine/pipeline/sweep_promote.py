@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-sweep_promote.py - `sweep.py promote`, `chain`: moving data ONE hop along bronze -> silver -> gold -> app.
+sweep_promote.py - `sweep.py promote`, `chain`: moving data ONE hop along bronze -> silver -> gold -> diamond.
 
 S3 is read once, into bronze. Every other layer is filled from the previous one over the cluster network:
 
@@ -8,14 +8,14 @@ S3 is read once, into bronze. Every other layer is filled from the previous one 
     extension needed). If that is not possible, `--transport stream` (or SWEEP_PROMOTE_TRANSPORT=stream, also picked
     automatically when the program transport cannot start) pipes the source psql into the target psql's stdin from Python.
     postgres_fdw was considered and not used: it needs an extension, a server object and user mappings in every database
-    (CREATE EXTENSION is DDL the Database team would have to grant on app), while the pipe needs nothing but psql.
+    (CREATE EXTENSION is DDL the Database team would have to grant on diamond), while the pipe needs nothing but psql.
   * the target applies the rows with the SAME staged script as Oracle Step 06 (validation, rejects, only-if-different upsert,
     row-count check, ONE transaction per table), writes sweep_ctl.promote_log and records its own delta for the next hop.
   * deltas are applied per table in strict sequence order; a layer only takes a table when the previous layer applied that
     delta successfully; a failure stops that table's chain, other tables continue; re-running is idempotent and resumable.
   * nothing here deletes rows, with ONE exception: a table that has no key to match rows on is replaced (TRUNCATE + INSERT in one
     transaction). VSAM keyless tables (`replace`) in silver only; Oracle tables without a key (full snapshots) in every layer, gold and
-    app included (8.20, is_snapshot).
+    diamond included (8.20, is_snapshot).
   * an insert-only table (brokeraccountdetail) is moved with plain inserts in committed chunks (8.20, apply_insert_only). Model output tables (track model_output) are upserted on their key, changed rows only.
 """
 import json
@@ -167,7 +167,7 @@ def run_with_stream(script, src_argv, options, timeout):
 
 
 def run_apply_script(script, transport, src_argv, options, timeout=None):
-    """Runs the apply script, retrying on a lock timeout (short lock_timeout on app) with exponential backoff."""
+    """Runs the apply script, retrying on a lock timeout (short lock_timeout on diamond) with exponential backoff."""
     last = None
     for attempt in range(LOCK_RETRIES):
         if transport == "stream":
@@ -184,7 +184,7 @@ def run_apply_script(script, transport, src_argv, options, timeout=None):
 
 
 def with_lock_retry(fn):
-    """Runs fn, retrying with exponential backoff when it fails on a lock timeout (short lock_timeout on app)."""
+    """Runs fn, retrying with exponential backoff when it fails on a lock timeout (short lock_timeout on diamond)."""
     for attempt in range(LOCK_RETRIES):
         try:
             return fn()
@@ -378,7 +378,7 @@ def pick_staging(src, schema, table, delta, opts):
 # -----------------------------------------------------------------------------
 def is_snapshot(src, tgt, mrow, delta):
     """
-    True when this apply REPLACES the table (TRUNCATE + INSERT in one transaction), in every layer, gold and app included: a full copy of an
+    True when this apply REPLACES the table (TRUNCATE + INSERT in one transaction), in every layer, gold and diamond included: a full copy of an
     Oracle table without any key in the source AND in the target layer (each delivery is the full table, there is nothing to match rows on). A key
     that only one of the two layers has means the keys are not applied everywhere yet: never a TRUNCATE.
     """
@@ -1167,7 +1167,7 @@ def format_purge(purged, dry_run=False):
     return "\n".join(lines + [f"{len(purged)} delta(s) " + ("would be purged (dry run: nothing was deleted)" if dry_run else "purged")])
 
 
-CHAIN_STAGES = ("bronze", "silver", "models", "gold", "app")
+CHAIN_STAGES = ("bronze", "silver", "models", "gold", "diamond")
 
 
 def _fe_args(layer=None, **kw):
@@ -1197,7 +1197,7 @@ def _objects_stage(layer, dry_run):
 
 def _key_stage(layer, allow_ddl, dry_run):
     """7.4.2: the Oracle tables of a layer get their primary / unique keys (`oracle load-obj --stage pk`, run in-process) BEFORE the layer's FE files are
-    applied: an FE file may create a table with a FOREIGN KEY to a table whose key does not exist yet (gold / app right after the DDL).
+    applied: an FE file may create a table with a FOREIGN KEY to a table whose key does not exist yet (gold / diamond right after the DDL).
     Idempotent. Returns True when ok."""
     if dry_run:
         logger.info(f"chain: [dry run] would create the keys of {layer.name} (oracle load-obj --stage pk) before its FE files")
@@ -1222,18 +1222,18 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
     """
     The order of a Day-2 run (schema first, then data, per layer):
       load bronze from S3 (raw, no FE files ever) -> data promote bronze -> silver -> fe-ddl apply (silver) -> RUN THE DATA MODELS in silver ->
-      fe-ddl promote + data promote (gold: Oracle deltas AND model outputs) -> fe-ddl promote + data promote (app)
+      fe-ddl promote + data promote (gold: Oracle deltas AND model outputs) -> fe-ddl promote + data promote (diamond)
     The FE rules of silver (ignore / rename / default / skip) are applied by the bronze -> silver promote.
-    It stops at the first failure. `until` is one of bronze, silver, models, gold, app. It never continues past silver while silver
+    It stops at the first failure. `until` is one of bronze, silver, models, gold, diamond. It never continues past silver while silver
     has pending FE files (the models read the FE-changed tables). `skip_models` promotes without running the models.
-    FE files for gold / app are applied only with `allow_ddl` (they are DDL on live layers).
+    FE files for gold / diamond are applied only with `allow_ddl` (they are DDL on live layers).
     Returns the exit code.
     """
     import engine.evolution.sweep_fe_ddl as fd
     layers = chain()
     names = [l.name for l in layers]
     if until and until not in CHAIN_STAGES:
-        raise LayerError(f"unknown --until {until!r}: choose one of {', '.join(CHAIN_STAGES)}")
+        raise LayerError(f"unknown --until {until!r}: choose one of {', '.join(CHAIN_STAGES)}{c.old_name_hint(until)}")
     stop_after = CHAIN_STAGES.index(until) if until else len(CHAIN_STAGES)
 
     def reached(stage):
@@ -1248,7 +1248,7 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
         _objects_stage(layers[0], dry_run)                    # bronze: after the loads
     if not reached("silver"):
         return 0
-    hops = list(zip(layers, layers[1:]))                      # bronze->silver, silver->gold, gold->app
+    hops = list(zip(layers, layers[1:]))                      # bronze->silver, silver->gold, gold->diamond
     for src, tgt in hops:
         if tgt.name == "gold":
             if not skip_models and reached("models"):
@@ -1296,7 +1296,7 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
             logger.error(f"chain stopped at {tgt.name}: {src.name} -> {tgt.name} had failures (later layers are not touched)")
             return code
         if tgt.name != layers[1].name and not skip_objects:
-            _objects_stage(tgt, dry_run)                      # gold / app: after their promote
+            _objects_stage(tgt, dry_run)                      # gold / diamond: after their promote
         if src.upstream is None:           # data reached the first FE layer (silver): now its FE files, schema AFTER the raw data of bronze
             logger.info(f"chain: FE (fe-ddl) files of {tgt.name}")
             if fd.cmd_apply(_fe_args(tgt.name, dry_run=dry_run, allow_ddl=allow_ddl or tgt.allow_ddl)) != 0:

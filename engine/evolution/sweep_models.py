@@ -405,7 +405,7 @@ def check_preconditions(models, skip_promote_check=False, layer=None):
         capture_ok = False
     if not capture_ok:
         problems.append("(e) the DDL capture event trigger sweep_capture_ddl does not exist in " + layer.database + ": a data model's DDL could not be replayed in "
-                        "gold / app. Run `python3 sweep.py migrate --layer " + layer.name + "` as a user that may create event triggers (rds_superuser on Aurora)")
+                        "gold / diamond. Run `python3 sweep.py migrate --layer " + layer.name + "` as a user that may create event triggers (rds_superuser on Aurora)")
     pend = pending_count(layer.name)
     if pend is None:
         problems.append(f"(a) the FE state of {layer.name} cannot be read: run `python3 sweep.py migrate --layer {layer.name}`")

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-os.environ["SWEEP_SETTINGS_FILE"] = str(ROOT / "app" / "absent_in_tests.env")      # before the first import: the tests never read the real settings file
+os.environ["SWEEP_SETTINGS_FILE"] = str(ROOT / "settings" / "absent_in_tests.env")      # before the first import: the tests never read the real settings file
 os.environ.setdefault("PGDATABASE", "postgres")
 import engine.core.sweep_common as sweep_common  # noqa: E402  (after sys.path setup)
 
@@ -79,7 +79,7 @@ def write_layers_file(path, databases, **overrides):
     SWEEP_SETTINGS_FILE points to it until the end of the test (fixture _settings_file).
     """
     import json
-    names = ["bronze", "silver", "gold", "app"]
+    names = ["bronze", "silver", "gold", "diamond"]
     layers = []
     for i, n in enumerate(names):
         entry = {"name": n, "upstream": names[i - 1] if i else None, "manifest": str(Path(path).parent / "layers" / f"{n}_tables.csv"),
@@ -96,7 +96,7 @@ def write_layers_file(path, databases, **overrides):
 
 def layer_env(tmp_path, db_name, layer="bronze"):
     """Environment variables that make a step subprocess run on `layer` of a one-database test setup."""
-    f = write_layers_file(tmp_path / "sweep_layers.json", {"bronze": db_name, "silver": db_name, "gold": db_name, "app": db_name})
+    f = write_layers_file(tmp_path / "sweep_layers.json", {"bronze": db_name, "silver": db_name, "gold": db_name, "diamond": db_name})
     return {"SWEEP_LAYERS_FILE": str(f), "SWEEP_LAYER": layer, "SWEEP_SETTINGS_FILE": os.environ["SWEEP_SETTINGS_FILE"]}
 
 

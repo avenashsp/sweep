@@ -149,7 +149,7 @@ def test_brokeraccountdetail_day1_then_day2_through_all_layers(env, transport):
     assert env.b("SELECT count(*) FROM sweep_ctl.delta_registry WHERE NOT full_copy") == "6"      # 3 + 3 committed chunks
     _promote_all(env, transport=transport)
     assert {psql(env.dbs[l], f"SELECT count(*), sum(id) FROM {BAD}") for l in LAYERS} == {env.b(f"SELECT count(*), sum(id) FROM {BAD}")}
-    assert psql(env.dbs["app"], "SELECT count(*) FROM sweep_ctl.load_rejects") == "0"
+    assert psql(env.dbs["diamond"], "SELECT count(*) FROM sweep_ctl.load_rejects") == "0"
     for l in LAYERS:
         assert _ledger(env, l) == {"brokeraccountdetail": "LEDGER_MATCH"}, l
     assert all(r["status"] == "UP_TO_DATE" for r in env.promote("bronze", "silver")[0])
@@ -174,8 +174,8 @@ def test_keyed_empty_table_loads_and_promotes_as_deltas_without_a_baseline(env):
     _key(env)
     env.load({"brokeraccountdetail": {"a.csv.gz": _csv(range(10))}}, staging="cluster")
     _promote_all(env, staging="cluster")
-    assert psql(env.dbs["app"], f"SELECT count(*) FROM {BAD}") == "10"
-    assert _ledger(env, "app") == {"brokeraccountdetail": "LEDGER_MATCH"}
+    assert psql(env.dbs["diamond"], f"SELECT count(*) FROM {BAD}") == "10"
+    assert _ledger(env, "diamond") == {"brokeraccountdetail": "LEDGER_MATCH"}
 
 
 @pytest.mark.integration
@@ -198,7 +198,7 @@ def test_broken_stream_keeps_whole_chunks_only_and_skip_batches_resumes(env, mon
     assert env.b(f"SELECT count(*), count(DISTINCT id) FROM {BAD}") == f"{n}|{n}"
     assert env.b("SELECT count(*) FROM sweep_ctl.load_rejects") == "0"
     _promote_all(env)
-    assert psql(env.dbs["app"], f"SELECT count(*) FROM {BAD}") == str(n)
+    assert psql(env.dbs["diamond"], f"SELECT count(*) FROM {BAD}") == str(n)
     assert _ledger(env, "bronze") == {"brokeraccountdetail": "LEDGER_MATCH"}
 
 
@@ -285,7 +285,7 @@ def test_keyless_snapshot_replaces_the_table_in_every_layer(env):
     env.tables(SNAP)
     env.load({"snap": {"s_part1.csv.gz": "id,v\n1,a\n1,a\n", "s_part2.csv.gz": "id,v\n2,b\n"}}, keyless=("snap",), fast_bulk=True)
     _promote_all(env)
-    assert psql(env.dbs["app"], "SELECT string_agg(id || v, ',' ORDER BY id) FROM app.snap") == "1a,1a,2b"
+    assert psql(env.dbs["diamond"], "SELECT string_agg(id || v, ',' ORDER BY id) FROM app.snap") == "1a,1a,2b"
     # Day 2: 2 changed, 1 gone, 3 new, one bad row -> rejected, the rest loads; only part 2 is new, but the replaced table needs both files
     env.load({"snap": {"s_part1.csv.gz": None, "s_part2.csv.gz": "id,v\n2,B\n3,c\nx,y\n"}}, keyless=("snap",))
     assert env.b("SELECT string_agg(id || v, ',' ORDER BY id) FROM app.snap") == "1a,1a,2B,3c"

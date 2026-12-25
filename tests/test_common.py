@@ -6,7 +6,7 @@ import engine.core.sweep_common as c
 
 
 def test_version_is_6_0_0():
-    assert c.__version__ == "8.39"
+    assert c.__version__ == "8.40"
 
 
 @pytest.mark.parametrize("line,expected", [
@@ -154,7 +154,7 @@ def test_a_single_file_load_has_no_time_limit_by_default(monkeypatch):
     import engine.core.sweep_common as sc
     monkeypatch.delenv("SWEEP_LOAD_TIMEOUT", raising=False)
     assert int(__import__("os").getenv("SWEEP_LOAD_TIMEOUT", "0") or 0) == 0 and sc.LOAD_TIMEOUT == 0
-    assert "SWEEP_LOAD_TIMEOUT" in (sc.BASE_DIR / "app" / "sweep_settings.env.sample").read_text()
+    assert "SWEEP_LOAD_TIMEOUT" in (sc.BASE_DIR / "settings" / "sweep_settings.env.sample").read_text()
 
 
 def test_file_retry_reloads_on_a_transient_error_only_and_gives_up_after_the_limit():

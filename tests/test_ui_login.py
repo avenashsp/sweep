@@ -347,8 +347,8 @@ def test_roles_are_called_admin_and_viewer(client, boss):
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     """The folders of the UI in a temporary root."""
-    for n, p in {"ROOT": "", "UI_DIR": "app", "USERS_FILE": "app/ui_users.json", "CERT_FILE": "app/sweep_certificate.pem", "KEY_FILE": "app/sweep_key.pem",
-                 "AUDIT": "app/logs/ui_audit.jsonl", "OLD_UI": "ui", "OLD_USERS": "env/ui_users.json", "OLD_LOGS": "logs"}.items():
+    for n, p in {"ROOT": "", "UI_DIR": "settings", "OLD_APP": "app", "USERS_FILE": "settings/ui_users.json", "CERT_FILE": "settings/sweep_certificate.pem", "KEY_FILE": "settings/sweep_key.pem",
+                 "AUDIT": "settings/logs/ui_audit.jsonl", "OLD_UI": "ui", "OLD_USERS": "env/ui_users.json", "OLD_LOGS": "logs"}.items():
         monkeypatch.setattr(ui, n, tmp_path / p)
     monkeypatch.setitem(ui.STATE, "auth", True)
     monkeypatch.setitem(ui.STATE, "demo", False)
@@ -365,17 +365,17 @@ def test_the_files_of_older_versions_are_moved_once(home, capsys):
     (home / "logs/ui_audit.jsonl").write_text("old\n")
     (home / "logs/sweep_ui.out").write_text("out\n")
     (home / "logs/sweep_ui.pid").write_text("999999999")
-    (home / "app/logs").mkdir(parents=True)
-    (home / "app/logs/ui_audit.jsonl").write_text("new\n")
+    (home / "settings/logs").mkdir(parents=True)
+    (home / "settings/logs/ui_audit.jsonl").write_text("new\n")
     ui.move_old_files()
-    assert ui.load_users() == USERS["users"] and ui.USERS_FILE.stat().st_mode & 0o777 == 0o600 and (home / "app").stat().st_mode & 0o777 == 0o700
+    assert ui.load_users() == USERS["users"] and ui.USERS_FILE.stat().st_mode & 0o777 == 0o600 and (home / "settings").stat().st_mode & 0o777 == 0o700
     assert (home / "env/ui_users.json.old").exists() and not (home / "env/ui_users.json").exists() and not (home / "logs").exists()
-    assert ui.AUDIT.read_text() == "old\nnew\n" and (home / "app/logs/sweep_ui.out").read_text() == "out\n"
+    assert ui.AUDIT.read_text() == "old\nnew\n" and (home / "settings/logs/sweep_ui.out").read_text() == "out\n"
     capsys.readouterr()
     ui.move_old_files()                                                      # nothing left to do
     (home / "env/ui_users.json").write_text(json.dumps({"version": 1, "users": {}}))
     ui.move_old_files()
-    assert capsys.readouterr().out == "" and ui.load_users() == USERS["users"]        # the users in app/ are never overwritten
+    assert capsys.readouterr().out == "" and ui.load_users() == USERS["users"]        # the users in settings/ are never overwritten
 
 
 def test_the_folder_of_8_34_is_moved_once(home, capsys):
@@ -407,11 +407,11 @@ def test_damaged_old_users_stop_the_start(home, capsys):
 
 @pytest.mark.skipif(not shutil.which("openssl"), reason="needs openssl")
 def test_the_certificate_is_checked_before_the_start(home, capsys):
-    (home / "app").mkdir()
+    (home / "settings").mkdir()
     a = type("A", (), {"demo": False, "http": False})()
     assert not ui._ready(a)
     text = capsys.readouterr().err
-    assert "app/sweep_certificate.pem and app/sweep_key.pem are missing" in text and ui.MAKE_CERT in text and "--http" in text
+    assert "settings/sweep_certificate.pem and settings/sweep_key.pem are missing" in text and ui.MAKE_CERT in text and "--http" in text
     subprocess.run(["bash", "-c", ui.MAKE_CERT.replace("$(hostname -I | cut -d' ' -f1)", "127.0.0.1")], cwd=home, check=True, capture_output=True)      # the command we show works
     assert ui.cert_problem() is None and ui._ready(a) and ui.KEY_FILE.stat().st_mode & 0o777 == 0o600 and ui._expiry_note() == ""
     _, k = make_cert(home, "x", 5)
@@ -421,12 +421,12 @@ def test_the_certificate_is_checked_before_the_start(home, capsys):
     subprocess.run(["openssl", "rsa", "-aes256", "-passout", "pass:abcd", "-in", str(k), "-out", str(ui.KEY_FILE)], check=True, capture_output=True)
     assert "passphrase" in ui.cert_problem()
     ui.KEY_FILE.write_text("junk")
-    assert "app/sweep_key.pem is damaged" in ui.cert_problem()
+    assert "settings/sweep_key.pem is damaged" in ui.cert_problem()
     ui.KEY_FILE.write_bytes(good)
     ui.CERT_FILE.write_bytes((home / "x.pem").read_bytes())
     assert "expires in 4 day" in ui._expiry_note()
     ui.CERT_FILE.unlink()
-    assert "app/sweep_certificate.pem is missing" in ui.cert_problem()
+    assert "settings/sweep_certificate.pem is missing" in ui.cert_problem()
     a.http = True
     assert ui._ready(a)
 

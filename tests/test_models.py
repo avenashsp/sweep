@@ -303,8 +303,8 @@ def test_chain_runs_the_models_in_silver_before_gold_and_stops_when_one_fails(md
     assert psql(mdl.env.dbs["gold"], "SELECT count(*) FROM app.m1_out") == "4"
     mdl.write("10_m1.py", mdl.hdr(), "sys.exit('boom')")
     mdl.env.bronze_load("id,name,qty\n7,g,70\n")
-    assert sp.run_chain(allow_ddl=True, until="app", transport="program", models_args={"force": True}) == 1          # a failed model stops the chain
-    assert psql(mdl.env.dbs["app"], "SELECT count(*) FROM app.customer WHERE id = 7") == "0"
+    assert sp.run_chain(allow_ddl=True, until="diamond", transport="program", models_args={"force": True}) == 1          # a failed model stops the chain
+    assert psql(mdl.env.dbs["diamond"], "SELECT count(*) FROM app.customer WHERE id = 7") == "0"
     assert psql(mdl.env.dbs["gold"], "SELECT count(*) FROM app.customer WHERE id = 7") == "0"   # nothing was promoted to gold
     assert sp.run_chain(allow_ddl=True, until="gold", skip_models=True, transport="program") == 0               # --skip-models promotes without them
     assert psql(mdl.env.dbs["gold"], "SELECT count(*) FROM app.customer WHERE id = 7") == "1"

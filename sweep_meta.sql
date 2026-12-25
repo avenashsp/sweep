@@ -480,7 +480,7 @@ BEGIN
 END
 $fn$;
 
--- DDL a data model ran in silver (captured by the event trigger below, replayed by promote into gold / app)
+-- DDL a data model ran in silver (captured by the event trigger below, replayed by promote into gold / diamond)
 CREATE TABLE IF NOT EXISTS sweep_ctl.model_ddl_history (
     id            bigserial PRIMARY KEY,
     capture_tag   text NOT NULL,                 -- '<run_id>:<model>'

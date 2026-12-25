@@ -53,7 +53,7 @@ SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v7.2.0)
 
 ```text
 [+] Connection ------------------ FAILED (psql execution failed (code 2): psql: error: connection to server at "10.0.0.5", port 5432 failed: Connection refused)
-[+] Connection ------------------ FAILED (no credentials: set PGPASSWORD in app/sweep_settings.env, or use ~/.pgpass / PGSERVICE)
+[+] Connection ------------------ FAILED (no credentials: set PGPASSWORD in settings/sweep_settings.env, or use ~/.pgpass / PGSERVICE)
 ```
 
 ---

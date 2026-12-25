@@ -1,7 +1,7 @@
 # FE SQL files - `sweep.py fe-ddl` (v7.4.4)
 
 Forward engineering (FE) asks for tables to be created and Oracle / VSAM tables to be changed: add, drop or rename columns, retype, new constraints, indexes, views, triggers. Those
-changes are **SQL files in `fe_ddl/`** that the Database team applies in **silver** and then moves on to **gold** and **app** (`silver -> gold -> app`), schema first, then data. **They never run in bronze:** bronze is the raw mirror of the source (the S3 files are loaded into it as they are); `promote` bridges the difference between the raw bronze tables and the FE-changed silver tables (section 2). The files contain **structure only**.
+changes are **SQL files in `fe_ddl/`** that the Database team applies in **silver** and then moves on to **gold** and **diamond** (`silver -> gold -> diamond`), schema first, then data. **They never run in bronze:** bronze is the raw mirror of the source (the S3 files are loaded into it as they are); `promote` bridges the difference between the raw bronze tables and the FE-changed silver tables (section 2). The files contain **structure only**.
 
 ## 1. The files
 
@@ -16,7 +16,7 @@ fe_ddl/FE2_drop_legacy_column.sql
 * **Data statements are refused** (`INSERT`, `UPDATE`, `DELETE`, `COPY`, `TRUNCATE`, `MERGE`, `CREATE TABLE AS` with data) unless `--allow-data` is given.
 * Every applied file records what it really changed: the catalog is snapshotted before and after inside the same transaction and the difference (tables, columns, constraints, indexes, views, triggers, sequences) is stored in `sweep_ctl.fe_ddl_changes`. The loaders, the validation steps and `models run` read it.
 * The control tables (`fe_ddl_log`, `fe_ddl_changes`, `fe_ddl_rules`, `load_history`, `model_run_log`) come with **migration 2** (`python3 sweep.py migrate --all-layers`); the `sweep_meta.sql` files create them for a fresh install.
-* **Audit post-step (6.3.0).** After every applied FE file, still inside the same transaction, every table the file **created or altered** gets the six canonical audit columns (`ADD COLUMN IF NOT EXISTS`; an existing column is skipped, not redefined) and the `trg_sweep_audit` trigger. The FE file itself stays untouched and immutable, the post-step is idempotent, and the added audit columns are not listed in `fe_ddl_changes`. FE files run in silver only; gold and app get the same tables through promote (and, for model tables, the DDL replay). See [audit_columns.md](audit_columns.md).
+* **Audit post-step (6.3.0).** After every applied FE file, still inside the same transaction, every table the file **created or altered** gets the six canonical audit columns (`ADD COLUMN IF NOT EXISTS`; an existing column is skipped, not redefined) and the `trg_sweep_audit` trigger. The FE file itself stays untouched and immutable, the post-step is idempotent, and the added audit columns are not listed in `fe_ddl_changes`. FE files run in silver only; gold and diamond get the same tables through promote (and, for model tables, the DDL replay). See [audit_columns.md](audit_columns.md).
 
 ## 2. Pragmas
 
@@ -24,7 +24,7 @@ Comments of the form `-- sweep:<pragma> <arguments>` at the top level of a file:
 
 | Pragma | Meaning |
 |---|---|
-| `-- sweep:layers silver,gold,app` | Apply this file only in these layers (others report `NOT_APPLICABLE`) |
+| `-- sweep:layers silver,gold,diamond` | Apply this file only in these layers (others report `NOT_APPLICABLE`) |
 | `-- sweep:ignore-column schema.table.column` | The loaders **ignore** this column of the S3 file (the table no longer has it). `*` as the schema matches every schema |
 | `-- sweep:rename-column schema.table.old -> new` | The S3 column `old` loads into the table column `new` |
 | `-- sweep:default-column schema.table.column = <expression>` | A column the source does not have gets this value on **insert**; an existing row keeps its value |
@@ -38,16 +38,16 @@ The rules are stored in `sweep_ctl.fe_ddl_rules` of **each layer's database**. *
 ```
 python3 sweep.py fe-ddl status [--layer L]
 python3 sweep.py fe-ddl apply  --layer silver [--file F] [--dry-run] [--allow-data] [--force]
-python3 sweep.py fe-ddl promote --from silver --to gold [--dry-run] [--allow-ddl]     # then --from gold --to app
+python3 sweep.py fe-ddl promote --from silver --to gold [--dry-run] [--allow-ddl]     # then --from gold --to diamond
 python3 sweep.py fe-ddl check  [--layer L]
 ```
 
-* **bronze is refused:** `apply --layer bronze`, `promote --from bronze ...` and `check --layer bronze` end with exit code 2 and the message `FE files are never applied in bronze`; `status` says so for bronze and, without `--layer`, lists only silver, gold and app.
-* **status** (read-only; silver, gold and app without `--layer`): per file APPLIED / PENDING / FAILED / CHANGED in each layer, and which layers are behind.
+* **bronze is refused:** `apply --layer bronze`, `promote --from bronze ...` and `check --layer bronze` end with exit code 2 and the message `FE files are never applied in bronze`; `status` says so for bronze and, without `--layer`, lists only silver, gold and diamond.
+* **status** (read-only; silver, gold and diamond without `--layer`): per file APPLIED / PENDING / FAILED / CHANGED in each layer, and which layers are behind.
 * **apply** applies the pending files of one layer in order. `--dry-run` rehearses all pending files in **one transaction that is rolled back** and prints the catalog difference of each file.
 * **promote** applies to the next layer the files the previous layer applied successfully, in the same order (the layers are separate databases, so each one needs the files).
 * **check** dry-runs every pending file with the compatibility check; nothing is written (read-only).
-* **`--allow-ddl` is required on `gold` and `app`** (they have `allow_ddl=false`) for `apply` and `promote`. `status` and `check` are read-only and work without `--layer` (every layer is read; `check` skips layers with `allow_ddl=false` unless `--allow-ddl` is given).
+* **`--allow-ddl` is required on `gold` and `diamond`** (they have `allow_ddl=false`) for `apply` and `promote`. `status` and `check` are read-only and work without `--layer` (every layer is read; `check` skips layers with `allow_ddl=false` unless `--allow-ddl` is given).
 
 ## 4. Compatibility check (before a file is applied)
 
@@ -63,7 +63,7 @@ For every table a file touches, the **source columns** (Oracle: the Step 01 meta
 
 ### Keys before FE files (7.4.2)
 
-Before it applies a pending file, `fe-ddl apply` and `fe-ddl promote` check that every table a FOREIGN KEY of the file REFERENCES has a primary / unique key in that layer. If not, they stop BEFORE running anything and print the file, the table and the command: `python3 sweep.py oracle load-obj --layer <L> --stage pk [--allow-ddl]`. In silver the keys exist when the FE files run; in gold and app they are created by the key stage after the DDL. A parent table that does not exist yet (an earlier file creates it) is not checked. `chain` runs the key stage automatically for a layer before it applies that layer's FE files. Order for gold and app: DDL, source views, keys (`--stage pk`), FE files, data, remaining objects (indexes, foreign keys), validate.
+Before it applies a pending file, `fe-ddl apply` and `fe-ddl promote` check that every table a FOREIGN KEY of the file REFERENCES has a primary / unique key in that layer. If not, they stop BEFORE running anything and print the file, the table and the command: `python3 sweep.py oracle load-obj --layer <L> --stage pk [--allow-ddl]`. In silver the keys exist when the FE files run; in gold and diamond they are created by the key stage after the DDL. A parent table that does not exist yet (an earlier file creates it) is not checked. `chain` runs the key stage automatically for a layer before it applies that layer's FE files. Order for gold and diamond: DDL, source views, keys (`--stage pk`), FE files, data, remaining objects (indexes, foreign keys), validate.
 
 ## 5. Order of a Day-2 run
 
@@ -73,11 +73,11 @@ load bronze from S3                    (raw, no FE files)
   -> fe-ddl apply (silver)             (schema AFTER the raw data arrived)
   -> STOP: the data models run in silver (python3 sweep.py models run)
   -> fe-ddl promote + data promote (gold, deltas and model outputs together)
-  -> fe-ddl promote + data promote (app)
+  -> fe-ddl promote + data promote (diamond)
 ```
 
-* **Data `promote` refuses a hop between FE layers** (silver -> gold, gold -> app) while the target layer has pending FE files that the source layer has already applied (`--ignore-pending-fe` overrides, for a baseline or a repair). **bronze -> silver is never gated:** bronze has no FE files, and the silver files may be applied right after the data.
-* **`chain`** follows exactly this order and stops at silver: it never continues past silver while silver has pending FE files. FE files for gold / app are applied only with `chain --allow-ddl`.
+* **Data `promote` refuses a hop between FE layers** (silver -> gold, gold -> diamond) while the target layer has pending FE files that the source layer has already applied (`--ignore-pending-fe` overrides, for a baseline or a repair). **bronze -> silver is never gated:** bronze has no FE files, and the silver files may be applied right after the data.
+* **`chain`** follows exactly this order and stops at silver: it never continues past silver while silver has pending FE files. FE files for gold / diamond are applied only with `chain --allow-ddl`.
 * **Steps 04 / 05 / 06 / 07** do not recreate or fail on objects an FE file dropped or changed: they report `FE_CHANGED`. (Oracle Step 04 only writes DDL files and never touches the database, so the `FE_CHANGED` report of the Oracle track is made by Step 05 and Step 07.)
 * **Validation:** differences that an applied FE file explains are `FE_ADDED` / `FE_CHANGED` / `FE_DROPPED`, count as PASS and are listed in the `FE_Changes` sheet of the Oracle Step 08, VSAM Step 08, `layers reconcile`, `layers check` and `validate` reports.
 * `python3 sweep.py monitor --layer L` shows the pending FE files of a layer.

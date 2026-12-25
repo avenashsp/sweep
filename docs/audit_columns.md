@@ -1,6 +1,6 @@
 # The six canonical audit columns (6.3.0)
 
-Every table in every layer (bronze, silver, gold, app) carries the same six audit columns. They record **who** created and
+Every table in every layer (bronze, silver, gold, diamond) carries the same six audit columns. They record **who** created and
 changed a row, **when**, and - for rows the migration tools wrote - **which tool** wrote them. The single source of truth is the module
 `engine/core/sweep_audit.py` (re-exported by `engine/core/sweep_common.py`); every generator, loader, promote, model and check reads the definitions from there.
 
@@ -35,7 +35,7 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
    * `createddate` / `modifieddate`: converted by PostgreSQL's timestamp parser, the same one every other date column uses (`2020-01-15 10:30:00`, `15-JAN-2021`, ...); a value that cannot be parsed is rejected (`BAD_VALUE`);
    * `createddate_m` / `createdby_m` in a source file: the values are **discarded** (one warning per table; only the code writes them);
    * on an existing row only `modifiedby` / `modifieddate` change; `created*` and the `_m` columns are never overwritten, and the six never count in the change guard;
-   * **FE files and data models:** when a table ALREADY has one of the four names with a non-canonical definition, the audit post-step (silver only) **normalises** it: type to `varchar(40)` / `timestamp` (safe cast), `SET DEFAULT`, NULLs filled with the default, `SET NOT NULL`. A `createdby` / `modifiedby` value longer than 40 characters stops the step with an error naming table, column and number of rows (never truncated). An existing `_m` column only gets the canonical default and nullability; a different type is reported with a warning. Idempotent. Gold and app only get the same change through the usual promote / FE flow;
+   * **FE files and data models:** when a table ALREADY has one of the four names with a non-canonical definition, the audit post-step (silver only) **normalises** it: type to `varchar(40)` / `timestamp` (safe cast), `SET DEFAULT`, NULLs filled with the default, `SET NOT NULL`. A `createdby` / `modifiedby` value longer than 40 characters stops the step with an error naming table, column and number of rows (never truncated). An existing `_m` column only gets the canonical default and nullability; a different type is reported with a warning. Idempotent. Gold and diamond only get the same change through the usual promote / FE flow;
    * validators: a type / nullability difference on these six names is the informational status `AUDIT_NAME_CLASH` (counts as PASS, listed in the Oracle step 08 / VSAM step 07 / `layers reconcile` / schema comparison reports).
 7. **Legacy variants** (`created_at`, `created_by`, `modified_date`, `updated_at`, ...) are never touched by any DDL code - no rename, relabel or drop.
    A model whose target carries them fills them with `CURRENT_TIMESTAMP` / `SESSION_USER`.

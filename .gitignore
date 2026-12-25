@@ -66,11 +66,12 @@ package/
 # Environment files of 8.34 and older hold passwords
 sweep.*.env
 env/
-# app/: the settings file with the password, the web UI's certificate, private key, users and audit log (only the README and the sample are in git)
-app/*
-!app/README.md
-!app/sweep_settings.env.sample
-# folder of 8.33 and 8.34: left over files stay ignored
+# settings/: the settings file with the password, the web UI's certificate, private key, users and audit log (only the README and the sample are in git)
+settings/*
+!settings/README.md
+!settings/sweep_settings.env.sample
+# folders of 8.33 to 8.39: left over files stay ignored
+/app/
 ui/
 data_models/work/
 data_models/logs/

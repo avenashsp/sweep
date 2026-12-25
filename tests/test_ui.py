@@ -59,12 +59,12 @@ def test_anyone_can_run_and_stop(base):
 
 
 def test_app_needs_typed_confirmation(base):
-    p = {"from": "gold", "to": "app"}
+    p = {"from": "gold", "to": "diamond"}
     assert post(base, "promote", p).status_code == 412
     assert post(base, "promote", p, confirm="yes").status_code == 412
     assert post(base, "promote", p, confirm=ui.CONFIRM_PHRASE).status_code == 200
     assert post(base, "promote", {**p, "dry_run": True}).status_code == 200     # a dry run writes nothing
-    assert post(base, "chain", {"until": "app"}).status_code == 412
+    assert post(base, "chain", {"until": "diamond"}).status_code == 412
 
 
 def test_csrf_header_required(base):
@@ -91,7 +91,7 @@ def test_actions_are_whitelisted_and_validated():
     after, app, mut, _ = step("vsam", "load-data", **{"--layer": "bronze", "--workers": "4", "--dry-run": True, "--company": "AGILETIC, FDIC"})
     assert after[:2] == ["vsam", "load-data"] and "--dry-run" in after and not mut and not app
     assert after[after.index("--company") + 1] == "AGILETIC,FDIC"
-    assert step("vsam", "load-data", **{"--layer": "app"})[1:3] == (False, True)        # no typed confirmation for pipeline steps
+    assert step("vsam", "load-data", **{"--layer": "diamond"})[1:3] == (False, True)        # no typed confirmation for pipeline steps
 
 
 def test_only_relevant_flags_per_track_and_step():
@@ -181,7 +181,7 @@ def test_loadtime_groups(base):
 
 def test_overview_deltas_and_export(base):
     o = get(base, "/api/overview_tables").json()
-    assert o["layers"] == list(ui.LAYERS) and any(t.get("app") is None for t in o["tables"])
+    assert o["layers"] == list(ui.LAYERS) and any(t.get("diamond") is None for t in o["tables"])
     assert get(base, "/api/delta_gaps").json()[0]["missing"]
     assert set(get(base, "/api/delta_layers?schema=bss01104&table=ledger").json()) == set(ui.LAYERS)
     assert get(base, "/api/count?layer=bronze&schema=bcs&table=bank").json()["count"] > 0
@@ -219,7 +219,7 @@ def test_check_is_structured(base):
 
 def test_env_edit_roundtrip_and_validation(base):
     v = get(base, "/api/env").json()
-    assert v["file"] == "app/sweep_settings.env" and any(x["kind"] == "secret" and x["value"] == "" for x in v["vars"])      # secrets never sent
+    assert v["file"] == "settings/sweep_settings.env" and any(x["kind"] == "secret" and x["value"] == "" for x in v["vars"])      # secrets never sent
     assert not any("your-db-password" in json.dumps(x) for x in v["vars"])
     bad = [{"PGPORT": "70000"}, {"SWEEP_STAGING": "nope"}, {"ORACLE_S3_BUCKET": "bucket"}, {"LD_PRELOAD": "/x"}, {"ORACLE_WORKERS": "four"}, {"PGPASSWORD": "a\"b'c"}, {"NOT_A_VAR": "1"}, {"PSQL": "/tmp/x"}, {"SWEEP_STAGING": None}]
     for ch in bad:
@@ -298,10 +298,10 @@ def test_layer_profiles_edit(base, tmp_path, monkeypatch):
     d = get(base, "/api/settings").json()
     assert [ly["name"] for ly in d["layers"]] == list(ui.LAYERS) and d["layers"][3]["objects"] == "report"
     save = lambda ch, **k: post_json(base, "/api/layers/save", {"mtime": d["mtime"], "changes": ch, **k})        # noqa: E731
-    for bad in ({}, {"nope": {"objects": "apply"}}, {"app": {"name": "x"}}, {"app": {"env_file": "/etc/passwd"}}, {"app": {"database": "x"}},
-                {"app": {"lock_timeout": "5 parsecs"}}, {"app": {"statement_timeout": "10"}}, {"app": {"allow_ddl": "yes"}}, {"app": {"objects": "drop"}}):
+    for bad in ({}, {"nope": {"objects": "apply"}}, {"diamond": {"name": "x"}}, {"diamond": {"env_file": "/etc/passwd"}}, {"diamond": {"database": "x"}},
+                {"diamond": {"lock_timeout": "5 parsecs"}}, {"diamond": {"statement_timeout": "10"}}, {"diamond": {"allow_ddl": "yes"}}, {"diamond": {"objects": "drop"}}):
         assert save(bad).status_code == 400, bad
-    assert save({"app": {"allow_ddl": True}}).status_code == 409                  # has to be confirmed
+    assert save({"diamond": {"allow_ddl": True}}).status_code == 409                  # has to be confirmed
     assert get(base, "/api/settings").json() == d
     f = tmp_path / "sweep_layers.json"
     f.write_text((ui.ROOT / "sweep_layers.json").read_text())
@@ -311,8 +311,8 @@ def test_layer_profiles_edit(base, tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "audit", lambda *a, **k: None)
     before = f.read_text()
     s = ui.settings()
-    r = ui.layers_save({"mtime": s["mtime"], "changes": {"silver": {"lock_timeout": "1min"}, "app": {"allow_ddl": True}}, "ddl_ok": True}, "t")
-    assert r["saved"] == ["app.allow_ddl", "silver.lock_timeout"] and (tmp_path / r["backup"]).read_text() == before
+    r = ui.layers_save({"mtime": s["mtime"], "changes": {"silver": {"lock_timeout": "1min"}, "diamond": {"allow_ddl": True}}, "ddl_ok": True}, "t")
+    assert r["saved"] == ["diamond.allow_ddl", "silver.lock_timeout"] and (tmp_path / r["backup"]).read_text() == before
     a, b = before.splitlines(), f.read_text().splitlines()
     assert len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == 2              # only the two values changed, the layout stays
     with pytest.raises(PermissionError):
@@ -431,8 +431,8 @@ def test_manifest_steps_build_and_have_no_confirm_phrase():
     assert ui.FLAG_SPEC["steps"]["layers"] == ["migrate", "init-manifests", "scan-models", "accept-drafts", "sync-manifests", "schema-obj", "cleanup-stage", "reset-table"]
     a, app, mut, _ = ui.build("step", {"track": "layers", "step": "init-manifests", "values": {"--force": True}})
     assert a == ["layers", "init-manifests", "--force"] and not app
-    a, app, _, _ = ui.build("step", {"track": "layers", "step": "sync-manifests", "values": {"--layer": "app"}})
-    assert a == ["layers", "sync-manifests", "--layer", "app"] and not app
+    a, app, _, _ = ui.build("step", {"track": "layers", "step": "sync-manifests", "values": {"--layer": "diamond"}})
+    assert a == ["layers", "sync-manifests", "--layer", "diamond"] and not app
     with pytest.raises(ui.ActionError):
         ui.build("step", {"track": "layers", "step": "init-manifests", "values": {"--bogus": True}})
 
@@ -489,12 +489,12 @@ def test_edited_command_is_parsed_without_a_shell():
                 "python3 sweep.py oracle load-data --dry-run=1", "python3 sweep.py oracle load-data --workers 999", "python3 sweep.py oracle load-data --layer 'x y'"):
         with pytest.raises(ui.ActionError):
             ui.build("command", {"track": "oracle", "step": "load-data", "text": bad})
-    _, app, mut, _ = ui.build("command", {"track": "oracle", "step": "load-data", "text": "oracle load-data --layer app"})
+    _, app, mut, _ = ui.build("command", {"track": "oracle", "step": "load-data", "text": "oracle load-data --layer diamond"})
     assert not app and mut                                 # only promote / chain into app ask for the typed confirmation
 
 
 def test_edited_command_on_app_needs_no_phrase(base):
-    body = {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer app"}}
+    body = {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer diamond"}}
     assert call(base, "/api/action", H, body).status_code == 200
     ok = call(base, "/api/action", H, {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer silver --dry-run"}})
     assert ok.status_code == 200
@@ -523,11 +523,11 @@ def test_monitor_demo_has_all_metrics(base):
 def test_schema_obj_and_cleanup_stage_on_app_need_no_phrase(base):
     a, app, mut, _ = ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "silver", "--objects": "bcs.v_one,bcs.v_two", "--dry-run": True}})
     assert a == ["layers", "schema-obj", "--layer", "silver", "--objects", "bcs.v_one,bcs.v_two", "--dry-run"] and not app and not mut
-    assert ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "app"}})[1:3] == (False, True)
-    assert ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "app", "--dry-run": True}})[1:3] == (False, False)
+    assert ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "diamond"}})[1:3] == (False, True)
+    assert ui.build("step", {"track": "layers", "step": "schema-obj", "values": {"--layer": "diamond", "--dry-run": True}})[1:3] == (False, False)
     assert ui.build("step", {"track": "layers", "step": "cleanup-stage", "values": {"--all-layers": True}})[1] is False
     assert ui.build("step", {"track": "layers", "step": "cleanup-stage", "values": {"--layer": "silver", "--lock-timeout": "5s"}})[0] == ["layers", "cleanup-stage", "--layer", "silver", "--lock-timeout", "5s"]
-    body = {"kind": "step", "params": {"track": "layers", "step": "schema-obj", "values": {"--layer": "app"}}}
+    body = {"kind": "step", "params": {"track": "layers", "step": "schema-obj", "values": {"--layer": "diamond"}}}
     assert call(base, "/api/action", H, body).status_code == 200
     a, app, mut, _ = ui.build("command", {"track": "layers", "step": "schema-obj", "text": "python3 sweep.py layers schema-obj --layer silver --dry-run"})
     assert a[:2] == ["layers", "schema-obj"]
@@ -536,7 +536,7 @@ def test_schema_obj_and_cleanup_stage_on_app_need_no_phrase(base):
 def test_migrate_step_and_job_names():
     a, app, mut, _ = ui.build("step", {"track": "layers", "step": "migrate", "values": {"--layer": "silver", "--dry-run": True}})
     assert a == ["migrate", "--layer", "silver", "--dry-run"] and not app and not mut
-    assert ui.build("step", {"track": "layers", "step": "migrate", "values": {"--layer": "app"}})[1:3] == (False, True)        # migrate never asks for the phrase
+    assert ui.build("step", {"track": "layers", "step": "migrate", "values": {"--layer": "diamond"}})[1:3] == (False, True)        # migrate never asks for the phrase
     assert ui.build("step", {"track": "layers", "step": "migrate", "values": {"--all-layers": True}})[:3] == (["migrate", "--all-layers"], False, True)
     a, app, mut, _ = ui.build("command", {"track": "layers", "step": "migrate", "text": "python3 sweep.py migrate --layer silver --dry-run"})
     assert a == ["migrate", "--layer", "silver", "--dry-run"]
@@ -555,12 +555,12 @@ def test_migrate_step_and_job_names():
 
 def test_typed_confirmation_only_for_promoting_into_app(base):
     assert ui.CONFIRM_PHRASE == "CONFIRM PROMOTE"
-    assert post(base, "chain", {"until": "app"}, confirm="PROMOTE APP").status_code == 412
-    assert post(base, "chain", {"until": "app"}, confirm=ui.CONFIRM_PHRASE).status_code == 200
+    assert post(base, "chain", {"until": "diamond"}, confirm="PROMOTE APP").status_code == 412
+    assert post(base, "chain", {"until": "diamond"}, confirm=ui.CONFIRM_PHRASE).status_code == 200
     assert post(base, "chain", {"until": "gold"}).status_code == 200
-    assert post(base, "fe", {"op": "apply", "layer": "app"}).status_code == 200
-    assert post(base, "fe", {"op": "promote", "from": "gold", "to": "app"}).status_code == 200
-    assert ui.build("run_all", {"track": "oracle", "values": {"--layer": "app"}})[1] is False
+    assert post(base, "fe", {"op": "apply", "layer": "diamond"}).status_code == 200
+    assert post(base, "fe", {"op": "promote", "from": "gold", "to": "diamond"}).status_code == 200
+    assert ui.build("run_all", {"track": "oracle", "values": {"--layer": "diamond"}})[1] is False
 
 
 def test_step_states_are_per_layer_and_ignore_dry_runs(tmp_path):
@@ -616,7 +616,7 @@ def test_reset_counters(tmp_path, monkeypatch):
     monkeypatch.setitem(ui.STATE, "demo", False)
     assert ui.counters_since() == ""
     job = {"name": "old", "command": "python3 sweep.py oracle extract", "started_at": "2026-01-01T00:00:00", "alive": False, "exit_code": 0, "status": "FINISHED", "log_file": ""}
-    layer = {**job, "name": "lay", "command": "python3 sweep.py migrate --layer app"}
+    layer = {**job, "name": "lay", "command": "python3 sweep.py migrate --layer diamond"}
     since = ui.reset_counters("10.0.0.1")["since"]
     assert ui.counters_since() == since and [p.name for p in tmp_path.iterdir() if "counters" in p.name] == [".sweep_run_counters.json"]
     assert '"reset run counters"' in (tmp_path / "audit.jsonl").read_text()
@@ -624,7 +624,7 @@ def test_reset_counters(tmp_path, monkeypatch):
     assert a["extract"]["state"] == "done" and "runs" not in a["extract"]                     # the status stays, only the counter is gone
     assert ui._steps_answer([layer], "layers", "bronze", since) == {}
     new = {**job, "name": "new", "started_at": "2999-01-01T00:00:00"}
-    r = ui._steps_answer([job, new], "oracle", "app", since)["extract"]["runs"]
+    r = ui._steps_answer([job, new], "oracle", "diamond", since)["extract"]["runs"]
     assert r["n"] == 1 and r["jobs"] == ["new"] and r["counted_since"] == since
     ui._counters_file().write_text("broken")
     assert ui.counters_since() == ""
@@ -707,7 +707,7 @@ def test_reset_table_needs_the_table_name_and_never_touches_app(base, monkeypatc
     assert post(base, "step", {**p, "values": {**v, "--dry-run": True}}).status_code == 200
     cmd = {"track": "layers", "step": "reset-table", "text": "python3 sweep.py layers reset-table --tables a.b"}
     assert post(base, "command", cmd).status_code == 412 and post(base, "command", cmd, confirm="a.b").status_code == 200
-    for bad in ({"--layers": "app"}, {"--layers": "bronze, app"}, {"--layers": "x"}, {"--tables": "a.b,a.c"}, {"--tables": "account"}, {"--allow-app": True}, {"--confirm": "x"}):
+    for bad in ({"--layers": "diamond"}, {"--layers": "bronze, app"}, {"--layers": "x"}, {"--tables": "a.b,a.c"}, {"--tables": "account"}, {"--allow-diamond": True}, {"--confirm": "x"}):
         assert post(base, "step", {**p, "values": {**v, **bad}}, confirm="bss.account").status_code == 400, bad
     monkeypatch.setitem(ui.STATE, "demo", False)
     monkeypatch.setattr(ui, "jobs", lambda: [{"name": "ORACLE_06_Loaddata_1", "alive": True}, {"name": "CHECK_1", "alive": True}])
@@ -733,10 +733,10 @@ def test_reject_and_gap_queries_run(pg_db):
 
 def test_layers_check_is_structured(base):
     r = post_json(base, "/api/layers_check", {}).json()
-    assert [g["title"].split(" ")[0] for g in r["groups"]] == ["bronze", "silver", "gold", "app"]
+    assert [g["title"].split(" ")[0] for g in r["groups"]] == ["bronze", "silver", "gold", "diamond"]
     assert r["counts"]["ok"] and r["counts"]["warn"] == 1 and r["counts"]["err"] == 1
     hint = [next(i["detail"] for i in g["items"] if i["label"] == "sweep_ctl migrated") for g in r["groups"]]
-    assert "run:" not in hint[0] and "run: python3 sweep.py migrate --layer app" in hint[3]
+    assert "run:" not in hint[0] and "run: python3 sweep.py migrate --layer diamond" in hint[3]
 
 
 def test_layers_check_reads_the_text_of_the_engine(monkeypatch, capsys):
@@ -759,7 +759,7 @@ def test_layers_check_that_stops_half_way_is_not_shown_as_passed(monkeypatch):
 def test_purge_action_and_overview(base):
     assert ui.build("purge", {"layer": "bronze", "dry_run": True})[:3] == (["promote", "--purge", "--layer", "bronze", "--dry-run"], False, False)
     assert ui.build("purge", {})[:3] == (["promote", "--purge"], False, True)
-    for bad in ("app", "bronze;x", "--all", ["bronze"]):
+    for bad in ("diamond", "bronze;x", "--all", ["bronze"]):
         with pytest.raises(ui.ActionError):
             ui.build("purge", {"layer": bad})
     assert post(base, "purge", {"layer": "gold"}).json()["command"] == "python3 sweep.py promote --purge --layer gold"      # nothing to type

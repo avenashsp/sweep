@@ -307,8 +307,8 @@ def test_promote_copies_a_table_with_several_full_copy_entries_once_and_the_next
     calls.clear()
     results, code = env.promote("silver", "gold")
     assert code == 0 and results[0]["status"] == "SUCCESS" and calls == [1] and psql(env.dbs["gold"], "SELECT count(*) FROM app.parts") == "12"
-    results, code = env.promote("gold", "app")
-    assert code == 0 and psql(env.dbs["app"], "SELECT count(*) FROM app.parts") == "12"
+    results, code = env.promote("gold", "diamond")
+    assert code == 0 and psql(env.dbs["diamond"], "SELECT count(*) FROM app.parts") == "12"
     # a later part is a new full copy: copied once, appended
     _bronze_part(env, tmp_path, gz_file, "part4.csv.gz", 13, 15)
     calls.clear()

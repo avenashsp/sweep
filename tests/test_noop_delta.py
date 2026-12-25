@@ -46,7 +46,7 @@ def test_a_table_stuck_by_the_old_version_goes_on_by_itself(env):
     env.load({"t": {"c.csv.gz": "id,code\n3,d\n"}})
     _all_hops(env)
     assert {psql(env.dbs[l], "SELECT string_agg(id || code, ',' ORDER BY id) FROM app.t") for l in LAYERS} == {"1a,2c,3d"}
-    assert psql(env.dbs["app"], SEQS) == "1:2,2:0,3:1"
+    assert psql(env.dbs["diamond"], SEQS) == "1:2,2:0,3:1"
 
 
 @pytest.mark.integration
@@ -66,7 +66,7 @@ def test_a_full_promote_without_changes_and_a_fully_rejected_delta_do_not_block(
     for a, b in zip(LAYERS, LAYERS[1:]):
         res, _ = env.promote(a, b)
         assert res[0]["status"] == "SUCCESS", (b, res)
-    assert psql(env.dbs["app"], "SELECT string_agg(id || code, ',' ORDER BY id) FROM app.t") == "1a,2c,3e,5f"
+    assert psql(env.dbs["diamond"], "SELECT string_agg(id || code, ',' ORDER BY id) FROM app.t") == "1a,2c,3e,5f"
 
 
 @pytest.mark.integration

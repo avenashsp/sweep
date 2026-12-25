@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-sweep_layers.py - the four medallion layers (bronze -> silver -> gold -> app), their databases and manifests, and the extra layers after app.
+sweep_layers.py - the four medallion layers (bronze -> silver -> gold -> diamond), their databases and manifests, and the extra layers after diamond.
 
   * sweep_layers.json lists the layers in chain order with their rules (upstream, manifest, allow_ddl, trigger_mode, lock/statement timeouts,
-    default conflict policy). The database names, host, user and password are in ONE git-ignored file, app/sweep_settings.env (PGDATABASE_1 ... _4).
-  * Extra layers (8.36): LAYER_<n>=<name> + PGDATABASE_<n>=<database> in the settings file, n > 4. They follow the rules and the manifest of app and are
-    filled by `layers copy`, then by `promote --from gold`. An entry {"name": "app_1", ...} without "upstream" in sweep_layers.json changes single rules.
+    default conflict policy). The database names, host, user and password are in ONE git-ignored file, settings/sweep_settings.env (PGDATABASE_1 ... _4).
+  * Extra layers (8.36): LAYER_<n>=<name> + PGDATABASE_<n>=<database> in the settings file, n > 4. They follow the rules and the manifest of diamond and are
+    filled by `layers copy`, then by `promote --from gold`. An entry {"name": "diamond_1", ...} without "upstream" in sweep_layers.json changes single rules.
   * `--layer` is REQUIRED on every step that touches a database. `ensure_layer` selects the layer and REFUSES to
     run when the connected database is not the one configured for the layer or was set up as another layer (sweep_ctl.layer_identity; so a bronze command can
-    never touch app by accident).
+    never touch diamond by accident).
   * layers/<layer>_tables.csv is the manifest of a layer: a layer only ever touches the tables listed in its own manifest
     (tables created by the application or the FE team are never touched).
 """
@@ -23,6 +23,7 @@ from pathlib import Path
 import engine.core.sweep_common as c
 from engine.core.sweep_common import BASE_DIR, get_logger, lit, norm_col
 from engine.core.sweep_merge import atomic_write_csv
+from engine.core.sweep_upgrade import NEW_LAYER, OLD_LAYER
 
 logger = get_logger("sweep_layers", to_file=False)
 
@@ -63,17 +64,17 @@ class Layer:
 
     @property
     def extra(self):
-        """A layer after app that the settings file adds."""
+        """A layer after diamond that the settings file adds."""
         return bool(self.base)
 
     @property
     def profile(self):
-        """The main layer whose rules apply: the layer itself, or app for an extra layer."""
+        """The main layer whose rules apply: the layer itself, or diamond for an extra layer."""
         return self.base or self.name
 
     @property
     def final(self):
-        """app or a copy of it: an application may change the data, so the layer can hold more than gold."""
+        """diamond or a copy of it: an application may change the data, so the layer can hold more than gold."""
         return self.profile == c.MAIN_LAYERS[-1]
 
     @property
@@ -119,6 +120,9 @@ def load_layers(path=None):
     if not layers:
         raise LayerError(f"no layers defined in {path}")
     names = [l.name for l in layers]
+    if OLD_LAYER in names:
+        raise LayerError(f"{path} still has the layer \"{OLD_LAYER}\", which is called \"{NEW_LAYER}\" since 8.40: change its \"name\" to \"{NEW_LAYER}\" and "
+                         f"its \"manifest\" to \"layers/{NEW_LAYER}_tables.csv\"")
     if len(set(names)) != len(names):
         raise LayerError(f"duplicate layer names in {path}")
     for i, l in enumerate(layers):
@@ -130,7 +134,7 @@ def load_layers(path=None):
         if l.objects and l.objects not in OBJECTS_MODES:
             raise LayerError(f"layer {l.name!r}: \"objects\" must be one of {', '.join(OBJECTS_MODES)} (got {l.objects!r})")
     for i, l in enumerate(layers):
-        if not l.objects:                # default: every layer applies its objects except the LAST one (app = owned by the application): it only reports
+        if not l.objects:                # default: every layer applies its objects except the LAST one (diamond = owned by the application): it only reports
             l.objects = "report" if i == len(layers) - 1 else "apply"
     model = next((l for l in layers if l.name == c.MAIN_LAYERS[-1]), None)
     if model is None:
@@ -152,8 +156,7 @@ def get_layer(name):
     for l in load_layers():
         if l.name == name:
             return l
-    hint = " (gold_backup is called gold since 8.35, the former gold is app)" if name == "gold_backup" else ""
-    raise LayerError(f"unknown layer {name!r}: choose one of {', '.join(layer_names())}{hint}")
+    raise LayerError(f"unknown layer {name!r}: choose one of {', '.join(layer_names())}{c.old_name_hint(name)}")
 
 
 def chain(from_layer=None, to_layer=None):
@@ -224,7 +227,7 @@ def use_layer(layer):
     lay = layer if isinstance(layer, Layer) else get_layer(layer)
     opts = []
     if lay.lock_timeout and str(lay.lock_timeout) != "0":
-        opts.append(f"-c lock_timeout={lay.lock_timeout}")       # no statement of ours waits for a lock longer than this (app: 5s)
+        opts.append(f"-c lock_timeout={lay.lock_timeout}")       # no statement of ours waits for a lock longer than this (diamond: 5s)
     if lay.statement_timeout and str(lay.statement_timeout) != "0":
         opts.append(f"-c statement_timeout={lay.statement_timeout}")
     c.EXTRA_PGOPTIONS = " ".join(opts)
@@ -256,10 +259,10 @@ def add_layer_arg(parser):
     """`--layer` (falls back to SWEEP_LAYER); steps that touch a database call ensure_layer after parsing."""
     if "--layer" not in {o for a in parser._actions for o in a.option_strings}:
         parser.add_argument("--layer", default=None,
-                            help="Layer to work on: bronze, silver, gold, app or an extra layer (required for steps that touch a database)")
+                            help="Layer to work on: bronze, silver, gold, diamond or an extra layer (required for steps that touch a database)")
     if "--allow-ddl" not in {o for a in parser._actions for o in a.option_strings}:
         parser.add_argument("--allow-ddl", action="store_true",
-                            help="Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)")
+                            help="Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)")
 
 
 def _fail(message, code, log=None):
@@ -303,8 +306,8 @@ def ensure_layer(args, log=None, *, required=True, db=True, ddl_what=None):
     return layer
 
 
-def verify_database(layer, log=None):
-    """Refuses to continue when the connected database is not the layer's configured database."""
+def verify_database(layer, log=None, migrating=False):
+    """Refuses to continue when the connected database is not the layer's configured database. migrating: `migrate` may see the old name of the layer."""
     try:
         actual = current_database()
     except RuntimeError as e:
@@ -312,13 +315,13 @@ def verify_database(layer, log=None):
     if actual.lower() != layer.database.lower():
         _fail(f"layer guard: connected to database {actual!r}, but layer {layer.name!r} is configured as {layer.database!r}. "
               f"Check PGDATABASE_{layer.number} in {c.settings_label()}; nothing was changed.", EXIT_GUARD, log)
-    problem = identity_problem(layer)
+    problem = identity_problem(layer, migrating=migrating)
     if problem:
         _fail(f"layer guard: {problem}. Nothing was changed.", EXIT_GUARD, log)
     (log or logger).info(f"Layer {layer.name}: database {actual} verified")
 
 
-def identity_problem(layer, dbname=None):
+def identity_problem(layer, dbname=None, migrating=False):
     """
     Text when the database was set up as ANOTHER layer (`migrate` records the layer in sweep_ctl.layer_identity), e.g. after two names were swapped in
     the settings file, or when it was filled with the layer names of 8.34 and older; else None. dbname: default the connected database.
@@ -328,6 +331,9 @@ def identity_problem(layer, dbname=None):
     where = f"database {layer.database!r}"
     if ident == "1":
         was = (c.query_db_rows("SELECT layer FROM sweep_ctl.layer_identity", dbname=dbname) or [""])[0].strip()
+        if (was, layer.name) == (OLD_LAYER, NEW_LAYER):
+            return None if migrating else (f"{where} still has the layer name {OLD_LAYER!r}, which is {NEW_LAYER!r} since 8.40; run "
+                                           f"`python3 sweep.py migrate --all-layers` first (it changes the stored names, no data)")
         if was and was != layer.name:
             return (f"{where} was set up as layer {was!r}, but {c.settings_label()} names it as PGDATABASE_{layer.number} ({layer.name}): "
                     f"two database names are probably swapped")
@@ -337,13 +343,13 @@ def identity_problem(layer, dbname=None):
         return (f"{where} of layer {layer.name} is not filled yet, or its last copy did not finish; run "
                 f"`python3 sweep.py layers copy --from {layer.base} --to {layer.name}`")
     if log == "1" and c.query_db_rows(f"SELECT 1 FROM sweep_ctl.promote_log WHERE {lit('gold_backup')} IN (source_layer, target_layer) LIMIT 1", dbname=dbname):
-        return (f"{where} was filled by SWEEP 8.34 or older, where the layers had other names (gold_backup is now gold, gold is now app). "
+        return (f"{where} was filled by SWEEP 8.34 or older, where the layers had other names (gold_backup is now gold, gold is now diamond). "
                 f"Use new, empty databases with this version")
     return None
 
 
 def require_ddl(layer, args, log=None, what="this step"):
-    """Steps that change the schema refuse to run on app / gold unless --allow-ddl is given explicitly."""
+    """Steps that change the schema refuse to run on diamond / gold unless --allow-ddl is given explicitly."""
     if layer is not None and not layer.allow_ddl and not getattr(args, "allow_ddl", False):
         _fail(f"{what} changes the schema, and layer {layer.name!r} has allow_ddl=false (schema changes there come only from "
               f"controlled migrations by the Database team). Pass --allow-ddl explicitly if this is such a change.",

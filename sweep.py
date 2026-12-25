@@ -85,25 +85,25 @@ def cmd_check(args):
     if PGHOST and PGPORT:
         print(fmt_line("Host & Port", f"SUCCESS ({PGHOST}:{PGPORT})"))
     else:
-        print(fmt_line("Host & Port", "MISSING (PGHOST or PGPORT not set in app/sweep_settings.env)"))
+        print(fmt_line("Host & Port", "MISSING (PGHOST or PGPORT not set in settings/sweep_settings.env)"))
 
     # Username
     if PGUSER:
         print(fmt_line("Username", f"SUCCESS ({PGUSER})"))
     else:
-        print(fmt_line("Username", "MISSING (PGUSER not set in app/sweep_settings.env)"))
+        print(fmt_line("Username", "MISSING (PGUSER not set in settings/sweep_settings.env)"))
 
     # Target Database
     ssl_mode = os.getenv("PGSSLMODE", "prefer")
     if PGDATABASE:
         print(fmt_line("Target Database", f"SUCCESS ({PGDATABASE}) (SSL: {ssl_mode})"))
     else:
-        print(fmt_line("Target Database", "MISSING (PGDATABASE_1 not set in app/sweep_settings.env)"))
+        print(fmt_line("Target Database", "MISSING (PGDATABASE_1 not set in settings/sweep_settings.env)"))
 
     # Connection Test
     check_ok = bool(psql_path)
     if not has_db_auth():
-        print(fmt_line("Connection", "FAILED (no credentials: set PGPASSWORD in app/sweep_settings.env, or use ~/.pgpass / PGSERVICE)"))
+        print(fmt_line("Connection", "FAILED (no credentials: set PGPASSWORD in settings/sweep_settings.env, or use ~/.pgpass / PGSERVICE)"))
         check_ok = False
     else:
         try:
@@ -134,7 +134,7 @@ def cmd_check(args):
     elif oracle_b:
         print(fmt_line("Oracle S3 Bucket", f"WARNING (Invalid URI: {oracle_b})"))
     else:
-        print(fmt_line("Oracle S3 Bucket", "NOT CONFIGURED (ORACLE_S3_BUCKET not set in app/sweep_settings.env)"))
+        print(fmt_line("Oracle S3 Bucket", "NOT CONFIGURED (ORACLE_S3_BUCKET not set in settings/sweep_settings.env)"))
 
     vsam_b = getattr(args, "s3", None) or VSAM_S3_BUCKET
     if vsam_b and vsam_b.startswith("s3://"):
@@ -142,7 +142,7 @@ def cmd_check(args):
     elif vsam_b:
         print(fmt_line("VSAM S3 Bucket", f"WARNING (Invalid URI: {vsam_b})"))
     else:
-        print(fmt_line("VSAM S3 Bucket", "NOT CONFIGURED (VSAM_S3_BUCKET not set in app/sweep_settings.env)"))
+        print(fmt_line("VSAM S3 Bucket", "NOT CONFIGURED (VSAM_S3_BUCKET not set in settings/sweep_settings.env)"))
 
     # Test bucket for Boto3 / AWS CLI
     test_bucket = vsam_b if (vsam_b and vsam_b.startswith("s3://")) else (oracle_b if (oracle_b and oracle_b.startswith("s3://")) else None)
@@ -173,10 +173,12 @@ def cmd_check(args):
     print()
 
     # 3b. The settings file, the database of every layer, then every registered variable (value in force and where it comes from) + the others of the file
-    from engine.core.sweep_common import env_file_settings, env_registry_values, env_shell_overrides, layer_database, layer_line_problems, layer_numbers, settings_label
+    from engine.core.sweep_common import UPGRADE_LEFT, env_file_settings, env_registry_values, env_shell_overrides, layer_database, layer_line_problems, layer_numbers, settings_label
     env_path, env_extra = env_file_settings(skip_known=True)
     problem = settings_problem()
-    print(fmt_line("Settings file", str(env_path) if env_path else f"FAILED ({problem})" if problem else f"NOT FOUND ({settings_label()}; copy app/sweep_settings.env.sample)"))
+    print(fmt_line("Settings file", str(env_path) if env_path else f"FAILED ({problem})" if problem else f"NOT FOUND ({settings_label()}; copy settings/sweep_settings.env.sample)"))
+    for text in UPGRADE_LEFT:
+        print(fmt_line("Old files", f"WARNING ({text})"))
     for name, n in layer_numbers().items():
         db = layer_database(name)
         print(fmt_line(f"PGDATABASE_{n} ({name})", f"SUCCESS ({db})" if db else f"NOT CONFIGURED (database of layer {name} not set in {settings_label()})"))
@@ -698,7 +700,7 @@ def cmd_migrate(args):
             return _layer_error(LayerError("give --layer <name> or --all-layers"))
         for lay in layers:
             with use_layer(lay):
-                verify_database(lay)
+                verify_database(lay, migrating=True)
                 applied = sweep_migrate.migrate_current_database(dry_run=args.dry_run, layer=lay.name)
                 what = (("would apply " if args.dry_run else "applied ") + ", ".join(map(str, applied))) if applied else "up to date"
                 print(f"{lay.name} ({lay.database}): {what}")
@@ -731,14 +733,14 @@ def cmd_validate(args):
 
 
 def cmd_layers_extra(args):
-    """layers add / remove / copy: databases after app (8.36)."""
+    """layers add / remove / copy: databases after diamond (8.36)."""
     import engine.pipeline.sweep_copy as sc
     from engine.core.sweep_common import settings_label
     if args.layers_cmd == "add":
         n, state, backup = sc.add_layer(args.name, args.database)
         name = args.name.strip().lower()
         print(f"Added LAYER_{n}={name} and PGDATABASE_{n}={args.database.strip()} to {settings_label()} (backup: {backup}).")
-        print(f"The database is {state}. Next: python3 sweep.py layers copy --from app --to {name} --dry-run")
+        print(f"The database is {state}. Next: python3 sweep.py layers copy --from diamond --to {name} --dry-run")
         return 0
     if args.layers_cmd == "remove":
         backup = sc.remove_layer(args.name)
@@ -788,7 +790,7 @@ def cmd_layers(args):
             return cmd_layers_extra(args)
         if args.layers_cmd == "reset-table":
             from engine.pipeline.sweep_reset import reset_table_cmd
-            return reset_table_cmd(args.tables, args.layers, args.reload, args.dry_run, args.allow_app, args.confirm)
+            return reset_table_cmd(args.tables, args.layers, args.reload, args.dry_run, args.allow_final, args.confirm)
         print("Usage: python3 sweep.py layers {init-manifests,scan-models,accept-drafts,sync-manifests,schema-obj,cleanup-stage,reset-table,reconcile,check,add,remove,copy} ...")
         return 0
     except LayerError as e:
@@ -874,7 +876,7 @@ def main():
     # -------------------------------------------------------------------------
     # Layers: promote / chain / migrate / layers
     # -------------------------------------------------------------------------
-    p_prom = subparsers.add_parser("promote", help="Move data ONE hop along bronze -> silver -> gold -> app")
+    p_prom = subparsers.add_parser("promote", help="Move data ONE hop along bronze -> silver -> gold -> diamond")
     p_prom.add_argument("--from", dest="from_layer", help="Source layer (the layer before --to)")
     p_prom.add_argument("--to", dest="to_layer", help="Target layer")
     p_prom.add_argument("--tables", help="Comma-separated tables (SCHEMA.TABLE or TABLE)")
@@ -890,15 +892,15 @@ def main():
     p_prom.add_argument("--layer", help="With --purge: only the deltas of this layer (bronze, silver or gold; default: all three)")
     p_prom.add_argument("--ignore-pending-fe", "--ignore-pending-fwd", action="store_true", help="Promote data even when the target layer has pending FE (fe-ddl) files")
     p_prom.add_argument("--allow-ddl", action="store_true",
-                        help="Replay the DDL a data model ran in silver (new table / column / index) on a layer with allow_ddl=false (gold, app) before the rows are copied")
+                        help="Replay the DDL a data model ran in silver (new table / column / index) on a layer with allow_ddl=false (gold, diamond) before the rows are copied")
     p_prom.add_argument("--ignore-model-status", action="store_true", help="Promote model output tables even when their model has no SUCCESS on the current inputs")
     p_prom.add_argument("--limit", type=int, default=10, help="Deltas per table shown by --status (default 10)")
 
-    p_chain = subparsers.add_parser("chain", help="Load bronze from S3, then promote silver -> gold -> app (stops at the first failure)")
-    p_chain.add_argument("--until", help="Stop after this stage: bronze, silver, models, gold or app (e.g. gold, to review before app)")
+    p_chain = subparsers.add_parser("chain", help="Load bronze from S3, then promote silver -> gold -> diamond (stops at the first failure)")
+    p_chain.add_argument("--until", help="Stop after this stage: bronze, silver, models, gold or diamond (e.g. gold, to review before diamond)")
     p_chain.add_argument("--skip-models", action="store_true", help="Promote without running the data models")
     p_chain.add_argument("--skip-objects", action="store_true", help="Do not run `layers schema-obj` after each layer's data step (views and other objects)")
-    p_chain.add_argument("--allow-ddl", action="store_true", help="Also apply pending FE (fe-ddl) files to gold / app")
+    p_chain.add_argument("--allow-ddl", action="store_true", help="Also apply pending FE (fe-ddl) files to gold / diamond")
     p_chain.add_argument("--tracks", default="oracle,vsam", help="Tracks to load into bronze: oracle, vsam or both (default both)")
     p_chain.add_argument("--skip-load", action="store_true", help="Do not load bronze (promote what bronze already holds)")
     p_chain.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel workers")
@@ -922,9 +924,9 @@ def main():
         add_layer_arg(sp)
         sp.add_argument("--allow-data", action="store_true", help="Allow statements that insert or change data (FE files are structure only)")
         sp.add_argument("--force", action="store_true", help="Apply even when the compatibility check reports a BLOCK")
-    f_st = f_sub.add_parser("status", help="Pending / applied / failed FE files per layer (read-only; silver, gold and app without --layer; bronze never has FE files)")
+    f_st = f_sub.add_parser("status", help="Pending / applied / failed FE files per layer (read-only; silver, gold and diamond without --layer; bronze never has FE files)")
     _fe_common(f_st)
-    f_ap = f_sub.add_parser("apply", help="Apply the pending FE files of silver (gold / app: --allow-ddl) in order, one transaction per file; never bronze")
+    f_ap = f_sub.add_parser("apply", help="Apply the pending FE files of silver (gold / diamond: --allow-ddl) in order, one transaction per file; never bronze")
     _fe_common(f_ap)
     f_pr = f_sub.add_parser("promote", help="Apply to the next layer the files the previous layer applied")
     _fe_common(f_pr)
@@ -960,7 +962,7 @@ def main():
     l_scan.add_argument("--models-dir", default=None, help="Folder with the data-model Python scripts (default data_models/; they are only read)")
     l_acc = l_sub.add_parser("accept-drafts", help="Accept the drafts of scan-models into the manifests (.bak kept): silver_vsam_tables.draft.csv (silver) and "
                                                    "model_output_tables.draft.csv (every layer); a model output that is also an Oracle row of silver turns that row into model_output")
-    l_acc.add_argument("--layers", default=None, help="Comma-separated layers (default: silver, gold, app)")
+    l_acc.add_argument("--layers", default=None, help="Comma-separated layers (default: silver, gold, diamond)")
     l_acc.add_argument("--dry-run", action="store_true", help="Print what would be added / changed; write nothing")
     l_syn = l_sub.add_parser("sync-manifests", help="Write the partition children and objects that exist in a layer's database but not in its manifests to "
                                                     "layers/<layer>_tables.additions.csv / <layer>_objects.additions.csv for review (never edits a manifest)")
@@ -980,20 +982,20 @@ def main():
     l_rst.add_argument("--layers", default="bronze", help="Comma-separated layers to reset (default: bronze)")
     l_rst.add_argument("--reload", action="store_true", help="Load the files of the file map into bronze afterwards (run inventory first for a new snapshot)")
     l_rst.add_argument("--dry-run", action="store_true", help="Show what would be removed; change nothing")
-    l_rst.add_argument("--allow-app", action="store_true", help="Needed to reset app, the live database")
+    l_rst.add_argument("--allow-diamond", "--allow-app", dest="allow_final", action="store_true", help="Needed to reset diamond, the live database")
     l_rst.add_argument("--confirm", metavar="TABLES", help="The table name(s) again, instead of typing them when asked (for jobs without a terminal)")
     l_rec = l_sub.add_parser("reconcile", help="Row counts + key hash of the tables of two layers (Excel report, exit code)")
     l_rec.add_argument("--from", dest="from_layer", required=True)
     l_rec.add_argument("--to", dest="to_layer", required=True)
     l_rec.add_argument("--tables", help="Comma-separated tables")
     l_rec.add_argument("--exact", action="store_true", help="Hash every row (default: a 1 percent sample of the keys)")
-    l_add = l_sub.add_parser("add", help="Add an extra layer after app: writes its name and database to the settings file (the empty database must exist)")
-    l_add.add_argument("--name", required=True, help="Layer name, for example app_1")
+    l_add = l_sub.add_parser("add", help="Add an extra layer after diamond: writes its name and database to the settings file (the empty database must exist)")
+    l_add.add_argument("--name", required=True, help="Layer name, for example diamond_1")
     l_add.add_argument("--database", required=True, help="Name of its database on the same server")
     l_rem = l_sub.add_parser("remove", help="Remove an extra layer from the settings; its database is never touched")
     l_rem.add_argument("--name", required=True, help="Layer name")
-    l_cp = l_sub.add_parser("copy", help="Copy everything of gold or app into an extra layer: schemas, tables, rows, keys, views, functions, triggers, rights, SWEEP history")
-    l_cp.add_argument("--from", dest="from_layer", required=True, help="gold or app")
+    l_cp = l_sub.add_parser("copy", help="Copy everything of gold or diamond into an extra layer: schemas, tables, rows, keys, views, functions, triggers, rights, SWEEP history")
+    l_cp.add_argument("--from", dest="from_layer", required=True, help="gold or diamond")
     l_cp.add_argument("--to", dest="to_layer", required=True, help="An extra layer")
     l_cp.add_argument("--dry-run", action="store_true", help="Check first: size, target, differences and what blocks the copy; change nothing")
     l_cp.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Tables (or parts of big tables) copied at the same time")

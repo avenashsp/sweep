@@ -7,7 +7,7 @@ SWEEP migrates large financial datasets into **AWS RDS Aurora PostgreSQL** from 
 
 Data is streamed from S3 straight into PostgreSQL (`aws s3 cp - | gzip -dc | psql \copy`) with no local staging.
 
-Since 6.0.0 the target is a **medallion chain of four databases in one Aurora cluster**: `bronze` (raw) -> `silver` -> `gold` (the gate) -> `app` (what the application uses). S3 is read **once**, into bronze; the other layers are filled by `sweep.py promote` (or `sweep.py chain`) from the previous layer, never from S3. See [layers and promote](docs/layers_and_promote.md).
+Since 6.0.0 the target is a **medallion chain of four databases in one Aurora cluster**: `bronze` (raw) -> `silver` -> `gold` (the gate) -> `diamond` (what the application uses). S3 is read **once**, into bronze; the other layers are filled by `sweep.py promote` (or `sweep.py chain`) from the previous layer, never from S3. See [layers and promote](docs/layers_and_promote.md).
 
 ## Requirements
 
@@ -20,12 +20,12 @@ Since 6.0.0 the target is a **medallion chain of four databases in one Aurora cl
 
 ```bash
 pip install -r requirements.txt   # or: pip install -e .   (adds the `sweep` command)
-cp app/sweep_settings.env.sample app/sweep_settings.env && chmod 600 app/sweep_settings.env
-# edit it: PGHOST, PGUSER, PGPASSWORD, the four database names (PGDATABASE_1 = bronze ... PGDATABASE_4 = app), S3 buckets
+cp settings/sweep_settings.env.sample settings/sweep_settings.env && chmod 600 settings/sweep_settings.env
+# edit it: PGHOST, PGUSER, PGPASSWORD, the four database names (PGDATABASE_1 = bronze ... PGDATABASE_4 = diamond), S3 buckets
 python3 sweep.py check            # pre-flight: deps, DB, AWS, S3, input files (exit 1 if unusable)
 ```
 
-`app/sweep_settings.env` is the **one settings file for all layers** (8.35). It holds the password and is git-ignored; never commit it. Host, port, user, password and database names in it win over values exported in your shell; every other
+`settings/sweep_settings.env` is the **one settings file for all layers** (8.35). It holds the password and is git-ignored; never commit it. Host, port, user, password and database names in it win over values exported in your shell; every other
 setting can be overridden for one run (`ORACLE_WORKERS=8 python3 sweep.py ...`). Instead of `PGPASSWORD` you can use `~/.pgpass`, `PGSERVICE`, or `SWEEP_ALLOW_NO_PASSWORD=1`.
 
 ## Usage
@@ -75,16 +75,16 @@ python3 sweep.py fe-ddl apply --layer silver                   # FE files run in
 python3 sweep.py models run                                     # the data models (data_models/) in silver, when an input changed
 python3 sweep.py validate --layer silver                        # one report and a verdict per layer
 python3 sweep.py chain --until gold                     # load bronze, promote to silver, FE files, models, gold, review ...
-python3 sweep.py promote --from gold --to app          # ... then app (explicit; app is the live database)
+python3 sweep.py promote --from gold --to diamond          # ... then diamond (explicit; diamond is the live database)
 python3 sweep.py promote --status                              # delta x layer status matrix
 
-python3 sweep.py layers add --name app_1 --database <name>     # an extra layer after app (create the empty database first)
-python3 sweep.py layers copy --from app --to app_1 --dry-run   # check first, then without --dry-run: a complete copy of gold or app
-python3 sweep.py promote --from gold --to app_1                # later: update the copy
+python3 sweep.py layers add --name diamond_1 --database <name>     # an extra layer after diamond (create the empty database first)
+python3 sweep.py layers copy --from diamond --to diamond_1 --dry-run   # check first, then without --dry-run: a complete copy of gold or diamond
+python3 sweep.py promote --from gold --to diamond_1                # later: update the copy
 ```
 
-`--layer {bronze,silver,gold,app}` is **required** on every step that touches a database; a step refuses to run when the connected
-database is not the one configured for the layer in `sweep_layers.json`. app and gold refuse DDL steps (04, 05, 07) without `--allow-ddl`.
+`--layer {bronze,silver,gold,diamond}` is **required** on every step that touches a database; a step refuses to run when the connected
+database is not the one configured for the layer in `sweep_layers.json`. diamond and gold refuse DDL steps (04, 05, 07) without `--allow-ddl`.
 
 ### Staging of big files and big promotes
 
@@ -119,7 +119,7 @@ VSAM datatypes (7.4.0, raw bronze): the type of a column always comes from the m
 ```
 sweep.py                master CLI (run from the repository root)
 sweep_ui.py             the web UI (one file)
-app/                    settings file, certificate, key, users and logs of the UI (only the README and the sample are in git)
+settings/                    settings file, certificate, key, users and logs of the UI (only the README and the sample are in git)
 make_package.py         builds the Word package of the git-tracked files (except tests/)
 sweep_stream.sh         S3 -> stdout streaming pipe
 sweep_layers.json       layer profiles (database names, guards)
@@ -144,7 +144,7 @@ docs/                   overview, command and flag references, output descriptio
 
 The repository root is importable because every entry point is run from it (`python3 sweep.py`, `python3 -m track_vsam.vsam_07_load_data`); `sweep.py` puts the root first on `PYTHONPATH` for the steps it starts, and the scripts run by path (`engine/monitor/sweep_bg.py`, `data_models/*.py`) insert the root themselves.
 
-Generated `logs/` (in `track_*/`, `data_models/` and `app/`), `reports/` and `outputs/` folders are git-ignored.
+Generated `logs/` (in `track_*/`, `data_models/` and `settings/`), `reports/` and `outputs/` folders are git-ignored.
 
 ## Development
 
@@ -168,4 +168,4 @@ python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ 
 - [Flag and environment reference](docs/flag_arguments.md)
 - [Sample outputs](docs/sweep_outputs.md)
 - [Web UI](docs/web_ui.md) (`python3 sweep_ui.py`, one file, no install)
-- [Changelog](CHANGELOG_v8.39.md)
+- [Changelog](CHANGELOG_v8.40.md)

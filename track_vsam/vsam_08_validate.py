@@ -176,7 +176,7 @@ def main():
     try:
         catalog_rows = query_db_rows(catalog_sql)
     except RuntimeError as e:
-        logger.error(f"Cannot validate: failed to query the database catalog (check credentials in app/sweep_settings.env): {e}")
+        logger.error(f"Cannot validate: failed to query the database catalog (check credentials in settings/sweep_settings.env): {e}")
         return False
     db_cols = {}  # (schema, table) -> {col_name: {type, len, prec, scale, nullable}}
     for r in catalog_rows:

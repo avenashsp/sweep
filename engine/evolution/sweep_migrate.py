@@ -6,6 +6,7 @@ sweep_migrate.py - versioned, idempotent, transactional migrations of the sweep_
 does not list yet. Each migration runs in ONE transaction together with its schema_version row, so a failure leaves
 the database exactly as it was. Re-running is a no-op.
 
+Migration 10 (v8.40): the layer app is called diamond; the stored layer names are changed.
 Migration 9 (v8.36): where an extra layer was copied from (sweep_ctl.layer_identity).
 Migration 8 (v8.35): sweep_ctl.layer_identity, the layer this database belongs to.
 Migration 7 (v8.12): the FE tables are renamed fwd_ddl_* -> fe_ddl_* (rows kept).
@@ -242,7 +243,7 @@ CREATE INDEX IF NOT EXISTS idx_sweep_model_run_log_model ON sweep_ctl.model_run_
 # Migration 3 (v6.3.0): canonical audit trigger function, DDL capture of data models (model_ddl_history)
 from engine.core.sweep_audit import FUNCTION_SQL as _AUDIT_FUNCTION_SQL
 CTL_OBJECTS_V3_SQL = _AUDIT_FUNCTION_SQL + """
--- DDL a data model ran in silver (captured by the event trigger below, replayed by promote into gold / app)
+-- DDL a data model ran in silver (captured by the event trigger below, replayed by promote into gold / diamond)
 CREATE TABLE IF NOT EXISTS sweep_ctl.model_ddl_history (
     id            bigserial PRIMARY KEY,
     capture_tag   text NOT NULL,                 -- '<run_id>:<model>'
@@ -476,6 +477,17 @@ ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_tables  big
 ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_rows    bigint;
 """
 
+# Migration 10 (v8.40): the layer app is called diamond. Only stored names change; a fresh install has none, so sweep_meta.sql needs nothing.
+CTL_OBJECTS_V10_SQL = """
+UPDATE sweep_ctl.delta_registry SET origin_layer = 'diamond' WHERE origin_layer = 'app';
+UPDATE sweep_ctl.promote_log    SET source_layer = 'diamond' WHERE source_layer = 'app';
+UPDATE sweep_ctl.promote_log    SET target_layer = 'diamond' WHERE target_layer = 'app';
+UPDATE sweep_ctl.load_history   SET layer        = 'diamond' WHERE layer        = 'app';
+UPDATE sweep_ctl.object_log     SET layer        = 'diamond' WHERE layer        = 'app';
+UPDATE sweep_ctl.layer_identity SET layer        = 'diamond' WHERE layer        = 'app';
+UPDATE sweep_ctl.layer_identity SET copied_from  = 'diamond' WHERE copied_from  = 'app';
+"""
+
 # (version, name, sql) - append new migrations here; never edit one that has been released.
 MIGRATIONS = [
     (1, "log_tables_delta_registry_promote_log", CTL_OBJECTS_SQL + LEGACY_COPY_SQL),
@@ -487,6 +499,7 @@ MIGRATIONS = [
     (7, "fe_ddl_tables_renamed", CTL_OBJECTS_V7_SQL),
     (8, "layer_identity", CTL_OBJECTS_V8_SQL),
     (9, "layer_identity_copy", CTL_OBJECTS_V9_SQL),
+    (10, "layer_app_is_diamond", CTL_OBJECTS_V10_SQL),
 ]
 CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL + CTL_OBJECTS_V7_SQL + CTL_OBJECTS_V8_SQL + CTL_OBJECTS_V9_SQL      # the state a fresh install (sweep_meta.sql) creates
 LATEST_VERSION = MIGRATIONS[-1][0]

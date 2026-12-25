@@ -11,7 +11,7 @@ import engine.core.sweep_common as sc
 
 ROOT = Path(__file__).resolve().parent.parent
 PREFIXES = ("SWEEP_", "VSAM_", "ORACLE_")
-SAMPLE = ROOT / "app" / "sweep_settings.env.sample"
+SAMPLE = ROOT / "settings" / "sweep_settings.env.sample"
 OFFERED = [n for _, names in sc.ENV_SECTIONS for n in names]
 
 
@@ -162,7 +162,7 @@ def test_the_file_wins_for_the_connection_and_the_shell_for_everything_else(tmp_
     shell = dict(PGHOST="other", PGDATABASE="other_db", PGPASSWORD="shellpw", ORACLE_WORKERS="4")
     assert _settings_run(tmp_path, code=SHOW).stdout.split() == ["h1", "db_b", "-", "9"]                          # without a layer: bronze
     assert _settings_run(tmp_path, code=SHOW, **shell).stdout.split() == ["h1", "db_b", "shellpw", "4"]           # an empty PGPASSWORD line is not a setting
-    assert _settings_run(tmp_path, ("--layer", "app"), SHOW, **shell).stdout.split() == ["h1", "db_a", "shellpw", "4"]
+    assert _settings_run(tmp_path, ("--layer", "diamond"), SHOW, **shell).stdout.split() == ["h1", "db_a", "shellpw", "4"]
     assert _settings_run(tmp_path, ("--layer", "gold"), SHOW, **shell).stdout.split() == ["h1", "-", "shellpw", "4"]        # no name: never the PGDATABASE of the shell
 
 
@@ -176,7 +176,7 @@ def test_a_child_process_takes_the_values_of_its_own_layer_and_of_the_changed_fi
     """The UI and chain start steps with their own environment: values that came from the file are read again, a shell value stays."""
     inner = f"import sys, os; sys.path.insert(0, {str(ROOT)!r}); import engine.core.sweep_common as c; {SHOW}"
     code = ("open(os.environ['SWEEP_SETTINGS_FILE'], 'a').close(); p = os.environ['SWEEP_SETTINGS_FILE']; s = open(p).read(); "
-            f"open(p, 'w').write(s.replace('WORKERS=9', 'WORKERS=7')); subprocess.run([sys.executable, '-c', {inner!r}, '--layer', 'app'])")
+            f"open(p, 'w').write(s.replace('WORKERS=9', 'WORKERS=7')); subprocess.run([sys.executable, '-c', {inner!r}, '--layer', 'diamond'])")
     assert _settings_run(tmp_path, code=code).stdout.split() == ["h1", "db_a", "-", "7"]
     assert _settings_run(tmp_path, code=code, ORACLE_WORKERS="5").stdout.split() == ["h1", "db_a", "-", "5"]
 
@@ -199,9 +199,9 @@ def test_old_env_files_alone_stop_a_job(tmp_path, monkeypatch):
     (tmp_path / "env").mkdir()
     (tmp_path / "env" / "sweep.silver.env").write_text("export PGDATABASE=x\n")
     text = sc.settings_problem()
-    assert "app/sweep_settings.env does not exist" in text and "env/sweep.silver.env" in text and "sweep_settings.env.sample" in text
-    (tmp_path / "app").mkdir()
-    (tmp_path / "app" / "sweep_settings.env").write_text("")
+    assert "settings/sweep_settings.env does not exist" in text and "env/sweep.silver.env" in text and "sweep_settings.env.sample" in text
+    (tmp_path / "settings").mkdir()
+    (tmp_path / "settings" / "sweep_settings.env").write_text("")
     assert sc.settings_problem() is None
 
 
@@ -209,14 +209,14 @@ def test_check_lists_the_database_of_every_layer(tmp_path):
     f = tmp_path / "s.env"
     f.write_text(SETTINGS)
     out = _run(["sweep.py", "check"], SWEEP_SETTINGS_FILE=str(f)).stdout
-    assert re.search(r"^\[\+\] PGDATABASE_4 \(app\) -+ SUCCESS \(db_a\)", out, re.M)
+    assert re.search(r"^\[\+\] PGDATABASE_4 \(diamond\) -+ SUCCESS \(db_a\)", out, re.M)
     assert re.search(r"^\[\+\] PGDATABASE_3 \(gold\) -+ NOT CONFIGURED", out, re.M)
 
 
 def test_the_ui_shows_the_override_line_of_check_as_a_warning():
     import sweep_ui
-    rep = sweep_ui.parse_check("[+] Settings file --------- /x/app/sweep_settings.env\n[+] PGDATABASE_4 (app) ---- SUCCESS (db_a)\n"
+    rep = sweep_ui.parse_check("[+] Settings file --------- /x/settings/sweep_settings.env\n[+] PGDATABASE_4 (diamond) ---- SUCCESS (db_a)\n"
                                "[+] Shell overrides ------- WARNING (ORACLE_WORKERS: the shell value is used, not the different one in the settings file)\n")
     items = {i["label"]: i for g in rep["groups"] if g["title"] == "Environment" for i in g["items"]}
     assert items["Shell overrides"]["state"] == "warn" and "ORACLE_WORKERS" in items["Shell overrides"]["detail"] and rep["counts"]["warn"] == 1
-    assert items["PGDATABASE_4 (app)"]["state"] == "ok"
+    assert items["PGDATABASE_4 (diamond)"]["state"] == "ok"

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-sweep_copy.py - extra layers after app (8.36): add / remove them in the settings file and fill one with a complete copy of gold or app.
+sweep_copy.py - extra layers after diamond (8.36): add / remove them in the settings file and fill one with a complete copy of gold or diamond.
 
-  python3 sweep.py layers add    --name app_1 --database <name>
-  python3 sweep.py layers copy   --from app --to app_1 [--dry-run] [--workers 4] [--replace] [--bg]
-  python3 sweep.py layers remove --name app_1
+  python3 sweep.py layers add    --name diamond_1 --database <name>
+  python3 sweep.py layers copy   --from diamond --to diamond_1 [--dry-run] [--workers 4] [--replace] [--bg]
+  python3 sweep.py layers remove --name diamond_1
 
 The copy is one point in time: one session exports a snapshot of the source and pg_dump and every COPY session read that snapshot. No data touches the
 disk of this machine: the definitions go through pg_dump / pg_restore (a small file), the rows are streamed psql -> psql, big tables in several pieces.
@@ -63,7 +63,7 @@ def _write_settings(lines):
 def _settings_lines():
     p = c.settings_file()
     if not p.exists():
-        raise LayerError(f"{c.settings_label()} does not exist; create it first (cp app/{c.SETTINGS_NAME}.sample app/{c.SETTINGS_NAME})")
+        raise LayerError(f"{c.settings_label()} does not exist; create it first (cp settings/{c.SETTINGS_NAME}.sample settings/{c.SETTINGS_NAME})")
     return p.read_text(encoding="utf-8").splitlines()
 
 

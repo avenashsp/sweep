@@ -277,7 +277,7 @@ FE_RULES = None
 def fe_rules():
     """
     Step 06 loads BRONZE, the raw mirror of the source: FE files are never applied there (they run in silver and move on to gold and
-    app), so a bronze load has no loader rules. The FE rules are applied by `promote` (bronze -> silver). Always empty; the file header is
+    diamond), so a bronze load has no loader rules. The FE rules are applied by `promote` (bronze -> silver). Always empty; the file header is
     still checked against the table, and an unknown column fails the file.
     """
     return []

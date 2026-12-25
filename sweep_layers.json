@@ -1,5 +1,5 @@
 {
-  "_comment": "The layers of the SWEEP migration in chain order, with their rules. One Aurora cluster, one database per layer. The database names, host, user and password are in app/sweep_settings.env (git-ignored), never here.",
+  "_comment": "The layers of the SWEEP migration in chain order, with their rules. One Aurora cluster, one database per layer. The database names, host, user and password are in settings/sweep_settings.env (git-ignored), never here.",
   "layers": [
     {
       "name": "bronze",
@@ -32,9 +32,9 @@
       "conflict_policy": "source_wins"
     },
     {
-      "name": "app",
+      "name": "diamond",
       "upstream": "gold",
-      "manifest": "layers/app_tables.csv",
+      "manifest": "layers/diamond_tables.csv",
       "allow_ddl": false,
       "trigger_mode": "auto",
       "lock_timeout": "5s",

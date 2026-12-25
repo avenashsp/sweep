@@ -8,7 +8,7 @@ import pytest
 
 import sweep_ui as ui
 
-NAMES = ("bronze", "silver", "gold", "app")
+NAMES = ("bronze", "silver", "gold", "diamond")
 
 
 @pytest.fixture()
@@ -34,7 +34,7 @@ def fake_db(monkeypatch):
         time.sleep(0.2)
         with lock:
             seen["running"] -= 1
-        if args[0] == "app":
+        if args[0] == "diamond":
             raise RuntimeError("app is down")
         return SimpleNamespace(stdout="n,schema,table,kind,est_rows,size_bytes\n1,s,t,r,5,6\n")
     monkeypatch.setattr(ui, "_layers", lambda: [SimpleNamespace(extra=False, name=n, database=n, allow_ddl=True, upstream=None) for n in NAMES])
@@ -51,7 +51,7 @@ def test_layers_are_read_at_the_same_time_with_their_own_settings(fake_db):
     d = ui.overview_tables()
     assert time.time() - t0 < 0.6 and fake_db["most"] == 4                # one after the other: 0.8 s
     assert sorted(c[0] for c in fake_db["calls"]) == sorted(NAMES) and all(c[0] == c[1] and "read_only=on" in c[2] and c[3] == 75 for c in fake_db["calls"])
-    assert d["errors"] == {"app": "app is down"} and d["tables"][0]["silver"] == {"rows": 5, "size": 6}
+    assert d["errors"] == {"diamond": "app is down"} and d["tables"][0]["silver"] == {"rows": 5, "size": 6}
 
 
 def test_queries_are_limited(fake_db):

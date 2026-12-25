@@ -9,11 +9,11 @@ sweep_ui.py - the SWEEP web UI in ONE file (HTML, CSS, JS and server inside). Py
     python3 sweep_ui.py --demo               # sample data, no database, nothing is run
     python3 sweep_ui.py --host 127.0.0.1     # reachable from this host only
 
-https needs app/sweep_certificate.pem and app/sweep_key.pem; without them the UI does not start, and the message shows how to create them.
+https needs settings/sweep_certificate.pem and settings/sweep_key.pem; without them the UI does not start, and the message shows how to create them.
 Login: two roles. An Admin can use everything; a Viewer only reads the pages in VIEWER_GET (status, numbers, validate / reconcile reports), and the server
-refuses everything else. Users are in app/ui_users.json (salted password hashes, not in git); sessions are in memory. --demo has no login.
-Also: a typed confirmation (CONFIRM PROMOTE when promoting data into app, the table name when resetting a table), a command whitelist with validated arguments (no shell,
-no free text), a CSRF header, and an audit log of every action with the user and client IP (app/logs/ui_audit.jsonl).
+refuses everything else. Users are in settings/ui_users.json (salted password hashes, not in git); sessions are in memory. --demo has no login.
+Also: a typed confirmation (CONFIRM PROMOTE when promoting data into diamond, the table name when resetting a table), a command whitelist with validated arguments (no shell,
+no free text), a CSRF header, and an audit log of every action with the user and client IP (settings/logs/ui_audit.jsonl).
 Reads: the sweep_ctl tables of each layer (read-only) and the job registry. Actions: `python3 sweep.py ...` started as background jobs.
 """
 import argparse
@@ -55,14 +55,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
     from engine.core.sweep_common import (BASE_DIR, CTL_SCHEMA, psql_base_args, psql_env, run_subprocess_checked,
-                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, load_env_file, parse_env_line, settings_file, settings_label,
+                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, UPGRADE_LEFT, load_env_file, parse_env_line, settings_file, settings_label,
                                           DB_NAME_RE as DB_NAME, ENV_LAYER_VAR, layer_line_problems, layer_numbers)
     from engine.pipeline.sweep_layers import LAYERS_FILE, OBJECTS_MODES, LayerError, load_layers, use_layer, manifest_rows
 except ImportError:                      # --demo works even when only this file is present
     BASE_DIR, CTL_SCHEMA = ROOT, "sweep_ctl"
     load_layers = use_layer = manifest_rows = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = load_env_file = settings_file = settings_label = parse_env_line = layer_line_problems = layer_numbers = None
     DB_NAME, ENV_LAYER_VAR = re.compile(r"^[A-Za-z_][A-Za-z0-9_$-]{0,62}$"), re.compile(r"^(?:PGDATABASE|LAYER)_\d+$")
-    ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME = [], (), "sweep_settings.env"
+    ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, UPGRADE_LEFT = [], (), "sweep_settings.env", []
     LAYERS_FILE, OBJECTS_MODES, LayerError = ROOT / "sweep_layers.json", ("apply", "report"), ValueError
     AUTH_HELP = "engine not found"
 
@@ -205,8 +205,8 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = n => (n === null || n === undefined || n === "" ? "—" : Number(n).toLocaleString());
 const big = n => { n = Number(n) || 0; return n >= 1e9 ? (n / 1e9).toFixed(2) + " B" : n >= 1e6 ? (n / 1e6).toFixed(1) + " M" : n >= 1e3 ? (n / 1e3).toFixed(1) + " k" : String(n); };
 const bytes = n => { n = Number(n) || 0; return n >= 1e12 ? (n / 1e12).toFixed(1) + " TB" : n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(0) + " MB" : n >= 1e3 ? (n / 1e3).toFixed(0) + " kB" : n + " B"; };
-const LCOL = { bronze: "--b", silver: "--s", gold: "--g", app: "--a" };
-let LAYERS = ["bronze", "silver", "gold", "app"];          // the main layers, then the extra ones (/api/me)
+const LCOL = { bronze: "--b", silver: "--s", gold: "--g", diamond: "--a" };
+let LAYERS = ["bronze", "silver", "gold", "diamond"];          // the main layers, then the extra ones (/api/me)
 const extraL = () => LAYERS.slice(4);
 /* a layer was added or removed: the lists that were read before are out of date */
 function setLayers(l) {
@@ -244,18 +244,18 @@ const bar = (p, c) => `<div class="bar ${c || ""}"><b style="width:${Math.max(0,
 const err = e => e && e.error ? `<div class="card err">⚠ ${esc(e.error)}</div>` : "";
 const can = need => ({ viewer: 0, operator: 1, admin: 2 }[ME.role] >= { viewer: 0, operator: 1, admin: 2 }[need]);
 
-/* ---- run an action, with a confirmation dialog (typed phrase for app) ---- */
+/* ---- run an action, with a confirmation dialog (typed phrase for diamond) ---- */
 function runAction(kind, params, label, opts = {}) {
   const pv = params.values || {}, txt = params.text || "";
   const dry = params.dry_run || pv["--dry-run"] || opts.readonly || /(^|\s)--dry-run(\s|$)/.test(txt);
-  const into = kind === "promote" ? params.to : "app", app = ((kind === "promote" && LAYERS.indexOf(into) >= 3) || (kind === "chain" && params.until === "app")) && !dry;     // typed confirmation: promoting data into app only
+  const into = kind === "promote" ? params.to : "diamond", live = ((kind === "promote" && LAYERS.indexOf(into) >= 3) || (kind === "chain" && params.until === "diamond")) && !dry;     // typed confirmation: promoting data into diamond only
   const rst = !dry && params.step === "reset-table" ? String(pv["--tables"] || (/--tables[=\s]+(\S+)/.exec(txt) || [])[1] || "").trim() : "";      // typed confirmation: the table that is emptied
-  const phrase = app ? ME.confirm_phrase : rst;
+  const phrase = live ? ME.confirm_phrase : rst;
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="card"${rst ? ' style="border:2px solid var(--err)"' : ""}><h3>${esc(label)}</h3>
     <p class="mut" style="margin-bottom:10px">${dry ? "Read-only / dry run: nothing is written." : "This starts a background job."}</p>
     <div class="log" id="cmd">${esc(kind)} ${esc(JSON.stringify(params))}</div>
-    ${app ? `<p class="err" style="margin:12px 0 6px"><b>This promotes data into ${esc(into.toUpperCase())}, ${into === "app" ? "the live database" : "an extra layer"}.</b> Admin role required. Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
+    ${live ? `<p class="err" style="margin:12px 0 6px"><b>This promotes data into ${esc(into.toUpperCase())}, ${into === "diamond" ? "the live database" : "an extra layer"}.</b> Admin role required. Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
     ${rst ? `<p class="err" style="margin:12px 0 6px"><b>This deletes every row of the table</b> in ${esc(pv["--layers"] || (txt ? "the layers of the command" : "bronze"))} and its control entries. It cannot be undone. Type <b>${esc(rst)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
     <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn g" id="cx">Cancel</button><button class="btn ${phrase ? "d" : ""}" id="go">Run</button></div></div>`;
   document.body.appendChild(m);
@@ -284,7 +284,7 @@ function askDialog(title, body, word, run) {
 function resetDialog(table) {
   const m = askDialog("Reset table " + table, `<p class="mut" style="margin-bottom:10px">Empties the table and removes its load, reject, delta and promote entries. Run a dry run first to see what would go.</p>
     <div>${LAYERS.slice(0, 3).map(l => `<label style="margin-right:14px"><input type="checkbox" data-rl="${l}" ${l === "bronze" ? "checked" : ""}> ${l}</label>`).join("")}</div>
-    <p class="mut" style="font-size:12px;margin:6px 0 10px">App can only be reset from the command line. Rows missing from the new snapshot stay in every layer you do not reset.</p>
+    <p class="mut" style="font-size:12px;margin:6px 0 10px">Diamond can only be reset from the command line. Rows missing from the new snapshot stay in every layer you do not reset.</p>
     <label><input type="checkbox" data-reload> Reload from the file map afterwards (run inventory first for a new snapshot)</label>`, "Reset…", (dry, box) => {
     const ls = [...box.querySelectorAll("[data-rl]:checked")].map(x => x.dataset.rl), v = { "--tables": table, "--layers": ls.join(",") };
     if (!ls.length) return toast("Choose at least one layer", true);
@@ -415,7 +415,7 @@ V.overview = async () => {
    <div class="card kpi ${ad ? "go" : ""}" data-rc="k3" ${ad ? goA("rejects", "", "the rejected rows") : ""}><h3>Rejected rows</h3><div class="v warn">${fmt(k.rejected)}</div><div class="s">${ad ? "see Rejects" : "rows that did not pass the checks"}</div></div>
    <div class="card kpi go" data-rc="k4" ${goA("time", "", ad ? "the load times" : "Load Times")}><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
    ${err(k)}<div class="card" data-rc="chain"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.filter(l => !l.extra).map(layerBox).join("")}</div>
-    ${d.layers.some(l => l.extra) ? `<h3 style="margin:16px 0 8px">Extra layers <span class="mut" style="text-transform:none">copies of gold or app, updated from gold</span></h3>${extraTable(d.layers.filter(l => l.extra))}` : ""}</div>
+    ${d.layers.some(l => l.extra) ? `<h3 style="margin:16px 0 8px">Extra layers <span class="mut" style="text-transform:none">copies of gold or diamond, updated from gold</span></h3>${extraTable(d.layers.filter(l => l.extra))}` : ""}</div>
    <div class="dg"><div class="card go obc" data-rc="obj" ${goA("objects", "", "Objects Explorer")}><h3>Database objects</h3><div id="dash-obj">${dashObjects()}</div></div>
    <div class="dc"><div class="fm"><div class="card kpi ${ad ? "go" : ""}" data-rc="fe" ${ad ? goA("fe", "", "FE Files") : ""}><h3>FE scripts</h3><div id="dash-fe">${dashFe()}</div></div><div class="card kpi go" data-rc="dm" ${goA("models", "", "Data Models")}><h3>Data model scripts</h3><div id="dash-dm">${dashModels()}</div></div></div>
    <div class="card go" data-rc="jobs" ${goA("jobs", "", ad ? "the jobs" : "Live Monitor")}><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
@@ -816,7 +816,7 @@ V.monitor = async () => {
 };
 
 /* ---- databases of the layers: the Extra layers card of Promote & Purge, and Settings > Databases ---- */
-const XL = { from: "app", to: "", go: false };
+const XL = { from: "diamond", to: "", go: false };
 const DBS = { ready: ["ready", "ok"], empty: ["empty", ""], copying: ["copying…", "run"], unfinished: ["copy not finished", "warn"], other: ["other layer", "err"], migrate: ["needs migrate", "warn"], unreachable: ["not reachable", "err"], unnamed: ["no database name", "err"] };
 const dbPill = r => pill(...(DBS[r.state] || [r.state, ""])) + (r.note ? `<div class="mut" style="font-size:12px;margin-top:4px;overflow-wrap:anywhere">${esc(r.note)}</div>` : "");
 const dbName = r => `<b style="color:var(${LCOL[r.name] || "--fg"})">${esc(r.name)}</b>`;
@@ -830,12 +830,12 @@ function boxDialog(title, body, buttons) {
   return m;
 }
 function addDatabase() {
-  formDialog("Add database", `<p class="mut" style="margin-bottom:12px">Adds an extra layer after app. Create the empty database first, for example in pgAdmin, on the same server. The connection is tested before anything is saved.</p>
-    <label>Layer name<input data-k="name" placeholder="app_1" autocomplete="off" spellcheck="false" style="width:100%;margin:4px 0 12px"></label>
+  formDialog("Add database", `<p class="mut" style="margin-bottom:12px">Adds an extra layer after diamond. Create the empty database first, for example in pgAdmin, on the same server. The connection is tested before anything is saved.</p>
+    <label>Layer name<input data-k="name" placeholder="diamond_1" autocomplete="off" spellcheck="false" style="width:100%;margin:4px 0 12px"></label>
     <label>Database name<input data-k="database" placeholder="name of the empty database" autocomplete="off" spellcheck="false" style="width:100%;margin-top:4px"></label>`, "Add", async m => {
     const v = k => m.querySelector(`[data-k=${k}]`).value.trim(), r = await post("/api/databases/add", { name: v("name"), database: v("database") });
     setLayers(r.layers); toast(`Layer ${r.name} was added`); render();
-    const q = boxDialog(`Copy data into ${r.name} now?`, `<p>${r.state === "filled" ? `The database is <b>not empty</b>: a copy replaces everything in it.` : "The database is still empty."} You choose the source, gold or app, on the next page.</p>`,
+    const q = boxDialog(`Copy data into ${r.name} now?`, `<p>${r.state === "filled" ? `The database is <b>not empty</b>: a copy replaces everything in it.` : "The database is still empty."} You choose the source, gold or diamond, on the next page.</p>`,
       '<button class="btn g" data-x>Later</button><button class="btn" data-go>Go to Copy layer</button>');
     q.querySelector("[data-go]").onclick = () => { q.remove(); goCopy(r.name); };
   });
@@ -864,10 +864,10 @@ async function drawExtra() {
   const X = d.rows.filter(r => r.extra), opt = (l, cur) => l.map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
   if (!X.some(r => r.name === XL.to)) XL.to = X.length ? X[0].name : "";
   const add = '<button class="btn g" id="xl-add">+ Add database</button>';
-  box.innerHTML = !X.length ? `<div class="toolbar"><span class="mut">No extra layers yet. Add a database, then copy gold or app into it.</span><span class="tr">${add}</span></div>` :
+  box.innerHTML = !X.length ? `<div class="toolbar"><span class="mut">No extra layers yet. Add a database, then copy gold or diamond into it.</span><span class="tr">${add}</span></div>` :
     `<table><tr><th>Layer</th><th>Database</th><th>Status</th><th>Copied from</th><th class="n">Rows copied</th><th>Last promote</th><th class="n">Promote from gold</th></tr>${X.map(r => `<tr><td>${dbName(r)}</td><td class="mono">${esc(r.database)}</td><td>${dbPill(r)}</td><td>${dbCopied(r)}</td><td class="n">${r.copied_from ? fmt(r.copied_rows) : "—"}</td><td>${dbLast(r)}</td>
-      <td class="n" style="white-space:nowrap"><button class="btn g" data-xp="${esc(r.name)}" data-dry="1" ${r.state === "ready" ? "" : "disabled"}>Dry-run</button> <button class="btn" data-xp="${esc(r.name)}" ${r.state === "ready" ? "" : 'disabled title="Copy gold or app into it first"'}>Promote</button></td></tr>`).join("")}</table>
-    <div class="toolbar" id="xl-copy" style="margin:16px 0 0"><b>Copy layer</b><span class="mut">From</span><select id="xl-f" aria-label="Copy from">${opt(["gold", "app"], XL.from)}</select><span class="mut">To</span><select id="xl-t" aria-label="Copy to">${opt(X.map(r => r.name), XL.to)}</select>
+      <td class="n" style="white-space:nowrap"><button class="btn g" data-xp="${esc(r.name)}" data-dry="1" ${r.state === "ready" ? "" : "disabled"}>Dry-run</button> <button class="btn" data-xp="${esc(r.name)}" ${r.state === "ready" ? "" : 'disabled title="Copy gold or diamond into it first"'}>Promote</button></td></tr>`).join("")}</table>
+    <div class="toolbar" id="xl-copy" style="margin:16px 0 0"><b>Copy layer</b><span class="mut">From</span><select id="xl-f" aria-label="Copy from">${opt(["gold", "diamond"], XL.from)}</select><span class="mut">To</span><select id="xl-t" aria-label="Copy to">${opt(X.map(r => r.name), XL.to)}</select>
       <span class="mut">Workers</span><input id="xl-w" type="number" min="1" max="64" value="4" style="width:70px" aria-label="Workers"><button class="btn g" id="xl-chk">Check first</button><button class="btn" id="xl-go">Start copy…</button><span class="tr">${add}</span></div>`;
   $("#xl-add").onclick = addDatabase;
   if (!X.length) { XL.go = false; return; }
@@ -880,7 +880,7 @@ async function databasesTab() {
   const d = await api("/api/databases");
   after(() => { if (d.error) return; $("#db-add").onclick = addDatabase; const of = n => d.rows.find(r => r.name === n);
     document.querySelectorAll("[data-dbc]").forEach(b => b.onclick = () => goCopy(b.dataset.dbc)); document.querySelectorAll("[data-dbr]").forEach(b => b.onclick = () => removeDatabase(of(b.dataset.dbr))); });
-  return `<div class="card" data-rc="dbs"><h3>Databases</h3>${d.error ? err(d) : `<div class="toolbar"><span class="mut">The four main layers, and any number of extra layers after app. Saved in <span class="mono">${esc(d.file)}</span>.</span><span class="tr"><button class="btn" id="db-add">+ Add database</button></span></div>
+  return `<div class="card" data-rc="dbs"><h3>Databases</h3>${d.error ? err(d) : `<div class="toolbar"><span class="mut">The four main layers, and any number of extra layers after diamond. Saved in <span class="mono">${esc(d.file)}</span>.</span><span class="tr"><button class="btn" id="db-add">+ Add database</button></span></div>
     ${d.problems.map(x => `<div class="warn" style="margin-bottom:8px">⚠ ${esc(x)}</div>`).join("")}<table><tr><th class="n" style="width:40px">No.</th><th>Layer</th><th>Database</th><th>Status</th><th>Copied from</th><th>Last promote</th><th></th></tr>${d.rows.map(r => `<tr><td class="n">${r.number}</td><td>${dbName(r)}</td><td class="mono">${r.database ? esc(r.database) : '<span class="mut">not set</span>'}</td><td>${dbPill(r)}</td><td>${r.extra ? dbCopied(r) : '<span class="mut">main layer</span>'}</td><td>${dbLast(r)}</td>
       <td class="n" style="white-space:nowrap">${r.extra ? `<button class="btn g" data-dbc="${esc(r.name)}">Copy into…</button> <button class="btn g" data-dbr="${esc(r.name)}">Remove</button>` : ""}</td></tr>`).join("")}</table>
     <p class="mut" style="font-size:12px;margin-top:10px">Database names of existing layers are changed under Environment. Remove only takes the layer out of the settings; the database is never deleted.</p>`}</div>`;
@@ -913,7 +913,7 @@ function purgeTable(d) {
   return `<table><tr><th></th>${L.map(l => `<th class="n"><span style="color:var(${LCOL[l.name] || "--fg"})">${esc(l.name)}</span>${sub("must reach " + esc(pgAnd(l.later)), "pgh")}</th>`).join("")}<th class="n">All layers</th></tr>
     ${R.map(([k, t, x]) => { const v = n => k === "ready" && n ? `<b class="ok">${fmt(n)}</b>` : fmt(n); return `<tr><td><b>${t}</b>${sub(x)}</td>${L.map(l => `<td class="n">${v(l[k])}${k === "saved" ? sub(`in ${fmt(l.tables)} table${l.tables === 1 ? "" : "s"}`) : ""}</td>`).join("")}<td class="n"><b>${v(pgSum(d, k))}</b></td></tr>`; }).join("")}
     <tr><td></td>${L.map(l => btn(l.name, l.ready)).join("")}${btn("", pgSum(d, "ready"))}</tr></table>
-    <p class="mut" style="font-size:12px;margin-top:12px">Nothing is purged automatically. The ${dy} start${d.days === 1 ? "s" : ""} when the last layer gets the delta (SWEEP_DELTA_RETENTION_DAYS, Settings → ENVIRONMENT). App has nothing to purge: no main layer comes after it.</p>`;
+    <p class="mut" style="font-size:12px;margin-top:12px">Nothing is purged automatically. The ${dy} start${d.days === 1 ? "s" : ""} when the last layer gets the delta (SWEEP_DELTA_RETENTION_DAYS, Settings → ENVIRONMENT). Diamond has nothing to purge: no main layer comes after it.</p>`;
 }
 async function drawPurge(strict) {
   let d; try { d = await api("/api/purge?refresh=1"); } catch (e) { d = { error: e.message }; }
@@ -950,17 +950,17 @@ V.promote = async () => {
     document.querySelectorAll("[data-chain]").forEach(b => b.onclick = () => runAction("chain", { until: $("#ch-until").value, skip_models: $("#ch-sm").checked, dry_run: b.dataset.dry === "1" }, `chain until ${$("#ch-until").value}`));
     document.querySelectorAll("[data-hop]").forEach(b => b.onclick = () => { const [f, t] = b.dataset.hop.split(">"); runAction("promote", { from: f, to: t, dry_run: b.dataset.dry === "1" }, `promote ${f} → ${t}`); });
   });
-  const HOPS = [["bronze", "silver", "Bronze → Silver"], ["silver", "gold", "Silver → Gold"], ["gold", "app", "Gold → App"]];
+  const HOPS = [["bronze", "silver", "Bronze → Silver"], ["silver", "gold", "Silver → Gold"], ["gold", "diamond", "Gold → Diamond"]];
   const prow = dry => HOPS.map(([f, t, n]) => `<div class="prow"><span>${n}</span><button class="btn ${dry ? "g" : ""}" data-hop="${f}>${t}" ${dry ? 'data-dry="1"' : ""}>${dry ? "Dry-run" : "Promote"}</button></div>`).join("") +
     `<div class="prow"><span>Chain</span><button class="btn ${dry ? "g" : ""}" data-chain="1" ${dry ? 'data-dry="1"' : ""}>${dry ? "Dry-run" : "Run"}</button></div>`;
   const cell = c => c ? `<div class="cell ${c.status === "ok" ? "ok" : c.status === "failed" ? "err" : "run"}" title="${esc(c.error || c.at)}">${c.status === "ok" ? "applied" : c.status}</div>` : '<div class="cell">—</div>';
   const fails = [];
   (m.seqs || []).forEach(s => (m.layers || []).forEach(l => { const c = (m.cells[l] || {})[s]; if (c && c.status === "failed") fails.push(`#${s} → ${l}: ${c.error || ""}`); }));
-  return tabs + `<div class="card"><h3>Chain <span class="mut" style="text-transform:none">strict sequence order · never deletes rows · app only on an explicit hop</span></h3>
-   <div class="toolbar"><span class="mut">Chain until</span><select id="ch-until">${["bronze", "silver", "models", "gold", "app"].map(x => `<option ${x === "gold" ? "selected" : ""}>${x}</option>`).join("")}</select>
+  return tabs + `<div class="card"><h3>Chain <span class="mut" style="text-transform:none">strict sequence order · never deletes rows · diamond only on an explicit hop</span></h3>
+   <div class="toolbar"><span class="mut">Chain until</span><select id="ch-until">${["bronze", "silver", "models", "gold", "diamond"].map(x => `<option ${x === "gold" ? "selected" : ""}>${x}</option>`).join("")}</select>
     <label class="f" style="margin-left:14px"><input type="checkbox" id="ch-sm" aria-label="Skip models"><span><b>Skip models</b><div class="mono mut" style="font-size:11px">--skip-models</div></span></label></div>
    <div class="row"><div class="pcol"><h4>Dry-run <span class="mut" style="text-transform:none">· writes nothing</span></h4>${prow(true)}</div><div class="pcol"><h4>Promote <span class="mut" style="text-transform:none">· writes data</span></h4>${prow(false)}</div></div></div>
-  <div class="card" id="xl" data-rc="extra"><h3>Extra layers <span class="mut" style="text-transform:none">copies of gold or app · updated by promote from gold or by a new copy</span></h3><div id="xl-b"><span class="mut">Loading…</span></div></div>
+  <div class="card" id="xl" data-rc="extra"><h3>Extra layers <span class="mut" style="text-transform:none">copies of gold or diamond · updated by promote from gold or by a new copy</span></h3><div id="xl-b"><span class="mut">Loading…</span></div></div>
   <div class="card" id="pm-wrap" data-rc="matrix"><h3>Delta × layer status matrix</h3><div class="toolbar"><input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" class="ts"></div>${Object.entries(m.cells || {}).filter(([, x]) => x && x.error).map(([l, x]) => x.error.startsWith("not filled yet") ? `<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(l)}: not filled yet</p>` : `<div class="err" style="margin-bottom:8px">⚠ ${esc(l)}: ${esc(x.error)}</div>`).join("")}
    <table><tr><th>Delta seq</th>${(m.layers || []).map(l => `<th>${esc(l)}</th>`).join("")}</tr>${(m.seqs || []).map(s => `<tr><td class="mono">#${esc(s)}</td>${m.layers.map(l => `<td>${cell((m.cells[l] || {})[s])}</td>`).join("")}</tr>`).join("")}</table>
    ${fails.map(f => `<div class="err mono" style="margin-top:8px">${esc(f)}</div>`).join("")}</div>`;
@@ -996,13 +996,13 @@ V.fe = async () => {
     $("#fe-apply").onclick = () => runAction("fe", { op: "apply", layer: "silver" }, "fe-ddl apply --layer silver");
     $("#fe-p1").onclick = () => runAction("fe", { op: "promote", from: "silver", to: "gold" }, "fe-ddl promote silver → gold");
     document.querySelectorAll("[data-fex]").forEach(b => b.onclick = () => runAction("fe", { op: "promote", from: "gold", to: b.dataset.fex }, `fe-ddl promote gold → ${b.dataset.fex}`));
-    $("#fe-p2").onclick = () => runAction("fe", { op: "promote", from: "gold", to: "app" }, "fe-ddl promote gold → app");
+    $("#fe-p2").onclick = () => runAction("fe", { op: "promote", from: "gold", to: "diamond" }, "fe-ddl promote gold → diamond");
   });
   const cnt = l => d.files.filter(f => f[l] === "PENDING").length;
   return `<div class="row">${d.layers.map(l => `<div class="card kpi" data-rc="fe-${esc(l)}"><h3>${esc(l)}</h3><div class="v">${d.files.filter(f => f[l] === "APPLIED").length} <span class="mut" style="font-size:14px">applied</span></div><div class="s">${cnt(l)} pending · ${d.files.filter(f => f[l] === "FAILED").length} failed</div></div>`).join("")}</div>
   <div class="row"><div class="card" id="fe-wrap" data-rc="fe-files" style="flex:1.5"><h3>Files × layers <span class="mut" style="text-transform:none">bronze never receives FE files</span></h3><div class="toolbar"><input data-filter="#fe-wrap" placeholder="🔍 filter files…" class="ts"></div>
   <table><tr><th>File</th>${d.layers.map(l => `<th>${esc(l)}</th>`).join("")}</tr>${d.files.map(f => `<tr class="click" data-fe="${esc(f.file)}"><td class="mono">${esc(f.file)}</td>${d.layers.map(l => `<td><div class="cell ${({ APPLIED: "ok", FAILED: "err", error: "warn" })[f[l]] || ""}">${esc(f[l] === "APPLIED" ? "applied" : String(f[l]).toLowerCase())}</div></td>`).join("")}</tr>`).join("")}</table>
-  <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn g" id="fe-check">Check pending (dry-run)</button><button class="btn" id="fe-apply">Apply to silver</button><button class="btn g" id="fe-p1">Promote → gold</button><button class="btn d" id="fe-p2">Promote → app</button>${extraL().map(x => `<button class="btn g" data-fex="${esc(x)}">Promote → ${esc(x)}</button>`).join("")}</div></div>
+  <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn g" id="fe-check">Check pending (dry-run)</button><button class="btn" id="fe-apply">Apply to silver</button><button class="btn g" id="fe-p1">Promote → gold</button><button class="btn d" id="fe-p2">Promote → diamond</button>${extraL().map(x => `<button class="btn g" data-fex="${esc(x)}">Promote → ${esc(x)}</button>`).join("")}</div></div>
   <div class="card" id="fe-sql"><span class="mut">Click a file to read its SQL.</span></div></div>`;
 };
 
@@ -1030,8 +1030,8 @@ function buildGraph(M, mode, ov) {
       add(nid(t), { label: t, sub: lin ? cnt(t, "silver") : "output table", col: mcol[prod[t]] + 1, c: lin && miss(t, "silver") ? "var(--err)" : "var(--s)", kind: "table", layer: "silver", table: t });
       if (lin) {
         add("gold:" + t, { label: t, sub: cnt(t, "gold"), col: maxc + 1, c: miss(t, "gold") ? "var(--err)" : "var(--g)", kind: "table", layer: "gold", table: t });
-        add("app:" + t, { label: t, sub: cnt(t, "app"), col: maxc + 2, c: miss(t, "app") ? "var(--err)" : "var(--a)", kind: "table", layer: "app", table: t });
-        edges.push([nid(t), "gold:" + t], ["gold:" + t, "app:" + t]);
+        add("diamond:" + t, { label: t, sub: cnt(t, "diamond"), col: maxc + 2, c: miss(t, "diamond") ? "var(--err)" : "var(--a)", kind: "table", layer: "diamond", table: t });
+        edges.push([nid(t), "gold:" + t], ["gold:" + t, "diamond:" + t]);
         extraL().filter(x => ov && ov.map && !(ov.errors || {})[x]).forEach(x => { add(x + ":" + t, { label: t, sub: x + " · " + cnt(t, x), col: maxc + 2, c: miss(t, x) ? "var(--err)" : `var(${LCOL[x]})`, kind: "table", layer: x, table: t }); edges.push(["gold:" + t, x + ":" + t]); });
       }
     }
@@ -1042,7 +1042,7 @@ function buildGraph(M, mode, ov) {
     m.outputs.forEach(t => edges.push(["m:" + m.name, nid(t)]));
     (m.depends_on || []).forEach(dn => { if (M.some(x => x.name === dn) && !m.inputs.some(t => prod[t] === dn)) edges.push(["m:" + dn, "m:" + m.name]); });
   });
-  const label = c => lin ? (c === 0 ? "Source / S3" : c === 1 ? "Bronze" : c === 2 ? "Silver" : c === maxc + 1 ? "Gold" : c === maxc + 2 ? (extraL().length ? "App · extra layers" : "App") : (c - 3) % 2 === 0 ? "Model" : "Silver · model output") : (c % 2 === 0 ? "Tables" : "Models");
+  const label = c => lin ? (c === 0 ? "Source / S3" : c === 1 ? "Bronze" : c === 2 ? "Silver" : c === maxc + 1 ? "Gold" : c === maxc + 2 ? (extraL().length ? "Diamond · extra layers" : "Diamond") : (c - 3) % 2 === 0 ? "Model" : "Silver · model output") : (c % 2 === 0 ? "Tables" : "Models");
   return { nodes, edges, label };
 }
 function graphClosure(g, id) {
@@ -1181,9 +1181,9 @@ V.models = async () => {
     drawGraph(host, buildGraph(M, DMS.tab === "lineage" ? "lineage" : "deps", ov), { onSelect: info, st: DMS.st });
   }, 0);
   const tabs = [["graph", "Models & dependency graph"], ["lineage", "Lineage"], ["columns", "Column lineage"]];
-  const legend = '<div class="mut" style="font-size:12px;margin-top:8px">Border colour: <span style="color:var(--b)">■</span> bronze · <span style="color:var(--s)">■</span> silver · <span style="color:var(--g)">■</span> gold · <span style="color:var(--a)">■</span> app · <span style="color:var(--err)">■</span> missing in that layer · models: <span class="ok">■</span> ok <span class="err">■</span> failed <span class="run">■</span> running</div>';
+  const legend = '<div class="mut" style="font-size:12px;margin-top:8px">Border colour: <span style="color:var(--b)">■</span> bronze · <span style="color:var(--s)">■</span> silver · <span style="color:var(--g)">■</span> gold · <span style="color:var(--a)">■</span> diamond · <span style="color:var(--err)">■</span> missing in that layer · models: <span class="ok">■</span> ok <span class="err">■</span> failed <span class="run">■</span> running</div>';
   return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>` + (DMS.tab === "columns" ? colTab() : DMS.tab === "lineage"
-    ? `<div class="card" data-rc="graph"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold → app · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`
+    ? `<div class="card" data-rc="graph"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold → diamond · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`
     : `<div class="row"><div class="card" data-rc="graph" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">tables → models → tables (run in silver)</span></h3><div id="dm-g"></div></div>
   <div class="card" id="md-wrap" data-rc="models"><h3>Models</h3><div class="toolbar"><input data-filter="#md-wrap" placeholder="🔍 filter models…" class="ts"></div><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
   ${!isAdmin() ? "</div>" : `<div style="margin-top:14px"><label class="f"><input type="checkbox" id="dm-deps"> --with-deps</label><label class="f"><input type="checkbox" id="dm-full"> --full</label><label class="f"><input type="checkbox" id="dm-dry" checked> --dry-run</label></div>
@@ -1199,7 +1199,7 @@ V.validate = async () => {
     $("#rc-run").onclick = () => { const [f, t] = $("#rc-hop").value.split(">"); runAction("reconcile", { from: f, to: t, exact: $("#v-exact").checked }, `reconcile ${f} → ${t}`, { readonly: true }); };
   });
   return `<div style="display:grid;grid-template-columns:repeat(${Math.min(LAYERS.length, 5)},1fr);gap:16px;margin-bottom:16px">${LAYERS.map(l => `<div class="card kpi" style="margin:0;border-top:3px solid var(${LCOL[l]})"><h3>${esc(l)}</h3><button class="btn g" data-val="${l}">Run validate</button></div>`).join("")}</div>
-  <div class="card"><h3>Reconcile (counts + key hash)</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="rc-hop"><option>bronze>silver</option><option>silver>gold</option><option>gold>app</option>${extraL().map(x => `<option>gold>${esc(x)}</option>`).join("")}</select><label class="f"><input type="checkbox" id="v-exact"> --exact (default: 1% key sample)</label><button class="btn" id="rc-run">Run reconcile</button></div></div>
+  <div class="card"><h3>Reconcile (counts + key hash)</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="rc-hop"><option>bronze>silver</option><option>silver>gold</option><option>gold>diamond</option>${extraL().map(x => `<option>gold>${esc(x)}</option>`).join("")}</select><label class="f"><input type="checkbox" id="v-exact"> --exact (default: 1% key sample)</label><button class="btn" id="rc-run">Run reconcile</button></div></div>
   <div class="card" data-rc="xl"><h3>Excel reports</h3>${err(rep)}${Array.isArray(rep) && rep.length ? `<table>${rep.map(r => `<tr><td class="mono">${esc(r.name)}</td><td class="n">${bytes(r.size)}</td><td class="n"><button class="btn" data-dl="/api/reports/download?name=${encodeURIComponent(r.name)}">⬇ Download</button></td></tr>`).join("")}</table>` : '<span class="mut">No reports yet. Run validate or reconcile; the verdict is in the job log and the Excel report.</span>'}</div>`;
 };
 
@@ -1362,7 +1362,7 @@ async function httpsTab() {
   const d = await api("/api/https"); if (d.error) return err(d);
   const day = t => t ? new Date((t + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16) + " IST" : "—", row = (k, v) => `<tr><td class="mut" style="width:210px">${k}</td><td>${v}</td></tr>`;
   const cmd = c => `<div class="log" style="margin:6px 0 12px;white-space:pre-wrap;user-select:all">${esc(c)}</div>`, ip = /^\d+(\.\d+){3}$/.test(location.hostname) && location.hostname !== "127.0.0.1" ? location.hostname : "YOUR_EC2_IP";
-  const make = `mkdir -p app && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:${ip}" -keyout app/sweep_key.pem -out app/sweep_certificate.pem && chmod 600 app/sweep_key.pem`;
+  const make = `mkdir -p settings && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:${ip}" -keyout settings/sweep_key.pem -out settings/sweep_certificate.pem && chmod 600 settings/sweep_key.pem`;
   const start = cmd("python3 sweep_ui.py --stop") + cmd(`python3 sweep_ui.py --bg${d.port === 8000 ? "" : " --port " + d.port}`);
   if (!d.on) return `<div class="card" data-rc="cert"><h3><span>HTTPS certificate</span>${pill("HTTPS is off", "warn")}</h3><p style="margin-bottom:12px">Passwords and pages cross the network unencrypted. The UI was started with <span class="mono">--http</span>. Run these commands on the server, in the SWEEP folder, to turn HTTPS on.</p>
     <p class="mut">1. Create a certificate. Skip this when you have one: then put it into the ui folder as <span class="mono">sweep_certificate.pem</span> and <span class="mono">sweep_key.pem</span>.</p>${cmd(make)}<p class="mut">2. Restart the UI without <span class="mono">--http</span>:</p>${start}
@@ -1777,7 +1777,7 @@ INDEX_HTML = """<!doctype html>
 # =====================================================================================================================
 # Actions: structured request -> argv of `python3 sweep.py ...` (whitelisted, validated, never a shell string)
 # =====================================================================================================================
-LAYERS = ("bronze", "silver", "gold", "app")          # the main layers; layer_names() adds the extra ones of the settings file
+LAYERS = ("bronze", "silver", "gold", "diamond")          # the main layers; layer_names() adds the extra ones of the settings file
 
 
 def layer_names():
@@ -1805,30 +1805,30 @@ FLAG_SPEC = json.loads(r'''
 "oracle extract":[{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific dump file path","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners to filter","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
 "oracle inventory":[{"flag":"--s3","kind":"text","label":"S3 location","hint":"Target S3 prefix","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
 "oracle gate":[{"flag":"--rows","kind":"int","label":"Rows per file","hint":"Rows to sample per file","adv":false,"default":1000},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--max-tables","kind":"int","label":"Max tables","hint":"Limit number of tables tested","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
-"oracle gen-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
-"oracle apply-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas","adv":false},{"flag":"--skip-meta","kind":"flag","label":"Skip meta","hint":"Skip re-deploying sweep_meta.sql","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated schemas / owners (case-insensitive)","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
-"oracle load-data":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers","adv":false,"default":4},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Simulate load","adv":false},{"flag":"--reload","kind":"flag","label":"Reload files","hint":"Force reloading/upserting files even if previously loaded","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to exclude","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 URI to load","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 filename/basename to load","adv":true},{"flag":"--gate-pass","kind":"flag","label":"Only gate-passed tables","hint":"Load only passed tables","adv":true},{"flag":"--limit-files","kind":"int","label":"Limit files","hint":"Limit files loaded","adv":true},{"flag":"--max-size-mb","kind":"float","label":"Max file size MB","hint":"Filter files with size <= max_size_mb","adv":true},{"flag":"--min-size-mb","kind":"float","label":"Min file size MB","hint":"Filter files with size >= min_size_mb","adv":true},{"flag":"--max-rejects","kind":"int","label":"Max rejects per file","hint":"Fail a file when this many rows are rejected (default 0 = never fail; N = fail the file at N rejects)","adv":true},{"flag":"--fast-bulk","kind":"flag","label":"Fast bulk COPY","hint":"Direct COPY (no temp staging) into BARE tables (no key, FK, CHECK, index or trigger), empty or not - part files of one table; registered as full copies (no bad-row isolation)","adv":true},{"flag":"--chunk-rows","kind":"int","label":"Rows per chunk","hint":"Records per chunk for staged loads of big files (default 1,000,000; 0 = never chunk)","adv":true},{"flag":"--chunk-min-mb","kind":"float","label":"Chunk from MB","hint":"Only files at least this big (compressed MB) are chunked (default 256)","adv":true},{"flag":"--staging","kind":"choice","label":"Staging","hint":"Where big staging tables live: temp (TEMP tables on the instance's LOCAL disk), cluster (UNLOGGED tables in schema sweep_stage on the cluster volume) or auto = cluster for big work, temp for small \u2026","adv":true,"choices":["auto","cluster","temp"]},{"flag":"--staging-min-mb","kind":"float","label":"Staging min MB","hint":"auto staging uses the cluster volume from this size on: compressed MB of an S3 file (load) / uncompressed MB of the source delta or table (promote). Default 256; env SWEEP_STAGING_MIN_MB","adv":true},{"flag":"--plain-insert","kind":"flag","label":"Plain insert","hint":"Delta batches: INSERT ... ON CONFLICT DO NOTHING per batch (sorted by partition key + primary key); only clashing rows are probed and upserted","adv":true},{"flag":"--skip-batches","kind":"int","label":"Skip batches","hint":"Delta batches: do not load the first N batches (committed by an earlier run)","adv":true},{"flag":"--stop-after-batches","kind":"int","label":"Stop after batches","hint":"Delta batches: stop after batch N (partial load; continue later with --skip-batches N)","adv":true},{"flag":"--full","kind":"flag","label":"Full copy (no delta)","hint":"Do not capture the applied delta: the promote hop copies the whole table","adv":true},{"flag":"--trigger-mode","kind":"choice","label":"Trigger mode","hint":"How triggers are switched off while loading","adv":true,"choices":["auto","replica","disable"]}],
-"oracle load-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--stage","kind":"choice","label":"Object stage","hint":"","adv":false,"choices":["all","pk","alter","index","fk","validate","views","triggers"]},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--only-loaded","kind":"flag","label":"Only loaded tables","hint":"Only load objects for tables with loaded data (default: all tables)","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated schemas / owners (case-insensitive)","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
-"oracle validate":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--exact-counts","kind":"flag","label":"Exact counts","hint":"Perform exact count(*) queries","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific master Oracle SQL dump file path","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated schemas / owners (case-insensitive)","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"oracle gen-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated owners","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"oracle apply-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas","adv":false},{"flag":"--skip-meta","kind":"flag","label":"Skip meta","hint":"Skip re-deploying sweep_meta.sql","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated schemas / owners (case-insensitive)","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"oracle load-data":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers","adv":false,"default":4},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Simulate load","adv":false},{"flag":"--reload","kind":"flag","label":"Reload files","hint":"Force reloading/upserting files even if previously loaded","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to exclude","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 URI to load","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 filename/basename to load","adv":true},{"flag":"--gate-pass","kind":"flag","label":"Only gate-passed tables","hint":"Load only passed tables","adv":true},{"flag":"--limit-files","kind":"int","label":"Limit files","hint":"Limit files loaded","adv":true},{"flag":"--max-size-mb","kind":"float","label":"Max file size MB","hint":"Filter files with size <= max_size_mb","adv":true},{"flag":"--min-size-mb","kind":"float","label":"Min file size MB","hint":"Filter files with size >= min_size_mb","adv":true},{"flag":"--max-rejects","kind":"int","label":"Max rejects per file","hint":"Fail a file when this many rows are rejected (default 0 = never fail; N = fail the file at N rejects)","adv":true},{"flag":"--fast-bulk","kind":"flag","label":"Fast bulk COPY","hint":"Direct COPY (no temp staging) into BARE tables (no key, FK, CHECK, index or trigger), empty or not - part files of one table; registered as full copies (no bad-row isolation)","adv":true},{"flag":"--chunk-rows","kind":"int","label":"Rows per chunk","hint":"Records per chunk for staged loads of big files (default 1,000,000; 0 = never chunk)","adv":true},{"flag":"--chunk-min-mb","kind":"float","label":"Chunk from MB","hint":"Only files at least this big (compressed MB) are chunked (default 256)","adv":true},{"flag":"--staging","kind":"choice","label":"Staging","hint":"Where big staging tables live: temp (TEMP tables on the instance's LOCAL disk), cluster (UNLOGGED tables in schema sweep_stage on the cluster volume) or auto = cluster for big work, temp for small \u2026","adv":true,"choices":["auto","cluster","temp"]},{"flag":"--staging-min-mb","kind":"float","label":"Staging min MB","hint":"auto staging uses the cluster volume from this size on: compressed MB of an S3 file (load) / uncompressed MB of the source delta or table (promote). Default 256; env SWEEP_STAGING_MIN_MB","adv":true},{"flag":"--plain-insert","kind":"flag","label":"Plain insert","hint":"Delta batches: INSERT ... ON CONFLICT DO NOTHING per batch (sorted by partition key + primary key); only clashing rows are probed and upserted","adv":true},{"flag":"--skip-batches","kind":"int","label":"Skip batches","hint":"Delta batches: do not load the first N batches (committed by an earlier run)","adv":true},{"flag":"--stop-after-batches","kind":"int","label":"Stop after batches","hint":"Delta batches: stop after batch N (partial load; continue later with --skip-batches N)","adv":true},{"flag":"--full","kind":"flag","label":"Full copy (no delta)","hint":"Do not capture the applied delta: the promote hop copies the whole table","adv":true},{"flag":"--trigger-mode","kind":"choice","label":"Trigger mode","hint":"How triggers are switched off while loading","adv":true,"choices":["auto","replica","disable"]}],
+"oracle load-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--stage","kind":"choice","label":"Object stage","hint":"","adv":false,"choices":["all","pk","alter","index","fk","validate","views","triggers"]},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--only-loaded","kind":"flag","label":"Only loaded tables","hint":"Only load objects for tables with loaded data (default: all tables)","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated schemas / owners (case-insensitive)","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"oracle validate":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--exact-counts","kind":"flag","label":"Exact counts","hint":"Perform exact count(*) queries","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific master Oracle SQL dump file path","adv":true},{"flag":"--owners","kind":"text","label":"Owners","hint":"Comma-separated schemas / owners (case-insensitive)","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
 "vsam extract":[{"flag":"--copybook","kind":"text","label":"Copybooks","hint":"Comma-separated copybook files (name with or without extension)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false}],
 "vsam inventory":[{"flag":"--s3","kind":"text","label":"S3 location","hint":"Target S3 prefix","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated companies","adv":false},{"flag":"--tbl-col","kind":"choice","label":"Column names from","hint":"Table column names: S3 file headers (default) or mapped copybook column names","adv":false,"choices":["headers","copybook"]},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
 "vsam type-gate":[{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers","adv":false,"default":4},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens to filter","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--rows","kind":"rows","label":"Rows per file","default":1000,"hint":"Rows to read per file: a number or 'all' (default: 1000; 'all' reads every row)","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true}],
-"vsam gen-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated companies","adv":false},{"flag":"--execute","kind":"flag","label":"Execute DDL","hint":"Execute generated pre-load DDL","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
-"vsam apply-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--skip-meta","kind":"flag","label":"Skip meta","hint":"Skip sweep_meta.sql","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
-"vsam load-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
-"vsam load-data":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers","adv":false,"default":4},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated companies","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Allow replacing a table that already has rows and no PK in a PARTIAL run (--company/--tables/--limit-files); full runs replace such tables automatically","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--reload","kind":"flag","label":"Reload files","hint":"Load files again even when their S3 LastModified/ETag/size are unchanged","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--limit-files","kind":"int","label":"Limit files","hint":"Limit files loaded","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true},{"flag":"--full","kind":"flag","label":"Full copy (no delta)","hint":"Do not capture the applied delta: the promote hop copies the whole table","adv":true},{"flag":"--max-rejects","kind":"int","label":"Max rejects per file","hint":"Fail a file when this many rows are rejected (default 0 = never fail; N = fail the file at N rejects)","adv":true},{"flag":"--staging","kind":"choice","label":"Staging","hint":"Where big staging tables live: temp (TEMP tables on the instance's LOCAL disk), cluster (UNLOGGED tables in schema sweep_stage on the cluster volume) or auto = cluster for big work, temp for small \u2026","adv":true,"choices":["auto","cluster","temp"]},{"flag":"--staging-min-mb","kind":"float","label":"Staging min MB","hint":"auto staging uses the cluster volume from this size on: compressed MB of an S3 file (load) / uncompressed MB of the source delta or table (promote). Default 256; env SWEEP_STAGING_MIN_MB","adv":true}],
-"vsam validate":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--exact-counts","kind":"flag","label":"Exact counts","hint":"Exact row count queries","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schema","kind":"text","label":"Schema","hint":"Validate only this schema","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
-"run-all oracle":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
-"run-all vsam":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Pass --force-truncate to the VSAM load step","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--skip-load-obj","kind":"flag","label":"Skip keys (load-obj)","hint":"VSAM: skip Step 06 (primary keys): every VSAM table is loaded keyless","adv":false},{"flag":"--tbl-col","kind":"choice","label":"Column names from","hint":"VSAM table column names: S3 file headers (default) or copybook column names","adv":false,"choices":["headers","copybook"]},{"flag":"--rows","kind":"rows","label":"Rows per file","hint":"Rows per file for the VSAM type gate (Step 03): a number or 'all'","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
-"run-all all":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Pass --force-truncate to the VSAM load step","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--skip-load-obj","kind":"flag","label":"Skip keys (load-obj)","hint":"VSAM: skip Step 06 (primary keys): every VSAM table is loaded keyless","adv":false},{"flag":"--tbl-col","kind":"choice","label":"Column names from","hint":"VSAM table column names: S3 file headers (default) or copybook column names","adv":false,"choices":["headers","copybook"]},{"flag":"--rows","kind":"rows","label":"Rows per file","hint":"Rows per file for the VSAM type gate (Step 03): a number or 'all'","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)","adv":false,"when":["gold","app"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
-"layers migrate":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Layer whose sweep_ctl schema is migrated","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Migrate every layer, in chain order","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (show pending)","hint":"Show the pending migrations; change nothing","adv":false}],
+"vsam gen-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated companies","adv":false},{"flag":"--execute","kind":"flag","label":"Execute DDL","hint":"Execute generated pre-load DDL","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"vsam apply-ddl":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--skip-meta","kind":"flag","label":"Skip meta","hint":"Skip sweep_meta.sql","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"vsam load-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"vsam load-data":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers","adv":false,"default":4},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated companies","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Allow replacing a table that already has rows and no PK in a PARTIAL run (--company/--tables/--limit-files); full runs replace such tables automatically","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--reload","kind":"flag","label":"Reload files","hint":"Load files again even when their S3 LastModified/ETag/size are unchanged","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--limit-files","kind":"int","label":"Limit files","hint":"Limit files loaded","adv":true},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true},{"flag":"--file","kind":"text","label":"S3 file","hint":"Specific S3 file (full URI, key suffix or file name)","adv":true},{"flag":"--filename","kind":"text","label":"S3 file name","hint":"Specific S3 file name (basename)","adv":true},{"flag":"--full","kind":"flag","label":"Full copy (no delta)","hint":"Do not capture the applied delta: the promote hop copies the whole table","adv":true},{"flag":"--max-rejects","kind":"int","label":"Max rejects per file","hint":"Fail a file when this many rows are rejected (default 0 = never fail; N = fail the file at N rejects)","adv":true},{"flag":"--staging","kind":"choice","label":"Staging","hint":"Where big staging tables live: temp (TEMP tables on the instance's LOCAL disk), cluster (UNLOGGED tables in schema sweep_stage on the cluster volume) or auto = cluster for big work, temp for small \u2026","adv":true,"choices":["auto","cluster","temp"]},{"flag":"--staging-min-mb","kind":"float","label":"Staging min MB","hint":"auto staging uses the cluster volume from this size on: compressed MB of an S3 file (load) / uncompressed MB of the source delta or table (promote). Default 256; env SWEEP_STAGING_MIN_MB","adv":true}],
+"vsam validate":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--exact-counts","kind":"flag","label":"Exact counts","hint":"Exact row count queries","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables","adv":false},{"flag":"--schema","kind":"text","label":"Schema","hint":"Validate only this schema","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"run-all oracle":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"run-all vsam":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Pass --force-truncate to the VSAM load step","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--skip-load-obj","kind":"flag","label":"Skip keys (load-obj)","hint":"VSAM: skip Step 06 (primary keys): every VSAM table is loaded keyless","adv":false},{"flag":"--tbl-col","kind":"choice","label":"Column names from","hint":"VSAM table column names: S3 file headers (default) or copybook column names","adv":false,"choices":["headers","copybook"]},{"flag":"--rows","kind":"rows","label":"Rows per file","hint":"Rows per file for the VSAM type gate (Step 03): a number or 'all'","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"run-all all":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--workers","kind":"int","label":"Workers","hint":"Parallel workers (default: 4)","adv":false,"default":4},{"flag":"--force-truncate","kind":"flag","label":"Force truncate","hint":"Pass --force-truncate to the VSAM load step","adv":false},{"flag":"--agile-mode","kind":"choice","label":"AGILETIC mode","hint":"AGILETIC source company only. cpy (default): handled like every other company (columns, key and types from the copybook; a file with no copybook follows the normal no-copybook path). infer: the \u2026","adv":false,"choices":["cpy","infer"]},{"flag":"--skip-load-obj","kind":"flag","label":"Skip keys (load-obj)","hint":"VSAM: skip Step 06 (primary keys): every VSAM table is loaded keyless","adv":false},{"flag":"--tbl-col","kind":"choice","label":"Column names from","hint":"VSAM table column names: S3 file headers (default) or copybook column names","adv":false,"choices":["headers","copybook"]},{"flag":"--rows","kind":"rows","label":"Rows per file","hint":"Rows per file for the VSAM type gate (Step 03): a number or 'all'","adv":false},{"flag":"--tables","kind":"text","label":"Tables","hint":"Comma-separated tables: SCHEMA.TABLE or TABLE (case-insensitive)","adv":false},{"flag":"--schemas","kind":"text","label":"Schemas","hint":"Comma-separated schemas / owners (case-insensitive)","adv":false},{"flag":"--company","kind":"text","label":"Company","hint":"Comma-separated company tokens","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be touched; write nothing","adv":false},{"flag":"--allow-ddl","kind":"flag","label":"Allow DDL","hint":"Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)","adv":false,"when":["gold","diamond"]},{"flag":"--exclude-tables","kind":"text","label":"Exclude tables","hint":"Comma-separated tables to leave out (same syntax as --tables)","adv":true}],
+"layers migrate":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Layer whose sweep_ctl schema is migrated","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Migrate every layer, in chain order","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (show pending)","hint":"Show the pending migrations; change nothing","adv":false}],
 "layers init-manifests":[{"flag":"--force","kind":"flag","label":"Replace existing manifests","hint":"Replace existing manifests (a .bak is kept); without it existing manifests are kept","adv":false}],
 "layers scan-models":[{"flag":"--models-dir","kind":"text","label":"Models folder","hint":"Folder with the data-model Python scripts (default data_models/; they are only read)","adv":false}],
-"layers accept-drafts":[{"flag":"--layers","kind":"text","label":"Layers","hint":"Comma-separated layers (default: silver, gold, app)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be added / changed; write nothing","adv":false}],
-"layers sync-manifests":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"One layer","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Check every layer","adv":false}],
-"layers schema-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--objects","kind":"text","label":"Objects","hint":"Comma-separated schema.name list (default: all of layers/<layer>_objects.csv)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (trial creation)","hint":"Eligibility analysis + a trial creation in a transaction that is rolled back","adv":false}],
-"layers cleanup-stage":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","app"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Clean the staging tables of every layer","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (list only)","hint":"List the tables and their sizes; drop nothing","adv":false},{"flag":"--lock-timeout","kind":"text","label":"Lock timeout","hint":"Per table: give up on a table that cannot be locked in this time (reported, skipped). Default 2s","adv":false}],
-"layers reset-table":[{"flag":"--tables","kind":"text","label":"Table","hint":"ONE table as schema.table (several at once: command line)","adv":false},{"flag":"--layers","kind":"text","label":"Layers to reset","hint":"bronze, silver, gold (comma-separated; default bronze). App can only be reset from the command line","adv":false},{"flag":"--reload","kind":"flag","label":"Reload after the reset","hint":"Load the files of the file map into bronze; run inventory first to pick up a new snapshot","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (show what would go)","hint":"Show the rows and control entries that would be removed; change nothing","adv":false}]}}
+"layers accept-drafts":[{"flag":"--layers","kind":"text","label":"Layers","hint":"Comma-separated layers (default: silver, gold, diamond)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be added / changed; write nothing","adv":false}],
+"layers sync-manifests":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"One layer","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Check every layer","adv":false}],
+"layers schema-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--objects","kind":"text","label":"Objects","hint":"Comma-separated schema.name list (default: all of layers/<layer>_objects.csv)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (trial creation)","hint":"Eligibility analysis + a trial creation in a transaction that is rolled back","adv":false}],
+"layers cleanup-stage":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Clean the staging tables of every layer","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (list only)","hint":"List the tables and their sizes; drop nothing","adv":false},{"flag":"--lock-timeout","kind":"text","label":"Lock timeout","hint":"Per table: give up on a table that cannot be locked in this time (reported, skipped). Default 2s","adv":false}],
+"layers reset-table":[{"flag":"--tables","kind":"text","label":"Table","hint":"ONE table as schema.table (several at once: command line)","adv":false},{"flag":"--layers","kind":"text","label":"Layers to reset","hint":"bronze, silver, gold (comma-separated; default bronze). Diamond can only be reset from the command line","adv":false},{"flag":"--reload","kind":"flag","label":"Reload after the reset","hint":"Load the files of the file map into bronze; run inventory first to pick up a new snapshot","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (show what would go)","hint":"Show the rows and control entries that would be removed; change nothing","adv":false}]}}
 ''')
 _LIST = re.compile(r"^[A-Za-z0-9_.,*-]{1,2000}$")
 _NAME = re.compile(r"^[A-Za-z0-9_.-]{1,120}$")
@@ -2005,7 +2005,7 @@ _ONE_TABLE = re.compile(r"^[A-Za-z0-9_$]{1,63}\.[A-Za-z0-9_$]{1,63}$")
 
 
 def check_reset(vals):
-    """reset-table from the UI: one table, never app (command line only)."""
+    """reset-table from the UI: one table, never diamond (command line only)."""
     if not _ONE_TABLE.match(str(vals.get("--tables") or "").strip()):
         raise ActionError("--tables: one table as schema.table (several at once: command line)")
     names = [x.strip() for x in str(vals.get("--layers") or "bronze").split(",") if x.strip()]
@@ -2013,7 +2013,7 @@ def check_reset(vals):
         raise ActionError(f"--layers: {', '.join(LAYERS[:-1])}")
     final = [n for n in names if n not in LAYERS[:-1]]
     if final:
-        raise ActionError(f"{', '.join(final)} can only be reset from the command line (python3 sweep.py layers reset-table ... --allow-app)")
+        raise ActionError(f"{', '.join(final)} can only be reset from the command line (python3 sweep.py layers reset-table ... --allow-diamond)")
 
 
 _DATA_JOB = re.compile(r"load|promote|chain|run.?all|models|reset|copy|purge", re.I)
@@ -2025,9 +2025,9 @@ def busy_jobs():
 
 
 def build(kind, p):
-    """Returns (argv_after_sweep_py, touches_app, mutating, label). Raises ActionError."""
+    """Returns (argv_after_sweep_py, writes the live layer, mutating, label). Raises ActionError."""
     p = p or {}
-    a, app, mut = [], False, True
+    a, live, mut = [], False, True
     if kind == "command":
         track, step = p.get("track"), p.get("step")
         if f"{track} {step}" not in FLAG_SPEC["fields"]:
@@ -2041,7 +2041,7 @@ def build(kind, p):
         a = build_flags(key, vals, _head(track, step))
         if key == "layers reset-table":
             check_reset(vals)
-        # the typed confirmation is only for promoting data into app (promote / chain), not for pipeline steps or layer commands
+        # the typed confirmation is only for promoting data into diamond (promote / chain), not for pipeline steps or layer commands
         mut = not vals.get("--dry-run")
         label = f"{track} {step} --layer {vals.get('--layer', '-')}"
     elif kind == "run_all":
@@ -2068,7 +2068,7 @@ def build(kind, p):
         if (frm != "gold") if extra else (frm, to) not in zip(LAYERS, LAYERS[1:]):
             raise ActionError("promote moves ONE hop: to must be the layer after from (extra layers are filled from gold)")
         a = ["promote", "--from", frm, "--to", to]
-        app = extra or to == "app"
+        live = extra or to == "diamond"
         for k, f, t in (("tables", "--tables", "list"), ("schemas", "--schemas", "list"), ("workers", "--workers", "workers"),
                         ("dry_run", "--dry-run", "flag"), ("full", "--full", "flag"), ("allow_ddl", "--allow-ddl", "flag"),
                         ("staging", "--staging", "choice")):
@@ -2086,10 +2086,10 @@ def build(kind, p):
         mut, label = not p.get("dry_run"), f"purge deltas {layer or 'all layers'}"
     elif kind == "chain":
         until = p.get("until", "gold")
-        if until not in ("bronze", "silver", "models", "gold", "app"):
-            raise ActionError("until: bronze|silver|models|gold|app")
+        if until not in ("bronze", "silver", "models", "gold", "diamond"):
+            raise ActionError("until: bronze|silver|models|gold|diamond")
         a = ["chain", "--until", until]
-        app = until == "app"
+        live = until == "diamond"
         for k, f, t in (("skip_models", "--skip-models", "flag"), ("skip_load", "--skip-load", "flag"), ("dry_run", "--dry-run", "flag"),
                         ("workers", "--workers", "workers"), ("tables", "--tables", "list"), ("schemas", "--schemas", "list"),
                         ("models", "--models", "list"), ("allow_ddl", "--allow-ddl", "flag"), ("staging", "--staging", "choice")):
@@ -2144,7 +2144,7 @@ def build(kind, p):
         label = f"copy {frm}->{to}"
     else:
         raise ActionError("unknown action")
-    return a, app, mut, label
+    return a, live, mut, label
 
 
 def _copy_pair(p):
@@ -2672,7 +2672,7 @@ def files_list(q):
 
 _DEMO_FILES = [("report", "oracle", "", "validate_silver_20261215.xlsx", 48211, "sheet"), ("report", "vsam", "", "type_gate_vsam.csv", 91823, "text"),
                ("pre", "oracle", "silver", "bss01104_ddl.sql", 182733, "text"), ("pre", "oracle", "silver", "bcs_ddl.sql", 77020, "text"), ("pre", "vsam", "silver", "fintec_ddl.sql", 51200, "text"),
-               ("pre", "oracle", "app", "bss01105_ddl.sql", 160110, "text"), ("post", "oracle", "silver", "bss01104_post_load.sql", 90412, "text"),
+               ("pre", "oracle", "diamond", "bss01105_ddl.sql", 160110, "text"), ("post", "oracle", "silver", "bss01104_post_load.sql", 90412, "text"),
                ("post", "oracle", "silver", "bcs_post_load.sql", 33001, "text"), ("fe", "oracle", "", "FE1_create_program_bank_capacity.sql", 2210, "text"),
                ("in-oracle", "oracle", "", "oracle_master_ddl.sql", 48211000, "text"), ("in-vsam", "vsam", "", "vsam_master_mapping.xlsx", 88120, "sheet"),
                ("in-vsam", "vsam", "", "copybooks/ACCTMAST.txt", 4210, "text"), ("model", "", "", "DM01_cusip.py", 31200, "text"), ("model", "", "", "DM02_bank.py", 28800, "text"),
@@ -2790,7 +2790,7 @@ def _x_demo_files(d):
              "fe_ddl/FE1_create_program_bank_capacity.sql", "fe_ddl/FE2_add_cusip_status.sql", "fe_ddl/FE3_widen_account_name.sql", "data_models/DM01_cusip.py", "data_models/DM02_bank.py", "data_models/DM03_program.py",
              "data_models/config/dm10_brokerglpair/pairs.csv", "data_models/analysis/dm01_cusip.md", "data_models/lineage/dm01_cusip.json"]
     names += [f"track_vsam/inputs/copybooks/{n}.cpy" for n in ("ACCTMAST", "BANKMAST", "CUSTXREF", "TRANHIST")]
-    names += [f"track_oracle/outputs/pre_load/{ly}/{s}_ddl.sql" for ly in ("silver", "app") for s in ("bcs", "bss01104", "bss01105")] + ["track_oracle/outputs/post_load/silver/bcs_post_load.sql"]
+    names += [f"track_oracle/outputs/pre_load/{ly}/{s}_ddl.sql" for ly in ("silver", "diamond") for s in ("bcs", "bss01104", "bss01105")] + ["track_oracle/outputs/post_load/silver/bcs_post_load.sql"]
     names += [f"track_vsam/outputs/gen_ddl/silver/{s}_ddl.sql" for s in ("fintec", "bcs")]
     for i, n in enumerate(names):
         p = d / n
@@ -3854,7 +3854,7 @@ DATASETS = {
                         _c("rows_updated", "Updated", "int"), _c("rows_total", "Total", "int"), _c("full_copy", "Full copy", "bool"), _c("purged", "Purged", "bool"),
                         _c("status", "Status", "status"), _c("run_id", "Run", "mono"), _c("applied_at", "Applied", "ts")],
                "search": ["schema", "table", "run_id", "source_uris", "message"],
-               "filters": {"schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS), "origin_layer": ("eq", ["bronze", "silver", "gold", "app"]),
+               "filters": {"schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS), "origin_layer": ("eq", ["bronze", "silver", "gold", "diamond"]),
                            "full_copy": ("eq", ["true", "false"]), "purged": ("eq", ["true", "false"])}},
     "runs": {"title": "Pipeline runs", "date": "started_at", "order": '"id" DESC',
              "sql": "(SELECT id, track, run_id, step_name, status, total_files, total_rows, total_bytes, duration_sec, left(message,300) AS message, started_at, completed_at FROM sweep_ctl.load_audit) x",
@@ -3875,7 +3875,7 @@ DATASETS = {
                     "cols": [_c("id", "#", "int"), _c("source_layer", "From"), _c("target_layer", "To"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("seq", "Seq", "int"),
                              _c("mode", "Mode"), _c("inserted", "Inserted", "int"), _c("updated", "Updated", "int"), _c("status", "Status", "status"), _c("started_at", "Started", "ts"), _c("message", "Message", "long")],
                     "search": ["schema", "table", "run_id", "message"],
-                    "filters": {"target_layer": ("eq", ["silver", "gold", "app"]), "schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS)}},
+                    "filters": {"target_layer": ("eq", ["silver", "gold", "diamond"]), "schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS)}},
     "ddl_history": {"title": "DDL history", "date": "action_time", "order": '"id" DESC',
                     "sql": "(SELECT id, username, client_ip::text AS client_ip, action_time, command_tag, object_type, object_identity, left(query_text,400) AS query_text FROM sweep_ctl.ddl_history) x",
                     "cols": [_c("id", "#", "int"), _c("action_time", "When", "ts"), _c("username", "User"), _c("client_ip", "Client"), _c("command_tag", "Command"), _c("object_type", "Type"),
@@ -4463,11 +4463,11 @@ def run_layers_check():
 
 def demo_layers_check():
     txt, up = "", None
-    for name, db in (("bronze", "demo_bronze"), ("silver", "demo_silver"), ("gold", "demo_gold"), ("app", "demo_app")):
-        migrated = "FAIL" if name == "app" else "OK  "
+    for name, db in (("bronze", "demo_bronze"), ("silver", "demo_silver"), ("gold", "demo_gold"), ("diamond", "demo_diamond")):
+        migrated = "FAIL" if name == "diamond" else "OK  "
         txt += (f"== {name} ({db}) ==\n  [OK  ] database reachable: {db}\n  [OK  ] PostgreSQL >= 16: server version 16\n"
                 "  [OK  ] session_replication_role: can be set (triggers are switched off per transaction)\n"
-                f"  [{migrated}] sweep_ctl migrated: schema version {11 if name == 'app' else 12} (current 12); run: python3 sweep.py migrate --layer {name}\n"
+                f"  [{migrated}] sweep_ctl migrated: schema version {11 if name == 'diamond' else 12} (current 12); run: python3 sweep.py migrate --layer {name}\n"
                 f"  [OK  ] manifest: 412 enabled table(s) in {name}.csv\n")
         if up:
             txt += f"  [{'WARN' if name == 'silver' else 'OK  '}] schema drift vs {up}: " + ("1 table(s) lack source columns (bcs.bank: region_cd); 0 table(s) missing\n" if name == "silver" else "none\n")
@@ -4475,12 +4475,12 @@ def demo_layers_check():
         up = name
     for n, _, db, src in _demo_extra():
         txt += (f"== {n} ({db}) ==\n  [OK  ] database reachable: {db}\n  [OK  ] sweep_ctl migrated: schema version 12 (current 12)\n  [OK  ] schema drift vs gold: none\n" if src else
-                f"== {n} ({db}) ==\n  [WARN] not filled yet: run python3 sweep.py layers copy --from app --to {n}\n")
+                f"== {n} ({db}) ==\n  [WARN] not filled yet: run python3 sweep.py layers copy --from diamond --to {n}\n")
     return parse_layers_check(txt + "1 check(s) FAILED.\n")
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.39
+    txt = """[+] Framework Version ------- SWEEP v8.40
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -4496,14 +4496,14 @@ def demo_check():
 [+] pg_dump check ---------- SUCCESS (/usr/bin/pg_dump, version 16)
 [+] Region ----------------- us-east-2
 [+] Oracle S3 Bucket ------- SUCCESS (s3://demo-bucket/oracle/)
-[+] VSAM S3 Bucket --------- NOT CONFIGURED (VSAM_S3_BUCKET not set in app/sweep_settings.env)
+[+] VSAM S3 Bucket --------- NOT CONFIGURED (VSAM_S3_BUCKET not set in settings/sweep_settings.env)
 [+] Boto3 SDK Check -------- SUCCESS
 [+] AWS CLI Check ---------- WARNING (aws not found)
-[+] Settings file ---------- /opt/sweep/app/sweep_settings.env
+[+] Settings file ---------- /opt/sweep/settings/sweep_settings.env
 [+] PGDATABASE_1 (bronze) -- SUCCESS (demo_bronze)
 [+] PGDATABASE_2 (silver) -- SUCCESS (demo_silver)
 [+] PGDATABASE_3 (gold) ---- SUCCESS (demo_gold)
-[+] PGDATABASE_4 (app) ----- SUCCESS (demo_app)
+[+] PGDATABASE_4 (diamond) ----- SUCCESS (demo_diamond)
   Workers & tools
 [+] ORACLE_WORKERS --------- 4  (settings file)
 [+] PSQL ------------------- psql  (default)
@@ -4529,7 +4529,7 @@ _ENV_CORE = [("", "PGHOST", "localhost", "Aurora / PostgreSQL host name"), ("", 
              ("", "PGUSER", "postgres", "Database user"), ("", "PGPASSWORD", "", "Database password (never shown; leave empty to keep it)"),
              ("", "PGSSLMODE", "prefer", "SSL mode of the connection"),
              ("", "PGDATABASE_1", "", "Database of bronze: the raw copy of the source files"), ("", "PGDATABASE_2", "", "Database of silver: FE changes and data models"),
-             ("", "PGDATABASE_3", "", "Database of gold: the gate before app"), ("", "PGDATABASE_4", "", "Database of app: the live database of the application"),
+             ("", "PGDATABASE_3", "", "Database of gold: the gate before diamond"), ("", "PGDATABASE_4", "", "Database of diamond: the live database of the application"),
              ("", "AWS_DEFAULT_REGION", "", "AWS region used by the AWS CLI"), ("", "AWS_REGION", "", "AWS region used by boto3"),
              ("", "ORACLE_S3_BUCKET", "", "S3 location of the Oracle files, e.g. s3://bucket/oracle/"), ("", "VSAM_S3_BUCKET", "", "S3 location of the VSAM files, e.g. s3://bucket/vsam/")]
 _ENV_NOFILL = {r[1] for r in _ENV_CORE}          # connection, databases, region and buckets: never written with a guessed value
@@ -4553,7 +4553,7 @@ def env_catalog(lines=()):
             if name not in known:
                 if name not in owner:            # LAYER_<n> belongs to Settings > Databases
                     continue
-                known[name] = ("", name, "", f"Database of {owner[name]}: extra layer, a copy of gold or app (see Databases)")
+                known[name] = ("", name, "", f"Database of {owner[name]}: extra layer, a copy of gold or diamond (see Databases)")
             _, _, default, desc = known[name]
             kind = ("secret" if "PASSWORD" in name else "switch" if name in ENV_SWITCHES else "choice" if name in ENV_CHOICES else
                     "int" if re.fullmatch(r"\d+", default) else "float" if re.fullmatch(r"\d+\.\d+", default) else "text")
@@ -4565,7 +4565,7 @@ def env_catalog(lines=()):
 
 def _env_read():
     """(lines, mtime token, exists). A file that does not exist yet starts from its .sample."""
-    sample = ROOT / "app" / (SETTINGS_NAME + ".sample")
+    sample = ROOT / "settings" / (SETTINGS_NAME + ".sample")
     if STATE["demo"]:
         if "demo_env" not in STATE:
             lines = sample.read_text(encoding="utf-8").splitlines() if sample.exists() else []
@@ -4642,7 +4642,7 @@ def env_view():
         if c["kind"] != "secret" and not STATE["demo"] and in_file and not n.startswith("PG") and os.environ.get(n) not in (None, e["value"]):
             v["in_force"] = os.environ.get(n)
         vars_.append(v)
-    return {"file": "app/" + SETTINGS_NAME if STATE["demo"] else settings_label(), "exists": exists, "mtime": mtime, "vars": vars_, "demo": STATE["demo"], "sections": [s for s, _ in ENV_SECTIONS],
+    return {"file": "settings/" + SETTINGS_NAME if STATE["demo"] else settings_label(), "exists": exists, "mtime": mtime, "vars": vars_, "demo": STATE["demo"], "sections": [s for s, _ in ENV_SECTIONS],
             "others": [n for n in cur if n not in cat and n not in ENV_DROPPED and not ENV_LAYER_VAR.match(n)], "dropped": [n for n in cur if n in ENV_DROPPED], "commented": len(_env_commented(lines)),
             "missing": [v["name"] for v in vars_ if v["state"] == "missing" and v["name"] in fill], "tidy": _env_tidy(lines, fill),
             "backups": 0 if STATE["demo"] else len(list(settings_file().parent.glob(SETTINGS_NAME + ".bak.*")))}
@@ -4869,7 +4869,7 @@ def demo_databases():
     for n, i, db, src in _demo_extra():
         rows.append({"number": i, "name": n, "database": db, "extra": True, "state": "ready" if src else "empty",
                      **({"copied_from": src, "copied_at": "2026-12-15 08:05:00", "copied_tables": 4975, "copied_rows": 2_710_000_000, "last_promote": {"status": "OK", "at": "2026-12-14 23:40:00"}} if src else {})})
-    return {"file": "app/" + SETTINGS_NAME, "rows": rows, "problems": []}
+    return {"file": "settings/" + SETTINGS_NAME, "rows": rows, "problems": []}
 
 
 def demo_copy_check(frm, to):
@@ -5045,11 +5045,11 @@ def demo_overview_tables(p=None):
     for s, t in _demo_tables() + [x for x in model_tabs if x not in seen_t] + [("bcs", f"ref_{i}") for i in range(30)]:
         n = rnd.randint(1_000, 900_000_000)
         row = {"schema": s, "table": t, "kind": "p" if t in ("event", "ledger_entry") else "r"}
-        for i, ly in enumerate(("bronze", "silver", "gold", "app")):
+        for i, ly in enumerate(("bronze", "silver", "gold", "diamond")):
             if i == 3 and t in ("customer_xref", "program"):
-                continue                                            # missing in app on purpose
+                continue                                            # missing in diamond on purpose
             row[ly] = {"rows": None if (t == "cusip" and i == 1) else int(n * (1 - 0.001 * i)), "size": n * 90}
-        row.update({n: row["app"] for n, _, _, src in _demo_extra() if src and "app" in row})
+        row.update({n: row["diamond"] for n, _, _, src in _demo_extra() if src and "diamond" in row})
         tabs.append(row)
     return {"layers": list(layer_names()), "tables": tabs, "errors": {n: NOT_FILLED for n, _, _, src in _demo_extra() if not src}, "note": "Demo data. Row counts are estimates; use Exact count for one table."}
 
@@ -5065,7 +5065,7 @@ def demo_delta_gaps(p):
 def demo_delta_layers(p):
     return {**{n: {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 23:00:00"} if src else {"error": NOT_FILLED} for n, _, _, src in _demo_extra()},
             "bronze": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 06:30:00"}, "silver": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 07:00:00"},
-            "gold": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 22:00:00"}, "app": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 23:00:00"}}
+            "gold": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 22:00:00"}, "diamond": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 23:00:00"}}
 
 
 def demo_datasets_meta():
@@ -5074,7 +5074,7 @@ def demo_datasets_meta():
 
 def demo_layers():
     L = [("bronze", "demo_bronze", True, None, 5120, 2_840_000_000, "OK", "07:12"), ("silver", "demo_silver", True, "bronze", 4980, 2_790_000_000, "RUNNING", "07:24"),
-         ("gold", "demo_gold", False, "silver", 4975, 2_710_000_000, "OK", "Dec 14"), ("app", "demo_app", False, "gold", 4975, 2_710_000_000, "OK", "Dec 14")]
+         ("gold", "demo_gold", False, "silver", 4975, 2_710_000_000, "OK", "Dec 14"), ("diamond", "demo_diamond", False, "gold", 4975, 2_710_000_000, "OK", "Dec 14")]
     return [{"name": n, "database": d, "allow_ddl": a, "upstream": u, "tables": t, "schemas": 38, "rows": r, "last_promote": {"run_id": "412", "status": s, "at": at}, "extra": False} for n, d, a, u, t, r, s, at in L] + [
         {"name": n, "database": d, "allow_ddl": False, "upstream": "gold", "extra": True, **({"tables": 4975, "schemas": 38, "rows": 2_710_000_000, "last_promote": {"run_id": "412", "status": "OK", "at": "Dec 14"}}
                                                                                                 if src else {"error": NOT_FILLED})} for n, _, d, src in _demo_extra()]
@@ -5084,20 +5084,20 @@ _DEMO_OBJ = {}
 
 
 def _demo_objects():
-    """The objects of the main layers; an extra layer holds what app holds."""
+    """The objects of the main layers; an extra layer holds what diamond holds."""
     d, extra = _demo_main_objects(), _demo_extra()
     if not extra:
         return d
     same, wait = [n for n, _, _, src in extra if src], [n for n, _, _, src in extra if not src]
-    return {"layers": d["layers"] + [n for n, *_ in extra], "rows": [{**r, **{n: r["app"] for n in same}, **{n: "?" for n in wait}} for r in d["rows"]],
-            "counts": {**d["counts"], **{(t, n): v for (t, ly), v in d["counts"].items() if ly == "app" for n in same}}, "per": {**d["per"], **{n: d["per"]["app"] for n in same}},
+    return {"layers": d["layers"] + [n for n, *_ in extra], "rows": [{**r, **{n: r["diamond"] for n in same}, **{n: "?" for n in wait}} for r in d["rows"]],
+            "counts": {**d["counts"], **{(t, n): v for (t, ly), v in d["counts"].items() if ly == "diamond" for n in same}}, "per": {**d["per"], **{n: d["per"]["diamond"] for n in same}},
             "errors": {n: NOT_FILLED for n in wait}}
 
 
 def _demo_main_objects():
     if _DEMO_OBJ:
         return _DEMO_OBJ
-    rnd, layers = random.Random(9), ("bronze", "silver", "gold", "app")
+    rnd, layers = random.Random(9), ("bronze", "silver", "gold", "diamond")
     schemas = ["bcs", "bss00098", "bss01001"] + [f"bss01{i}" for i in range(104, 139)]
     names = ["bank", "program", "account", "customer", "ledger", "ledger_entry", "event", "broker", "cusip", "txn", "program_bank_rate", "customer_xref"]
     out, tracks = {ly: [] for ly in layers}, {}
@@ -5169,7 +5169,7 @@ def demo_object_sql(p):
 
 
 def demo_scripts():
-    return {"fe": {"total": 17, "applied": {"silver": 15, "gold": 13, "app": 12, **{n: 12 if src else None for n, _, _, src in _demo_extra()}}}, "models": {"total": 11, "ok": 9, "failed": 1, "never": 1, "unknown": False}}
+    return {"fe": {"total": 17, "applied": {"silver": 15, "gold": 13, "diamond": 12, **{n: 12 if src else None for n, _, _, src in _demo_extra()}}}, "models": {"total": 11, "ok": 9, "failed": 1, "never": 1, "unknown": False}}
 
 
 def demo_overview():
@@ -5219,15 +5219,15 @@ def demo_monitor():
 def demo_promote_matrix():
     seqs = ["412", "411", "410", "409", "408", "407"]
     ok = lambda: {"status": "ok", "at": "2026-12-14 22:03", "tables": 812, "error": None}  # noqa: E731
-    cells = {"silver": {s: ok() for s in seqs[1:]}, "gold": {s: ok() for s in seqs[2:] if s != "409"}, "app": {s: ok() for s in seqs[2:] if s != "409"}}
+    cells = {"silver": {s: ok() for s in seqs[1:]}, "gold": {s: ok() for s in seqs[2:] if s != "409"}, "diamond": {s: ok() for s in seqs[2:] if s != "409"}}
     cells["silver"]["412"] = {"status": "running", "at": "07:24", "tables": 500, "error": None}
     cells["gold"]["409"] = {"status": "failed", "at": "2026-12-14 09:40", "tables": 3, "error": "statement_timeout 30min on bss01001.account_hist"}
-    cells.update({n: dict(cells["app"]) if src else {"error": NOT_FILLED} for n, _, _, src in _demo_extra()})
+    cells.update({n: dict(cells["diamond"]) if src else {"error": NOT_FILLED} for n, _, _, src in _demo_extra()})
     return {"layers": list(layer_names()[1:]), "seqs": seqs, "cells": cells}
 
 
 def demo_purge_overview(refresh=False):
-    rows = (("bronze", ["silver", "gold", "app"], 38, 96, 74, 44), ("silver", ["gold", "app"], 35, 91, 53, 44), ("gold", ["app"], 31, 87, 12, 44))
+    rows = (("bronze", ["silver", "gold", "diamond"], 38, 96, 74, 44), ("silver", ["gold", "diamond"], 35, 91, 53, 44), ("gold", ["diamond"], 31, 87, 12, 44))
     return {"days": 14, "behind": [], "unchecked": [], "layers": [{"name": n, "later": later, "tables": t, "saved": a + b + c, "ready": a, "needed": b, "new": c} for n, later, t, a, b, c in rows]}
 
 
@@ -5247,7 +5247,7 @@ def demo_fe():
     names = ["FE1_create_program_bank_capacity.sql", "FE2_create_program_bank_rate.sql", "FE5_create_ledger_config_all_schemas.sql", "FE12_drop_legacy_code_from_product.sql",
              "FE14_alter_customer_all_schemas.sql", "FE15_alter_account_all_schemas.sql", "FE16_alter_brokeraccountdetail_partitioned.sql", "FE17_alter_schema_exclusive_tables.sql"]
     st = [("APPLIED",) * 3] * 4 + [("APPLIED", "APPLIED", "PENDING"), ("APPLIED", "PENDING", "PENDING"), ("FAILED", "PENDING", "PENDING"), ("PENDING",) * 3]
-    return {"layers": list(layer_names()[1:]), "files": [{"file": n, "silver": s[0], "gold": s[1], "app": s[2], **{x: s[2] if src else "error" for x, _, _, src in _demo_extra()}} for n, s in zip(names, st)]}
+    return {"layers": list(layer_names()[1:]), "files": [{"file": n, "silver": s[0], "gold": s[1], "diamond": s[2], **{x: s[2] if src else "error" for x, _, _, src in _demo_extra()}} for n, s in zip(names, st)]}
 
 
 def demo_fe_sql(name):
@@ -5266,9 +5266,9 @@ def demo_settings():
     base = STATE.get("demo_layers") or [
         {"name": n, "database": d, "allow_ddl": a, "lock_timeout": lt, "statement_timeout": st, "objects": o, "upstream": u} for n, d, a, lt, st, o, u in
         [("bronze", "demo_bronze", True, "30s", "0", "apply", None), ("silver", "demo_silver", True, "30s", "0", "apply", "bronze"),
-         ("gold", "demo_gold", False, "5s", "30min", "apply", "silver"), ("app", "demo_app", False, "5s", "30min", "report", "gold")]]
-    app = next(ly for ly in base if ly["name"] == "app")
-    base = [ly for ly in base if not ly.get("extra")] + [{**app, "name": n, "database": d, "upstream": "gold", **{k: v for k, v in next((x for x in base if x["name"] == n), {}).items() if k not in ("name", "database", "upstream")},
+         ("gold", "demo_gold", False, "5s", "30min", "apply", "silver"), ("diamond", "demo_diamond", False, "5s", "30min", "report", "gold")]]
+    main = next(ly for ly in base if ly["name"] == "diamond")
+    base = [ly for ly in base if not ly.get("extra")] + [{**main, "name": n, "database": d, "upstream": "gold", **{k: v for k, v in next((x for x in base if x["name"] == n), {}).items() if k not in ("name", "database", "upstream")},
                                                           "extra": True} for n, _, d, _ in _demo_extra()]
     return {"layers": [dict(ly) for ly in base], "file": "sweep_layers.json", "mtime": str(STATE.get("demo_layers_mtime", 1))}
 
@@ -5282,7 +5282,7 @@ def demo_reports():
 # =====================================================================================================================
 STATE = {"demo": False, "auth": True, "port": 8000, "tls": False, "cert": None}
 MAX_BODY = 64 * 1024
-UI_DIR = ROOT / "app"                     # certificate, key, users and logs of the UI, and the settings file; not in git
+UI_DIR = ROOT / "settings"                     # certificate, key, users and logs of the UI, and the settings file; not in git
 CERT_FILE, KEY_FILE = UI_DIR / "sweep_certificate.pem", UI_DIR / "sweep_key.pem"
 AUDIT = UI_DIR / "logs" / "ui_audit.jsonl"
 
@@ -5419,11 +5419,11 @@ def api_post(path, body, who):
             raise HttpError(400, str(e))
     if path == "/api/action":
         try:
-            after, app, mutating, label = build(body.get("kind"), body.get("params"))
+            after, live, mutating, label = build(body.get("kind"), body.get("params"))
         except ActionError as e:
             raise HttpError(400, str(e))
-        if app and mutating and body.get("confirm") != CONFIRM_PHRASE:
-            raise HttpError(412, f"type {CONFIRM_PHRASE!r} to confirm promoting data into {after[after.index('--to') + 1] if '--to' in after else 'app'}")
+        if live and mutating and body.get("confirm") != CONFIRM_PHRASE:
+            raise HttpError(412, f"type {CONFIRM_PHRASE!r} to confirm promoting data into {after[after.index('--to') + 1] if '--to' in after else 'diamond'}")
         if after[:2] == ["layers", "reset-table"] and mutating:
             table = after[after.index("--tables") + 1]
             if str(body.get("confirm") or "").strip().lower() != table.lower():
@@ -5442,7 +5442,7 @@ def api_post(path, body, who):
             _layers_changed()
             if STATE["demo"]:
                 STATE.setdefault("demo_copied", {})[to] = after[after.index("--from") + 1]
-        audit(who, "run", action=label, argv=after, app=app, dry=not mutating)
+        audit(who, "run", action=label, argv=after, app=live, dry=not mutating)
         shown = " ".join(["python3", "sweep.py"] + after)
         if STATE["demo"]:
             return {"started": True, "demo": True, "job": "demo_" + str(int(time.time())), "command": shown}
@@ -5465,7 +5465,7 @@ def api_post(path, body, who):
 
 
 # =====================================================================================================================
-# Users, login and groups. app/ui_users.json (mode 600, ignored by git, not in the package) holds salted password hashes; sessions live in memory,
+# Users, login and groups. settings/ui_users.json (mode 600, ignored by git, not in the package) holds salted password hashes; sessions live in memory,
 # so a restart logs everybody out. The file is read again whenever it changes, so --add-admin works while the UI runs.
 # =====================================================================================================================
 USERS_FILE = UI_DIR / "ui_users.json"
@@ -5572,7 +5572,7 @@ def https_info():
 def demo_https_info():
     now = time.time()
     return {"on": True, "port": STATE["port"], "warn": CERT_WARN_DAYS, "red": CERT_RED_DAYS, "days": 312, "until": now + 312.4 * 86400, "since": now - 52.6 * 86400, "subject": "sweep.example.com",
-            "issuer": "Example Company CA", "names": ["sweep.example.com", "10.0.0.15"], "self_signed": False, "cert": "/opt/sweep/app/sweep_certificate.pem", "key": "/opt/sweep/app/sweep_key.pem", "changed": False,
+            "issuer": "Example Company CA", "names": ["sweep.example.com", "10.0.0.15"], "self_signed": False, "cert": "/opt/sweep/settings/sweep_certificate.pem", "key": "/opt/sweep/settings/sweep_key.pem", "changed": False,
             "problem": "", "new_until": None, "mode": "600", "key_private": True, "match": "yes"}
 
 
@@ -5817,7 +5817,7 @@ def session_user(token, active):
 
 # ---------------------------------------------------------------- what Viewers may read: this list and nothing else (a new route stays closed until it is added here)
 NA = "not available right now"
-_VIEWER_REPORT = re.compile(r"^(?:.*_)?(?:(?:oracle|vsam)_08_validate_report|layers_reconcile_[a-z_]+|validate_(?:bronze|silver|gold|app))_[0-9_]+\.xlsx$", re.I)
+_VIEWER_REPORT = re.compile(r"^(?:.*_)?(?:(?:oracle|vsam)_08_validate_report|layers_reconcile_[a-z_]+|validate_(?:bronze|silver|gold|app|diamond))_[0-9_]+\.xlsx$", re.I)
 _pick = lambda d, *keys: {k: d.get(k) for k in keys if k in d}      # noqa: E731
 
 
@@ -6272,8 +6272,8 @@ def make_server(host="0.0.0.0", port=8000, demo=False, auth=None, cert=None, key
     return srv
 
 
-MAKE_CERT = ('mkdir -p app && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:$(hostname -I | cut -d\' \' -f1)" '
-             "-keyout app/sweep_key.pem -out app/sweep_certificate.pem && chmod 600 app/sweep_key.pem")
+MAKE_CERT = ('mkdir -p settings && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:$(hostname -I | cut -d\' \' -f1)" '
+             "-keyout settings/sweep_key.pem -out settings/sweep_certificate.pem && chmod 600 settings/sweep_key.pem")
 
 
 def _rel(p):
@@ -6303,8 +6303,8 @@ def _cert_error(problem):
             f"or copy your own files to {_rel(CERT_FILE)} and {_rel(KEY_FILE)},\nor start without https: python3 sweep_ui.py --http\nThe UI was not started.")
 
 
-# ---- 8.33 and 8.34 kept these files in ui/; up to 8.32 the users were in env/ and the UI logs in logs/. Moved once, nothing in app/ is overwritten
-OLD_UI = ROOT / "ui"
+# ---- 8.35 to 8.39 used app/ (moved by engine/core/sweep_upgrade.py); 8.33 and 8.34 kept these files in ui/; up to 8.32 the users were in env/ and the UI logs in logs/. Moved once, nothing in settings/ is overwritten
+OLD_UI, OLD_APP = ROOT / "ui", ROOT / "app"
 OLD_USERS, OLD_LOGS = ROOT / "env" / "ui_users.json", ROOT / "logs"
 
 
@@ -6367,7 +6367,7 @@ def _move_logs(old_dir):
 
 def move_old_files():
     """Raises OSError / ValueError when the old users cannot be taken over (then the UI must not start: nobody could log in)."""
-    for d in (OLD_UI / "logs", OLD_LOGS):
+    for d in (OLD_APP / "logs", OLD_UI / "logs", OLD_LOGS):
         pid = _ui_pid(d / "sweep_ui.pid")
         if pid:
             raise ValueError(f"the UI of the previous version is still running (pid {pid}); stop it first: python3 sweep_ui.py --stop")
@@ -6380,10 +6380,11 @@ def move_old_files():
             shutil.move(str(OLD_UI / new.name), str(new))
         print(f"Moved the certificate and its key to {_rel(UI_DIR)}/")
     try:
-        for d in (OLD_UI / "logs", OLD_LOGS):
+        for d in (OLD_APP / "logs", OLD_UI / "logs", OLD_LOGS):
             _move_logs(d)
-        if OLD_UI.is_dir() and not any(OLD_UI.iterdir()):
-            OLD_UI.rmdir()
+        for d in (OLD_APP, OLD_UI):
+            if d.is_dir() and not any(d.iterdir()):
+                d.rmdir()
     except OSError as e:
         print(f"note: the old UI logs could not be moved to {_rel(UI_DIR / 'logs')}: {e}")
 
@@ -6430,6 +6431,8 @@ def _ready(a):
     """Before a start: take over the files of older versions and check the certificate. Prints why the UI cannot start."""
     if a.demo:
         return True
+    for text in UPGRADE_LEFT:
+        print(f"WARNING: {text}", file=sys.stderr)
     try:
         move_old_files()
     except (OSError, ValueError) as e:
@@ -6451,7 +6454,7 @@ def background(a):
     """--bg / --stop / --status."""
     pid_file, out = _pid_files()
     pid = _ui_pid(pid_file)
-    for d in (OLD_UI / "logs", OLD_LOGS):                         # started by an older version and still running
+    for d in (OLD_APP / "logs", OLD_UI / "logs", OLD_LOGS):                         # started by an older version and still running
         if not pid and _ui_pid(d / "sweep_ui.pid"):
             pid_file, out = d / "sweep_ui.pid", d / "sweep_ui.out"
             pid = _ui_pid(pid_file)
@@ -6495,7 +6498,7 @@ def main(argv_=None):
     ap.add_argument("--stop", action="store_true", help="stop the background UI")
     ap.add_argument("--status", action="store_true", help="is the background UI running?")
     ap.add_argument("--add-admin", metavar="NAME", help="create an admin (or give an existing user a new password and the Admin role); asks for the password")
-    ap.add_argument("--http", action="store_true", help="run without https (default: https with app/sweep_certificate.pem and app/sweep_key.pem)")
+    ap.add_argument("--http", action="store_true", help="run without https (default: https with settings/sweep_certificate.pem and settings/sweep_key.pem)")
     a = ap.parse_args(argv_)
     a.http = a.http or a.demo              # sample data and no login: no certificate needed
     os.chdir(ROOT)

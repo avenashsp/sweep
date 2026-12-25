@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.40] - 2026-12-25
+
+The layers are now **bronze - silver - gold - diamond**, and the folder `app/` is `settings/`.
+
+### Changed
+- **Layer `app` is called `diamond`** in the commands, `sweep_layers.json`, the web UI, messages and docs. `PGDATABASE_4`, the database names, the rules and the data stay as they are. Extra layers work as before, with your own names.
+- **Migration 10** (`python3 sweep.py migrate --all-layers`) changes the layer name stored in the databases, also in filled extra layers. It changes no data. Until it has run, the other commands stop and say so.
+- **Folder `app/` is `settings/`.** The first command after the update moves the settings file, its backups, the certificate, key, users and logs. The table lists `layers/app_*.csv` and the generated `app` output folders become `diamond`. Nothing is overwritten: if the new name exists too, both stay and `check` names them. A path set with `SWEEP_SETTINGS_FILE` is kept.
+- Old names: FE files that name `app` or `gold_backup` keep working, `--layer app` stops with a hint, `--allow-app` still works as `--allow-diamond`. `app` cannot be the name of an extra layer.
+
+### After the update
+1. Let running loads finish and stop the web UI (`python3 sweep_ui.py --stop`), then get the new code. If you changed layer rules in the UI, `git pull` stops at `sweep_layers.json`: write your values down, run `git checkout sweep_layers.json`, pull, and set them again.
+2. `python3 sweep.py check` moves the files and shows what it found.
+3. `python3 sweep.py migrate --all-layers`, then start the web UI.
+4. Change your own scripts that use `app/sweep_settings.env` or `--layer app`.
+
+---
+
 ## [8.39] - 2026-12-25
 
 Fixes and checks taken over from fdicsweep 5.94 - 5.96, fitted to the layers.
