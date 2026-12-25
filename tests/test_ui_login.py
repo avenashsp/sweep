@@ -385,3 +385,36 @@ def test_the_cert_flags_are_gone():
     with pytest.raises(SystemExit) as e:
         ui.main(["--cert", "x.pem"])
     assert e.value.code == 2
+
+
+def test_background_ui_on_windows(home, monkeypatch, capsys):
+    """--status / --stop / --bg on Windows, with the answers of powershell and taskkill simulated."""
+    calls, answer = [], {"powershell": "", "taskkill": 0}
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, answer["taskkill"] if cmd[0] == "taskkill" else 0, answer["powershell"] if cmd[0] == "powershell" else "", "ERROR: Access is denied.")
+    monkeypatch.setattr(ui, "WINDOWS", True)
+    monkeypatch.setattr(ui, "PY", "python")
+    monkeypatch.setattr(ui.subprocess, "run", run)
+    monkeypatch.setattr(ui.os, "kill", lambda *a: pytest.fail("os.kill is not for Windows"))
+    monkeypatch.setattr(ui.time, "sleep", lambda s: None)
+    a = lambda **kw: type("A", (), {"demo": True, "http": True, "host": "127.0.0.1", "port": 8000, "bg": False, "stop": False, "status": False, **kw})()  # noqa: E731
+    pid = home / "settings/logs/sweep_ui.pid"
+    assert ui.background(a(status=True)) == 1 and calls == []                                # no file: nothing to ask
+    pid.write_text("28948")
+    for other in ("", "C:\\Windows\\notepad.exe"):                                          # gone, or the number belongs to another program now
+        answer["powershell"] = other
+        assert ui.background(a(status=True)) == 1 and ui.background(a(stop=True)) == 1
+    assert not any(c[0] == "taskkill" for c in calls)
+    answer.update(powershell='"C:\\Python\\python.exe" C:\\sweep\\sweep_ui.py --port 8000 --demo\n', taskkill=1)
+    assert ui.background(a(status=True)) == 0 and ui.background(a(bg=True)) == 1               # running; no second one
+    assert ui.background(a(stop=True)) == 1 and pid.exists() and "Access is denied" in capsys.readouterr().out
+    answer["taskkill"] = 0
+    assert ui.background(a(stop=True)) == 0 and not pid.exists() and calls[-1] == ["taskkill", "/F", "/PID", "28948"]       # without /T: the jobs go on
+    seen = {}
+    monkeypatch.setattr(ui.subprocess, "Popen", lambda cmd, **kw: seen.update(kw) or type("P", (), {"pid": 77, "poll": lambda s: None})())
+    assert ui.background(a(bg=True)) == 0 and pid.read_text() == "77"
+    assert seen["creationflags"] == 0x08000200 and "start_new_session" not in seen
+    out = capsys.readouterr().out
+    assert "http://localhost:8000" in out and "stop: python sweep_ui.py --stop" in out and "python3" not in out

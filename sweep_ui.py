@@ -49,6 +49,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
+WINDOWS = os.name == "nt"
+PY = "python" if WINDOWS else "python3"         # the command people type
 DB_LOCK = threading.Lock()        # use_layer() switches process-wide connection settings: held only while the settings of a query are collected
 DB_SLOTS = threading.BoundedSemaphore(8)        # queries of the UI that run at the same time
 if str(ROOT) not in sys.path:
@@ -4966,7 +4968,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.42
+    txt = """[+] Framework Version ------- SWEEP v8.43
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -6534,7 +6536,7 @@ class Handler(BaseHTTPRequestHandler):
             if not name or not isinstance(password, str) or not password or len(password) > 200:
                 raise HttpError(400, "Enter your username and password.")
             if not load_users():
-                raise HttpError(403, "There are no users yet. On the server run: python3 sweep_ui.py --add-admin NAME")
+                raise HttpError(403, f"There are no users yet. On the server run: {PY} sweep_ui.py --add-admin NAME")
             u = check_password(name, password, who)
             try:
                 with edit_users() as users:
@@ -6789,7 +6791,7 @@ def cert_problem():
 
 def _cert_error(problem):
     return (f"ERROR: {problem}\nCreate both files (this replaces existing ones):\n    {MAKE_CERT}\n"
-            f"or copy your own files to {_rel(CERT_FILE)} and {_rel(KEY_FILE)},\nor start without https: python3 sweep_ui.py --http\nThe UI was not started.")
+            f"or copy your own files to {_rel(CERT_FILE)} and {_rel(KEY_FILE)},\nor start without https: {PY} sweep_ui.py --http\nThe UI was not started.")
 
 
 def _ui_dir():
@@ -6805,10 +6807,39 @@ def _pid_files():
     return UI_DIR / "logs" / "sweep_ui.pid", UI_DIR / "logs" / "sweep_ui.out"
 
 
+def _win_cmdline(pid):
+    """Windows: the command line of a process, '' when there is none (os.kill(pid, 0) is not a test there: signal 0 is Ctrl+C)."""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
+                           capture_output=True, text=True, errors="replace", timeout=30, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"note: Windows did not say whether process {pid} is running: {e}", file=sys.stderr)
+        return ""
+    return r.stdout.strip()
+
+
+def _detached():
+    """Popen arguments of a UI that goes on when the terminal is closed. Windows: a console of its own without a window (the programs it starts use it too)."""
+    if WINDOWS:
+        return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200) | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+    return {"start_new_session": True}
+
+
+def _stop_ui(pid):
+    """Ends only the UI, not the jobs it started. Returns the error text, '' when it is gone."""
+    if not WINDOWS:
+        os.kill(pid, signal.SIGTERM)
+        return ""
+    r = subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, text=True, errors="replace", timeout=30, stdin=subprocess.DEVNULL)      # no /T: it would end the jobs too
+    return "" if r.returncode == 0 else (r.stderr or r.stdout).strip() or f"taskkill: exit {r.returncode}"
+
+
 def _ui_pid(pid_file):
     """PID of the running background UI, or None (a stale file or a re-used PID does not count)."""
     try:
         pid = int(pid_file.read_text().strip())
+        if WINDOWS:
+            return pid if "sweep_ui" in _win_cmdline(pid) else None
         os.kill(pid, 0)
     except (OSError, ValueError):
         return None
@@ -6826,7 +6857,7 @@ def _login_note(a):
         n = len(load_users())
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         return f"WARNING: nobody can log in, the user file cannot be read: {e}"
-    return ("no users yet, nobody can log in: run  python3 sweep_ui.py --add-admin NAME" if not n else f"{n} user(s)") + (
+    return (f"no users yet, nobody can log in: run  {PY} sweep_ui.py --add-admin NAME" if not n else f"{n} user(s)") + (
         "; WARNING: http only, passwords are not encrypted on the network" if a.http else _expiry_note())
 
 
@@ -6867,27 +6898,30 @@ def background(a):
         if not pid:
             print("SWEEP UI is not running in the background")
             return 1
-        os.kill(pid, signal.SIGTERM)
+        problem = _stop_ui(pid)
+        if problem:
+            print(f"SWEEP UI (pid {pid}) was not stopped: {problem}")
+            return 1
         pid_file.unlink(missing_ok=True)
         print(f"SWEEP UI stopped (pid {pid}); jobs it started keep running")
         return 0
     if pid:
-        print(f"SWEEP UI is already running (pid {pid}); stop it first: python3 sweep_ui.py --stop")
+        print(f"SWEEP UI is already running (pid {pid}); stop it first: {PY} sweep_ui.py --stop")
         return 1
     if not _ready(a):
         return 1
     cmd = [sys.executable, str(Path(__file__).resolve()), "--host", a.host, "--port", str(a.port)] + (["--demo"] if a.demo else []) + (["--http"] if a.http else [])
     with open(out, "ab") as f:
-        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, cwd=str(ROOT), start_new_session=True)
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, cwd=str(ROOT), **_detached())
     time.sleep(1.5)
     if proc.poll() is not None:
         print(f"SWEEP UI did not start (exit {proc.returncode}); last output:")
         print("\n".join(_log_text(out).splitlines()[-8:]))
         return 1
     pid_file.write_text(str(proc.pid))
-    print(f"SWEEP UI started in the background (pid {proc.pid}) -> http{'' if a.http else 's'}://<this-host-ip>:{a.port}")
+    print(f"SWEEP UI started in the background (pid {proc.pid}) -> http{'' if a.http else 's'}://{'localhost' if WINDOWS else '<this-host-ip>'}:{a.port}")
     print(_login_note(a))
-    print(f"output: {out}    stop: python3 sweep_ui.py --stop    status: python3 sweep_ui.py --status")
+    print(f"output: {out}    stop: {PY} sweep_ui.py --stop    status: {PY} sweep_ui.py --status")
     return 0
 
 

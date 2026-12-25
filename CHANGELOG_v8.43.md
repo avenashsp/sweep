@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.43] - 2026-12-25
+
+### Fixed (web UI)
+- **`--bg`, `--status` and `--stop` work on Windows.** They stopped with `OSError: [WinError 87]`, because the check whether the UI runs works on Linux only. The background UI now goes on when the PowerShell window is closed, and `--stop` ends only the UI, not the jobs it started. A left-over PID file whose number belongs to another program is ignored. Nothing changes on Linux.
+- On Windows the messages name `python` instead of `python3` and show `http://localhost:8000`.
+
 ## [8.42] - 2026-12-25
 
 Clearer folders and no time limit by default. No database change.
