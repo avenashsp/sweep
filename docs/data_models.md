@@ -1,6 +1,6 @@
-# Data models (v7.4.4) - `data_models/` and `sweep.py models`
+# Data models - `data_models/` and `sweep.py models`
 
-The data models are **Python scripts in this repository** (`data_models/<NN>_<name>.py` or `data_models/DM<nn>_<name>.py`). They run in **silver**, after the bronze -> silver promote and **before** the promote to gold. The runner starts each script in
+The data models are **Python scripts in this repository** (`data_models/DM<nn>_<name>.py`). They run in **silver**, after the bronze -> silver promote and **before** the promote to gold. The runner starts each script in
 its own subprocess and gives it only the silver credentials.
 
 ```
@@ -13,9 +13,10 @@ python3 sweep.py chain [--until bronze|silver|models|gold|diamond] [--skip-model
 ## 1. Layout
 
 ```
-data_models/DM02_bank.py                the script (committed); numbered `NN_name.py` or `DMnn_name.py`, ordered by the number
+data_models/DM02_bank.py                the script (committed); named `DMnn_name.py` (also `NN_name.py`), ordered by the number
 data_models/analysis/DM02_bank.analysis.md   the analysis note (rule R8)
 data_models/_dm_support.py              shared helpers of DM01-DM11 (a file starting with `_` is never a model)
+data_models/lineage/<script>.lineage.json     column lineage shown in the web UI (written by hand)
 data_models/models.json                optional per-model overrides (see 3)
 data_models/config/<model>/            files people edit (committed), SWEEP_MODEL_CONFIG
 data_models/work/<model>/<run_id>/     files the script generates (git-ignored), SWEEP_MODEL_WORKDIR
@@ -29,7 +30,7 @@ Every model runs as `python3 data_models/<file> [--execute] [--mode full|delta]`
 | Environment variable | Content |
 |---|---|
 | `PGHOST` `PGPORT` `PGUSER` `PGPASSWORD` `PGDATABASE` | libpq connection to the **silver** database (connection from `settings/sweep_settings.env`, database `PGDATABASE_2` - every other `PG*` / `SWEEP_*` variable of the parent is dropped) |
-| `PGOPTIONS` | `-c sweep.loader=fe_migration -c sweep.capture=<run_id>:<model>`: the session is a model session (`createdby_m` = `fe_migration`) and its DDL is captured (6.3.0) |
+| `PGOPTIONS` | `-c sweep.loader=fe_migration -c sweep.capture=<run_id>:<model>`: the session is a model session (`createdby_m` = `fe_migration`) and its DDL is captured |
 | `SWEEP_LAYER` | `silver` |
 | `SWEEP_RUN_ID` | the run id (also written to `model_run_log` and the `load_history` rows) |
 | `SWEEP_MODEL` / `SWEEP_MODE` | model name / `full` or `delta` |
@@ -73,7 +74,7 @@ When it **never succeeded**, or an input table received a **delta or an FE chang
 | (b) | no PENDING or FAILED bronze -> silver delta for the input tables (`--skip-promote-check` skips this one only) |
 | (c) | the inputs exist in silver and the layer guard passes (the connected database is the silver database) |
 | (d) | the output tables exist |
-| (e) | the DDL capture event trigger `sweep_capture_ddl` exists (6.3.0; migration 3, needs `rds_superuser` on Aurora) |
+| (e) | the DDL capture event trigger `sweep_capture_ddl` exists (migration 3, needs `rds_superuser` on Aurora) |
 
 A violation refuses the whole run and lists every problem. **Output guard:** an output table that is also a table the loaders fill (Oracle / VSAM manifests of bronze or silver, or a load log) makes **that model fail with a clear message and nothing is written**.
 
@@ -103,7 +104,7 @@ The runner verifies every output table: it exists and has a **primary key** or i
 
 A test fails when `bss00099` or an output name ending in `_backup` appears in `data_models/` or in a `SWEEP_MODEL` header.
 
-## 10. Real models DM01-DM11 (8.03)
+## 10. The models DM01-DM11
 
 The eleven real models are standalone scripts that also run under the runner. Run by hand: `python3 data_models/DMnn_<name>.py` (dry run) and
 `python3 data_models/DMnn_<name>.py --execute`; the runner calls them with `--execute --mode full|delta` (both are idempotent: a model compares its
@@ -124,14 +125,14 @@ source with its target and writes only the difference). The connection comes fro
 | `DM07_program_bank_capacity.py` (dm07_program_bank_capacity) | `bcs.program_bank_capacity` | `(broker_id, bank_id)` | NEW insert / CHANGED update; override `(108, 1707) -> 25000000.0000` |
 | `DM08_program_bank_rate.py` (dm08_program_bank_rate) | `bcs.program_bank_rate` | `(bank_id, cusip_id)` | NEW insert / CHANGED update (join of 6 tables) |
 | `DM09_program_bank_rate_tier.py` (dm09_program_bank_rate_tier) | `bcs.program_bank_rate_tier` | `(program_bank_rate_id, tier_type)` | like DM08 (delta detection + upsert) |
-| `DM10_brokerglpair.py` (dm10_brokerglpair) | `bcs.brokerglpair` | `(hogan_product_code, total_number)` | insert if missing (replaces the former `37_brokerglpair.py`); map file `data_models/config/dm10_brokerglpair/hogan_broker_map.csv` |
+| `DM10_brokerglpair.py` (dm10_brokerglpair) | `bcs.brokerglpair` | `(hogan_product_code, total_number)` | insert if missing; map file `data_models/config/dm10_brokerglpair/hogan_broker_map.csv` |
 | `DM11_ledger_config.py` (dm11_ledger_config) | `<schema>.ledger_config` in 9 schemas | `(broker_id, tran_code)` = `pk_ledger_config1` | insert if missing; `--replace` / `--truncate` by hand only |
 
 **Output tables of DM01 and DM03-DM06 are created by FE files** (the runner requires every output to exist and to have a **primary key** or be `insert_only`):
 declare `PRIMARY KEY (seqid, begin_balance)` on `cusip_amount_range`, and a primary key (surrogate id) plus the unique natural key above on the others.
 Each note in `data_models/analysis/` lists the columns the script writes.
 
-Discovery accepts the prefix `DM(\d+)[_-]name` next to the old `NN_name`; models are ordered by the number, and the name in `model_run_log` is the
+Discovery accepts the names `DM<nn>_name` and `NN_name`; models are ordered by the number, and the name in `model_run_log` is the
 lower-cased stem **with** the DM number (`dm02_bank`). A model whose output is also an Oracle table (`bcs.bank`) must be listed in the **silver
 manifest with track `model_output`** (the output-name guard of section 6 then lets it write that table; the Oracle row stays in the bronze manifest).
 Each script has an analysis note `data_models/analysis/DMnn_<name>.analysis.md`. The adaptations of the originals (the project owner's 11-model set; the core logic is unchanged): no `_bkp3` / `_backup` suffix on any table, `bss00098`,

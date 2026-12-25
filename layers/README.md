@@ -1,31 +1,54 @@
 # Layer manifests
 
-`layers/<layer>_tables.csv` lists the tables each layer (bronze, silver, gold, diamond) owns:
-`track` (oracle | vsam | model_output), `schema`, `table`, `promote_mode` (upsert | replace | insert_only),
-`conflict_policy` (source_wins | keep_target), `enabled`, and (since 7.0.0) `kind` and `parent`.
+The lists in this folder say which tables and objects each layer owns. A layer only ever touches the tables of its own list. The lists contain no secrets; review and
+commit them. Extra layers have no lists of their own: they use those of diamond.
 
-* `kind` = `table` (default; an old manifest without the column means table) | `partitioned` (a partitioned parent) | `partition` (a child).
-  `parent` = `schema.table` of the direct parent, only for `kind=partition` (a multi-level partition points at its direct parent).
-  Every child has its own row with the same track as its parent and promote_mode / conflict_policy copied from it. Example rows:
+| File | What it is |
+|---|---|
+| `<layer>_tables.csv` | tables of the layer (bronze, silver, gold, diamond) |
+| `<layer>_objects.csv` | views, sequences, functions and other schema-level objects of the layer |
+| `*.draft.csv`, `models_scan.json` | drafts of `layers scan-models`, for review |
+| `*.additions.csv` | what `layers sync-manifests` found in the database but not in the lists, for review |
+
+```bash
+python3 sweep.py layers init-manifests            # drafts the lists (tables, partitions, objects) from the inventory; existing lists are kept
+python3 sweep.py layers scan-models               # reads the headers in data_models/ and writes drafts
+python3 sweep.py layers accept-drafts --dry-run   # shows what would be added; without --dry-run it is added (a .bak is kept)
+python3 sweep.py layers sync-manifests --layer X  # writes *.additions.csv; never edits a list
+python3 sweep.py layers check                     # checks the lists against the databases
+```
+
+You can also edit the lists as a table in the web UI: **File Explorer > layers**. A list with a mistake is not saved; the message names the row. To leave a table out, set
+`enabled` to `false`; do not delete the row.
+
+## Tables
+
+| Column | Values |
+|---|---|
+| `track` | `oracle`, `vsam` or `model_output` |
+| `schema`, `table` | the table |
+| `promote_mode` | `upsert`, `replace` or `insert_only` |
+| `conflict_policy` | `source_wins` or `keep_target` |
+| `enabled` | `true` or `false` |
+| `kind` | `table` (default), `partitioned` (a partitioned parent) or `partition` (a child) |
+| `parent` | only for `partition`: `schema.table` of the direct parent |
+
+* Every partition has its own row, with the track, `promote_mode` and `conflict_policy` of its parent:
   `oracle,bss01001,events,upsert,source_wins,true,partitioned,` and `oracle,bss01001,events_p2024,upsert,source_wins,true,partition,bss01001.events`.
-  Data moves once, through the parent: promote never copies a `partition` row by itself and refuses to start a partitioned parent whose manifest
-  children are missing in the target database. Every other consumer sees tables and partitioned parents only (`manifest_rows(layer, kinds=...)` in `engine/pipeline/sweep_layers.py`).
+* Data moves once, through the parent. Promote refuses to start a partitioned table when one of its listed partitions is missing in the target database.
+* The bronze list has every VSAM table in **every active schema and `bcs`**, because Step 07 sends each row to a schema by its `korg` value, and Step 05 only creates what is listed.
+* A model output that is also an Oracle table (for example `bcs.bank`) has `track` = `model_output` in silver; `accept-drafts` changes that row.
 
-`layers/<layer>_objects.csv` (7.0.0) lists the schema-level objects of a layer - **views are never promoted, they are created per layer by
-`python3 sweep.py layers schema-obj --layer X`** when every table / view they read is in that layer's manifest and exists in its database:
-`object_type` (view | materialized_view | sequence | function | procedure | trigger | type), `schema`, `name`, `reads` (semicolon separated
-`schema.name` the object depends on; for a trigger its table), `source` (oracle_dump | fe | model | manual), `enabled`, `note`.
-Example: `view,bss01001,v_active,bss01001.customer;bss01001.v_base,oracle_dump,true,`. The translated DDL of an object lives in
-`track outputs/objects/<schema>/<name>.<type>.sql`. Objects that cannot be translated (Oracle PL/SQL) are drafted with `enabled=false` and a note;
-packages and synonyms are listed in `layers/objects_untranslated.draft.csv`. The optional key `"objects": "apply" | "report"` of a layer in
-`sweep_layers.json` decides whether `schema-obj` creates (default) or only reports (default of the LAST layer, diamond).
+## Objects
 
-The bronze manifest lists every VSAM **(active schema x table) pair** (all tables of the load matrix in every active schema + `bcs`), because Step 06 routes rows by `korg` to any active schema and Step 05 only provisions what the manifest lists.
+Columns: `object_type` (view, materialized_view, sequence, function, procedure, trigger, type), `schema`, `name`, `reads`, `source` (oracle_dump, fe, model, manual), `enabled`, `note`.
+Example: `view,bss01001,v_active,bss01001.customer;bss01001.v_base,oracle_dump,true,`
 
-`python3 sweep.py layers accept-drafts [--layers ...] [--dry-run]` accepts the drafts of `scan-models` (a `.bak` is kept; a model output that is also an Oracle row of silver turns that row into `model_output`). Diamond only reports missing source views (`objects: report`): the Database team owns diamond.
+* **Views are never promoted.** Each layer creates its own with `python3 sweep.py layers schema-obj --layer X`, when everything in `reads` (separated by `;`) is in the lists of that
+  layer and exists in its database.
+* The translated SQL of an object is in `track_oracle/outputs/objects/<schema>/<name>.<type>.sql`.
+* Objects that cannot be translated (Oracle PL/SQL) are drafted with `enabled=false` and a note. Packages and synonyms are listed in `objects_untranslated.draft.csv`.
+* `"objects": "apply"` or `"report"` of a layer in `sweep_layers.json` decides whether `schema-obj` creates the objects or only reports missing ones. Default: `apply`; for diamond `report`,
+  because the Database team owns it.
 
-A layer only ever touches the tables of its own manifest. Create drafts with `python3 sweep.py layers init-manifests`
-(tables, partition children and objects) and `python3 sweep.py layers scan-models` (reads the `data_models/` headers), **review them**, and commit the
-reviewed manifests here (they contain no secrets). `python3 sweep.py layers sync-manifests --layer X` reads the layer's database and writes what exists
-there but is missing from the manifests to `layers/<layer>_tables.additions.csv` / `layers/<layer>_objects.additions.csv` for review (it never edits a
-manifest). See [docs/layers_and_promote.md](../docs/layers_and_promote.md).
+More: [docs/layers_and_promote.md](../docs/layers_and_promote.md).

@@ -13,8 +13,23 @@ python3 sweep_ui.py --demo           # sample data, no database, no login, no ht
 
 Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`127.0.0.1` in your browser means *your* machine, not the EC2).
 
-Screens: Dashboard, Pipelines (Oracle / VSAM steps and a LAYERS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Purge (delta x layer matrix, purge of stored deltas), Objects Explorer, Table Explorer, FE Files,
-Data Models (dependency graph), Validate & Reconcile, File Explorer, Settings. The user menu at the top right holds the role, dark mode (remembered), change password and log out.
+| Page | What it is for |
+|---|---|
+| Dashboard | state of all layers, object counts, purge overview |
+| Pipelines | tabs ORACLE, VSAM (the steps), LAYERS (migrate, manifests, views, reset-table), JOBS & LOGS, REPORTS |
+| Live Monitor | progress, speed, time left and workers of running loads |
+| Promote & Purge | delta x layer matrix, promote, chain, extra layers, purge of stored deltas |
+| Loads & Deltas | load log, load time, delta registry, runs, rejects |
+| Data Overview | tables of all layers side by side, control tables |
+| Objects Explorer | keys, indexes, views, triggers and other objects per layer, and what is missing |
+| Table Explorer | one table in all layers; reset table |
+| FE Files | FE status per layer; check, apply, promote |
+| Data Models | run models; dependency graph and column lineage |
+| Validate & Reconcile | verdicts and Excel reports |
+| File Explorer | view, upload, download, edit and delete files |
+| Settings | layer profiles, databases, environment, users, security |
+
+The user menu at the top right holds the role, dark mode (remembered), change password and log out.
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, connection from `settings/sweep_settings.env` like the CLI) and the job registry.
   A layer that cannot be read shows its error on the page; the rest keeps working.
@@ -29,7 +44,7 @@ Data Models (dependency graph), Validate & Reconcile, File Explorer, Settings. T
 
 The flags per step live in `FLAG_SPEC` inside `sweep_ui.py`; `tests/test_ui.py` checks every flag (and choice list) against the real `sweep.py` parsers, so a renamed flag fails the test.
 
-Tests: `python3 -m pytest tests/test_ui.py`.
+Tests: `python3 -m pytest tests/ -k ui`.
 
 ## Login: Admin and Viewer
 
@@ -96,7 +111,7 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 
 Five tabs, for Admins only.
 
-**DATABASES** (8.36) lists the four main layers and the extra layers with their state. **+ Add database** asks for a layer name and the name of an existing, empty database, tests the connection and offers to copy data into it. *Copy into…* opens Promote & Purge with that layer selected. *Remove* only takes the layer out of the settings; the database is never deleted. New layers appear on all pages without a restart.
+**DATABASES** lists the four main layers and the extra layers with their state. **+ Add database** asks for a layer name and the name of an existing, empty database, tests the connection and offers to copy data into it. *Copy into…* opens Promote & Purge with that layer selected. *Remove* only takes the layer out of the settings; the database is never deleted. New layers appear on all pages without a restart.
 
 **LAYER PROFILES** shows `sweep_layers.json`. **✎ Edit** unlocks DDL, lock timeout, statement timeout and objects (`apply` = `schema-obj` creates the views and other objects of the layer, `report` = it only reports them). Layer names, their order and the manifest are not editable here; the database name is shown, it is set in ENVIRONMENT.
 
@@ -123,8 +138,8 @@ Five tabs, for Admins only.
 - **☰** (top left) collapses the sidebar to icons and back; the choice is remembered. On a narrow window the menu slides in over the page.
 - **Pipelines** opens on step 1 of the chosen track. Run all steps / Run step are at the top right of the options card. Options are split in two columns: *Switches* and *Values*; the flag is printed under the topic. `--owners` is an alias of `--schemas` and is not shown.
 - **Promote & Purge > PROMOTE & CHAIN**: the left panel holds the dry-run buttons, the right panel the buttons that write. Diamond needs the typed confirmation as before.
-- **Promote & Purge > Extra layers** (8.36): for each extra layer the last copy, the last promote and the buttons to promote from gold (typed confirmation). *Copy layer* copies gold or diamond into an extra layer: **Check first** changes nothing, **Start copy** runs in the background (Pipelines > Jobs & logs). When the target is not empty you type its database name, because everything in it is deleted. See [layers_and_promote.md](layers_and_promote.md), section 1a.
-- **Promote & Purge > PURGE DELTAS** (8.38, Admins): one delta = the rows that one load changed in one table; promote sends it to the next layer. The tab counts the deltas each layer keeps: *Ready to purge* (every later main layer has it, for at least `SWEEP_DELTA_RETENTION_DAYS` days), *Still needed* (a later layer does not have it yet) and *Too new*. **Dry-run** lists the deltas in the job log, **Purge…** deletes the ready ones of one layer or of all layers after a confirmation. Tables are never touched, nothing is purged automatically, and a purge cannot be undone. The **Purge overview** card on the Dashboard shows the same numbers as bars (at most one minute old; its refresh icon reads them again).
+- **Promote & Purge > Extra layers**: for each extra layer the last copy, the last promote and the buttons to promote from gold (typed confirmation). *Copy layer* copies gold or diamond into an extra layer: **Check first** changes nothing, **Start copy** runs in the background (Pipelines > Jobs & logs). When the target is not empty you type its database name, because everything in it is deleted. See [layers_and_promote.md](layers_and_promote.md), section 1a.
+- **Promote & Purge > PURGE DELTAS** (Admins): one delta = the rows that one load changed in one table; promote sends it to the next layer. The tab counts the deltas each layer keeps: *Ready to purge* (every later main layer has it, for at least `SWEEP_DELTA_RETENTION_DAYS` days), *Still needed* (a later layer does not have it yet) and *Too new*. **Dry-run** lists the deltas in the job log, **Purge…** deletes the ready ones of one layer or of all layers after a confirmation. Tables are never touched, nothing is purged automatically, and a purge cannot be undone. The **Purge overview** card on the Dashboard shows the same numbers as bars (at most one minute old; its refresh icon reads them again).
 - **Data Models**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). The **Lineage** tab adds source, S3, bronze, silver, model output, gold and diamond for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
 
 ## Column lineage and name suggestions
@@ -133,37 +148,43 @@ Five tabs, for Admins only.
 - The mapping is **documented, not computed**: `data_models/lineage/<model file name>.lineage.json`, one per model, written from reading the scripts. Format: `{"model", "note", "audit_for": [tables], "columns": [{"target": "<schema>.table.col", "type": "key|copy|derived|constant|audit", "sources": ["schema.table.col", ...], "expr": "rule"}]}`. `<schema>` stands for every schema the model handles; `col{1-10}` stands for a numbered series. `audit_for` adds the six audit columns (createdby, createddate, modifiedby, modifieddate, createddate_m, createdby_m). Edit the file when a model changes; `tests/test_ui.py` checks every file against the model's declared inputs and outputs.
 - **Name suggestions**: table and schema text fields show matches as you type (contains, case-insensitive, 12 at most; ↑ ↓ Enter / Tab to accept, Esc to close; in comma lists only the part after the last comma is completed). Sources: the Oracle SQL dump (`track_oracle/inputs/oracle_master_ddl.sql`, or the first `*.sql / *.ddl / *.txt` there; `CREATE TABLE owner.table` and `-- CONNECT "OWNER"` lines) and the VSAM mapping sheet (`VSAM_MASTER_MAPPING`, default `track_vsam/inputs/vsam_master_mapping.xlsx`; sheets `schema_mapping` and `copybook_mapping`, read without any library). Inactive VSAM schemas are greyed. If a file is missing the list says so; *↻ refresh* re-reads the files.
 
-## Pipelines logs, manifests, Reports & DDL (8.08)
+## Pipelines: tabs, steps and jobs
 
-- **Logs are on the Pipelines page** (the separate Logs & Jobs page is gone; `#logs` redirects). Below the options: the job list (stop button, filter) and the log of the selected job. Starting a step opens its log. The viewer has **no line limit**: it loads the last 1 MB, *Earlier* adds 1 MB at a time, *Whole file* loads everything, *follow the end* keeps it live, the search box shows only matching lines, *download* gets the file. The server hands out 1 MB chunks (8 MB at most per request), so a multi-GB log does not freeze the page.
-- **Manifests tab** on Pipelines: `layers init-manifests` (`--force`), `scan-models`, `accept-drafts` (`--layers`, `--dry-run`), `sync-manifests` (`--layer`, `--all-layers`). They only write `layers/*.csv`, so no typed diamond confirmation.
-- **Option order**: layer, object stage, schemas, tables, workers, exclude tables, S3 file, S3 file name first, then the rest alphabetically. Text / number / drop-down fields are on the left, switches on the right.
-- **Reports & DDL** page (read-only): reports (`reports/`, `track_oracle/reports`, `track_vsam/reports`; `.xlsx` shown as sheets, 500 rows per page), pre-load DDL (`track_oracle/outputs/pre_load/<layer>`, `track_vsam/outputs/gen_ddl/<layer>`), post-load DDL (`track_oracle/outputs/post_load/<layer>`) and forward DDL (`fe_ddl/`). Filter by type, track, layer and file name; open a file in the chunked viewer; download. Only files under those folders can be opened.
+**Steps (ORACLE, VSAM, LAYERS)**
 
-## Tables, steps, jobs tab, editable command (8.09)
+- The steps are in a row at the top; the selected step has a thick green border, a running step is filled green and fades in and out. The line below the cards describes the selected step. The page remembers the last step of each tab in the browser.
+- **Option order**: layer, object stage, schemas, tables, workers, exclude tables, S3 file, S3 file name first, then the rest alphabetically. Text, number and drop-down fields are on the left, switches on the right.
+- **Edit the command**: *Edit* in the command box turns it into a text field; *Run step* then runs exactly that text. No shell is used: the text must start with `python3 sweep.py <track> <step>` of the selected step, every flag has to be a flag of that step and every value is validated like the form's values. Anything else is refused with a message.
+- **LAYERS** has eight steps; dry run is on by default where the command has one. Only `reset-table` asks you to type something (the table name).
 
-- **Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card, so nothing sticks out of the page (this fixes the Loads & Deltas load log).
-- **Pipelines**: the steps stay in a row at the top; the selected step has a thick green border, a running step is filled green and fades in and out. **JOBS & LOGS** is a tab of the page (with the number of running jobs). Jobs are shown 20 at a time (rows per page 10 / 20 / 50 / 100, Prev / Next, filter). Click a job to open its log in a pop-up with the search box, follow the end, Earlier, Whole file and a Download button at the bottom centre. After you start a step the page switches to this tab and highlights the new job.
-- **Edit the command**: *Edit* in the command box turns it into a text field; *Run step* then runs exactly that text. No shell is used: the text must start with `python3 sweep.py <track> <step>` of the selected step, every flag has to be a flag of that step and every value is validated like the form's values. Anything else is refused with a message. `--layer diamond` still asks for the typed confirmation.
+| Step | What it does |
+|---|---|
+| `migrate` | creates or updates the control tables of one or all layers |
+| `init-manifests` | drafts the table and object lists in `layers/` |
+| `scan-models` | drafts the tables the data models read and write |
+| `accept-drafts` | adds the reviewed drafts to the lists |
+| `sync-manifests` | lists what is in a database but not in its list |
+| `schema-obj` | creates the views, sequences, functions and other objects of `layers/<layer>_objects.csv` |
+| `cleanup-stage` | drops leftover staging tables after a failed or killed load or promote |
+| `reset-table` | empties a table and its log entries, see the end of this page |
 
-## Live Monitor, jobs tab layout, Reports & DDL pop-up (8.10)
+**JOBS & LOGS**
 
-- **Live Monitor** order: Oracle and VSAM track cards (status, progress, files loaded / planned, rows committed, volume loaded / planned, average speed, runtime, estimated time left, daemon and PID), then the 10 newest completed loads, then the rows-per-second graph, then the active workers (track, PID, table / file, volume, rows, seconds, rows per second, progress). The header shows the server time and the last page refresh.
+- Jobs are shown 20 at a time (10 / 20 / 50 / 100) with a filter and a stop button; the tab shows the number of running jobs. After you start a step the page switches to this tab and highlights the new job.
+- Click a job to open its log in a pop-up. There is **no line limit**: it loads the last 1 MB, *Earlier* adds 1 MB at a time, *Whole file* loads everything, *follow the end* keeps it live, the search box shows only matching lines, *Download* gets the file.
+- Job names are `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Others: `LAYERS_AcceptDrafts_<ts>`, `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `PURGE_Bronze_<ts>`, `FWD_Apply_Silver_<ts>` (FE files), `MODELS_Run_<ts>`.
+
+**REPORTS** (both tracks, read-only): Excel reports are shown as sheets (500 rows per page), CSV reports as a table; filter by track, layer and file name, download. DDL files, inputs and data model scripts are in the File Explorer.
+
+**Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card. On every page the search bar is on the left; dropdowns, filters and page controls are on the right.
+
+## Live Monitor
+
+- Order: Oracle and VSAM track cards (status, progress, files loaded / planned, rows committed, volume loaded / planned, average speed, runtime, estimated time left, daemon and PID), then the 10 newest completed loads, then the rows-per-second graph, then the active workers. The header shows the server time and the last page refresh.
 - The **rows-per-second** series is sampled by the UI server from the change of committed rows between two refreshes (a point every ~3 s while the page is open, the last 200 kept in memory; it restarts empty after a UI restart). The **estimated time left** is the remaining volume divided by the volume loaded in the sampled window; it needs a few minutes of samples and is only an estimate.
-- **JOBS & LOGS** tab: the search box is large at the top left; rows per page, page number and Prev / Next are at the top right.
-- **Reports & DDL**: a file opens in a pop-up card (SQL, text, CSV, JSON and Excel sheets alike) with a Download button at the bottom centre. The download in Validate & Reconcile is a button too.
+- RUNNING needs a job or a real Python load process; one that is not in the job list is labelled "not started from the UI".
 
-## LAYERS tab: schema-obj and cleanup-stage (8.11)
-
-The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps: `init-manifests`, `scan-models`, `accept-drafts`, `sync-manifests`, **`schema-obj`** (creates the schema-level objects of `layers/<layer>_objects.csv` in a layer: types, sequences, functions, procedures, views, materialized views; flags `--layer`, `--objects`, `--dry-run`) and **`cleanup-stage`** (drops leftover `sweep_stage` staging tables after a failed or killed load / promote; flags `--layer`, `--all-layers`, `--dry-run`, `--lock-timeout`). Dry run is on by default. None of the LAYERS steps asks for a typed confirmation (since 8.15).
-
-## Migrate step, step memory and job names (8.13)
-
-- **`migrate`** is the first step of the LAYERS tab (`python3 sweep.py migrate`, flags `--layer`, `--all-layers`, `--dry-run`; dry run on by default). It asks for no typed confirmation (since 8.15). The other LAYERS steps are numbered 02-07.
-- The Pipelines page **remembers the last clicked step of each tab** (stored in the browser, `localStorage`); step 1 is selected only the first time.
-- Jobs are named `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Other actions: `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `FWD_Apply_Silver_<ts>`, `MODELS_Run_<ts>`. The word ORACLE / VSAM stays in the name so the Live Monitor still finds the job.
-
-## Background run, step status and times (8.16)
+## Background run, step status and times
 
 - `python3 sweep_ui.py --bg` starts the UI detached from the terminal (add `--port` / `--host` / `--demo` as usual); `--status` and `--stop` manage it. PID: `settings/logs/sweep_ui.pid`, output: `settings/logs/sweep_ui.out`. Stopping the UI does not stop jobs.
 - The ORACLE and VSAM step cards show **running / completed / failed** for the layer chosen in "status for layer". The source is the job registry (jobs started from the UI or with `--bg`); commands run in a terminal without `--bg` are not shown. Steps without a `--layer` flag (extract, inventory, gate) count for every layer. A dry run never marks a step completed.
@@ -173,11 +194,7 @@ The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps:
 - All times are shown in **IST**; log files are written in IST too.
 - `--exclude-tables` takes `schema.table` or a bare `table` name.
 
-## Step descriptions (8.17)
-
-A line below the step cards on the ORACLE, VSAM and LAYERS tabs describes the selected step; it changes when another step is clicked.
-
-## Dashboard and Objects Explorer (8.31)
+## Dashboard and Objects Explorer
 
 Extra layers are listed in a table below the chain; one without data shows *not filled yet*. Click a card or a layer on the Dashboard to open its page; click a row of *Database objects* to open that tab of the Objects Explorer (Schemas, Tables and Partitions open Data Overview).
 
@@ -190,14 +207,14 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 - **Track** follows the table (layer manifests, then the load history); views follow the tables they read and can be in both. Functions, procedures, types and sequences without a table count as Oracle. Objects on tables made by data models or FE scripts have no track (filter *none*).
 - The list is kept for 5 minutes (1 minute when a layer could not be read). The refresh icon reads it again.
 
-## File Explorer (8.30)
+## File Explorer
 
 - **Admin only.** The tree shows `track_oracle` and `track_vsam` inputs and outputs, `layers`, `fe_ddl`, `data_models` and `docs` in the repository folder. `docs` is read-only (view and download). Other folders cannot be reached. Hidden files and links are not listed and never followed. Reports are in the REPORTS tab of Pipelines.
 - **Select** files and folders with the tick boxes (Shift + click selects a range). **Download**: one file as it is, several files or a folder as one zip. **Delete** (red) moves everything to the Trash.
 - **Upload** opens a small menu: *Files…* or *Folder…*. Both can also be dropped on the list, together if you like: up to 500 files at a time, 2 GB each, 200 MB of the disk stay free. Only the types listed under the table are accepted. A file appears in the folder only when it has arrived completely.
 - **Main folders** cannot be deleted. Folders that the steps expect (`copybooks`, `pre_load`, `post_load`, `oracle_metadata`, `objects`, `gen_ddl`, `approvals`, and `analysis`, `config`, `lineage` of the data models) are emptied, not removed.
-- **Markdown files (8.41)** open as a formatted page: contents on the left, copy button on code blocks, links between documents open here. *Text* shows the file as it is. HTML inside a file is shown as text and never run.
-- **CSV files (8.41)** open as a table: search in all columns, a click on a column name sorts (only on the page, the file keeps its order), 100 rows per page. *Text* shows the file as it is.
+- **Markdown files** open as a formatted page: contents on the left, copy button on code blocks, links between documents open here. *Text* shows the file as it is. HTML inside a file is shown as text and never run.
+- **CSV files** open as a table: search in all columns, a click on a column name sorts (only on the page, the file keeps its order), 100 rows per page. *Text* shows the file as it is.
   - **Edit:** click a cell; Enter = next row, Tab = next cell, Shift + Enter = new line in the cell, Esc = cancel. Changed cells are marked. *Undo* takes back one change after the other. Closing with unsaved changes asks first.
   - **Save** writes only the changed rows new, all others stay byte for byte. Values stay as typed. The version before goes to the Trash (*replaced*).
   - A save is refused while a job is running, when the file was changed after you opened it, or when a table or object list in `layers` has a mistake (unknown mode, duplicate table, missing name); the message names the row.
@@ -210,15 +227,7 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 - `fe_ddl` and `data_models` are in git: commit the files you want to keep, or the next `git pull` can stop with a conflict. Deleting an FE file does not undo it in a database.
 - With `--demo` the page works on sample files in a temporary folder (5 MB per file).
 
-## REPORTS tab, options layout (8.18)
-
-- **REPORTS** is a tab of the Pipelines page (both tracks). It is read-only. DDL, inputs and data model scripts are in the File Explorer. CSV reports open as a table (8.41).
-- Options: value fields on both sides, switches always on the right.
-- LAYERS steps and their jobs have no step number (`LAYERS_AcceptDrafts_<epoch>`).
-- Live Monitor: RUNNING needs a job or a real Python load process; one that is not in the job list is labelled "not started from the UI".
-- On every page the search bar is on the left; dropdowns, filters and page controls are on the right.
-
-## Reload rejected rows and reset a table (8.21)
+## Reload rejected rows and reset a table
 
 * **Loads & Deltas > Rejects > Reload rejected rows.** Works with the filters of the page (track, schema, table, reason); the button is active for the bronze layer once a track and a table are chosen. The dialog shows the reasons, the exact command, and the buttons Dry run and Reload. It is not a step of the Pipelines page.
 * **Table Explorer > Reset table** and **Pipelines > LAYERS > `reset-table`.** One table at a time; bronze is preselected and Pipelines starts with the dry run on. A real run asks you to type the table name (the server checks it too). Diamond can only be reset from the command line, and nothing is reset while a load or promote started from the UI is running.

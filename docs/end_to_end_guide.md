@@ -48,7 +48,7 @@ a fixed order, like water through filters:
  GOLD        the gate / rehearsal: everything is proven here before diamond
     |  promote
     v
- APP         the real database; the application and the FE team use it
+ DIAMOND     the real database; the application and the FE team use it
 ```
 
 Why four databases and not one?
@@ -84,6 +84,7 @@ Two phases of work:
 | **Reject** | a row that could not be loaded (bad value, missing mandatory value...). It is stored in `sweep_ctl.load_rejects`, the rest of the file still loads. |
 | **Audit columns** | six columns every table carries (`createdby`, `createddate`, `modifiedby`, `modifieddate`, `createddate_m`, `createdby_m`). See `docs/audit_columns.md`. |
 | **Schema** | a folder inside a database, e.g. `bss01104`, `bcs`. |
+| **Extra layer** | optional: a complete copy of gold or diamond in one more database (section 11). |
 | **Control schemas** | `sweep_ctl` (logs, registry, rules), `sweep_delta` (the delta copies), `sweep_stage` (big temporary tables). Created by the tool. |
 
 ---
@@ -114,7 +115,7 @@ cp settings/sweep_settings.env.sample settings/sweep_settings.env && chmod 600 s
 * There is no default database name: a job stops and names the missing variable. `python3 sweep.py check` lists all of them.
 * `migrate` records in each database which layer it is. If two names are swapped later, a job stops before it changes anything.
 * For host, port, user, password and database names the file beats the shell. For every other setting: flag on the command line, then shell, then
-  the file, then the built-in default. What each one does: UI Settings > ENVIRONMENT, or `flag_arguments.md`.
+  the file, then the built-in default. What each one does: UI Settings > ENVIRONMENT, or [flag_arguments.md](flag_arguments.md), section 5.
 
 ### 3.3 Put the input files in place
 
@@ -126,6 +127,8 @@ cp settings/sweep_settings.env.sample settings/sweep_settings.env && chmod 600 s
 | VSAM | `vsam_master_overrides.xlsx` (optional human decisions: column mapping, keys, type overrides) | `track_vsam/inputs/` |
 | FE | the `FE<number>_<name>.sql` files | `fe_ddl/` |
 
+The first four are not in git: copy them to the machine, or upload them in the web UI (File Explorer).
+
 ### 3.4 First commands (once per environment)
 
 ```bash
@@ -134,9 +137,9 @@ python3 sweep.py migrate --all-layers  # creates/updates the control tables (swe
 python3 sweep.py layers check          # per layer: reachable? PostgreSQL >= 16? privileges? migrated? (read-only)
 ```
 
-> **Upgrading from a version before 8.12?** Run `python3 sweep.py migrate --all-layers` once before anything else: migration 7 renames the FE control tables
-> (`sweep_ctl.fwd_ddl_*` became `fe_ddl_*`, rows kept). The folder is now `fe_ddl/`, the command `fe-ddl` and the VSAM keys step `load-obj`; the old names
-> `fwd-ddl`, `vsam apply-obj` and the env variable `SWEEP_FWD_DDL_DIR` still work as aliases.
+> **After every update of the code** run `python3 sweep.py migrate --all-layers` once (it does nothing when a database is up to date). Coming from 8.39 or older, let running
+> jobs finish first: the folder `app/` became `settings/` and the layer `app` became `diamond`; the first command moves your local files. The old command names `fwd-ddl` and
+> `vsam apply-obj` still work.
 
 If `check` reports a problem, fix it before going on. `--dry-run` exists on almost every command and writes nothing: use it whenever you are
 unsure.
@@ -168,7 +171,7 @@ the next one run. `python3 sweep.py oracle run-all` / `vsam run-all` run the who
 | 01 | `extract` | reads the DDL dump: tables, columns, keys, indexes, partitions (writes CSV metadata) |
 | 02 | `inventory` | lists the S3 files, maps each file to a table, lists them by size (the "file map"; the load runs parent tables first) |
 | 03 | `gate` | samples rows of every file and compares to the expected column types (a pre-flight quality gate) |
-| 04 | `gen-ddl` | writes the PostgreSQL DDL: bare tables first (`pre_load`), keys/indexes/foreign keys later (`post_load`) |
+| 04 | `gen-ddl` | writes the PostgreSQL DDL: bare tables first (`pre_load`), keys/indexes/foreign keys later (`post_load`). One folder per layer: run it with the `--layer` you will build |
 | 05 | `apply-ddl` | runs the table DDL in a layer's database (creates schemas, control tables, bare tables) |
 | 06 | `load-data` | streams the S3 files into **bronze** (parent tables first), captures the deltas |
 | 07 | `load-obj` | builds primary keys, checks, indexes, foreign keys, triggers (stages: `pk`, `alter`, `index`, `fk`, `validate`, `triggers`, or `all`) |
@@ -180,16 +183,16 @@ the next one run. `python3 sweep.py oracle run-all` / `vsam run-all` run the who
 |---|---|---|
 | 01 | `extract` | reads the copybooks (columns, COBOL types) |
 | 02 | `inventory` | finds the S3 files, maps files to copybooks/tables, maps file headers to copybook columns, keeps only the newest file of each source |
-| 03 | `type-gate` | checks that the planned primary keys are unique in the data, detects the columns |
-| 04 | `gen-ddl` | writes `all_tables.sql` and `all_pk.sql` |
+| 03 | `type-gate` | reads the data (1000 rows per file, or `--rows all`): are the planned primary keys unique, do the types fit, which column decides the schema (korg) |
+| 04 | `gen-ddl` | writes `all_tables.sql` and `all_pk.sql`, one folder per layer |
 | 05 | `apply-ddl` | creates the schemas and (keyless) tables |
 | 06 | `load-obj` | creates the primary keys (from the `pkey` column of the mapping sheet or the overrides sheet) |
 | 07 | `load-data` | streams the files into bronze: keyed tables are upserted, keyless tables are replaced by the newest snapshot |
 | 08 | `validate` | row counts / columns / types / keys audit |
 
 Targeting flags that work on (almost) every step: `--tables a,b` (or `SCHEMA.TABLE`), `--schemas S1,S2` (aliases `--owners`, `--schema`),
-`--exclude-tables x,y`, `--dry-run`, `--bg`. Steps that touch a database also need `--layer <name>` (steps 05-08 for Oracle; 05-08 for VSAM).
-`diamond` and `gold` refuse DDL-type steps unless you add `--allow-ddl` (a safety lock).
+`--exclude-tables x,y`, `--dry-run`, `--bg`. Steps that touch a database also need `--layer <name>` (steps 05-08 of both tracks; the loads only accept `bronze`),
+and step 04 needs it to write its files to the right folder. `gold` and `diamond` refuse steps that make or change structure unless you add `--allow-ddl` (a safety lock).
 
 ### 4.2 Deltas: how only the changes travel
 
@@ -212,6 +215,9 @@ A row with a bad value, a missing mandatory value, a missing foreign-key parent 
 `sweep_ctl.load_rejects` (reason + detail) and appears in the Excel report (`Reject_Summary`, `Rejected_Rows`). The file still loads. By default
 rejected rows never fail a file; `--max-rejects N` makes a file fail (and roll back completely) at N rejects.
 
+When the cause is fixed, load only the rejected rows again: `python3 sweep.py oracle load-rejects --layer bronze --tables bss.account --dry-run`, then without
+`--dry-run` (the same for `vsam`; in the UI: Loads & Deltas > Rejects).
+
 ---
 
 ## 5. DAY 1 - the first, full load
@@ -220,7 +226,8 @@ Plan: prepare the metadata, build and load **bronze**, create the manifests, the
 Run each command, wait for it to end with exit code 0 (check the printed summary), then go on.
 
 > Tip: `python3 sweep.py oracle run-all --workers 4 --layer bronze` and `python3 sweep.py vsam run-all --workers 4 --layer bronze` run steps
-> 01-08 of a track for you. The explicit steps below are the same thing, one by one, with a place to stop and look.
+> 01-08 of a track for you. The explicit steps below do the same one by one, with a place to stop and look (and the
+> faster `--fast-bulk` load, which `run-all` does not use).
 
 ### Phase A - Prepare (reads files only; no database change except the report)
 
@@ -230,7 +237,7 @@ Oracle:
 python3 sweep.py oracle extract                  # Step 01  (add --file path/to/dump.sql if not in track_oracle/inputs/)
 python3 sweep.py oracle inventory                # Step 02  lists S3 files -> file map
 python3 sweep.py oracle gate --rows 1000         # Step 03  optional but recommended: look at the Excel report for BLOCK findings
-python3 sweep.py oracle gen-ddl                  # Step 04  writes the DDL files
+python3 sweep.py oracle gen-ddl --layer bronze   # Step 04  writes the DDL files for bronze
 ```
 
 VSAM:
@@ -239,11 +246,13 @@ VSAM:
 python3 sweep.py vsam extract                    # Step 01
 python3 sweep.py vsam inventory                  # Step 02  check the ColumnMapping sheet: REVIEW / UNMAPPED rows need a human decision
 python3 sweep.py vsam type-gate                  # Step 03  key uniqueness; PK_ERROR means the key cannot be applied (table stays keyless)
-python3 sweep.py vsam gen-ddl                    # Step 04
+python3 sweep.py vsam gen-ddl --layer bronze     # Step 04
 ```
 
 Open the Excel reports in `track_oracle/reports/` and `track_vsam/reports/`. Fix inputs (mapping sheets, overrides) and re-run a step as often as you
 like; targeted runs (`--tables`, `--schemas`) merge their results into the existing outputs.
+
+> Step 04 writes to a folder per layer (`.../pre_load/bronze/`) and Steps 05-07 read only the folder of their own `--layer`. That is why phases D and E run `gen-ddl` again.
 
 ### Phase B - Build and load BRONZE
 
@@ -253,8 +262,8 @@ python3 sweep.py oracle apply-ddl --layer bronze
 python3 sweep.py vsam   apply-ddl --layer bronze
 python3 sweep.py vsam   load-obj --layer bronze        # VSAM primary keys (optional; a table without a key is replaced by each snapshot)
 
-# 2. load the data
-python3 sweep.py oracle load-data --layer bronze --workers 4 --bg
+# 2. load the data (--fast-bulk is for this first load only: the tables have no keys yet)
+python3 sweep.py oracle load-data --layer bronze --fast-bulk --workers 4 --bg
 python3 sweep.py vsam   load-data --layer bronze --workers 4 --bg
 python3 sweep.py monitor -w                              # watch; Ctrl+C leaves the dashboard, the load keeps running
 python3 sweep.py status                                  # until both jobs say FINISHED
@@ -270,11 +279,12 @@ python3 sweep.py validate --layer bronze                 # one verdict for the l
 
 Notes:
 
-* Oracle loads **parent tables first** (from the foreign keys of the dump). All files of one level finish before the next level starts.
-* Large files are loaded chunked; a loaded file is one transaction. If a load is interrupted, simply run the same command again: finished files
-  are skipped, the rest continue.
+* With `--fast-bulk` small tables come first and one bad row fails its file. Load such a file again without the flag: then only the bad rows are rejected.
+* Without `--fast-bulk` Oracle loads **parent tables first** (from the foreign keys of the dump). All files of one level finish before the next level starts.
+* A file is loaded completely or not at all; only big files of tables with a key are committed in batches. If a load is interrupted, simply run the same command
+  again: finished files are skipped, the rest continue.
 * Useful load flags: `--tables`, `--schemas`, `--limit-files 2` (smoke test), `--dry-run`, `--max-size-mb 100` / `--min-size-mb 1000` (small
-  first, big later), `--exclude-tables`, `--reload`, `--max-rejects`, `--fast-bulk` (see section 14).
+  first, big later), `--exclude-tables`, `--reload`, `--max-rejects` (see section 14).
 * VSAM: a keyless table is replaced by the snapshot; in a **partial** run (`--company`, `--tables`, `--limit-files`) replacing a table that
   already has rows needs `--force-truncate`.
 
@@ -296,8 +306,11 @@ Never delete a row to exclude a table; set `enabled=false`.
 Silver = all Oracle tables + the VSAM tables the data models read + the model output tables.
 
 ```bash
+python3 sweep.py oracle gen-ddl   --layer silver                     # Step 04 for silver
+python3 sweep.py vsam   gen-ddl   --layer silver
 python3 sweep.py oracle apply-ddl --layer silver                     # bare tables
 python3 sweep.py vsam   apply-ddl --layer silver                     # the VSAM tables silver needs (by manifest)
+python3 sweep.py vsam   load-obj  --layer silver                     # their primary keys
 python3 sweep.py oracle load-obj  --layer silver --stage pk          # primary keys first (FE files with foreign keys need them)
 python3 sweep.py promote --from bronze --to silver --dry-run         # rehearsal: rows per table that would be inserted
 python3 sweep.py promote --from bronze --to silver --workers 4       # the real copy (first promote into an empty table = a plain INSERT)
@@ -318,29 +331,31 @@ python3 sweep.py models run                              # run the models (DM01 
 python3 sweep.py models status                           # SUCCESS / FAILED per model
 ```
 
-### Phase E - Build GOLD, then APP
+### Phase E - Build GOLD, then DIAMOND
 
 These two layers do not allow DDL by default, so every structural step needs `--allow-ddl`. Do the **whole** sequence for gold, review,
 and only then for diamond.
 
 ```bash
 # gold
+python3 sweep.py oracle gen-ddl   --layer gold --allow-ddl             # Step 04 for gold
 python3 sweep.py oracle apply-ddl --layer gold --allow-ddl           # tables
 python3 sweep.py oracle load-obj  --layer gold --stage pk --allow-ddl
 python3 sweep.py fe-ddl promote  --from silver --to gold --allow-ddl   # the FE files silver applied
 python3 sweep.py promote --from silver --to gold --allow-ddl --dry-run  # then without --dry-run
 python3 sweep.py oracle load-obj  --layer gold --stage all --allow-ddl
-python3 sweep.py layers schema-obj --layer gold
+python3 sweep.py layers schema-obj --layer gold                       # views
 python3 sweep.py layers reconcile --from silver --to gold
 python3 sweep.py validate --layer gold
 
 # diamond  (only after gold was reviewed)
+python3 sweep.py oracle gen-ddl   --layer diamond --allow-ddl
 python3 sweep.py oracle apply-ddl --layer diamond --allow-ddl
 python3 sweep.py oracle load-obj  --layer diamond --stage pk --allow-ddl
 python3 sweep.py fe-ddl promote  --from gold --to diamond --allow-ddl
 python3 sweep.py promote --from gold --to diamond --allow-ddl --dry-run    # then without --dry-run
 python3 sweep.py oracle load-obj  --layer diamond --stage all --allow-ddl
-python3 sweep.py layers schema-obj --layer diamond
+python3 sweep.py layers schema-obj --layer diamond                       # only reports: the Database team owns diamond
 python3 sweep.py layers reconcile --from gold --to diamond
 python3 sweep.py validate --layer diamond
 ```
@@ -376,8 +391,8 @@ python3 sweep.py vsam   inventory               # Step 02 again (the newest file
 python3 sweep.py vsam   type-gate               # only if the VSAM keys/columns may have changed
 ```
 
-If an Oracle table or a VSAM copybook is **new** (not just new data), also run Steps 01 and 04, `apply-ddl`, and update the manifests
-(`layers init-manifests` keeps your reviewed rows; new tables are drafted; review them).
+If an Oracle table or a VSAM copybook is **new** (not just new data), also run Step 01 and, per layer, Step 04 and `apply-ddl`, and update the manifests
+(`init-manifests` keeps an existing list as it is, so add the new row in `layers/<layer>_tables.csv`, for example in the UI: File Explorer).
 
 ### 6.2 Put new FE files in place (if any)
 
@@ -421,7 +436,7 @@ Chain flags:
 | `--workers N`, `--staging`, `--staging-min-mb`, `--transport` | performance options |
 | `--dry-run` | rehearse the promote hops (the bronze load is skipped) |
 
-The bronze loaders in a chain use their defaults; Step 06 options such as `--plain-insert` are not passed through (set them as env defaults or run
+The bronze loaders in a chain use their defaults; load options such as `--plain-insert` are not passed through (set them as env defaults or run
 `oracle load-data` yourself first, then `chain`; already loaded files are skipped).
 
 ### 6.4 The same thing by hand (when you need control)
@@ -517,7 +532,7 @@ Rules:
 * Files contain **structure only**. Data statements (INSERT/UPDATE/DELETE...) are refused unless `--allow-data`.
 * FE files **never run in bronze**: bronze is the raw mirror. They run in **silver**, then move on to gold and diamond.
 
-### 8.2 Pragmas (instructions to the loaders, written as SQL comments)
+### 8.2 Pragmas (instructions to `promote`, written as SQL comments)
 
 | Pragma | Meaning |
 |---|---|
@@ -651,7 +666,7 @@ damage it. The rules the code enforces:
 |---|---|
 | **gold is the gate** | diamond only receives what gold applied successfully. Everything is rehearsed in gold first. |
 | **No deletes, no truncates** | promote only inserts and updates. One exception: an Oracle table **without a key** arrives as a full snapshot and is replaced (truncate + insert in one transaction) in every layer. Any other `replace` is refused on gold and diamond. |
-| **No DDL without a key** | both layers have `allow_ddl=false`: steps that create tables/keys/indexes, and FE or model DDL replay, need `--allow-ddl`. |
+| **No DDL without `--allow-ddl`** | both layers have `allow_ddl=false`: steps that create tables/keys/indexes, and FE or model DDL replay, need `--allow-ddl`. |
 | **Only manifest tables** | tables the application created in diamond are not in the manifest, so they are never touched. |
 | **Schema drift fails the table** | a missing column stops that table with a clear message; there is no automatic ALTER. |
 | **Conflict policy per table** | `source_wins` overwrites a row with the same key only if different; `keep_target` only inserts new keys. |
@@ -659,7 +674,7 @@ damage it. The rules the code enforces:
 | **Triggers do not fire** | application/FE triggers are switched off (`session_replication_role = replica`) while the pipeline writes. |
 | **Sequences are kept ahead** | after each apply, identity/serial sequences are advanced to `GREATEST(current, max(column))`, never backwards. |
 | **Short locks** | `lock_timeout` 5 s and a statement timeout; retry with back-off; one small transaction per table; no lock is held across tables. |
-| **Extra columns are fine** | columns the application added to an diamond table are left alone when nullable or defaulted. |
+| **Extra columns are fine** | columns the application added to a diamond table are left alone when nullable or defaulted. |
 
 How the two layers are built (Day 1) and fed (Day 2) is in sections 5 (Phase E) and 6. Keep gold and diamond in lock-step: after every chain,
 review gold (`validate --layer gold`), then move to diamond.
@@ -695,7 +710,7 @@ In the UI: Settings > Databases, then Promote & Purge > Extra layers. Rules and 
 Differences an applied FE file explains show as `FE_ADDED` / `FE_CHANGED` / `FE_DROPPED` (counted as PASS) and are listed in the `FE_Changes`
 sheet. A "ledger" check verifies `count(table) = rows before + all rows inserted by the loaders`; a row deleted outside the loaders shows up.
 
-All Excel reports are in `track_oracle/reports/`, `track_vsam/reports/` and the layer report folders; logs are in `track_*/logs/`.
+Excel reports are in `track_oracle/reports/` (also those of `promote`, `validate` and `reconcile`) and `track_vsam/reports/`; logs are in `track_*/logs/`.
 
 ---
 
@@ -705,6 +720,8 @@ All Excel reports are in `track_oracle/reports/`, `track_vsam/reports/` and the 
 |---|---|
 | A command stopped with an error | Read the last lines of its log (`python3 sweep.py logs -n 100`) and the Excel report. Fix the cause, run the **same command again**: loads skip finished files, promote resumes. |
 | A file failed to load | The file was rolled back completely. Retry by re-running the load; transient stream/connection errors are retried automatically (2 times). Data problems are rejects (see `sweep_ctl.load_rejects`), not failures. |
+| Rows were rejected | See the reasons in the report. Fix the cause (type, missing parent row), then `python3 sweep.py oracle load-rejects --layer bronze --tables T` (or `vsam`), with `--dry-run` first. |
+| "No table DDL scripts found" / "DDL file not found" | Step 04 was not run for this layer: `gen-ddl --layer L` (gold, diamond: with `--allow-ddl`). |
 | "No space left on device" during a big load or promote | Use cluster staging: `--staging cluster` (or leave `auto`). Remove leftovers with `python3 sweep.py layers cleanup-stage --layer X`. |
 | A background job runs too long / must stop | `python3 sweep.py stop` (add `--kill-db` to also end the database sessions of the stopped jobs; `--all-sessions` ends every SWEEP session on the server and asks first). |
 | `promote` says a table failed with schema drift | A column differs. If an FE change is meant, add the missing pragma in a **new** FE file (`ignore-column`, `rename-column`, `default-column`) and apply it; otherwise fix the source/DDL. |
@@ -716,10 +733,15 @@ All Excel reports are in `track_oracle/reports/`, `track_vsam/reports/` and the 
 | Manifest completeness error | A table is enabled upstream but not in the next layer's manifest (or missing in its database). Add/enable the row, or set `enabled=false` on purpose. |
 | "database guard" (exit code 3) | The connected database is not the one configured for that layer: check `--layer` and the settings file. |
 | Exit codes | `0` success, `1` failure, `2` invalid selection or `--layer`/`--allow-ddl` missing, `3` wrong database for the layer. |
-| An XML value from Oracle looks broken | Oracle does not double the quotes inside XML fields; since 8.04 the loader repairs fields named `xmlnode` or of type `xml` automatically. |
+| An XML value from Oracle looks broken | Oracle does not double the quotes inside XML fields; the loader repairs fields named `xmlnode` or of type `xml` automatically. |
 
-Never edit `sweep_ctl` tables or the delta tables by hand. If a table must be loaded again from scratch in bronze: truncate it **in bronze**, run the
-load with `--reload`, and let promote carry the result forward (`promote --full` for that table when the deltas no longer fit).
+Never edit `sweep_ctl` tables or the delta tables by hand. If a table must be loaded again from scratch, use `reset-table`: it empties the table and removes its log
+entries, in bronze or in all layers you name (details: [layers_and_promote.md](layers_and_promote.md), "Reset a table"):
+
+```bash
+python3 sweep.py layers reset-table --tables bss.account --reload --dry-run    # shows what would go and which files would be loaded
+python3 sweep.py layers reset-table --tables bss.account --reload              # asks you to type the table name
+```
 
 ---
 
@@ -727,13 +749,15 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 
 **Selection (most steps):** `--tables a,b` | `--schemas S1,S2` (`--owners`, `--schema`) | `--exclude-tables x` | `--dry-run` | `--bg` | `--layer L` | `--allow-ddl`
 
+Every flag of every command: [flag_arguments.md](flag_arguments.md).
+
 **`oracle load-data` / `vsam load-data`:**
 
 | Flag | Meaning |
 |---|---|
 | `--workers N` | parallel files |
 | `--limit-files N` | smoke test: only the first N files |
-| `--max-size-mb N` / `--min-size-mb N` | only small / only big files |
+| `--max-size-mb N` / `--min-size-mb N` (Oracle) | only small / only big files |
 | `--reload` | load again although S3 shows no change |
 | `--max-rejects N` | fail (roll back) a file at N rejected rows (default 0 = never) |
 | `--dry-run` | read headers, check plans, load nothing |
@@ -744,7 +768,7 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 | `--plain-insert` (Oracle) | batches insert first and only probe clashing rows (big keyed files) |
 | `--skip-batches N`, `--stop-after-batches N` (Oracle) | resume / test big batched loads |
 | `--staging auto\|cluster\|temp`, `--staging-min-mb N` | where big staging tables live |
-| `--trigger-mode auto\|replica\|disable` | how triggers are switched off during a load |
+| `--trigger-mode auto\|replica\|disable` (Oracle) | how triggers are switched off during a load |
 | `--full` | do not capture a delta (the next promote copies the whole table) |
 | `--company C` (VSAM) | only these source companies |
 | `--force-truncate` (VSAM) | allow replacing a populated keyless table in a partial run |
@@ -758,13 +782,15 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 
 **`models`:** `list | status | run`, with `--models`, `--with-deps`, `--full`, `--force`, `--workers`, `--dry-run`, `--skip-promote-check`
 
-**`layers`:** `init-manifests | scan-models | accept-drafts | sync-manifests | schema-obj | cleanup-stage | reset-table | reconcile | check`
+**`layers`:** `init-manifests | scan-models | accept-drafts | sync-manifests | schema-obj | cleanup-stage | reset-table | reconcile | check | add | remove | copy`
+
+**`migrate`:** `--layer`, `--all-layers`, `--dry-run`
 
 **`validate`:** `--layer`, `--tables`, `--exact`, `--tracks oracle,vsam` (bronze)
 
 **Environment defaults** (set in the settings file, overridden by a flag): `SWEEP_PLAIN_INSERT`, `SWEEP_FAST_BULK`, `SWEEP_MAX_REJECTS`, `SWEEP_TRIGGER_MODE`,
 `SWEEP_CHUNK_ROWS`, `SWEEP_CHUNK_MIN_MB`, `SWEEP_STAGING`, `SWEEP_STAGING_MIN_MB`, `SWEEP_DELTA_BATCH_ROWS`, `SWEEP_FILE_RETRIES`, `SWEEP_LOAD_TIMEOUT`,
-`SWEEP_DELTA_RETENTION_DAYS`, `ORACLE_WORKERS`, `VSAM_WORKERS`. `python3 sweep.py check` prints them all with their current value and source.
+`SWEEP_DELTA_RETENTION_DAYS`, `ORACLE_WORKERS`, `VSAM_WORKERS`. `python3 sweep.py check` prints them all with their current value and source; the full list is in [flag_arguments.md](flag_arguments.md), section 5.
 
 ---
 
@@ -774,19 +800,19 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 
 1. `check`, `migrate --all-layers`, `layers check`
 2. Inputs in place: DDL dump, copybooks, mapping/overrides sheets, FE files
-3. Oracle `extract`, `inventory`, `gate`, `gen-ddl`; VSAM `extract`, `inventory`, `type-gate`, `gen-ddl`; review the reports
-4. Bronze: `apply-ddl --layer bronze` (both tracks), VSAM `load-obj`, `load-data --layer bronze` (both tracks), Oracle `load-obj --stage all`, `validate`
+3. Oracle `extract`, `inventory`, `gate`, `gen-ddl`; VSAM `extract`, `inventory`, `type-gate`, `gen-ddl` (Step 04 with `--layer bronze`); review the reports
+4. Bronze: `apply-ddl --layer bronze` (both tracks), VSAM `load-obj`, `load-data --layer bronze` (both tracks; Oracle with `--fast-bulk`), Oracle `load-obj --stage all`, `validate`
 5. Manifests: `layers init-manifests`, `scan-models`, `accept-drafts`, review `layers/*.csv`, `layers check`
-6. Silver: `apply-ddl --layer silver`, `load-obj --stage pk`, `promote --from bronze --to silver`, `load-obj --stage all`, `schema-obj`, `reconcile`
+6. Silver: `gen-ddl --layer silver`, `apply-ddl`, `load-obj` (Oracle `--stage pk`), `promote --from bronze --to silver`, `load-obj --stage all`, `schema-obj`, `reconcile`
 7. `fe-ddl apply --layer silver`, `models run`, `models status`
-8. gold (all with `--allow-ddl`): `apply-ddl`, `load-obj --stage pk`, `fe-ddl promote`, `promote`, `load-obj --stage all`, `schema-obj`, `reconcile`, `validate`
+8. gold (structure with `--allow-ddl`): `gen-ddl --layer gold`, `apply-ddl`, `load-obj --stage pk`, `fe-ddl promote`, `promote`, `load-obj --stage all`, `schema-obj`, `reconcile`, `validate`
 9. diamond: the same sequence, after gold was reviewed
 10. `promote --status` all SUCCESS; `validate` for the four layers
 
 ### DAY 2
 
 1. `oracle inventory`, `vsam inventory` (and `vsam type-gate` if keys may have changed)
-2. New FE files copied into `fe_ddl/`; new tables/copybooks: Steps 01/04, `apply-ddl`, manifests
+2. New FE files copied into `fe_ddl/`; new tables/copybooks: Step 01, then Step 04 and `apply-ddl` per layer, manifests
 3. `chain --until gold`
 4. `validate --layer gold`, `promote --status`, `models status`, `fe-ddl status`
 5. `chain --until diamond --skip-load`
@@ -807,7 +833,7 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 | `data_models/` | the models, `analysis/` notes, `config/` (files people edit), `work/` and `logs/` (generated) |
 | `track_oracle/` | Oracle steps, `inputs/`, `outputs/`, `reports/`, `logs/` |
 | `track_vsam/` | VSAM steps, `inputs/`, `outputs/`, `reports/`, `logs/` |
-| `docs/` | the detailed references: `commands_oracle.md`, `commands_vsam.md`, `layers_and_promote.md`, `fe_ddl.md`, `data_models.md`, `audit_columns.md`, `flag_arguments.md` |
+| `docs/` | the detailed references: `project_overview.md`, `commands_oracle.md`, `commands_vsam.md`, `flag_arguments.md`, `layers_and_promote.md`, `targeting_and_outputs.md`, `sweep_outputs.md`, `fe_ddl.md`, `data_models.md`, `audit_columns.md`, `web_ui.md` |
 
 Control tables (in every layer's database):
 
@@ -820,6 +846,7 @@ Control tables (in every layer's database):
 | `sweep_ctl.promote_log` | every promote hop per table |
 | `sweep_ctl.fe_ddl_log`, `fe_ddl_changes`, `fe_ddl_rules` | applied FE files, what each changed, the pragma rules |
 | `sweep_ctl.model_run_log`, `model_ddl_history` | model runs and the DDL they ran |
+| `sweep_ctl.layer_identity`, `schema_version` | which layer this database is, and which migrations were applied |
 | `sweep_ctl.object_log` | every object (key, index, view...) a run looked at, with the outcome |
 | `sweep_delta."<schema>__<table>"` | the stored delta rows (removed by `promote --purge`) |
 | `sweep_stage` | big temporary staging tables (normally empty; `layers cleanup-stage` removes leftovers) |
@@ -842,16 +869,17 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 |---|---|
 | Dashboard | see the state of all layers at a glance |
 | Objects Explorer | see which keys, indexes, views, triggers and other objects each layer has, and what is missing |
-| Pipelines | run Oracle / VSAM steps (forms show only the flags each step accepts, the command is shown and can be edited), the MANIFESTS tab, JOBS & LOGS with live logs |
+| Pipelines | run Oracle / VSAM steps (forms show only the flags each step accepts, the command is shown and can be edited); tabs LAYERS (migrate, manifests, views, reset-table), JOBS & LOGS with live logs, REPORTS |
 | Live Monitor | progress, speed, estimated time left, workers |
-| Promote & Purge | the delta x layer matrix; dry-run buttons on the left, buttons that write on the right; the PURGE DELTAS tab deletes stored deltas nobody needs any more |
-| Table Explorer / Data Overview | tables in all four layers side by side, row estimates, exact counts |
+| Loads & Deltas | load log, load times, deltas, rejected rows and a button to load them again |
+| Promote & Purge | the delta x layer matrix; dry-run buttons on the left, buttons that write on the right; EXTRA LAYERS; PURGE DELTAS deletes stored deltas nobody needs any more |
+| Table Explorer / Data Overview | tables in all four layers side by side, row estimates, exact counts; Reset table |
 | FE Files, Data Models | FE status per layer; model dependency graph and column lineage |
 | Validate & Reconcile | verdicts, Excel reports |
-| File Explorer | view, upload, download and delete files in the inputs, outputs, `fe_ddl` and `data_models` folders |
-| Settings | layer profiles, settings file, users and the HTTPS certificate |
+| File Explorer | view, upload, download and delete files in the inputs, outputs, `layers`, `fe_ddl` and `data_models` folders; edit CSV files as a table; read `docs` as formatted pages |
+| Settings | layer profiles, databases (extra layers), settings file, users and the HTTPS certificate |
 
 Rules: every button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job (so `status` and `monitor` see it); dry run is on by
 default; promoting data into diamond (Promote to diamond, Chain until diamond) needs the typed confirmation `CONFIRM PROMOTE`; everybody logs in: Admins can use everything, Viewers
-only read status, numbers and the validate / reconcile reports. Keep the port restricted in the security group as well. Details: `docs/web_ui.md`.
+only read status, numbers and the validate / reconcile reports. Keep the port restricted in the security group as well. Details: [web_ui.md](web_ui.md).
 
