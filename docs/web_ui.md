@@ -29,6 +29,8 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | File Explorer | view, upload, download, edit and delete files |
 | Settings | layer profiles, databases, environment, users, security |
 
+**First start:** while the control tables (`sweep_ctl`) are missing in a database, the pages say *not set up yet*. The Dashboard shows a note with the button **Create control tables…**, which runs `python3 sweep.py migrate --all-layers` as a job. Other database problems are shown as errors.
+
 The user menu at the top right holds the role, dark mode (remembered), change password and log out.
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, connection from `settings/sweep_settings.env` like the CLI) and the job registry.
@@ -126,8 +128,8 @@ Five tabs, for Admins only.
 ## Layout, Pipelines, Promote, pre-flight pop-up and lineage
 
 - **☰** (top left) collapses the sidebar to icons and back; the choice is remembered. On a narrow window the menu slides in over the page.
-- **Pipelines** opens on step 1 of the chosen track. Run all steps / Run step are at the top right of the options card. Options are split in two columns: *Switches* and *Values*; the flag is printed under the topic. `--owners` is an alias of `--schemas` and is not shown.
-- **Promote & Purge > PROMOTE & CHAIN**: the left panel holds the dry-run buttons, the right panel the buttons that write. Diamond needs the typed confirmation as before.
+- **Pipelines** opens on step 1 of the chosen track. Run all steps / Run step are at the top right of the options card. Options are split in two columns: *Switches* and *Values*; the flag is printed beside the topic, e.g. **Schemas** `(--schemas)`. `--owners` is an alias of `--schemas` and is not shown.
+- **Promote & Purge > PROMOTE & CHAIN**: the chain as a graph. Click a layer: the chain stops there. Click an arrow: only that one step is run (a promote); click it again to go back. The switches on **S3** and **Data models** leave out loading new files (`--skip-load`) and running the models (`--skip-models`); with silver as the last layer, the models switch means `--until models`. Each arrow shows how many deltas wait for the next layer, or that the step is running. The path, the exact command and the buttons Dry-run and Run chain / Promote are below the graph. Diamond needs the typed confirmation as before.
 - **Promote & Purge > Extra layers**: for each extra layer the last copy, the last promote and the buttons to promote from gold (typed confirmation). *Copy layer* copies gold or diamond into an extra layer: **Check first** changes nothing, **Start copy** runs in the background (Pipelines > Jobs & logs). When the target is not empty you type its database name, because everything in it is deleted. See [layers_and_promote.md](layers_and_promote.md), section 1a.
 - **Promote & Purge > PURGE DELTAS** (Admins): one delta = the rows that one load changed in one table; promote sends it to the next layer. The tab counts the deltas each layer keeps: *Ready to purge* (every later main layer has it, for at least `SWEEP_DELTA_RETENTION_DAYS` days), *Still needed* (a later layer does not have it yet) and *Too new*. **Dry-run** lists the deltas in the job log, **Purge…** deletes the ready ones of one layer or of all layers after a confirmation. Tables are never touched, nothing is purged automatically, and a purge cannot be undone. The **Purge overview** card on the Dashboard shows the same numbers as bars (at most one minute old; its refresh icon reads them again).
 - **Data Models**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). The **Lineage** tab adds source, S3, bronze, silver, model output, gold and diamond for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
@@ -220,5 +222,5 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 
 ## Reload rejected rows and reset a table
 
-* **Loads & Deltas > Rejects > Reload rejected rows.** Works with the filters of the page (track, schema, table, reason); the button is active for the bronze layer once a track and a table are chosen. The dialog shows the reasons, the exact command, and the buttons Dry run and Reload. It is not a step of the Pipelines page.
+* **Loads & Deltas > Rejects > Reload rejected rows.** Works with the filters of the page (track, schema, table, reason); the button is active for the bronze layer once a track and a table are chosen. The dialog lists the reasons with a switch each: choose the ones whose cause you have fixed (reasons that can never be loaded again have no switch). It shows the exact command, and the buttons Dry run and Reload with the number of entries. A row that broke several rules is loaded again with all its entries. It is not a step of the Pipelines page.
 * **Table Explorer > Reset table** and **Pipelines > LAYERS > `reset-table`.** One table at a time; bronze is preselected and Pipelines starts with the dry run on. A real run asks you to type the table name (the server checks it too). Diamond can only be reset from the command line, and nothing is reset while a load or promote started from the UI is running.

@@ -173,7 +173,7 @@ def cmd_check(args):
     print()
 
     # 3b. The settings file, the database of every layer, then every registered variable (value in force and where it comes from) + the others of the file
-    from engine.core.sweep_common import env_file_settings, env_registry_values, env_shell_overrides, layer_database, layer_line_problems, layer_numbers, settings_label
+    from engine.core.sweep_common import env_file_settings, env_registry_values, env_shell_overrides, layer_database, layer_line_problems, layer_numbers, read_settings, settings_label
     env_path, env_extra = env_file_settings(skip_known=True)
     print(fmt_line("Settings file", str(env_path) if env_path else f"NOT FOUND ({settings_label()}; copy settings/sweep_settings.env.sample)"))
     for name, n in layer_numbers().items():
@@ -184,12 +184,14 @@ def cmd_check(args):
     overrides = env_shell_overrides()
     if overrides:
         print(fmt_line("Shell overrides", f"WARNING ({', '.join(overrides)}: the shell value is used, not the different one in the settings file)"))
-    section = None
+    section, in_file = None, read_settings()
     for sec, name, now, src, _desc in env_registry_values():
+        if in_file.get(name, "") == "":                      # only what the settings file sets; the defaults of the rest are in docs/flag_arguments.md
+            continue
         if sec != section:
             print(f"\n  {sec}")
             section = sec
-        print(fmt_line(name, f"{now}  ({src})"))
+        print(fmt_line(name, f"{now}" + ("" if src == "settings file" else f"  ({src})")))
     if env_extra:
         print("\n  Other variables of the settings file")
         for name, _file_val, now, flag in env_extra:

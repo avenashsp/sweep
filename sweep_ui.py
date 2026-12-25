@@ -75,10 +75,18 @@ except ImportError:                      # --demo works even when only this file
 # =====================================================================================================================
 STYLE_CSS = r'''
 :root{--bg:#0d1117;--side:#010409;--card:#161b22;--card2:#12171e;--line:#262d36;--fg:#e6edf3;--mut:#8b949e;--ok:#3fb950;--warn:#d29922;--err:#f85149;--run:#58a6ff;--inp:#0d1117;--code:#010409;--btn:#238636;--hov:#1f2937;
---b:#cd7f32;--s:#9aa4b2;--g:#e6b800;--a:#ffd24d;--x1:#56d4dd;--x2:#bc8cff;--x3:#ff9bce;--okbg:#12301c;--errbg:#3b1517;--warnbg:#3a2d0c;--runbg:#0f2744;--p1:#2ea043;--p2:#388bfd;--p3:#bb8009}
+--b:#cd7f32;--s:#9aa4b2;--g:#e6b800;--a:#b9a5ff;--x:#5aa9ff;--okbg:#12301c;--errbg:#3b1517;--warnbg:#3a2d0c;--runbg:#0f2744;--p1:#2ea043;--p2:#388bfd;--p3:#bb8009}
 [data-theme=light]{--bg:#f6f8fa;--side:#fff;--card:#fff;--card2:#f6f8fa;--line:#d0d7de;--fg:#1f2328;--mut:#656d76;--ok:#1a7f37;--warn:#9a6700;--err:#cf222e;--run:#0969da;--inp:#fff;--code:#f6f8fa;--btn:#1f883d;--hov:#eaeef2;
---b:#a15c1a;--s:#6e7781;--g:#9a7400;--a:#b58900;--x1:#1b7c83;--x2:#8250df;--x3:#bf3989;--okbg:#dafbe1;--errbg:#ffebe9;--warnbg:#fff8c5;--runbg:#ddf4ff;--p1:#1a7f37;--p2:#0969da;--p3:#9a6700}
+--b:#a15c1a;--s:#6e7781;--g:#9a7400;--a:#7a5fc7;--x:#1f6fd0;--okbg:#dafbe1;--errbg:#ffebe9;--warnbg:#fff8c5;--runbg:#ddf4ff;--p1:#1a7f37;--p2:#0969da;--p3:#9a6700}
+:root{color-scheme:dark}[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;margin:0;padding:0}
+div.setup,div.card.setup{border-left:4px solid var(--run);display:flex;align-items:center;gap:18px;flex-wrap:wrap}.setup:not(.card){padding:10px 14px;background:var(--card2);border-radius:8px}.setup>div{flex:1;min-width:260px}.setup b.t{display:block;font-size:15px;margin-bottom:4px}
+.fl{overflow-x:auto;margin:0 -4px}.fl svg{display:block;width:100%;min-width:900px;height:auto}.fl text{font-family:inherit;fill:var(--fg)}.fl .m{fill:var(--mut)}
+.fl .ln{fill:none;stroke:var(--line);stroke-width:4;stroke-linecap:round}.fl .ln.on{stroke:var(--run);stroke-dasharray:3 11;animation:flow 1.1s linear infinite}.fl .ln.bg{stroke:var(--run);opacity:.18;stroke-width:10}
+@keyframes flow{to{stroke-dashoffset:-14}}@media(prefers-reduced-motion:reduce){.fl .ln.on{animation:none}}
+.fl g[data-n],.fl g[data-h],.fl g[data-t]{cursor:pointer;outline:none}.fl .off{opacity:.38}.fl .off:hover{opacity:.75}.fl .ring{fill:var(--card2);stroke-width:3.5;transition:stroke-width .15s}.fl g[data-n]:hover .ring,.fl g:focus-visible .ring{stroke-width:6}
+.fl .hop{fill:var(--card);stroke:var(--run);stroke-width:2;transition:fill .15s}.fl g[data-h]:hover .hop,.fl g[data-h].sel .hop,.fl g:focus-visible .hop{fill:var(--run)}.fl g[data-h] path{stroke:var(--run)}.fl g[data-h]:hover path,.fl g[data-h].sel path,.fl g:focus-visible path{stroke:var(--card)}
+.fgo{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;background:var(--card2);padding:12px 16px;margin-top:6px}.fgo>div:first-child{flex:1;min-width:280px}.fst{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:600}.fst i{font-style:normal;color:var(--mut)}
 body{font:14px/1.45 Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;min-height:100vh}
 aside{width:220px;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;flex:none;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
 #nav{flex:1;min-height:0;overflow:auto}#brand{flex:none;text-align:center;padding:12px 0 0;line-height:0}#brand .mk,body.mini #brand .lf{display:none}body.mini #brand .mk{display:inline}#login .brand{display:block;margin:0 auto 22px}#arr{line-height:1.4;font-size:10.5px;color:var(--mut);margin-top:7px;letter-spacing:.3px;white-space:nowrap}
@@ -223,7 +231,7 @@ const extraL = () => LAYERS.slice(4);
 /* a layer was added or removed: the lists that were read before are out of date */
 function setLayers(l) {
   if (!l || l.join() === LAYERS.join()) return;
-  LAYERS = l; extraL().forEach((n, i) => { LCOL[n] = "--x" + (i % 3 + 1); });
+  LAYERS = l; extraL().forEach(n => { LCOL[n] = "--x"; });          // one colour for all extra layers
   DSM = null; OVD = null; [TB, LD, OVS].forEach(s => { if (!l.includes(s.layer)) s.layer = "bronze"; });
   if (PL.spec) api("/api/spec").then(s => { PL.spec = s; }).catch(() => { PL.spec = null; });
 }
@@ -253,7 +261,16 @@ function toast(msg, err) { const t = document.createElement("div"); t.className 
 const pill = (t, c) => `<span class="pill ${c || ""}">${esc(t)}</span>`;
 const sc = s => ({ SUCCESS: "ok", APPLIED: "ok", OK: "ok", FINISHED: "ok", RUNNING: "run", FAILED: "err", ERRORED: "err", ERROR: "err", PENDING: "", STOPPED: "warn" }[String(s).toUpperCase()] || "");
 const bar = (p, c) => `<div class="bar ${c || ""}"><b style="width:${Math.max(0, Math.min(100, p || 0))}%"></b></div>`;
-const err = e => e && e.error ? `<div class="card err">⚠ ${esc(e.error)}</div>` : "";
+/* a database without the control tables is not an error: it only needs the first step (migrate) */
+const noSetup = t => /not set up yet/.test(String(t || ""));
+const setupBtn = () => isAdmin() ? '<button class="btn" data-setup>Create control tables…</button>' : "";
+const setupCard = (where, cls) => { const ad = isAdmin();
+  return `<div class="${cls === undefined ? "card" : cls} setup"><div><b class="t">${where ? "Welcome to SWEEP" : "Nothing to show yet"}</b><span class="mut">${!ad ? "The migration has not started yet. The numbers appear after the first load."
+    : (where ? `The databases are connected, but the control tables that hold the logs and the history are not there yet (${esc(where)}).` : "The control tables that hold the logs and the history are not in this database yet.") + " Create them once, then load the first data."}</span></div>${setupBtn()}</div>`; };
+const errLine = (t, pre) => noSetup(t) ? `<span class="mut">${pre ? esc(pre) + ": " : ""}not set up yet</span>` : `<span class="err">⚠ ${pre ? esc(pre) + ": " : ""}${esc(t)}</span>`;
+document.addEventListener("click", e => { if (e.target.matches && e.target.matches("[data-setup]")) runAction("step", { track: "layers", step: "migrate", values: { "--all-layers": true } }, "Create the control tables in all layers"); });
+document.addEventListener("jobstarted", () => { if (document.querySelector(".setup")) [4000, 10000, 25000].forEach(t => setTimeout(() => { if (document.querySelector("#view .setup")) render(true); }, t)); });
+const err = e => e && e.error ? (noSetup(e.error) ? setupCard() : `<div class="card err">⚠ ${esc(e.error)}</div>`) : "";
 const can = need => ({ viewer: 0, operator: 1, admin: 2 }[ME.role] >= { viewer: 0, operator: 1, admin: 2 }[need]);
 
 /* ---- run an action, with a confirmation dialog (typed phrase for diamond) ---- */
@@ -312,12 +329,23 @@ async function rejectsDialog(f) {          // the filters match parts of a name:
   let rows = d.rows || []; const exact = rows.filter(r => r.table === f.table && (!f.schema || r.schema === f.schema)); if (exact.length) rows = exact;
   const names = [...new Set(rows.map(r => r.schema + "." + r.table))];
   if (names.length !== 1) return toast(names.length ? `${names.length} tables match (${names.slice(0, 3).join(", ")}…): fill in the schema and the full table name` : "No rejected rows match these filters", true);
-  const why = f.reason ? [...new Set(rows.map(r => r.reason))].join(",") : "", cmd = `python3 sweep.py ${f.track} load-rejects --layer bronze --tables ${names[0]}${why ? " --reason " + why : ""}`;
-  askDialog("Reload rejected rows of " + names[0], `<p class="mut" style="margin-bottom:10px">Loads these rows again with the same checks as a normal load. Rows that load are removed from the list, the others stay with their reason. Fix the cause first.</p>
-    <table><tr><th>Reason</th><th class="n">Entries</th></tr>${rows.map(r => `<tr><td>${esc(r.reason)}</td><td class="n">${fmt(r.rows)}</td></tr>`).join("")}</table><div class="log" style="margin-top:10px">${esc(cmd)}</div>`, "Reload", async (dry, box) => {
+  const by = {}; rows.forEach(r => { by[r.reason] = (by[r.reason] || 0) + (+r.rows || 0); });
+  const NO = { DUP_IN_FILE: "duplicate in the file", PK_BLANK: "no key value", PK_SENTINEL: "no key value", ALL_NULL: "empty row" }, no = r => r === "DUP_IN_FILE" || (f.track === "vsam" && NO[r]) ? NO[r] : "";
+  const R = Object.entries(by).sort((a, b) => !!no(a[0]) - !!no(b[0]) || b[1] - a[1]), can = R.filter(r => !no(r[0])).map(r => r[0]);
+  if (!can.length) return toast("None of these rows can be loaded again: " + R.map(r => r[0]).join(", "), true);
+  const m = askDialog("Reload rejected rows of " + names[0], `<p class="mut" style="margin-bottom:10px">Choose the reasons whose cause you have fixed. Their rows are loaded again with the same checks as a normal load; rows that load leave the list, the others stay.</p>
+    <table class="rrt"><tr><th style="width:34px"><input type="checkbox" data-all aria-label="All reasons"></th><th>All reasons</th><th class="n">Entries</th></tr>${R.map(([r, n]) => `<tr class="${no(r) ? "mut" : "click"}"><td>${no(r) ? "" : `<input type="checkbox" data-r="${esc(r)}" aria-label="${esc(r)}" ${f.reason ? "checked" : ""}>`}</td><td>${esc(r)}${no(r) ? ` <span style="font-size:12px">· ${no(r)}, cannot be loaded again</span>` : ""}</td><td class="n">${fmt(n)}</td></tr>`).join("")}</table>
+    <div class="log" style="margin-top:10px" data-cmd></div>`, "Reload", async (dry, box) => {
+    const why = picked().length === can.length ? "" : picked().join(",");
     try { const r = await post("/api/action", { kind: "load_rejects", params: { track: f.track, table: names[0], reason: why, dry_run: dry } }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); box.remove(); document.dispatchEvent(new Event("jobstarted")); }
     catch (e) { toast(e.message, true); }
   });
+  const boxes = [...m.querySelectorAll("[data-r]")], all = m.querySelector("[data-all]"), picked = () => boxes.filter(b => b.checked).map(b => b.dataset.r);
+  const paint = () => { const p = picked(), n = p.reduce((a, r) => a + by[r], 0); all.checked = p.length === boxes.length; all.indeterminate = p.length > 0 && p.length < boxes.length;
+    m.querySelector("[data-go]").disabled = m.querySelector("[data-dry]").disabled = !p.length; m.querySelector("[data-go]").textContent = p.length ? `Reload ${fmt(n)}` : "Reload";
+    m.querySelector("[data-cmd]").textContent = p.length ? `python3 sweep.py ${f.track} load-rejects --layer bronze --tables ${names[0]}${p.length === can.length ? "" : " --reason " + p.join(",")}` : "Choose at least one reason."; };
+  all.onchange = () => { boxes.forEach(b => { b.checked = all.checked; }); paint(); }; boxes.forEach(b => { b.onchange = paint; });
+  m.querySelectorAll("tr.click").forEach(tr => tr.onclick = e => { if (e.target.tagName === "INPUT") return; const b = tr.querySelector("input"); b.checked = !b.checked; paint(); }); paint();
 }
 
 /* ---- refresh icons: one in the top bar (whole page) and one on every card that shows server data (<div class="card" data-rc="key">) ----
@@ -413,20 +441,20 @@ V.overview = async () => {
   const d = await api("/api/overview"), k = d.kpi || {}, ad = isAdmin();
   const layerBox = (l, i) => `${i ? '<div class="arrow">➜</div>' : ""}<div class="layer go" ${goA("layer", l.name, ad && l.name !== "bronze" ? "Promote & Purge" : "Data Overview")} style="border-top-color:var(${LCOL[l.name]})"><div class="nm" style="color:var(${LCOL[l.name]})">${esc(l.name.toUpperCase())}</div>
     ${ad ? `<div class="mut" style="font-size:11px">${esc(l.database)}${l.allow_ddl ? "" : " · DDL refused"}</div>` : ""}
-    ${l.error ? `<div class="err" style="margin-top:10px;font-size:12px">${esc(l.error)}</div>` : `<div style="font-size:24px;font-weight:700;margin:10px 0 2px">${big(l.rows)}</div><div class="mut" style="font-size:12px">rows</div>
+    ${noSetup(l.error) ? '<div class="mut" style="margin-top:14px;font-size:13px"><span class="dot"></span>not set up yet</div>' : l.error ? `<div class="err" style="margin-top:10px;font-size:12px">${esc(l.error)}</div>` : `<div style="font-size:24px;font-weight:700;margin:10px 0 2px">${big(l.rows)}</div><div class="mut" style="font-size:12px">rows</div>
     <div class="lc"><div><b>${fmt(l.tables)}</b>tables</div><div><b>${fmt(l.schemas)}</b>schemas</div></div>
     <div style="margin-top:8px;font-size:12px"><span class="dot ${l.last_promote ? sc(l.last_promote.status) : ""}"></span>${l.last_promote ? "last promote " + esc(l.last_promote.at) : "no promote yet"}</div>`}</div>`;
   const extraTable = L => `<table class="xlt"><tr><th>Layer</th>${ad ? "<th>Database</th>" : ""}<th>Status</th><th class="n">Rows</th><th class="n">Tables</th><th class="n">Schemas</th><th>Last promote</th></tr>${L.map(l => { const nf = l.error && l.error.startsWith("not filled yet"), v = x => l.error ? "—" : x;
     return `<tr class="go" ${goA("layer", l.name, ad ? "Promote & Purge" : "Data Overview")} style="--lc:var(${LCOL[l.name]})"><td><b style="color:var(--lc)">${esc(l.name)}</b></td>${ad ? `<td class="mono">${esc(l.database)}</td>` : ""}<td>${l.error ? nf ? pill("not filled yet", "") : `<span class="err" style="font-size:12px">${esc(l.error)}</span>` : pill("ready", "ok")}</td><td class="n"><b>${v(big(l.rows))}</b></td><td class="n">${v(fmt(l.tables))}</td><td class="n">${v(fmt(l.schemas))}</td><td>${l.last_promote ? `<span class="dot ${sc(l.last_promote.status)}"></span>${esc(l.last_promote.at)}` : "—"}</td></tr>`; }).join("")}</table>`;
   const obj = s => dashLoad("obj", "/api/objects/summary" + (s ? "?refresh=1" : ""), s), scr = s => dashLoad("scr", "/api/scripts", s), pur = s => dashLoad("purge", "/api/purge" + (s ? "?refresh=1" : ""), s);
   after(() => { if (!$("#dash-obj")) return; RFN.obj = () => obj(true); RFN.fe = RFN.dm = scrS; const s = RF === "*"; obj(s).catch(() => { /* shown in the card */ }); scr(false); if (ad) { RFN.purge = () => pur(true); pur(s).catch(() => { /* shown in the card */ }); } });
-  const scrS = () => scr(true);
-  return `<div class="row">
-   <div class="card kpi go" data-rc="k1" ${goA("data", "", "Data Overview")}><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables)} failed</div></div>
+  const scrS = () => scr(true), fresh1 = d.layers.filter(l => noSetup(l.error)).map(l => l.name);
+  return `${fresh1.length ? setupCard(pgAnd(fresh1)) : ""}<div class="row">
+   <div class="card kpi go" data-rc="k1" ${goA("data", "", "Data Overview")}><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables || 0)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables || 0)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables || 0)} failed</div></div>
    <div class="card kpi go" data-rc="k2" ${goA(ad ? "log" : "time", "", ad ? "the load log" : "Load Times")}><h3>Rows loaded</h3><div class="v">${big(k.rows)}</div><div class="s">bronze, from S3</div></div>
-   <div class="card kpi ${ad ? "go" : ""}" data-rc="k3" ${ad ? goA("rejects", "", "the rejected rows") : ""}><h3>Rejected rows</h3><div class="v warn">${fmt(k.rejected)}</div><div class="s">${ad ? "see Rejects" : "rows that did not pass the checks"}</div></div>
+   <div class="card kpi ${ad ? "go" : ""}" data-rc="k3" ${ad ? goA("rejects", "", "the rejected rows") : ""}><h3>Rejected rows</h3><div class="v ${k.rejected ? "warn" : ""}">${fmt(k.rejected || 0)}</div><div class="s">${ad ? "see Rejects" : "rows that did not pass the checks"}</div></div>
    <div class="card kpi go" data-rc="k4" ${goA("time", "", ad ? "the load times" : "Load Times")}><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
-   ${err(k)}<div class="card" data-rc="chain"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.filter(l => !l.extra).map(layerBox).join("")}</div>
+   ${noSetup(k.error) ? "" : err(k)}<div class="card" data-rc="chain"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.filter(l => !l.extra).map(layerBox).join("")}</div>
     ${d.layers.some(l => l.extra) ? `<h3 style="margin:16px 0 8px">Extra layers <span class="mut" style="text-transform:none">copies of gold or diamond, updated from gold</span></h3>${extraTable(d.layers.filter(l => l.extra))}` : ""}</div>
    <div class="dg"><div class="card go obc" data-rc="obj" ${goA("objects", "", "Objects Explorer")}><h3>Database objects</h3><div id="dash-obj">${dashObjects()}</div></div>
    <div class="dc"><div class="fm"><div class="card kpi ${ad ? "go" : ""}" data-rc="fe" ${ad ? goA("fe", "", "FE Files") : ""}><h3>FE scripts</h3><div id="dash-fe">${dashFe()}</div></div><div class="card kpi go" data-rc="dm" ${goA("models", "", "Data Models")}><h3>Data model scripts</h3><div id="dash-dm">${dashModels()}</div></div></div>
@@ -919,7 +947,7 @@ V.pipeline = async () => {
   const show = f => !f.when || f.when.includes(vals["--layer"]);
   const field = f => {
     const v = vals[f.flag], w = f.when ? f.when.join(",") : "", sty = show(f) ? "" : "display:none";
-    const head = `<b>${esc(f.label)}</b><div class="mono mut" style="font-size:11px">${esc(f.flag)}</div>`, hint = `<div class="mut" style="font-size:11px">${esc(f.hint)}</div>`;
+    const head = `<b>${esc(f.label)}</b> <span class="mono mut" style="font-size:11px">(${esc(f.flag)})</span>`, hint = `<div class="mut" style="font-size:11px">${esc(f.hint)}</div>`;
     if (f.kind === "flag") return `<div class="frow sw" data-when="${w}" style="${sty}"><input type="checkbox" data-flag="${f.flag}" ${v ? "checked" : ""} aria-label="${esc(f.label)}"><div>${head}${hint}</div></div>`;
     let inp;
     if (f.kind === "choice") inp = `<select data-flag="${f.flag}">${f.flag === "--layer" ? "" : '<option value="">(default)</option>'}${f.choices.map(c => `<option ${c === v ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
@@ -1106,7 +1134,7 @@ const PGK = [["ready", "Ready to purge", "--p1"], ["needed", "Still needed", "--
 const pgSum = (d, k) => d.layers.reduce((a, l) => a + l[k], 0), pgDays = n => `${fmt(n)} day${n === 1 ? "" : "s"}`, pgAnd = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a.join("");
 const pgName = n => `<b style="color:var(${LCOL[n] || "--fg"})">${esc(n)}</b>`;
 function dashPurge() {
-  const d = DASH.purge; if (!d) return '<span class="mut">Counting…</span>'; if (d.error) return `<span class="err">⚠ ${esc(d.error)}</span>`;
+  const d = DASH.purge; if (!d) return '<span class="mut">Counting…</span>'; if (d.error) return errLine(d.error);
   const all = pgSum(d, "saved"), max = Math.max(1, ...d.layers.map(l => l.saved)), ready = pgSum(d, "ready");
   if (!all) return '<span class="dot ok"></span>Nothing to purge: no deltas are kept.';
   return `<div class="pgo"><div><b class="v">${fmt(ready)}</b><div>delta${ready === 1 ? "" : "s"} ready to purge</div><div class="mut" style="font-size:12px;margin-top:4px">of ${fmt(all)} kept · your tables are not affected</div></div>
@@ -1133,7 +1161,7 @@ async function drawPurge(strict) {
   let d; try { d = await api("/api/purge?refresh=1"); } catch (e) { d = { error: e.message }; }
   const box = $("#pg-b"); if (!box) return;
   if (d.error && strict) throw new Error(d.error);
-  box.innerHTML = d.error ? `<div class="err">⚠ ${esc(d.error)}</div>` : purgeTable(d); if (d.error) return;
+  box.innerHTML = d.error ? (noSetup(d.error) ? setupCard("", "") : `<div class="err">⚠ ${esc(d.error)}</div>`) : purgeTable(d); if (d.error) return;
   DASH.purge = d;
   box.querySelectorAll("[data-pgd]").forEach(b => b.onclick = () => runAction("purge", { layer: b.dataset.pgd || undefined, dry_run: true }, `Dry run: purge ${b.dataset.pgd || "all layers"}`));
   box.querySelectorAll("[data-pgg]").forEach(b => b.onclick = () => purgeDialog(d, b.dataset.pgg));
@@ -1154,6 +1182,62 @@ const purgeTab = () => `<div class="card"><h3>What is purged?</h3><p><b>One delt
     <p style="margin-top:8px">Purge deletes the deltas that are <b class="ok">ready to purge</b>. <b>Your tables and their rows are never touched.</b></p></div>
   <div class="card" data-rc="purge"><h3>Deltas per layer</h3><div id="pg-b"><span class="mut">Counting…</span></div></div>`;
 
+/* ---- the chain as a graph: S3 -> bronze -> silver (models) -> gold -> diamond. FL = what is chosen: the last layer, or one hop ---- */
+const FL = { until: "gold", hop: "", load: true, models: true, d: null };
+const FX = { s3: 80, bronze: 285, silver: 490, gold: 770, diamond: 985 }, FY = 104, FM = [630, 236];
+async function drawFlow(strict) {
+  let d; try { d = await api("/api/promote/flow"); } catch (e) { d = { error: e.message }; }
+  if (d.error && strict) throw new Error(d.error);
+  FL.d = d; paintFlow();
+  clearTimeout(FL.t); if ((d.running || []).length && $("#fl-b") && !ME.demo) FL.t = setTimeout(() => { if ($("#fl-b")) drawFlow(); }, 10000);
+}
+document.addEventListener("jobstarted", () => { if ($("#fl-b")) setTimeout(() => { if ($("#fl-b")) drawFlow(); }, 2500); });
+function flowPlan() {                        // what the buttons start
+  const L = ["bronze", "silver", "gold", "diamond"], i = L.indexOf(FL.until);
+  if (FL.hop) { const [f, t] = FL.hop.split(">"); return { hop: [f, t], steps: [f, t], cmd: `promote --from ${f} --to ${t}` }; }
+  const models = FL.models && i >= 1, until = FL.until === "silver" && models ? "models" : FL.until, skip = !FL.models && i >= 2;
+  const steps = [...(FL.load ? ["S3"] : []), "bronze", ...(i >= 1 ? ["silver"] : []), ...(models ? ["data models"] : []), ...L.slice(2, i + 1)];
+  return { until, skip, steps, none: !FL.load && i === 0, cmd: `chain --until ${until}${FL.load ? "" : " --skip-load"}${skip ? " --skip-models" : ""}` };
+}
+function paintFlow() {
+  const box = $("#fl-b"), d = FL.d || {}; if (!box) return;
+  const L = ["bronze", "silver", "gold", "diamond"], end = L.indexOf(FL.until), hop = FL.hop.split(">"), P = flowPlan(), chain = !FL.hop, info = n => (d.layers || []).find(l => l.name === n) || {};
+  const inPath = n => chain ? L.indexOf(n) <= end : hop.includes(n), mod = chain && FL.models && end >= 1;
+  const line = (p, on) => `${on ? `<path class="ln bg" d="${p}"/>` : ""}<path class="ln ${on ? "on" : ""}" d="${p}"/>`;
+  const seg = (a, b, on) => line(`M${FX[a] + 52} ${FY}H${FX[b] - 52}`, on);
+  const node = n => { const x = FX[n], l = info(n), on = inPath(n), last = chain && n === FL.until, c = `var(${LCOL[n]})`, st = l.last_promote;
+    return `<g data-n="${n}" role="button" tabindex="0" class="${on ? "" : "off"}" aria-label="Chain until ${n}" aria-pressed="${last}">
+      ${last ? `<circle cx="${x}" cy="${FY}" r="56" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="4 5"/><rect x="${x - 38}" y="${FY - 86}" width="76" height="21" rx="10.5" fill="${c}"/><text x="${x}" y="${FY - 71}" text-anchor="middle" font-size="11.5" font-weight="700" style="fill:var(--card)">stops here</text>` : ""}
+      <circle class="ring" cx="${x}" cy="${FY}" r="46" stroke="${c}"/>
+      <text x="${x}" y="${FY + 1}" text-anchor="middle" font-size="18" font-weight="700">${l.error ? "—" : big(l.rows)}</text><text class="m" x="${x}" y="${FY + 18}" text-anchor="middle" font-size="11">rows</text>
+      <text x="${x}" y="${FY + 70}" text-anchor="middle" font-size="14" font-weight="700" style="fill:${c}">${n.toUpperCase()}</text>
+      <text class="m" x="${x}" y="${FY + 88}" text-anchor="middle" font-size="11.5">${noSetup(l.error) ? "not set up yet" : l.error ? "not readable" : n === "bronze" ? fmt(l.tables) + " tables" : st ? "last promote " + esc(st.at) : "no promote yet"}</text></g>`; };
+  const arrow = (a, b) => { const x = b === "gold" ? 630 : (FX[a] + FX[b]) / 2, k = a + ">" + b, w = (d.waiting || {})[k], run = (d.running || []).includes(k), t = run ? "running…" : w === undefined || w === null ? "" : w ? `${fmt(w)} waiting` : "up to date";
+    return `<g data-h="${k}" role="button" tabindex="0" class="${FL.hop === k ? "sel" : ""} ${!chain && FL.hop !== k ? "off" : ""}" aria-label="Only promote ${a} to ${b}"><title>Only this step: ${a} → ${b}</title>
+      <circle class="hop" cx="${x}" cy="${FY}" r="17"/><path d="M${x - 5} ${FY - 6}l7 6l-7 6" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      ${t ? `<text x="${x}" y="${FY - 28}" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(${run ? "--run" : w ? "--warn" : "--mut"})">${t}</text>` : ""}</g>`; };
+  const sw = (x, y, on) => `<rect x="${x}" y="${y}" width="30" height="16" rx="8" style="fill:var(${on ? "--btn" : "--line"})"/><circle cx="${x + (on ? 22 : 8)}" cy="${y + 8}" r="6" fill="#fff"/>`;
+  const [mx, my] = FM, up = `M${FX.silver + 41} ${FY + 28}C${mx - 52} ${FY + 42} ${mx - 45} ${my - 70} ${mx - 45} ${my - 30}`, dn = `M${mx + 45} ${my - 30}C${mx + 45} ${my - 70} ${mx + 52} ${FY + 42} ${FX.gold - 41} ${FY + 28}`, m = d.models || {};
+  box.innerHTML = `<div class="fl"><svg viewBox="0 0 1065 278" role="group" aria-label="Chain">
+    ${seg("s3", "bronze", chain && FL.load)}${seg("bronze", "silver", chain ? end >= 1 : FL.hop === "bronze>silver")}${seg("silver", "gold", chain ? end >= 2 : FL.hop === "silver>gold")}${seg("gold", "diamond", chain ? end >= 3 : FL.hop === "gold>diamond")}
+    ${line(up, mod)}${line(dn, mod && end >= 2)}
+    <g data-t="load" role="switch" tabindex="0" aria-checked="${FL.load}" aria-label="Load new files from S3" class="${chain && FL.load ? "" : "off"}"><circle class="ring" cx="${FX.s3}" cy="${FY}" r="46" stroke="var(--mut)"/>
+      <path d="M${FX.s3 - 17} ${FY - 20}h34l-5 30h-24z" fill="none" stroke="var(--fg)" stroke-width="2.4" stroke-linejoin="round"/><ellipse cx="${FX.s3}" cy="${FY - 20}" rx="17" ry="4.5" style="fill:var(--card2)" stroke="var(--fg)" stroke-width="2.4"/><text x="${FX.s3}" y="${FY + 29}" text-anchor="middle" font-size="12" font-weight="700">S3</text>
+      <text x="${FX.s3}" y="${FY + 70}" text-anchor="middle" font-size="13" font-weight="700">Load files</text>${sw(FX.s3 - 15, FY + 80, FL.load)}</g>
+    ${node("bronze")}${node("silver")}${node("gold")}${node("diamond")}
+    <g data-t="models" role="switch" tabindex="0" aria-checked="${FL.models}" aria-label="Run the data models" class="${mod ? "" : "off"}"><rect class="ring" x="${mx - 70}" y="${my - 27}" width="140" height="54" rx="12" stroke="var(--mut)" style="stroke-width:2.5"/>
+      <text x="${mx - 54}" y="${my - 4}" font-size="13" font-weight="700">Data models</text><text class="m" x="${mx - 54}" y="${my + 14}" font-size="11.5">${m.total ? `${fmt(m.ok)} of ${fmt(m.total)} ok` : "run in silver"}</text>${sw(mx + 28, my + 3, FL.models)}</g>
+    ${arrow("bronze", "silver")}${arrow("silver", "gold")}${arrow("gold", "diamond")}</svg></div>
+  <div class="fgo"><div><div class="fst">${chain ? '<span class="mut" style="font-weight:400">Chain</span>' : '<span class="mut" style="font-weight:400">Only this step</span>'} ${P.steps.map(s => LCOL[s] ? `<span style="color:var(${LCOL[s]})">${s}</span>` : `<span>${s}</span>`).join("<i>→</i>")}${chain ? "" : ' <button class="btn g" data-back style="padding:3px 10px;margin-left:8px">Back to the chain</button>'}</div>
+    <div class="mono mut" style="font-size:12px;margin-top:4px">${P.none ? "Turn on Load files or choose a later layer." : "python3 sweep.py " + P.cmd}</div></div>
+    <button class="btn g" data-dry ${P.none ? "disabled" : ""}>Dry-run</button><button class="btn" data-run ${P.none ? "disabled" : ""}>${chain ? "Run chain" : "Promote"}</button></div>`;
+  const pick = (sel, f) => box.querySelectorAll(sel).forEach(g => { g.onclick = () => { const k = g.dataset.n || g.dataset.h || g.dataset.t; f(k); paintFlow(); const n = box.querySelector(`[data-n="${k}"],[data-h="${k}"],[data-t="${k}"]`); if (n && document.activeElement === document.body) n.focus({ focusVisible: false }); }; g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.onclick(); } }; });
+  pick("[data-n]", n => { FL.hop = ""; FL.until = n; }); pick("[data-h]", h => { FL.hop = FL.hop === h ? "" : h; }); pick("[data-t]", t => { if (FL.hop) FL.hop = ""; else FL[t] = !FL[t]; });
+  const back = box.querySelector("[data-back]"); if (back) back.onclick = () => { FL.hop = ""; paintFlow(); };
+  const go = dry => P.hop ? runAction("promote", { from: P.hop[0], to: P.hop[1], dry_run: dry }, `promote ${P.hop.join(" → ")}`) : runAction("chain", { until: P.until, skip_load: !FL.load, skip_models: P.skip, dry_run: dry }, `chain until ${P.until}`);
+  box.querySelector("[data-dry]").onclick = () => go(true); box.querySelector("[data-run]").onclick = () => go(false);
+}
+
 V.promote = async () => {
   const tabs = `<div class="tabs">${[["promote", "Promote & Chain"], ["purge", "Purge deltas"]].map(([k, t]) => `<div class="${k === PT.tab ? "on" : ""}" data-pt="${k}">${esc(t)}</div>`).join("")}</div>`;
   after(() => document.querySelectorAll("[data-pt]").forEach(b => b.onclick = () => { PT.tab = b.dataset.pt; render(); }));
@@ -1161,21 +1245,14 @@ V.promote = async () => {
   const m = await api("/api/promote/matrix");
   after(() => {
     RFN.extra = drawExtra; drawExtra();
-    document.querySelectorAll("[data-chain]").forEach(b => b.onclick = () => runAction("chain", { until: $("#ch-until").value, skip_models: $("#ch-sm").checked, dry_run: b.dataset.dry === "1" }, `chain until ${$("#ch-until").value}`));
-    document.querySelectorAll("[data-hop]").forEach(b => b.onclick = () => { const [f, t] = b.dataset.hop.split(">"); runAction("promote", { from: f, to: t, dry_run: b.dataset.dry === "1" }, `promote ${f} → ${t}`); });
+    RFN.flow = () => drawFlow(true); drawFlow();
   });
-  const HOPS = [["bronze", "silver", "Bronze → Silver"], ["silver", "gold", "Silver → Gold"], ["gold", "diamond", "Gold → Diamond"]];
-  const prow = dry => HOPS.map(([f, t, n]) => `<div class="prow"><span>${n}</span><button class="btn ${dry ? "g" : ""}" data-hop="${f}>${t}" ${dry ? 'data-dry="1"' : ""}>${dry ? "Dry-run" : "Promote"}</button></div>`).join("") +
-    `<div class="prow"><span>Chain</span><button class="btn ${dry ? "g" : ""}" data-chain="1" ${dry ? 'data-dry="1"' : ""}>${dry ? "Dry-run" : "Run"}</button></div>`;
   const cell = c => c ? `<div class="cell ${c.status === "ok" ? "ok" : c.status === "failed" ? "err" : "run"}" title="${esc(c.error || c.at)}">${c.status === "ok" ? "applied" : c.status}</div>` : '<div class="cell">—</div>';
   const fails = [];
   (m.seqs || []).forEach(s => (m.layers || []).forEach(l => { const c = (m.cells[l] || {})[s]; if (c && c.status === "failed") fails.push(`#${s} → ${l}: ${c.error || ""}`); }));
-  return tabs + `<div class="card"><h3>Chain <span class="mut" style="text-transform:none">strict sequence order · never deletes rows · diamond only on an explicit hop</span></h3>
-   <div class="toolbar"><span class="mut">Chain until</span><select id="ch-until">${["bronze", "silver", "models", "gold", "diamond"].map(x => `<option ${x === "gold" ? "selected" : ""}>${x}</option>`).join("")}</select>
-    <label class="f" style="margin-left:14px"><input type="checkbox" id="ch-sm" aria-label="Skip models"><span><b>Skip models</b><div class="mono mut" style="font-size:11px">--skip-models</div></span></label></div>
-   <div class="row"><div class="pcol"><h4>Dry-run <span class="mut" style="text-transform:none">· writes nothing</span></h4>${prow(true)}</div><div class="pcol"><h4>Promote <span class="mut" style="text-transform:none">· writes data</span></h4>${prow(false)}</div></div></div>
+  return tabs + `<div class="card" data-rc="flow"><h3>Chain <span class="mut" style="text-transform:none">click a layer: the chain stops there · click an arrow: only that step</span></h3><div id="fl-b"><span class="mut">Loading…</span></div></div>
   <div class="card" id="xl" data-rc="extra"><h3>Extra layers <span class="mut" style="text-transform:none">copies of gold or diamond · updated by promote from gold or by a new copy</span></h3><div id="xl-b"><span class="mut">Loading…</span></div></div>
-  <div class="card" id="pm-wrap" data-rc="matrix"><h3>Delta × layer status matrix</h3><div class="toolbar"><input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" class="ts"></div>${Object.entries(m.cells || {}).filter(([, x]) => x && x.error).map(([l, x]) => x.error.startsWith("not filled yet") ? `<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(l)}: not filled yet</p>` : `<div class="err" style="margin-bottom:8px">⚠ ${esc(l)}: ${esc(x.error)}</div>`).join("")}
+  <div class="card" id="pm-wrap" data-rc="matrix"><h3>Delta × layer status matrix</h3><div class="toolbar"><input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" class="ts"></div>${Object.entries(m.cells || {}).filter(([, x]) => x && x.error).map(([l, x]) => x.error.startsWith("not filled yet") || noSetup(x.error) ? `<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(l)}: ${noSetup(x.error) ? "not set up yet" : "not filled yet"}</p>` : `<div class="err" style="margin-bottom:8px">⚠ ${esc(l)}: ${esc(x.error)}</div>`).join("")}
    <table><tr><th>Delta seq</th>${(m.layers || []).map(l => `<th>${esc(l)}</th>`).join("")}</tr>${(m.seqs || []).map(s => `<tr><td class="mono">#${esc(s)}</td>${m.layers.map(l => `<td>${cell((m.cells[l] || {})[s])}</td>`).join("")}</tr>`).join("")}</table>
    ${fails.map(f => `<div class="err mono" style="margin-top:8px">${esc(f)}</div>`).join("")}</div>`;
 };
@@ -1401,7 +1478,7 @@ V.models = async () => {
     : `<div class="row"><div class="card" data-rc="graph" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">tables → models → tables (run in silver)</span></h3><div id="dm-g"></div></div>
   <div class="card" id="md-wrap" data-rc="models"><h3>Models</h3><div class="toolbar"><input data-filter="#md-wrap" placeholder="🔍 filter models…" class="ts"></div><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
   ${!isAdmin() ? "</div>" : `<div style="margin-top:14px"><label class="f"><input type="checkbox" id="dm-deps"> --with-deps</label><label class="f"><input type="checkbox" id="dm-full"> --full</label><label class="f"><input type="checkbox" id="dm-dry" checked> --dry-run</label></div>
-  <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div>`}</div><div id="dm-info"></div>`);
+  <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error && !noSetup(d.runs_error) ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div>`}</div><div id="dm-info"></div>`);
 };
 
 
@@ -1654,7 +1731,7 @@ async function mountTable(el, cfg) {
     if (isAdmin()) el.querySelector("[data-export]").href = "/api/export?" + qs({ ds: cfg.exportKey || cfg.ds, page: 0 });
     let d; try { d = await api(cfg.endpoint + "?" + qs({ ds: cfg.ds })); } catch (e) { if (strict === true) throw e; body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
     if (d.error && strict === true) throw new Error(d.error);
-    if (d.error) { body.innerHTML = `<div class="err">⚠ ${esc(d.error)}</div>`; return; }
+    if (d.error) { body.innerHTML = noSetup(d.error) ? setupCard("", "") : `<div class="err">⚠ ${esc(d.error)}</div>`; return; }
     if (cfg.extra) el.querySelector(".dt-extra").innerHTML = cfg.extra(d);
     const arrow = k => S.sort === k ? (S.dir === "asc" ? " ▲" : " ▼") : "";
     body.innerHTML = `<table><tr>${d.cols.map(c => `<th class="sortable ${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}" data-sort="${c.k}">${esc(c.label)}${arrow(c.k)}</th>`).join("")}</tr>
@@ -1695,7 +1772,7 @@ V.loads = async () => {
           <div class="card kpi"><h3>Total load time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div><div class="s">${bytes(t.size_bytes)} loaded</div></div></div>
           <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(LD.by)}s (by total load time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${c.uri ? s3f(c.uri) + " · " : ""}${esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
     else if (LD.tab === "deltas") {
-      const gaps = () => api("/api/delta_gaps?layer=" + LD.layer).then(g => { if (!$("#ld-gaps")) return; $("#ld-gaps").innerHTML = g.error ? `<span class="err">⚠ ${esc(g.error)}</span>` : g.length ? `<span class="err">⚠ ${g.length} table(s) with missing delta sequence numbers</span><table>${g.slice(0, 8).map(x => `<tr><td class="mono">${esc(x.schema)}.${esc(x.table)}</td><td>seq ${esc(x.first_seq)}–${esc(x.last_seq)}</td><td class="err">${esc(x.missing)} missing</td></tr>`).join("")}</table>` : '<span class="ok">✔ No gaps: every table\'s delta sequence is complete.</span>'; }); RFN.gaps = gaps; gaps().catch(e => { if ($("#ld-gaps")) $("#ld-gaps").innerHTML = `<span class="err">⚠ ${esc(e.message)}</span>`; });
+      const gaps = () => api("/api/delta_gaps?layer=" + LD.layer).then(g => { if (!$("#ld-gaps")) return; $("#ld-gaps").innerHTML = g.error ? errLine(g.error) : g.length ? `<span class="err">⚠ ${g.length} table(s) with missing delta sequence numbers</span><table>${g.slice(0, 8).map(x => `<tr><td class="mono">${esc(x.schema)}.${esc(x.table)}</td><td>seq ${esc(x.first_seq)}–${esc(x.last_seq)}</td><td class="err">${esc(x.missing)} missing</td></tr>`).join("")}</table>` : '<span class="ok">✔ No gaps: every table\'s delta sequence is complete.</span>'; }); RFN.gaps = gaps; gaps().catch(e => { if ($("#ld-gaps")) $("#ld-gaps").innerHTML = `<span class="err">⚠ ${esc(e.message)}</span>`; });
       mountTable(host, { id: "ld-deltas", ds: "deltas", endpoint: "/api/data", layer, onRow: async r => {
         const d = await api(`/api/delta_layers?schema=${encodeURIComponent(r.schema)}&table=${encodeURIComponent(r.table)}`);
         $("#ld-detail").innerHTML = `<div class="card"><h3>Delta #${esc(r.seq)} · ${esc(r.schema)}.${esc(r.table)}</h3><div class="row"><div><table>${["run_id", "origin_layer", "status", "rows_inserted", "rows_updated", "rows_total", "full_copy", "purged", "delta_table", "created_at", "applied_at", "source_uris", "message"].map(k => `<tr><td class="mut">${k}</td><td class="mono">${k === "source_uris" ? String(r[k] || "").split(/\s*[,;\n]\s*/).filter(Boolean).map(u => `<div>${s3f(u)}</div>`).join("") : esc(r[k] ?? "")}</td></tr>`).join("")}</table></div>
@@ -1976,7 +2053,7 @@ function loginPage(change) {
 
 INDEX_HTML = """<!doctype html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DCC | FDICSWEEP</title><link rel="stylesheet" href="/static/style.css"></head>
+<title>DCC | FDICSWEEP</title><link rel="icon" type="image/png" href="/static/icon.png"><link rel="stylesheet" href="/static/style.css"></head>
 <body><aside><div class="logo">DCC<span class="lf"> <span class="d">|</span> FDICSWEEP</span></div><nav id="nav"></nav>
 <div id="brand"><img class="lf" src="/static/logo.png" alt="Capgemini" width="110"><img class="mk" src="/static/mark.png" alt="Capgemini" width="26"><div class="lf" id="arr">All Rights Reserved</div></div></aside>
 <main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
@@ -2448,6 +2525,7 @@ def _find_layer(name):
     raise ValueError(f"unknown layer {name!r}")
 
 
+NOT_SET_UP = "not set up yet: the control tables of SWEEP are missing in this database"
 NOT_FILLED = "not filled yet: Promote & Purge > Extra layers > Copy layer"
 
 
@@ -2465,6 +2543,8 @@ def _query(layer_name, sql, options=None, timeout=None):
         except RuntimeError as e:
             if ly.extra and re.search(r'(relation|schema) "[^"]*" does not exist', str(e)):
                 raise RuntimeError(NOT_FILLED) from None
+            if re.search(r'relation "sweep_\w+\.\w+" does not exist|schema "sweep_\w+" does not exist', str(e)):
+                raise RuntimeError(NOT_SET_UP) from None
             raise
     return list(csv.DictReader(io.StringIO(res.stdout, newline="")))
 
@@ -3829,6 +3909,25 @@ def promote_matrix(limit=12):
     return {"layers": [ly.name for ly in _layers()[1:]], "seqs": seqs, "cells": cells}
 
 
+def promote_flow():
+    """The chain graph: rows and last promote of the main layers, deltas that wait for the next layer, models, running hops."""
+    main = [ly for ly in _layers() if not ly.extra]
+    regs = _par(*[lambda ly=ly: _safe(q, ly.name, f"SELECT target_schema AS s, target_table AS t, seq, status FROM {CTL_SCHEMA}.delta_registry") for ly in main])
+    counts = _par(*[lambda ly=ly: _safe(_layer_counts, ly) for ly in main])
+    waiting = {}
+    for (a, ra), (b, rb) in zip(zip(main, regs), list(zip(main, regs))[1:]):
+        if isinstance(ra, dict) or isinstance(rb, dict):
+            continue
+        last = {}
+        for r in rb:
+            if r["status"] in ("SUCCESS", "RESET"):
+                last[(r["s"], r["t"])] = max(_int(r["seq"]), last.get((r["s"], r["t"]), 0))
+        waiting[f"{a.name}>{b.name}"] = sum(1 for r in ra if r["status"] == "SUCCESS" and _int(r["seq"]) > last.get((r["s"], r["t"]), 0))
+    running = [f"{m.group(1)}>{m.group(2)}" for cmd in _commands_running().values() for m in [re.search(r"promote --from (\S+) --to (\S+)", cmd)] if m]
+    m = _safe(scripts).get("models") or {}
+    return {"layers": [{"name": ly.name, **c} for ly, c in zip(main, counts)], "waiting": waiting, "running": running, "models": {} if m.get("unknown") else m}
+
+
 # ---------------------------------------------------------------- stored deltas (Purge deltas tab, Purge overview card)
 PURGE_CACHE, PURGE_LOCK, PURGE_TTL = {}, threading.Lock(), 60
 
@@ -3919,7 +4018,7 @@ def fe():
         row = {"file": f}
         for ly in status:
             st = status[ly]
-            row[ly] = "error" if "__error__" in st else st.get(f, "PENDING")
+            row[ly] = ("not set up" if st["__error__"] == NOT_SET_UP else "error") if "__error__" in st else st.get(f, "PENDING")
         out.append(row)
     return {"files": out, "layers": [ly.name for ly in _layers()[1:]]}
 
@@ -4774,7 +4873,7 @@ def scripts():
     else:
         st = [str((x.get("last") or {}).get("status") or "").upper() for x in m["models"]]
         out["models"] = {"total": len(st), "ok": sum(x in ("SUCCESS", "OK", "DONE", "FINISHED") for x in st), "failed": sum(x in ("FAILED", "ERROR", "ERRORED") for x in st), "never": st.count(""),
-                         "unknown": bool(m.get("runs_error"))}
+                         "unknown": bool(m.get("runs_error")) and m["runs_error"] != NOT_SET_UP}
     return out
 
 
@@ -4968,7 +5067,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.43
+    txt = """[+] Framework Version ------- SWEEP v8.44
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -5714,6 +5813,10 @@ def demo_promote_matrix():
     return {"layers": list(layer_names()[1:]), "seqs": seqs, "cells": cells}
 
 
+def demo_promote_flow():
+    return {"layers": [x for x in demo_layers() if not x.get("extra")], "waiting": {"bronze>silver": 74, "silver>gold": 53, "gold>diamond": 0}, "running": ["bronze>silver"], "models": {"total": 11, "ok": 9}}
+
+
 def demo_purge_overview(refresh=False):
     rows = (("bronze", ["silver", "gold", "diamond"], 38, 96, 74, 44), ("silver", ["gold", "diamond"], 35, 91, 53, 44), ("gold", ["diamond"], 31, 87, 12, 44))
     return {"days": 14, "behind": [], "unchecked": [], "layers": [{"name": n, "later": later, "tables": t, "saved": a + b + c, "ready": a, "needed": b, "new": c} for n, later, t, a, b, c in rows]}
@@ -5829,7 +5932,7 @@ def _api_get(path, q, who):
         return {"items": _x_trash()}
     if path in ("/api/file", "/api/sheet", "/api/csv") and q.get("id", "").startswith("x-"):
         return _safe({"/api/file": file_view, "/api/sheet": sheet_view, "/api/csv": csv_view}[path], q)
-    simple = {"/api/databases": "databases", "/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix",
+    simple = {"/api/databases": "databases", "/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix", "/api/promote/flow": "promote_flow",
               "/api/fe": "fe", "/api/models": "models", "/api/reports": "reports", "/api/settings": "settings"}
     if path in simple:
         return _read(simple[path])
@@ -6308,16 +6411,21 @@ def session_user(token, active):
 
 # ---------------------------------------------------------------- what Viewers may read: this list and nothing else (a new route stays closed until it is added here)
 NA = "not available right now"
+
+
+def _v_err(text):
+    """What a Viewer reads instead of an error text (it can name hosts, files or values)."""
+    return NOT_SET_UP if NOT_SET_UP in str(text) else NA
 _VIEWER_REPORT = re.compile(r"^(?:.*_)?(?:(?:oracle|vsam)_08_validate_report|layers_reconcile_[a-z_]+|validate_(?:bronze|silver|gold|app|diamond))_[0-9_]+\.xlsx$", re.I)
 _pick = lambda d, *keys: {k: d.get(k) for k in keys if k in d}      # noqa: E731
 
 
 def _v_overview(q, who):
     d = api_get("/api/overview", {}, who)
-    lay = [{**_pick(x, "name", "tables", "schemas", "rows", "extra"), "last_promote": _pick(x["last_promote"], "status", "at") if x.get("last_promote") else None, **({"error": NA} if x.get("error") else {})} for x in d["layers"]]
+    lay = [{**_pick(x, "name", "tables", "schemas", "rows", "extra"), "last_promote": _pick(x["last_promote"], "status", "at") if x.get("last_promote") else None, **({"error": _v_err(x["error"])} if x.get("error") else {})} for x in d["layers"]]
     k = d.get("kpi") or {}
     return {"layers": lay, "jobs": [_pick(j, "name", "started_at", "runtime", "status") for j in d["jobs"]], "failed": [{"t": f["t"], "m": ""} for f in d["failed"]],
-            "kpi": {"error": NA} if k.get("error") else _pick(k, "ok_tables", "failed_tables", "manifest_tables", "rows", "rejected", "bytes")}
+            "kpi": {"error": _v_err(k["error"])} if k.get("error") else _pick(k, "ok_tables", "failed_tables", "manifest_tables", "rows", "rejected", "bytes")}
 
 
 def _v_monitor(q, who):
@@ -6405,7 +6513,7 @@ def viewer_get(path, q, who):
     except (KeyError, TypeError) as e:     # the page could not be read (it returned an error instead of its data)
         sys.stderr.write(f"viewer {path}: {e!r}\n")
         return {"error": NA}
-    return {**d, "error": NA} if d.get("error") else d                 # error texts can name hosts, files or values
+    return {**d, "error": _v_err(d["error"])} if d.get("error") else d                 # error texts can name hosts, files or values
 
 
 # The Capgemini logo (login page, sidebar) and its spade alone (collapsed sidebar), as PNG with a transparent background: no image files to copy.
@@ -6468,6 +6576,38 @@ TNEQJF0Z+rk6WWhY6MFAOJzza0F38w2vDP2cAe6y/JRyEAyWGt0jsO6hQb0W4grYswQY+UmrgwCjOQlr
 wQebw1ns6/EnAxzvTptHGA//gB3QJbvq7/MGWO0jUIc4Jgd1avhHWVfXLPRzB/hULq+juRvKHO+vOY5vBWC199qO2XEMrTYnXfX3mwFYYdmioQxl83D1n78pgO2YnR7NZLji9G0BDGN2lELvrvmNbw5gPZRBz4bYXZ2rbxPg6/FEx/8BCRM6
 AulUdyQAAAAASUVORK5CYII=
 """)
+ICON_PNG = base64.b64decode("""
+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
+""")      # the browser tab: the spade on a square
 MARK_PNG = base64.b64decode("""
 iVBORw0KGgoAAAANSUhEUgAAAE4AAABICAMAAABvLTMyAAAAwFBMVEUAcK0AAAARq9sAbqsStOYAfLwAf38AVaoA//8Aca8AcbAAf/8AcK0Ml8sAca4RqtoAAP8AaqwBqasRq9sCqvsAca4RrNwSruAAcawRq9sRrNwRrd0AbaoAbqsAbasN
 qdYAbqwFg7sIi8IAv78AbqsAbqsLm8oKvPkAaJUSruATsN8HlrwRr+ASruASsOIAAH8AP38AVVUAVX8AVY0Af9QEgLkAmZkQreMSruESsN8avesA1P8AAAAAAAAAAAAAAAAOAoUCAAAAQHRSTlP+AP78/gYCAwHQsAJO+HEsARIDTAaQz/ou
@@ -6482,7 +6622,7 @@ APFb2O4F8jK/ujQSyyG3caWURLFxstg+J5d1lq/CzX+bscWHGFuKoHEDcjL/WZTRW9ltBFEnH3P0xhYf
 """)
 ASSETS = {"/": (INDEX_HTML, "text/html; charset=utf-8"), "/index.html": (INDEX_HTML, "text/html; charset=utf-8"),
           "/static/style.css": (STYLE_CSS, "text/css; charset=utf-8"), "/static/app.js": (APP_JS, "application/javascript; charset=utf-8"),
-          "/static/logo.png": (LOGO_PNG, "image/png"), "/static/mark.png": (MARK_PNG, "image/png")}
+          "/static/logo.png": (LOGO_PNG, "image/png"), "/static/mark.png": (MARK_PNG, "image/png"), "/static/icon.png": (ICON_PNG, "image/png")}
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -14,9 +14,9 @@ Executes comprehensive diagnostics verifying local prerequisites, database conne
 Pre-flight environment and connectivity diagnostics:
 
 ===========================================================================
-SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v8.43)
+SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v8.44)
 ===========================================================================
-[+] Framework Version ----------- SWEEP v8.43
+[+] Framework Version ----------- SWEEP v8.44
 
 [+] Python Version -------------- 3.12.4 on linux
 [+] Module openpyxl ------------- AVAILABLE
@@ -44,9 +44,9 @@ SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v8.43)
 [+] PGDATABASE_4 (diamond) ------ demo_diamond
 
   Workers & tools
-[+] ORACLE_WORKERS -------------- 4  (settings file)
-[+] VSAM_WORKERS ---------------- 4  (settings file)
-...                               (every other setting, by section, with its source: default / settings file / shell)
+[+] ORACLE_WORKERS -------------- 4
+[+] VSAM_WORKERS ---------------- 4
+...                               (the other variables the settings file sets, by section; "(shell)" when the shell overrides one)
 
 [+] Workstation Dirs ------------ /home/ec2-user/sweep
 [+] sweep_meta.sql -------------- AVAILABLE (root folder)

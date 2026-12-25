@@ -633,7 +633,7 @@ def test_reset_counters(tmp_path, monkeypatch):
 def test_every_data_card_has_its_own_refresh_key():
     js = ui.APP_JS
     assert 'id="rb-page"' in ui.INDEX_HTML and "↻ Refresh<" not in js
-    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "gaps", "prof", "env", "users", "cert", "purge"):
+    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "gaps", "prof", "env", "users", "cert", "purge", "flow"):
         assert f'data-rc="{key}"' in js, key
 
 
@@ -781,3 +781,42 @@ def test_purge_state_sorts_the_deltas():
     assert [k[2] for k, _ in r["ready"]] == [1, 3] and [k[2] for k in r["new"]] == [2] and [k[2] for k in r["needed"]] == [4, 5]
     text = format_purge([("bronze", "s", "t", 3), ("bronze", "s", "t", 1), ("gold", "s", "u", 1)], dry_run=True)
     assert "bronze: 2 delta(s) in 1 table(s)\n  s.t: delta 1, 3\ngold: 1 delta(s)" in text and text.endswith("3 delta(s) would be purged (dry run: nothing was deleted)")
+
+
+def test_a_database_without_control_tables_is_not_an_error(monkeypatch):
+    class Layer:
+        name, database, extra = "bronze", "db", False
+    text = {"t": ""}
+
+    def fail(*a, **k):
+        raise RuntimeError(text["t"])
+    monkeypatch.setattr(ui, "_find_layer", lambda n: Layer)
+    monkeypatch.setattr(ui, "use_layer", lambda ly: __import__("contextlib").nullcontext())
+    monkeypatch.setattr(ui, "has_db_auth", lambda: True)
+    monkeypatch.setattr(ui, "run_subprocess_checked", fail)
+    for t in ('ERROR:  relation "sweep_ctl.load_history" does not exist', 'ERROR:  schema "sweep_ctl" does not exist'):
+        text["t"] = t
+        assert ui._safe(ui.q, "bronze", "SELECT 1") == {"error": ui.NOT_SET_UP}
+    for t in ('ERROR:  relation "bss01001.account" does not exist', 'FATAL:  password authentication failed for user "sweep_x"', 'FATAL:  database "sweep_bronze" does not exist'):
+        text["t"] = t                                                           # real problems stay visible
+        assert ui._safe(ui.q, "bronze", "SELECT 1") == {"error": t}
+    Layer.extra = True
+    text["t"] = 'ERROR:  relation "sweep_ctl.load_history" does not exist'
+    assert ui._safe(ui.q, "bronze", "SELECT 1") == {"error": ui.NOT_FILLED}
+    assert ui._v_err("bronze: " + ui.NOT_SET_UP) == ui.NOT_SET_UP and ui._v_err("connection to 10.0.0.1 failed") == ui.NA
+    assert "/not set up yet/" in ui.APP_JS and ui.NOT_SET_UP.startswith("not set up yet")       # the page recognizes it by these words
+
+
+def test_chain_graph_and_browser_icon(base):
+    d = call(base, "/api/promote/flow").json()
+    assert [x["name"] for x in d["layers"]] == list(ui.LAYERS) and set(d["waiting"]) == {"bronze>silver", "silver>gold", "gold>diamond"}
+    r = call(base, "/static/icon.png")
+    assert r.status_code == 200 and ui.ICON_PNG[:8] == b"\x89PNG\r\n\x1a\n" and 'rel="icon"' in ui.INDEX_HTML and "/static/icon.png" in ui.INDEX_HTML
+    assert ui.build("chain", {"until": "models", "skip_load": True, "dry_run": True})[0] == ["chain", "--until", "models", "--skip-load", "--dry-run"]
+    assert "--x:" in ui.STYLE_CSS and "--x1" not in ui.STYLE_CSS + ui.APP_JS                    # one colour for all extra layers
+
+
+def test_the_reload_dialog_knows_the_reasons_that_are_never_loaded_again():
+    from engine.pipeline.sweep_rejects import NOT_RETRIED
+    line = next(x for x in ui.APP_JS.splitlines() if "const NO = {" in x)
+    assert all(r + ":" in line for r in NOT_RETRIED["vsam"]) and NOT_RETRIED["oracle"] == ("DUP_IN_FILE",) and 'r === "DUP_IN_FILE" || (f.track === "vsam"' in line

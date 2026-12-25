@@ -111,15 +111,6 @@ def test_the_source_of_a_value_is_default_settings_file_or_shell(tmp_path, monke
         monkeypatch.delenv(n, raising=False)
 
 
-def test_check_lists_every_variable_in_the_format_of_its_other_lines():
-    out = _run(["sweep.py", "check"], SWEEP_FILE_RETRIES="9").stdout
-    for _sec, name, *_ in sc.ENV_REGISTRY:
-        assert re.search(rf"^\[\+\] {name} -+ ", out, re.M), name
-    assert re.search(r"^\[\+\] SWEEP_FILE_RETRIES -+ 9  \(shell\)", out, re.M)
-    assert re.search(r"^\[\+\] SWEEP_PSQL_TIMEOUT -+ 0  \(default\)", out, re.M)
-    assert not re.search(r"^\[\+\] (PG(?!DATABASE_)\w*|AWS_\w+|ORACLE_S3_BUCKET|VSAM_S3_BUCKET) -", out, re.M)
-
-
 def test_find_oracle_dump_prefers_the_explicit_file_then_the_master_name_then_the_first_file(tmp_path, monkeypatch):
     monkeypatch.setattr(sc, "ORACLE_INPUTS_DIR", tmp_path)
     assert sc.find_oracle_dump() is None
@@ -198,6 +189,18 @@ def test_check_lists_the_database_of_every_layer(tmp_path):
     out = _run(["sweep.py", "check"], SWEEP_SETTINGS_FILE=str(f)).stdout
     assert re.search(r"^\[\+\] PGDATABASE_4 \(diamond\) -+ SUCCESS \(db_a\)", out, re.M)
     assert re.search(r"^\[\+\] PGDATABASE_3 \(gold\) -+ NOT CONFIGURED", out, re.M)
+
+
+def test_check_lists_only_what_the_settings_file_sets(tmp_path):
+    f = tmp_path / "sweep_settings.env"
+    f.write_text("export ORACLE_WORKERS=8\nexport SWEEP_FILE_RETRIES=7\nexport VSAM_FOLDERS=\nexport SWEEP_DELTA_RETENTION_DAYS=14\nMY_OWN=1\nPGHOST=h\nAWS_DEFAULT_REGION=us-east-1\n")
+    out = _run(["sweep.py", "check"], SWEEP_SETTINGS_FILE=str(f), SWEEP_FILE_RETRIES="9").stdout
+    row = lambda n: re.search(rf"^\[\+\] {n} -+ (.*)$", out, re.M)  # noqa: E731
+    assert row("ORACLE_WORKERS").group(1) == "8" and row("SWEEP_DELTA_RETENTION_DAYS").group(1) == "14" and row("MY_OWN")      # a value like the default is listed too
+    assert row("SWEEP_FILE_RETRIES").group(1) == "9  (shell)"
+    assert "(default)" not in out and not row("VSAM_FOLDERS") and not row("VSAM_WORKERS")
+    assert "  Workers & tools\n" in out and "  VSAM track\n" not in out
+    assert not re.search(r"^\[\+\] (PG(?!DATABASE_)\w*|AWS_\w+|ORACLE_S3_BUCKET|VSAM_S3_BUCKET) -", out, re.M)
 
 
 def test_the_ui_shows_the_override_line_of_check_as_a_warning():

@@ -247,6 +247,24 @@ def test_purge_removes_deltas_only_after_every_layer_applied_them(chain_env):
     assert rows(env, "diamond") == "1:a:10,2:b2:20,3:c:30,4:d:40"                    # data never touched by a purge
 
 
+def test_the_chain_graph_counts_the_deltas_that_wait(chain_env, monkeypatch):
+    import sweep_ui as ui
+    env = chain_env
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    monkeypatch.setattr(ui, "_commands_running", lambda: {"j": "python3 sweep.py promote --from bronze --to silver --workers 4", "k": "python3 sweep.py layers check"})
+    day1(env)
+    env.bronze_load(DELTA1)
+    env.bronze_load("id,name,qty\n5,e,50\n")
+    d = ui.promote_flow()
+    assert d["waiting"] == {"bronze>silver": 2, "silver>gold": 0, "gold>diamond": 0} and d["running"] == ["bronze>silver"]
+    assert [x["name"] for x in d["layers"]] == LAYERS and all("error" not in x for x in d["layers"])
+    assert env.promote("bronze", "silver")[1] == 0
+    assert ui.promote_flow()["waiting"] == {"bronze>silver": 0, "silver>gold": 2, "gold>diamond": 0}
+    psql(env.dbs["gold"], "DROP SCHEMA sweep_ctl CASCADE")
+    d = ui.promote_flow()
+    assert d["waiting"] == {"bronze>silver": 0} and next(x for x in d["layers"] if x["name"] == "gold")["error"] == ui.NOT_SET_UP
+
+
 def test_purge_of_one_layer_and_the_numbers_of_the_ui(chain_env, monkeypatch):
     import sweep_ui as ui
     env = chain_env

@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.44] - 2026-12-26
+
+### Added (web UI)
+- **The chain is a graph you can click** (Promote & Purge). Click a layer to stop there, click an arrow to run only that step, switch loading from S3 and the data models on or off. The arrows show how many deltas wait for the next layer, or that the step is running. The path, the command, Dry-run and Run are below the graph. Diamond still asks for `CONFIRM PROMOTE`.
+- **First start without red errors.** While the control tables are missing, the pages say *not set up yet*, and the Dashboard offers **Create control tables…** (`migrate --all-layers`). Other database problems are still shown as errors.
+- **Reload rejected rows: choose the reasons.** Each reason has a switch, none is on at the start unless the page is filtered by a reason. Reasons that can never be loaded again have no switch.
+- The Capgemini spade is the icon of the browser tab.
+
+### Changed
+- **`sweep.py check` lists only the variables that the settings file sets** (also in the Pre-Flight Check window). Empty variables and defaults are not listed any more; all defaults are in `docs/flag_arguments.md`.
+- Web UI: diamond is lavender, all extra layers have one colour (blue).
+- Web UI, Pipelines: the flag is beside the name of an option, e.g. **Schemas** `(--schemas)`.
+
+### Fixed (web UI)
+- The calendar icon, drop-down lists and scroll bars follow the dark mode.
+
 ## [8.43] - 2026-12-25
 
 ### Fixed (web UI)

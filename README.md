@@ -24,7 +24,7 @@ New here? Read the [end-to-end guide](docs/end_to_end_guide.md) first: it explai
 pip install -r requirements.txt   # or: pip install -e .   (adds the `sweep` command)
 cp settings/sweep_settings.env.sample settings/sweep_settings.env && chmod 600 settings/sweep_settings.env
 # edit it: PGHOST, PGUSER, PGPASSWORD, the four database names (PGDATABASE_1 = bronze ... PGDATABASE_4 = diamond), S3 buckets
-python3 sweep.py check                  # pre-flight: deps, DB, AWS, S3, input files, every setting (exit 1 if unusable)
+python3 sweep.py check                  # pre-flight: deps, DB, AWS, S3, input files, settings file (exit 1 if unusable)
 python3 sweep.py migrate --all-layers   # control tables in all databases; also after every update of the code
 ```
 
@@ -193,4 +193,4 @@ python3 make_package.py               # fdicsweep_package_v<version>.docx in pac
 - [Sample outputs](docs/sweep_outputs.md)
 - [Web UI](docs/web_ui.md) (`python3 sweep_ui.py`, one file, no install)
 - Folder notes: [settings/](settings/README.md), [manifest/](manifest/README.md), [fe_ddl/](fe_ddl/README.md)
-- [Changelog](CHANGELOG_v8.43.md)
+- [Changelog](CHANGELOG_v8.44.md)

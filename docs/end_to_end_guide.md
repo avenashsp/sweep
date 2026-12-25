@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.43)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.44)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -132,7 +132,7 @@ The first four are not in git: copy them to the machine, or upload them in the w
 ### 3.4 First commands (once per environment)
 
 ```bash
-python3 sweep.py check                 # pre-flight: Python packages, database, AWS, S3, input files, and the list of every setting
+python3 sweep.py check                 # pre-flight: Python packages, database, AWS, S3, input files, and what the settings file sets
 python3 sweep.py migrate --all-layers  # creates/updates the control tables (sweep_ctl, sweep_delta, sweep_stage) in all four databases
 python3 sweep.py layers check          # per layer: reachable? PostgreSQL >= 16? privileges? migrated? (read-only)
 ```
@@ -696,7 +696,7 @@ In the UI: Settings > Databases, then Promote & Purge > Extra layers. Rules and 
 
 | Command | Answers |
 |---|---|
-| `python3 sweep.py check` | are Python, the database, AWS and S3 usable? (and lists every setting with where its value comes from) |
+| `python3 sweep.py check` | are Python, the database, AWS and S3 usable? (and lists what the settings file sets) |
 | `python3 sweep.py layers check [--layer X]` | is each layer reachable, PostgreSQL 16+, privileges OK, migrated, no schema drift, sequences behind `max()`, manifests complete, staging leftovers |
 | `python3 sweep.py layers reconcile --from A --to B [--exact]` | per table row counts + key hash between two layers (Excel report; `--exact` hashes every row, default is a 1 percent sample of the keys) |
 | `python3 sweep.py validate --layer L [--exact]` | one Excel report and a verdict for a layer (exit 0 = PASS) |
@@ -788,7 +788,7 @@ Every flag of every command: [flag_arguments.md](flag_arguments.md).
 
 **Environment defaults** (set in the settings file, overridden by a flag): `SWEEP_PLAIN_INSERT`, `SWEEP_FAST_BULK`, `SWEEP_MAX_REJECTS`, `SWEEP_TRIGGER_MODE`,
 `SWEEP_CHUNK_ROWS`, `SWEEP_CHUNK_MIN_MB`, `SWEEP_STAGING`, `SWEEP_STAGING_MIN_MB`, `SWEEP_DELTA_BATCH_ROWS`, `SWEEP_FILE_RETRIES`, `SWEEP_LOAD_TIMEOUT`,
-`SWEEP_DELTA_RETENTION_DAYS`, `ORACLE_WORKERS`, `VSAM_WORKERS`. `python3 sweep.py check` prints them all with their current value and source; the full list is in [flag_arguments.md](flag_arguments.md), section 5.
+`SWEEP_DELTA_RETENTION_DAYS`, `ORACLE_WORKERS`, `VSAM_WORKERS`. `python3 sweep.py check` prints the ones your settings file sets; the full list is in [flag_arguments.md](flag_arguments.md), section 5.
 
 ---
 
@@ -870,7 +870,7 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Pipelines | run Oracle / VSAM steps (forms show only the flags each step accepts, the command is shown and can be edited); tabs LAYERS (migrate, manifests, views, reset-table), JOBS & LOGS with live logs, REPORTS |
 | Live Monitor | progress, speed, estimated time left, workers |
 | Loads & Deltas | load log, load times, deltas, rejected rows and a button to load them again |
-| Promote & Purge | the delta x layer matrix; dry-run buttons on the left, buttons that write on the right; EXTRA LAYERS; PURGE DELTAS deletes stored deltas nobody needs any more |
+| Promote & Purge | the chain as a graph: click a layer or an arrow, then Dry-run or Run; the delta x layer matrix; EXTRA LAYERS; PURGE DELTAS deletes stored deltas nobody needs any more |
 | Table Explorer / Data Overview | tables in all four layers side by side, row estimates, exact counts; Reset table |
 | FE Files, Data Models | FE status per layer; model dependency graph and column lineage |
 | Validate & Reconcile | verdicts, Excel reports |

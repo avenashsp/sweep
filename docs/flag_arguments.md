@@ -392,7 +392,7 @@ All settings are in `settings/sweep_settings.env`, the one settings file of all 
 * PostgreSQL connection (`PG*`) and database names: the file wins over your shell, so a forgotten `export` cannot send a job to another server. `PGPASSWORD` may stay empty in the file and come from the shell or `~/.pgpass`.
 * Every other variable: command-line flag, then shell, then the file, then the default. So `VAR=value python3 sweep.py ...` always works. A job, the UI at its start and `sweep.py check` name the variables whose shell value overrides a different value of the file (names only).
 
-`python3 sweep.py check` prints every variable with its value and where it comes from.
+`python3 sweep.py check` prints the variables that the settings file sets, with the value in force; `(shell)` means that the shell overrides it. Variables that are not set, and their defaults, are only listed here.
 
 ### Connection, databases, S3
 

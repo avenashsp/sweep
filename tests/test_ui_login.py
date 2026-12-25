@@ -331,6 +331,7 @@ def test_only_admins_reset_the_counters(client, boss, monkeypatch):
 
 
 def test_purge_is_for_admins(client, boss):
+    assert client("/api/promote/flow")[0] == 403 and boss("/api/promote/flow")[0] == 200
     assert client("/api/purge")[0] == 403 and client("/api/action", {"kind": "purge", "params": {}})[0] == 403 and boss("/api/purge")[0] == 200
 
 

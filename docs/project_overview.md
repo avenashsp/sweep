@@ -109,7 +109,7 @@ VSAM files always have a header row, but its names and column order differ from 
 - `python3 sweep.py validate --layer L`: one Excel report and a verdict per layer (bronze: Oracle 08 + VSAM 08 + ledger; others: reconcile / superset check + schema comparison + ledger; differences explained by FE files are `FE_*` and pass).
 - `python3 sweep.py monitor`: Real-time dashboard showing live throughput, in-flight streams, progress bars, committed row totals, and average speeds across Oracle and VSAM tracks simultaneously.
 - `python3 sweep.py status`: Real-time process table showing background daemon state, runtime, PIDs, and finish codes.
-- `python3 sweep.py check`: Pre-flight environment diagnostics validating Python modules, PostgreSQL connectivity, AWS CLI/Boto3, input files and every setting.
+- `python3 sweep.py check`: Pre-flight environment diagnostics validating Python modules, PostgreSQL connectivity, AWS CLI/Boto3, input files and the settings file.
 - `python3 sweep_ui.py`: the same information, and buttons for the commands, in a browser ([web_ui.md](web_ui.md)).
 
 ---
@@ -228,7 +228,7 @@ sweep/
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   ├── web_ui.md                # The web UI: pages, login, https
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.43.md           # Release changelog and version history (newest first)
+└── CHANGELOG_v8.44.md           # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`
