@@ -39,6 +39,7 @@ def canon_time(value):
             text = text[:-1] + "+00:00"
         elif re.search(r"\d:\d{2}(\.\d+)?[+-]\d{2}$", text):
             text += ":00"                       # '+00' -> '+00:00' (fromisoformat on Python 3.9)
+        text = re.sub(r"(:\d{2})\.(\d+)", lambda m: f"{m.group(1)}.{m.group(2)[:6]:0<6}", text)      # PostgreSQL drops trailing zeros; Python 3.9 reads 3 or 6 decimals only
         try:
             dt = datetime.fromisoformat(text)
         except ValueError:

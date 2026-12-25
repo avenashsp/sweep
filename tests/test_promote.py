@@ -236,6 +236,9 @@ def test_purge_removes_deltas_only_after_every_layer_applied_them(chain_env):
     assert sp.purge_deltas(retention_days=0) == []                                # gold / app have not applied it yet
     env.promote("silver", "gold")
     env.promote("gold", "app")
+    for name in ("silver", "gold", "app"):                                        # 5 decimals: Python 3.9 cannot read them as they are
+        psql(env.dbs[name], "UPDATE sweep_ctl.delta_registry SET applied_at = date_trunc('second', applied_at) - interval '0.05938 s'")
+    assert psql(env.dbs["app"], "SELECT DISTINCT applied_at::text LIKE '%.94062%' FROM sweep_ctl.delta_registry") == "t"
     assert sp.purge_deltas(retention_days=14) == []                               # retention not over
     purged = sp.purge_deltas(retention_days=0)
     assert {p[0] for p in purged} == {"bronze", "silver", "gold"}

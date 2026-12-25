@@ -177,7 +177,7 @@ A line below the step cards on the ORACLE, VSAM and LAYERS tabs describes the se
 
 ## Dashboard and Objects Explorer (8.31)
 
-Click a card on the Dashboard to open its page; click a row of *Database objects* to open that tab of the Objects Explorer (Schemas, Tables and Partitions open Data Overview).
+Extra layers are listed in a table below the chain; one without data shows *not filled yet*. Click a card or a layer on the Dashboard to open its page; click a row of *Database objects* to open that tab of the Objects Explorer (Schemas, Tables and Partitions open Data Overview).
 
 How the numbers are made (from the PostgreSQL catalogs of each layer, read-only):
 
@@ -191,8 +191,8 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 ## File Explorer (8.30)
 
 - **Admin only.** The tree shows `track_oracle` and `track_vsam` inputs and outputs, `fe_ddl` and `data_models` in the repository folder. Other folders cannot be reached. Hidden files and links are not listed and never followed. Reports are in the REPORTS tab of Pipelines.
-- **Select** files and folders with the tick boxes (Shift + click selects a range). **Download**: one file as it is, several files or a folder as one zip. **Delete** moves everything to the Trash.
-- **Upload** files or a folder with the buttons or by dropping them on the list: up to 500 files at a time, 2 GB each, 200 MB of the disk stay free. Only the types listed under the table are accepted. A file appears in the folder only when it has arrived completely.
+- **Select** files and folders with the tick boxes (Shift + click selects a range). **Download**: one file as it is, several files or a folder as one zip. **Delete** (red) moves everything to the Trash.
+- **Upload** opens a small menu: *Files…* or *Folder…*. Both can also be dropped on the list, together if you like: up to 500 files at a time, 2 GB each, 200 MB of the disk stay free. Only the types listed under the table are accepted. A file appears in the folder only when it has arrived completely.
 - **Main folders** cannot be deleted. Folders that the steps expect (`copybooks`, `pre_load`, `post_load`, `oracle_metadata`, `objects`, `gen_ddl`, `approvals`, and `analysis`, `config`, `lineage` of the data models) are emptied, not removed.
 - **Trash:** `.sweep_trash/` in the repository folder (not in git). It uses disk space until it is emptied. Restoring a *replaced* file swaps it with the current one; restoring a deleted file never overwrites a newer file.
 - **Running jobs:** uploads, deletes and restores are refused while a job of the job list is running. Steps started by hand in a terminal are not seen.

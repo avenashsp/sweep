@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.37] - 2026-12-25
+
+### Changed (web UI)
+- **File Explorer: one Upload button** with a small menu, *Files…* or *Folder…* (a browser cannot pick both in one window). Files and folders can still be dropped on the page together.
+- **File Explorer: delete is a red button** with a new bin icon, in every row and in the selection bar.
+- **Dashboard: extra layers are a table** over the full width instead of cards. A layer without data shows *not filled yet* there and is left out of the Database objects card.
+
+### Fixed
+- **`promote --purge` on Python 3.9** could stop with `time data ... does not match format` when a timestamp from PostgreSQL had fewer than 6 decimals. Nothing was deleted wrongly; the purge just ended early. Newer Python versions were not affected.
+
 ## [8.36] - 2026-12-25
 
 ### Added

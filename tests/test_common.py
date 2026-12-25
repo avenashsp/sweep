@@ -6,7 +6,7 @@ import engine.core.sweep_common as c
 
 
 def test_version_is_6_0_0():
-    assert c.__version__ == "8.36"
+    assert c.__version__ == "8.37"
 
 
 @pytest.mark.parametrize("line,expected", [
@@ -200,3 +200,11 @@ def test_file_retry_settings_come_from_the_environment(monkeypatch):
     assert file_retry_settings() == (5, 1.5)
     monkeypatch.setenv("SWEEP_FILE_RETRIES", "abc")
     assert file_retry_settings()[0] == 2
+
+
+def test_postgres_timestamps_with_any_number_of_decimals():
+    from engine.pipeline.sweep_s3meta import canon_time
+    for frac in ("", ".9", ".94", ".9406", ".94062", ".940623", ".940623123"):               # PostgreSQL drops trailing zeros, Python 3.9 accepts 3 or 6 decimals
+        for zone in ("", "+00", "+00:00", "Z"):
+            assert canon_time(f"2026-12-25 08:14:05{frac}{zone}") == "2026-12-25T08:14:05Z", (frac, zone)
+    assert canon_time("2026-12-25 13:44:05.12345+05:30") == "2026-12-25T08:14:05Z" and canon_time("unknown.5") == "unknown.5"
