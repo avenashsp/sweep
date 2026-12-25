@@ -55,11 +55,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
     from engine.core.sweep_common import (BASE_DIR, CTL_SCHEMA, psql_base_args, psql_env, run_subprocess_checked,
-                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, load_env_file, parse_env_line, settings_file, settings_label)
+                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, load_env_file, parse_env_line, settings_file, settings_label,
+                                          DB_NAME_RE as DB_NAME, ENV_LAYER_VAR, layer_line_problems, layer_numbers)
     from engine.pipeline.sweep_layers import LAYERS_FILE, OBJECTS_MODES, LayerError, load_layers, use_layer, manifest_rows
 except ImportError:                      # --demo works even when only this file is present
     BASE_DIR, CTL_SCHEMA = ROOT, "sweep_ctl"
-    load_layers = use_layer = manifest_rows = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = load_env_file = settings_file = settings_label = parse_env_line = None
+    load_layers = use_layer = manifest_rows = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = load_env_file = settings_file = settings_label = parse_env_line = layer_line_problems = layer_numbers = None
+    DB_NAME, ENV_LAYER_VAR = re.compile(r"^[A-Za-z_][A-Za-z0-9_$-]{0,62}$"), re.compile(r"^(?:PGDATABASE|LAYER)_\d+$")
     ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME = [], (), "sweep_settings.env"
     LAYERS_FILE, OBJECTS_MODES, LayerError = ROOT / "sweep_layers.json", ("apply", "report"), ValueError
     AUTH_HELP = "engine not found"
@@ -71,9 +73,9 @@ except ImportError:                      # --demo works even when only this file
 # =====================================================================================================================
 STYLE_CSS = r'''
 :root{--bg:#0d1117;--side:#010409;--card:#161b22;--card2:#12171e;--line:#262d36;--fg:#e6edf3;--mut:#8b949e;--ok:#3fb950;--warn:#d29922;--err:#f85149;--run:#58a6ff;--inp:#0d1117;--code:#010409;--btn:#238636;--hov:#1f2937;
---b:#cd7f32;--s:#9aa4b2;--g:#e6b800;--a:#ffd24d;--okbg:#12301c;--errbg:#3b1517;--warnbg:#3a2d0c;--runbg:#0f2744}
+--b:#cd7f32;--s:#9aa4b2;--g:#e6b800;--a:#ffd24d;--x1:#56d4dd;--x2:#bc8cff;--x3:#ff9bce;--okbg:#12301c;--errbg:#3b1517;--warnbg:#3a2d0c;--runbg:#0f2744}
 [data-theme=light]{--bg:#f6f8fa;--side:#fff;--card:#fff;--card2:#f6f8fa;--line:#d0d7de;--fg:#1f2328;--mut:#656d76;--ok:#1a7f37;--warn:#9a6700;--err:#cf222e;--run:#0969da;--inp:#fff;--code:#f6f8fa;--btn:#1f883d;--hov:#eaeef2;
---b:#a15c1a;--s:#6e7781;--g:#9a7400;--a:#b58900;--okbg:#dafbe1;--errbg:#ffebe9;--warnbg:#fff8c5;--runbg:#ddf4ff}
+--b:#a15c1a;--s:#6e7781;--g:#9a7400;--a:#b58900;--x1:#1b7c83;--x2:#8250df;--x3:#bf3989;--okbg:#dafbe1;--errbg:#ffebe9;--warnbg:#fff8c5;--runbg:#ddf4ff}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:14px/1.45 Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;min-height:100vh}
 aside{width:220px;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;flex:none;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
@@ -195,7 +197,16 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = n => (n === null || n === undefined || n === "" ? "—" : Number(n).toLocaleString());
 const big = n => { n = Number(n) || 0; return n >= 1e9 ? (n / 1e9).toFixed(2) + " B" : n >= 1e6 ? (n / 1e6).toFixed(1) + " M" : n >= 1e3 ? (n / 1e3).toFixed(1) + " k" : String(n); };
 const bytes = n => { n = Number(n) || 0; return n >= 1e12 ? (n / 1e12).toFixed(1) + " TB" : n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(0) + " MB" : n >= 1e3 ? (n / 1e3).toFixed(0) + " kB" : n + " B"; };
-const LAYERS = ["bronze", "silver", "gold", "app"], LCOL = { bronze: "--b", silver: "--s", gold: "--g", app: "--a" };
+const LCOL = { bronze: "--b", silver: "--s", gold: "--g", app: "--a" };
+let LAYERS = ["bronze", "silver", "gold", "app"];          // the main layers, then the extra ones (/api/me)
+const extraL = () => LAYERS.slice(4);
+/* a layer was added or removed: the lists that were read before are out of date */
+function setLayers(l) {
+  if (!l || l.join() === LAYERS.join()) return;
+  LAYERS = l; extraL().forEach((n, i) => { LCOL[n] = "--x" + (i % 3 + 1); });
+  DSM = null; OVD = null; [TB, LD, OVS].forEach(s => { if (!l.includes(s.layer)) s.layer = "bronze"; });
+  if (PL.spec) api("/api/spec").then(s => { PL.spec = s; }).catch(() => { PL.spec = null; });
+}
 let ME = { role: "viewer" }, timer = null;
 
 let NAV = [["overview", "◈", "Dashboard"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
@@ -229,14 +240,14 @@ const can = need => ({ viewer: 0, operator: 1, admin: 2 }[ME.role] >= { viewer: 
 function runAction(kind, params, label, opts = {}) {
   const pv = params.values || {}, txt = params.text || "";
   const dry = params.dry_run || pv["--dry-run"] || opts.readonly || /(^|\s)--dry-run(\s|$)/.test(txt);
-  const app = ((kind === "promote" && params.to === "app") || (kind === "chain" && params.until === "app")) && !dry;     // typed confirmation: promoting data into app only
+  const into = kind === "promote" ? params.to : "app", app = ((kind === "promote" && LAYERS.indexOf(into) >= 3) || (kind === "chain" && params.until === "app")) && !dry;     // typed confirmation: promoting data into app only
   const rst = !dry && params.step === "reset-table" ? String(pv["--tables"] || (/--tables[=\s]+(\S+)/.exec(txt) || [])[1] || "").trim() : "";      // typed confirmation: the table that is emptied
   const phrase = app ? ME.confirm_phrase : rst;
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="card"${rst ? ' style="border:2px solid var(--err)"' : ""}><h3>${esc(label)}</h3>
     <p class="mut" style="margin-bottom:10px">${dry ? "Read-only / dry run: nothing is written." : "This starts a background job."}</p>
     <div class="log" id="cmd">${esc(kind)} ${esc(JSON.stringify(params))}</div>
-    ${app ? `<p class="err" style="margin:12px 0 6px"><b>This promotes data into APP, the live database.</b> Admin role required. Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
+    ${app ? `<p class="err" style="margin:12px 0 6px"><b>This promotes data into ${esc(into.toUpperCase())}, ${into === "app" ? "the live database" : "an extra layer"}.</b> Admin role required. Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
     ${rst ? `<p class="err" style="margin:12px 0 6px"><b>This deletes every row of the table</b> in ${esc(pv["--layers"] || (txt ? "the layers of the command" : "bronze"))} and its control entries. It cannot be undone. Type <b>${esc(rst)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
     <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn g" id="cx">Cancel</button><button class="btn ${phrase ? "d" : ""}" id="go">Run</button></div></div>`;
   document.body.appendChild(m);
@@ -363,11 +374,11 @@ document.addEventListener("click", e => { if (String(getSelection())) return; go
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches && e.target.matches("[data-go]")) goRun(e); });
 function dashObjects() {
   const d = DASH.obj; if (!d) return '<span class="mut">Counting…</span>'; if (d.error) return `<span class="err">⚠ ${esc(d.error)}</span>`;
-  return Object.entries(d.errors || {}).map(([l, e]) => `<div class="err" style="margin-bottom:8px;font-size:12px">⚠ ${esc(l.replace("_", " "))}: ${esc(e)}</div>`).join("")
-    + `<table><tr><th>Object</th>${d.layers.map(l => `<th class="n" style="color:var(${LCOL[l] || "--fg"})">${esc(l.replace("_", " "))}</th>`).join("")}</tr>${d.rows.map(r => `<tr class="click" ${r.k ? goA("objects", r.k, "Objects Explorer") : goA("data", "", "Data Overview")}><td>${esc(r.label)}</td>${d.layers.map(l => `<td class="n ${r.n[l] ? "" : "mut"}">${r.n[l] === null ? "—" : fmt(r.n[l])}</td>`).join("")}</tr>`).join("")}</table>`;
+  return Object.entries(d.errors || {}).map(([l, e]) => `<div class="err" style="margin-bottom:8px;font-size:12px">⚠ ${esc(l)}: ${esc(e)}</div>`).join("")
+    + `<table><tr><th>Object</th>${d.layers.map(l => `<th class="n" style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</th>`).join("")}</tr>${d.rows.map(r => `<tr class="click" ${r.k ? goA("objects", r.k, "Objects Explorer") : goA("data", "", "Data Overview")}><td>${esc(r.label)}</td>${d.layers.map(l => `<td class="n ${r.n[l] ? "" : "mut"}">${r.n[l] === null ? "—" : fmt(r.n[l])}</td>`).join("")}</tr>`).join("")}</table>`;
 }
 const dashFe = () => { const f = (DASH.scr || {}).fe; if (!f) return '<div class="v">…</div>'; if (f.error) return `<div class="err" style="font-size:12px">⚠ ${esc(f.error)}</div>`;
-  const a = Object.entries(f.applied), l = a[a.length - 1]; return `<div class="v">${fmt(f.total)}</div><div class="s" title="applied: ${esc(a.map(([k, n]) => k.replace("_", " ") + " " + (n === null ? "?" : n)).join(" · "))}">${l ? `${l[1] === null ? "?" : fmt(l[1])} applied in ${esc(l[0].replace("_", " "))}` : ""}</div>`; };
+  const a = Object.entries(f.applied), l = a.find(x => x[0] === LAYERS[3]) || a[a.length - 1]; return `<div class="v">${fmt(f.total)}</div><div class="s" title="applied: ${esc(a.map(([k, n]) => k + " " + (n === null ? "?" : n)).join(" · "))}">${l ? `${l[1] === null ? "?" : fmt(l[1])} applied in ${esc(l[0])}` : ""}</div>`; };
 const dashModels = () => { const m = (DASH.scr || {}).models; if (!m) return '<div class="v">…</div>'; if (m.error) return `<div class="err" style="font-size:12px">⚠ ${esc(m.error)}</div>`;
   return `<div class="v">${fmt(m.total)}</div><div class="s" title="last run: ${m.ok} success · ${m.failed} failed · ${m.never} never run">${m.unknown ? "last runs unknown" : (m.failed ? `<span class="err">${m.failed} failed</span> · ` : "") + `${m.ok} success`}</div>`; };
 const dashPaint = () => [["obj", dashObjects], ["fe", dashFe], ["dm", dashModels]].forEach(([k, f]) => { const e = $("#dash-" + k); if (e) { e.innerHTML = f(); } });
@@ -378,7 +389,7 @@ async function dashLoad(what, url, strict) {
 }
 V.overview = async () => {
   const d = await api("/api/overview"), k = d.kpi || {}, ad = isAdmin();
-  const layerBox = (l, i) => `${i ? '<div class="arrow">➜</div>' : ""}<div class="layer go" ${goA("layer", l.name, ad && l.name !== "bronze" ? "Promote & Chain" : "Data Overview")} style="border-top-color:var(${LCOL[l.name]})"><div class="nm" style="color:var(${LCOL[l.name]})">${esc(l.name.toUpperCase())}</div>
+  const layerBox = (l, i) => `${i && !l.extra ? '<div class="arrow">➜</div>' : ""}<div class="layer go" ${goA("layer", l.name, ad && l.name !== "bronze" ? "Promote & Chain" : "Data Overview")} style="border-top-color:var(${LCOL[l.name]})${l.extra ? ";flex:0 1 260px" : ""}"><div class="nm" style="color:var(${LCOL[l.name]})">${esc(l.name.toUpperCase())}</div>
     ${ad ? `<div class="mut" style="font-size:11px">${esc(l.database)}${l.allow_ddl ? "" : " · DDL refused"}</div>` : ""}
     ${l.error ? `<div class="err" style="margin-top:10px;font-size:12px">${esc(l.error)}</div>` : `<div style="font-size:24px;font-weight:700;margin:10px 0 2px">${big(l.rows)}</div><div class="mut" style="font-size:12px">rows</div>
     <div class="lc"><div><b>${fmt(l.tables)}</b>tables</div><div><b>${fmt(l.schemas)}</b>schemas</div></div>
@@ -391,7 +402,8 @@ V.overview = async () => {
    <div class="card kpi go" data-rc="k2" ${goA(ad ? "log" : "time", "", ad ? "the load log" : "Load Times")}><h3>Rows loaded</h3><div class="v">${big(k.rows)}</div><div class="s">bronze, from S3</div></div>
    <div class="card kpi ${ad ? "go" : ""}" data-rc="k3" ${ad ? goA("rejects", "", "the rejected rows") : ""}><h3>Rejected rows</h3><div class="v warn">${fmt(k.rejected)}</div><div class="s">${ad ? "see Rejects" : "rows that did not pass the checks"}</div></div>
    <div class="card kpi go" data-rc="k4" ${goA("time", "", ad ? "the load times" : "Load Times")}><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
-   ${err(k)}<div class="card" data-rc="chain"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.map(layerBox).join("")}</div></div>
+   ${err(k)}<div class="card" data-rc="chain"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.filter(l => !l.extra).map(layerBox).join("")}</div>
+    ${d.layers.some(l => l.extra) ? `<h3 style="margin:16px 0 8px">Extra layers <span class="mut" style="text-transform:none">copies of gold or app, updated from gold</span></h3><div class="chain" style="gap:14px">${d.layers.filter(l => l.extra).map(l => layerBox(l, 0)).join("")}</div>` : ""}</div>
    <div class="dg"><div class="card go obc" data-rc="obj" ${goA("objects", "", "Objects Explorer")}><h3>Database objects</h3><div id="dash-obj">${dashObjects()}</div></div>
    <div class="dc"><div class="fm"><div class="card kpi ${ad ? "go" : ""}" data-rc="fe" ${ad ? goA("fe", "", "FE Files") : ""}><h3>FE scripts</h3><div id="dash-fe">${dashFe()}</div></div><div class="card kpi go" data-rc="dm" ${goA("models", "", "Data Models")}><h3>Data model scripts</h3><div id="dash-dm">${dashModels()}</div></div></div>
    <div class="card go" data-rc="jobs" ${goA("jobs", "", ad ? "the jobs" : "Live Monitor")}><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
@@ -787,9 +799,81 @@ V.monitor = async () => {
   ${!isAdmin() ? "" : `<div class="card" data-rc="workers"><h3>Active workers <span class="mut" style="text-transform:none">${W.length} running</span></h3>${W.length ? `<table><tr><th>Track</th><th>PID</th><th>Table / file</th><th class="n">Volume</th><th class="n">Rows</th><th class="n">Seconds</th><th class="n">Rows / s</th><th>Progress</th></tr>${W.map(w => `<tr><td>${esc(w.track || w.id || "")}</td><td class="mono">${esc(w.pid ?? "")}</td><td class="mono">${esc(w.table)}</td><td class="n">${esc(w.unit || "")}</td><td class="n">${fmt(w.rows)}</td><td class="n">${fmt(w.seconds)}</td><td class="n">${fmt(w.rate)}</td><td style="width:110px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div>`}`;
 };
 
+/* ---- databases of the layers: the Extra layers card of Promote & Chain, and Settings > Databases ---- */
+const XL = { from: "app", to: "", go: false };
+const DBS = { ready: ["ready", "ok"], empty: ["empty", ""], copying: ["copying…", "run"], unfinished: ["copy not finished", "warn"], other: ["other layer", "err"], migrate: ["needs migrate", "warn"], unreachable: ["not reachable", "err"], unnamed: ["no database name", "err"] };
+const dbPill = r => pill(...(DBS[r.state] || [r.state, ""])) + (r.note ? `<div class="mut" style="font-size:12px;margin-top:4px;overflow-wrap:anywhere">${esc(r.note)}</div>` : "");
+const dbName = r => `<b style="color:var(${LCOL[r.name] || "--fg"})">${esc(r.name)}</b>`;
+const dbCopied = r => r.copied_from ? `${esc(r.copied_from)} <span class="mut">${esc(r.copied_at)}</span>` : '<span class="mut">—</span>';
+const dbLast = r => r.last_promote ? `<span class="dot ${sc(r.last_promote.status)}"></span>${esc(r.last_promote.at)}` : '<span class="mut">—</span>';
+function goCopy(name) { XL.to = name; XL.go = true; if (pageKey() === "promote") render(); else location.hash = "#promote"; }
+function boxDialog(title, body, buttons) {
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="card"><h3>${esc(title)}</h3><div data-body>${body}</div><div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end">${buttons}</div></div>`;
+  document.body.appendChild(m); m.querySelector("[data-x]").onclick = () => m.remove();
+  return m;
+}
+function addDatabase() {
+  formDialog("Add database", `<p class="mut" style="margin-bottom:12px">Adds an extra layer after app. Create the empty database first, for example in pgAdmin, on the same server. The connection is tested before anything is saved.</p>
+    <label>Layer name<input data-k="name" placeholder="app_1" autocomplete="off" spellcheck="false" style="width:100%;margin:4px 0 12px"></label>
+    <label>Database name<input data-k="database" placeholder="name of the empty database" autocomplete="off" spellcheck="false" style="width:100%;margin-top:4px"></label>`, "Add", async m => {
+    const v = k => m.querySelector(`[data-k=${k}]`).value.trim(), r = await post("/api/databases/add", { name: v("name"), database: v("database") });
+    setLayers(r.layers); toast(`Layer ${r.name} was added`); render();
+    const q = boxDialog(`Copy data into ${r.name} now?`, `<p>${r.state === "filled" ? `The database is <b>not empty</b>: a copy replaces everything in it.` : "The database is still empty."} You choose the source, gold or app, on the next page.</p>`,
+      '<button class="btn g" data-x>Later</button><button class="btn" data-go>Go to Copy layer</button>');
+    q.querySelector("[data-go]").onclick = () => { q.remove(); goCopy(r.name); };
+  });
+}
+async function removeDatabase(r) {
+  if (!confirm(`Remove ${r.name} from the settings?\n\nThe database ${r.database} and its data stay as they are. A backup of the settings file is made first.`)) return;
+  try { const x = await post("/api/databases/remove", { name: r.name }); setLayers(x.layers); toast(`Layer ${r.name} was removed from the settings`); render(); } catch (e) { toast(e.message, true); }
+}
+async function copyDialog(from, to, workers, start) {
+  const m = boxDialog(`${start ? "Copy" : "Check"} ${from} → ${to}`, '<div class="ck-run"><span class="spin"></span> Checking source and target …</div>', `<button class="btn g" data-x>${start ? "Cancel" : "Close"}</button>${start ? '<button class="btn" data-go disabled>Start copy</button>' : ""}`);
+  m.firstElementChild.style.width = "min(760px,94vw)"; const box = m.querySelector("[data-body]"), go = m.querySelector("[data-go]"); let d;
+  try { d = await post("/api/copy_check", { from, to }); } catch (e) { box.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
+  const line = (st, l, x) => `<div class="ck-row"><span class="ck-ic">${ck(st)}</span><span class="ck-l">${esc(l)}</span><span class="ck-d" style="overflow-wrap:anywhere">${esc(x)}</span></div>`;
+  box.innerHTML = d.facts.map(([k, v]) => line("info", k, v)).join("") + d.notes.map(n => line("warn", "Note", n)).join("") + d.blockers.map(b => line("err", "Not possible", b)).join("")
+    + `<p style="margin-top:12px">${d.blockers.length ? '<b class="err">The copy cannot start.</b>' : start ? "Everything is copied: schemas, tables, rows, keys, indexes, views, functions, triggers, rights and the SWEEP history. The source stays in use." : '<b class="ok">The copy can start.</b> Nothing was changed.'}</p>`
+    + (start && d.filled && !d.blockers.length ? `<p class="err" style="margin:12px 0 6px"><b>This deletes everything in the database ${esc(d.database)}</b> and fills it again. Type <b>${esc(d.database)}</b> to confirm:</p><input data-conf style="width:100%" autocomplete="off" spellcheck="false">` : "");
+  if (!start || d.blockers.length) return;
+  const conf = m.querySelector("[data-conf]"); if (conf) { go.classList.add("d"); conf.oninput = () => { go.disabled = conf.value.trim() !== d.database; }; conf.focus(); } else go.disabled = false;
+  go.onclick = async () => { go.disabled = true;
+    try { const r = await post("/api/action", { kind: "copy", params: { from, to, workers, replace: d.filled }, confirm: conf ? conf.value.trim() : undefined }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); m.remove(); OVD = null; document.dispatchEvent(new Event("jobstarted")); render(true); }
+    catch (e) { toast(e.message, true); go.disabled = false; } };
+}
+async function drawExtra() {
+  const box = $("#xl-b"); if (!box) return;
+  let d; try { d = await api("/api/databases"); if (d.error) throw new Error(d.error); } catch (e) { box.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
+  const X = d.rows.filter(r => r.extra), opt = (l, cur) => l.map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
+  if (!X.some(r => r.name === XL.to)) XL.to = X.length ? X[0].name : "";
+  const add = '<button class="btn g" id="xl-add">+ Add database</button>';
+  box.innerHTML = !X.length ? `<div class="toolbar"><span class="mut">No extra layers yet. Add a database, then copy gold or app into it.</span><span class="tr">${add}</span></div>` :
+    `<table><tr><th>Layer</th><th>Database</th><th>Status</th><th>Copied from</th><th class="n">Rows copied</th><th>Last promote</th><th class="n">Promote from gold</th></tr>${X.map(r => `<tr><td>${dbName(r)}</td><td class="mono">${esc(r.database)}</td><td>${dbPill(r)}</td><td>${dbCopied(r)}</td><td class="n">${r.copied_from ? fmt(r.copied_rows) : "—"}</td><td>${dbLast(r)}</td>
+      <td class="n" style="white-space:nowrap"><button class="btn g" data-xp="${esc(r.name)}" data-dry="1" ${r.state === "ready" ? "" : "disabled"}>Dry-run</button> <button class="btn" data-xp="${esc(r.name)}" ${r.state === "ready" ? "" : 'disabled title="Copy gold or app into it first"'}>Promote</button></td></tr>`).join("")}</table>
+    <div class="toolbar" id="xl-copy" style="margin:16px 0 0"><b>Copy layer</b><span class="mut">From</span><select id="xl-f" aria-label="Copy from">${opt(["gold", "app"], XL.from)}</select><span class="mut">To</span><select id="xl-t" aria-label="Copy to">${opt(X.map(r => r.name), XL.to)}</select>
+      <span class="mut">Workers</span><input id="xl-w" type="number" min="1" max="64" value="4" style="width:70px" aria-label="Workers"><button class="btn g" id="xl-chk">Check first</button><button class="btn" id="xl-go">Start copy…</button><span class="tr">${add}</span></div>`;
+  $("#xl-add").onclick = addDatabase;
+  if (!X.length) { XL.go = false; return; }
+  $("#xl-f").onchange = e => { XL.from = e.target.value; }; $("#xl-t").onchange = e => { XL.to = e.target.value; };
+  $("#xl-chk").onclick = () => copyDialog(XL.from, XL.to, 0, false); $("#xl-go").onclick = () => copyDialog(XL.from, XL.to, +$("#xl-w").value || 4, true);
+  box.querySelectorAll("[data-xp]").forEach(b => b.onclick = () => runAction("promote", { from: "gold", to: b.dataset.xp, dry_run: b.dataset.dry === "1" }, `promote gold → ${b.dataset.xp}`));
+  if (XL.go) { XL.go = false; $("#xl").scrollIntoView({ block: "center" }); $("#xl-f").focus(); }
+}
+async function databasesTab() {
+  const d = await api("/api/databases");
+  after(() => { if (d.error) return; $("#db-add").onclick = addDatabase; const of = n => d.rows.find(r => r.name === n);
+    document.querySelectorAll("[data-dbc]").forEach(b => b.onclick = () => goCopy(b.dataset.dbc)); document.querySelectorAll("[data-dbr]").forEach(b => b.onclick = () => removeDatabase(of(b.dataset.dbr))); });
+  return `<div class="card" data-rc="dbs"><h3>Databases</h3>${d.error ? err(d) : `<div class="toolbar"><span class="mut">The four main layers, and any number of extra layers after app. Saved in <span class="mono">${esc(d.file)}</span>.</span><span class="tr"><button class="btn" id="db-add">+ Add database</button></span></div>
+    ${d.problems.map(x => `<div class="warn" style="margin-bottom:8px">⚠ ${esc(x)}</div>`).join("")}<table><tr><th class="n" style="width:40px">No.</th><th>Layer</th><th>Database</th><th>Status</th><th>Copied from</th><th>Last promote</th><th></th></tr>${d.rows.map(r => `<tr><td class="n">${r.number}</td><td>${dbName(r)}</td><td class="mono">${r.database ? esc(r.database) : '<span class="mut">not set</span>'}</td><td>${dbPill(r)}</td><td>${r.extra ? dbCopied(r) : '<span class="mut">main layer</span>'}</td><td>${dbLast(r)}</td>
+      <td class="n" style="white-space:nowrap">${r.extra ? `<button class="btn g" data-dbc="${esc(r.name)}">Copy into…</button> <button class="btn g" data-dbr="${esc(r.name)}">Remove</button>` : ""}</td></tr>`).join("")}</table>
+    <p class="mut" style="font-size:12px;margin-top:10px">Database names of existing layers are changed under Environment. Remove only takes the layer out of the settings; the database is never deleted.</p>`}</div>`;
+}
+
 V.promote = async () => {
   const m = await api("/api/promote/matrix");
   after(() => {
+    RFN.extra = drawExtra; drawExtra();
     document.querySelectorAll("[data-chain]").forEach(b => b.onclick = () => runAction("chain", { until: $("#ch-until").value, skip_models: $("#ch-sm").checked, dry_run: b.dataset.dry === "1" }, `chain until ${$("#ch-until").value}`));
     document.querySelectorAll("[data-hop]").forEach(b => b.onclick = () => { const [f, t] = b.dataset.hop.split(">"); runAction("promote", { from: f, to: t, dry_run: b.dataset.dry === "1" }, `promote ${f} → ${t}`); });
   });
@@ -803,7 +887,8 @@ V.promote = async () => {
    <div class="toolbar"><span class="mut">Chain until</span><select id="ch-until">${["bronze", "silver", "models", "gold", "app"].map(x => `<option ${x === "gold" ? "selected" : ""}>${x}</option>`).join("")}</select>
     <label class="f" style="margin-left:14px"><input type="checkbox" id="ch-sm" aria-label="Skip models"><span><b>Skip models</b><div class="mono mut" style="font-size:11px">--skip-models</div></span></label></div>
    <div class="row"><div class="pcol"><h4>Dry-run <span class="mut" style="text-transform:none">· writes nothing</span></h4>${prow(true)}</div><div class="pcol"><h4>Promote <span class="mut" style="text-transform:none">· writes data</span></h4>${prow(false)}</div></div></div>
-  <div class="card" id="pm-wrap" data-rc="matrix"><h3>Delta × layer status matrix</h3><div class="toolbar"><input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" class="ts"></div>${Object.values(m.cells || {}).some(x => x && x.error) ? err(Object.values(m.cells).find(x => x.error)) : ""}
+  <div class="card" id="xl" data-rc="extra"><h3>Extra layers <span class="mut" style="text-transform:none">copies of gold or app · updated by promote from gold or by a new copy</span></h3><div id="xl-b"><span class="mut">Loading…</span></div></div>
+  <div class="card" id="pm-wrap" data-rc="matrix"><h3>Delta × layer status matrix</h3><div class="toolbar"><input data-filter="#pm-wrap" placeholder="🔍 filter deltas…" class="ts"></div>${Object.entries(m.cells || {}).filter(([, x]) => x && x.error).map(([l, x]) => x.error.startsWith("not filled yet") ? `<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(l)}: not filled yet</p>` : `<div class="err" style="margin-bottom:8px">⚠ ${esc(l)}: ${esc(x.error)}</div>`).join("")}
    <table><tr><th>Delta seq</th>${(m.layers || []).map(l => `<th>${esc(l)}</th>`).join("")}</tr>${(m.seqs || []).map(s => `<tr><td class="mono">#${esc(s)}</td>${m.layers.map(l => `<td>${cell((m.cells[l] || {})[s])}</td>`).join("")}</tr>`).join("")}</table>
    ${fails.map(f => `<div class="err mono" style="margin-top:8px">${esc(f)}</div>`).join("")}</div>`;
 };
@@ -837,13 +922,14 @@ V.fe = async () => {
     $("#fe-check").onclick = () => runAction("fe", { op: "check" }, "fe-ddl check", { readonly: true });
     $("#fe-apply").onclick = () => runAction("fe", { op: "apply", layer: "silver" }, "fe-ddl apply --layer silver");
     $("#fe-p1").onclick = () => runAction("fe", { op: "promote", from: "silver", to: "gold" }, "fe-ddl promote silver → gold");
+    document.querySelectorAll("[data-fex]").forEach(b => b.onclick = () => runAction("fe", { op: "promote", from: "gold", to: b.dataset.fex }, `fe-ddl promote gold → ${b.dataset.fex}`));
     $("#fe-p2").onclick = () => runAction("fe", { op: "promote", from: "gold", to: "app" }, "fe-ddl promote gold → app");
   });
   const cnt = l => d.files.filter(f => f[l] === "PENDING").length;
   return `<div class="row">${d.layers.map(l => `<div class="card kpi" data-rc="fe-${esc(l)}"><h3>${esc(l)}</h3><div class="v">${d.files.filter(f => f[l] === "APPLIED").length} <span class="mut" style="font-size:14px">applied</span></div><div class="s">${cnt(l)} pending · ${d.files.filter(f => f[l] === "FAILED").length} failed</div></div>`).join("")}</div>
   <div class="row"><div class="card" id="fe-wrap" data-rc="fe-files" style="flex:1.5"><h3>Files × layers <span class="mut" style="text-transform:none">bronze never receives FE files</span></h3><div class="toolbar"><input data-filter="#fe-wrap" placeholder="🔍 filter files…" class="ts"></div>
   <table><tr><th>File</th>${d.layers.map(l => `<th>${esc(l)}</th>`).join("")}</tr>${d.files.map(f => `<tr class="click" data-fe="${esc(f.file)}"><td class="mono">${esc(f.file)}</td>${d.layers.map(l => `<td><div class="cell ${({ APPLIED: "ok", FAILED: "err", error: "warn" })[f[l]] || ""}">${esc(f[l] === "APPLIED" ? "applied" : String(f[l]).toLowerCase())}</div></td>`).join("")}</tr>`).join("")}</table>
-  <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn g" id="fe-check">Check pending (dry-run)</button><button class="btn" id="fe-apply">Apply to silver</button><button class="btn g" id="fe-p1">Promote → gold</button><button class="btn d" id="fe-p2">Promote → app</button></div></div>
+  <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn g" id="fe-check">Check pending (dry-run)</button><button class="btn" id="fe-apply">Apply to silver</button><button class="btn g" id="fe-p1">Promote → gold</button><button class="btn d" id="fe-p2">Promote → app</button>${extraL().map(x => `<button class="btn g" data-fex="${esc(x)}">Promote → ${esc(x)}</button>`).join("")}</div></div>
   <div class="card" id="fe-sql"><span class="mut">Click a file to read its SQL.</span></div></div>`;
 };
 
@@ -873,6 +959,7 @@ function buildGraph(M, mode, ov) {
         add("gold:" + t, { label: t, sub: cnt(t, "gold"), col: maxc + 1, c: miss(t, "gold") ? "var(--err)" : "var(--g)", kind: "table", layer: "gold", table: t });
         add("app:" + t, { label: t, sub: cnt(t, "app"), col: maxc + 2, c: miss(t, "app") ? "var(--err)" : "var(--a)", kind: "table", layer: "app", table: t });
         edges.push([nid(t), "gold:" + t], ["gold:" + t, "app:" + t]);
+        extraL().filter(x => ov && ov.map && !(ov.errors || {})[x]).forEach(x => { add(x + ":" + t, { label: t, sub: x + " · " + cnt(t, x), col: maxc + 2, c: miss(t, x) ? "var(--err)" : `var(${LCOL[x]})`, kind: "table", layer: x, table: t }); edges.push(["gold:" + t, x + ":" + t]); });
       }
     }
   });
@@ -882,7 +969,7 @@ function buildGraph(M, mode, ov) {
     m.outputs.forEach(t => edges.push(["m:" + m.name, nid(t)]));
     (m.depends_on || []).forEach(dn => { if (M.some(x => x.name === dn) && !m.inputs.some(t => prod[t] === dn)) edges.push(["m:" + dn, "m:" + m.name]); });
   });
-  const label = c => lin ? (c === 0 ? "Source / S3" : c === 1 ? "Bronze" : c === 2 ? "Silver" : c === maxc + 1 ? "Gold" : c === maxc + 2 ? "App" : (c - 3) % 2 === 0 ? "Model" : "Silver · model output") : (c % 2 === 0 ? "Tables" : "Models");
+  const label = c => lin ? (c === 0 ? "Source / S3" : c === 1 ? "Bronze" : c === 2 ? "Silver" : c === maxc + 1 ? "Gold" : c === maxc + 2 ? (extraL().length ? "App · extra layers" : "App") : (c - 3) % 2 === 0 ? "Model" : "Silver · model output") : (c % 2 === 0 ? "Tables" : "Models");
   return { nodes, edges, label };
 }
 function graphClosure(g, id) {
@@ -1017,7 +1104,7 @@ V.models = async () => {
     const run = $("#dm-run"); if (run) run.onclick = () => runAction("models", { op: "run", with_deps: $("#dm-deps").checked, full: $("#dm-full").checked, dry_run: $("#dm-dry").checked }, "models run");
     const host = $("#dm-g"); if (!host) return;
     let ov = null;
-    if (DMS.tab === "lineage") { host.innerHTML = '<span class="mut">Loading lineage…</span>'; try { OVD = OVD || await api("/api/overview_tables"); ov = { map: {} }; OVD.tables.forEach(t => { ov.map[t.schema + "." + t.table] = t; }); } catch (e) { ov = null; } }
+    if (DMS.tab === "lineage") { host.innerHTML = '<span class="mut">Loading lineage…</span>'; try { OVD = OVD || await api("/api/overview_tables"); ov = { map: {}, errors: OVD.errors }; OVD.tables.forEach(t => { ov.map[t.schema + "." + t.table] = t; }); } catch (e) { ov = null; } }
     drawGraph(host, buildGraph(M, DMS.tab === "lineage" ? "lineage" : "deps", ov), { onSelect: info, st: DMS.st });
   }, 0);
   const tabs = [["graph", "Models & dependency graph"], ["lineage", "Lineage"], ["columns", "Column lineage"]];
@@ -1038,8 +1125,8 @@ V.validate = async () => {
     document.querySelectorAll("[data-val]").forEach(b => b.onclick = () => runAction("validate", { layer: b.dataset.val, exact: $("#v-exact").checked }, "validate " + b.dataset.val, { readonly: true }));
     $("#rc-run").onclick = () => { const [f, t] = $("#rc-hop").value.split(">"); runAction("reconcile", { from: f, to: t, exact: $("#v-exact").checked }, `reconcile ${f} → ${t}`, { readonly: true }); };
   });
-  return `<div class="row">${LAYERS.map(l => `<div class="card kpi" style="border-top:3px solid var(${LCOL[l]})"><h3>${esc(l)}</h3><button class="btn g" data-val="${l}">Run validate</button></div>`).join("")}</div>
-  <div class="card"><h3>Reconcile (counts + key hash)</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="rc-hop"><option>bronze>silver</option><option>silver>gold</option><option>gold>app</option></select><label class="f"><input type="checkbox" id="v-exact"> --exact (default: 1% key sample)</label><button class="btn" id="rc-run">Run reconcile</button></div></div>
+  return `<div style="display:grid;grid-template-columns:repeat(${Math.min(LAYERS.length, 5)},1fr);gap:16px;margin-bottom:16px">${LAYERS.map(l => `<div class="card kpi" style="margin:0;border-top:3px solid var(${LCOL[l]})"><h3>${esc(l)}</h3><button class="btn g" data-val="${l}">Run validate</button></div>`).join("")}</div>
+  <div class="card"><h3>Reconcile (counts + key hash)</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="rc-hop"><option>bronze>silver</option><option>silver>gold</option><option>gold>app</option>${extraL().map(x => `<option>gold>${esc(x)}</option>`).join("")}</select><label class="f"><input type="checkbox" id="v-exact"> --exact (default: 1% key sample)</label><button class="btn" id="rc-run">Run reconcile</button></div></div>
   <div class="card" data-rc="xl"><h3>Excel reports</h3>${err(rep)}${Array.isArray(rep) && rep.length ? `<table>${rep.map(r => `<tr><td class="mono">${esc(r.name)}</td><td class="n">${bytes(r.size)}</td><td class="n"><button class="btn" data-dl="/api/reports/download?name=${encodeURIComponent(r.name)}">⬇ Download</button></td></tr>`).join("")}</table>` : '<span class="mut">No reports yet. Run validate or reconcile; the verdict is in the job log and the Excel report.</span>'}</div>`;
 };
 
@@ -1132,7 +1219,7 @@ const lpCount = () => Object.values(lpChanges()).reduce((n, c) => n + Object.key
 async function saveLP() {
   const ch = lpChanges(), L = LP.d.layers, of = n => L.find(l => l.name === n), list = [], ddl = [];
   Object.entries(ch).forEach(([n, c]) => { Object.entries(c).forEach(([f, v]) => { const s = x => f === "allow_ddl" ? (x ? "allowed" : "refused") : x; list.push(`${n} ${LPF.find(x => x[0] === f)[1]}: ${s(of(n)[f])} → ${s(v)}`); });
-    if (c.allow_ddl && (n === "app" || n === "gold")) ddl.push(n);
+    if (c.allow_ddl && LAYERS.indexOf(n) >= 2) ddl.push(n);
   });
   if (!confirm(`Save to ${LP.d.file}?\n\n${list.join("\n")}\n\nA backup is made first. Steps that are already running keep their old values.\nThe file is tracked in git: a git pull that also changes it will stop with an error.`)) return;
   if (ddl.length && !confirm(`Allow DDL on ${ddl.join(" and ")}?\n\nSteps can then change tables, keys and indexes there without --allow-ddl.`)) return;
@@ -1149,9 +1236,9 @@ function openCheck(title, busy, url) {
     try { body.innerHTML = drawCheck(await post(url)); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } re.disabled = false; };
   re.onclick = run; run();
 }
-const STABS = [["profiles", "Layer profiles"], ["env", "Environment"], ["users", "Users"], ["https", "Security"]];
+const STABS = [["profiles", "Layer profiles"], ["dbs", "Databases"], ["env", "Environment"], ["users", "Users"], ["https", "Security"]];
 V.settings = async () => {
-  const tab = ST.tab, pane = await { profiles: profilesTab, env: environmentTab, users: usersTab, https: httpsTab }[tab]();
+  const tab = ST.tab, pane = await { profiles: profilesTab, dbs: databasesTab, env: environmentTab, users: usersTab, https: httpsTab }[tab]();
   after(() => document.querySelectorAll("[data-sttab]").forEach(e => e.onclick = () => {
     if (e.dataset.sttab === tab) return;
     if (((tab === "env" && EV.edit && Object.keys(envChanges()).length) || (tab === "profiles" && LP.edit && lpCount())) && !confirm("Discard your changes?")) return;
@@ -1353,7 +1440,7 @@ V.objects = async () => {
   let d = await api("/api/objects?" + obQs());
   if (d.error) return err(d);
   if (d.page !== OB.page) OB.page = d.page;
-  const lab = l => l.replace("_", " "), opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
+  const lab = l => l, opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
   const state = v => v === "yes" ? '<span class="ok" title="exists">✓</span>' : v === "missing" ? '<span class="err">missing</span>' : v === "?" ? '<span class="mut" title="this layer could not be read">?</span>' : '<span class="mut" title="not in this layer or an earlier one">–</span>';
   const arrow = k => OB.sort === k ? (OB.dir === "asc" ? " ▲" : " ▼") : "";
   const table = () => Object.entries(d.errors || {}).map(([l, e]) => `<div class="err" style="margin-bottom:8px">⚠ ${esc(lab(l))}: ${esc(e)}</div>`).join("")
@@ -1401,7 +1488,7 @@ async function obSql(id) {
   const b = m.querySelector("[data-b]"); let d; try { d = await api("/api/objects/sql?id=" + encodeURIComponent(id)); } catch (e) { d = { error: e.message }; }
   if (d.error) { b.innerHTML = `<div class="err">⚠ ${esc(d.error)}</div>`; return; }
   m.querySelector("[data-t]").innerHTML = `<b class="mono" style="color:var(--fg)">${esc(d.name)}</b> <span class="mut">${esc(d.what)}</span>`; b.className = "";
-  b.innerHTML = (d.parts.length > 1 ? '<div class="warn" style="margin-bottom:10px">The SQL is not the same in every layer.</div>' : "") + d.parts.map(p => `<div style="margin:6px 0">${p.layers.map(l => `<span class="pill" style="color:var(${LCOL[l] || "--fg"})">${esc(l.replace("_", " "))}</span>`).join(" ")}</div><pre class="log" style="max-height:${d.parts.length > 1 ? "30vh" : "60vh"};margin-bottom:14px">${esc(p.sql)}</pre>`).join("");
+  b.innerHTML = (d.parts.length > 1 ? '<div class="warn" style="margin-bottom:10px">The SQL is not the same in every layer.</div>' : "") + d.parts.map(p => `<div style="margin:6px 0">${p.layers.map(l => `<span class="pill" style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</span>`).join(" ")}</div><pre class="log" style="max-height:${d.parts.length > 1 ? "30vh" : "60vh"};margin-bottom:14px">${esc(p.sql)}</pre>`).join("");
 }
 
 V.data = async () => {
@@ -1583,6 +1670,7 @@ function loginPage(change) {
     $("#view").innerHTML = `<div class="card err">⚠ ${esc(e.message || "The server does not answer")}</div>`; return;
   }
   if (ME.must_change) return loginPage(true);
+  setLayers(ME.layers);
   if (!isAdmin()) NAV = VIEWER_NAV;
   $("#me-n").textContent = ME.user; $("#me-b").title = ME.user; $("#me").hidden = false;
   $("#me-r").innerHTML = pill(ME.group, isAdmin() ? "err" : "run");
@@ -1594,7 +1682,7 @@ function loginPage(change) {
   const cd = ME.cert_days;
   $("#hdr").innerHTML = (isAdmin() && typeof cd === "number" && cd < ME_CERT.warn ? `<a id="cert-note" class="pill ${certState(cd)}" href="#settings" style="text-decoration:none;margin-right:6px">⚠ HTTPS certificate: ${certLeft(cd)}</a>` : "") + (ME.demo ? pill("DEMO DATA", "warn") + " " : "") + '<span class="mut" style="font-size:12px">Times in IST</span>';
   if ($("#cert-note")) $("#cert-note").onclick = () => { ST.tab = "https"; if (location.hash === "#settings") render(); };
-  if (ME.auth) setInterval(() => { api("/api/me").catch(() => { /* 401 reloads the page: login */ }); }, 60000);
+  if (ME.auth) setInterval(() => { api("/api/me").then(m => setLayers(m.layers)).catch(() => { /* 401 reloads the page: login */ }); }, 60000);
   render();
 })();
 '''
@@ -1616,7 +1704,26 @@ INDEX_HTML = """<!doctype html>
 # =====================================================================================================================
 # Actions: structured request -> argv of `python3 sweep.py ...` (whitelisted, validated, never a shell string)
 # =====================================================================================================================
-LAYERS = ("bronze", "silver", "gold", "app")
+LAYERS = ("bronze", "silver", "gold", "app")          # the main layers; layer_names() adds the extra ones of the settings file
+
+
+def layer_names():
+    """Every layer, read from the settings file each time: a new one appears without a restart."""
+    if layer_numbers is None:
+        return LAYERS
+    return tuple(layer_numbers({n: e["value"] for n, e in env_parse(_env_read()[0]).items()} if STATE["demo"] else None))
+
+
+def extra_names():
+    return layer_names()[len(LAYERS):]
+
+
+def spec_view():
+    """FLAG_SPEC with the current layers as the choices of --layer."""
+    names = list(layer_names())
+    return {**FLAG_SPEC, "fields": {k: [{**f, "choices": names} if f["flag"] == "--layer" else f for f in fs] for k, fs in FLAG_SPEC["fields"].items()}}
+
+
 CONFIRM_PHRASE = "CONFIRM PROMOTE"
 # Flags per track and step, copied from the sweep.py parsers (tests/test_ui.py checks every flag still exists there).
 # kind: flag | int | float | text | rows | choice; adv = shown under "Advanced"; when = only for these layers.
@@ -1662,8 +1769,9 @@ class ActionError(ValueError):
 
 
 def _a_layer(v, field="layer"):
-    if v not in LAYERS:
-        raise ActionError(f"{field}: must be one of {', '.join(LAYERS)}")
+    names = layer_names()
+    if v not in names:
+        raise ActionError(f"{field}: must be one of {', '.join(names)}")
     return v
 
 
@@ -1757,8 +1865,9 @@ def build_flags(key, values, a):
             continue
         v = str(v).strip()
         if k == "choice":
-            if v not in f["choices"]:
-                raise ActionError(f"{flag}: one of {', '.join(f['choices'])}")
+            choices = layer_names() if flag == "--layer" else f["choices"]
+            if v not in choices:
+                raise ActionError(f"{flag}: one of {', '.join(choices)}")
         elif k == "int":
             if not _NUM.match(v) or (flag == "--workers" and not 1 <= int(v) <= 64):
                 raise ActionError(f"{flag}: whole number" + (" 1-64" if flag == "--workers" else ""))
@@ -1827,13 +1936,14 @@ def check_reset(vals):
     if not _ONE_TABLE.match(str(vals.get("--tables") or "").strip()):
         raise ActionError("--tables: one table as schema.table (several at once: command line)")
     names = [x.strip() for x in str(vals.get("--layers") or "bronze").split(",") if x.strip()]
-    if any(n not in LAYERS for n in names):
+    if any(n not in layer_names() for n in names):
         raise ActionError(f"--layers: {', '.join(LAYERS[:-1])}")
-    if "app" in names:
-        raise ActionError("app can only be reset from the command line (python3 sweep.py layers reset-table ... --allow-app)")
+    final = [n for n in names if n not in LAYERS[:-1]]
+    if final:
+        raise ActionError(f"{', '.join(final)} can only be reset from the command line (python3 sweep.py layers reset-table ... --allow-app)")
 
 
-_DATA_JOB = re.compile(r"load|promote|chain|run.?all|models|reset", re.I)
+_DATA_JOB = re.compile(r"load|promote|chain|run.?all|models|reset|copy", re.I)
 
 
 def busy_jobs():
@@ -1881,10 +1991,11 @@ def build(kind, p):
         label = f"{track} load-rejects {table}"
     elif kind == "promote":
         frm, to = _a_layer(p.get("from"), "from"), _a_layer(p.get("to"), "to")
-        if LAYERS.index(to) != LAYERS.index(frm) + 1:
-            raise ActionError("promote moves ONE hop: to must be the layer after from")
+        extra = to in extra_names()
+        if (frm != "gold") if extra else (frm, to) not in zip(LAYERS, LAYERS[1:]):
+            raise ActionError("promote moves ONE hop: to must be the layer after from (extra layers are filled from gold)")
         a = ["promote", "--from", frm, "--to", to]
-        app = to == "app"
+        app = extra or to == "app"
         for k, f, t in (("tables", "--tables", "list"), ("schemas", "--schemas", "list"), ("workers", "--workers", "workers"),
                         ("dry_run", "--dry-run", "flag"), ("full", "--full", "flag"), ("allow_ddl", "--allow-ddl", "flag"),
                         ("staging", "--staging", "choice")):
@@ -1913,7 +2024,7 @@ def build(kind, p):
             a += ["--from", frm, "--to", to]
         elif p.get("layer"):
             a += ["--layer", _a_layer(p["layer"])]
-        if op in ("apply", "promote") and (p.get("layer") in ("app", "gold") or p.get("to") in ("app", "gold")):
+        if op in ("apply", "promote") and not {p.get("layer"), p.get("to")}.isdisjoint(layer_names()[2:]):
             a.append("--allow-ddl")
         mut = op in ("apply", "promote")
         label = "fe-ddl " + op
@@ -1943,9 +2054,24 @@ def build(kind, p):
         mut, label = False, f"reconcile {frm}->{to}"
     elif kind == "check":
         a, mut, label = ["check"], False, "check"
+    elif kind == "copy":                            # Promote & Chain > Extra layers
+        frm, to = _copy_pair(p)
+        a = ["layers", "copy", "--from", frm, "--to", to]
+        _opt(a, p, "workers", "--workers", "workers")
+        _opt(a, p, "replace", "--replace", "flag")
+        label = f"copy {frm}->{to}"
     else:
         raise ActionError("unknown action")
     return a, app, mut, label
+
+
+def _copy_pair(p):
+    frm, to = p.get("from"), p.get("to")
+    if frm not in LAYERS[-2:]:
+        raise ActionError(f"from: {' or '.join(LAYERS[-2:])}")
+    if to not in extra_names():
+        raise ActionError("to: must be an extra layer; the four main layers are never overwritten by a copy")
+    return frm, to
 
 
 def stop_args(name=None, kill_db=False):
@@ -1985,6 +2111,8 @@ def job_name(kind, p, after, now=None):
         parts = [str(p.get("track")).upper(), "RunAll"] + ([_cap(layer)] if layer else [])
     elif kind == "promote":
         parts = ["PROMOTE", _cap(p.get("from")), _cap(p.get("to"))]
+    elif kind == "copy":
+        parts = ["COPY", _cap(p.get("from")), _cap(p.get("to"))]
     elif kind == "chain":
         parts = ["CHAIN", _cap(p.get("until", "gold"))]
     elif kind == "fe":
@@ -2022,6 +2150,9 @@ def _find_layer(name):
     raise ValueError(f"unknown layer {name!r}")
 
 
+NOT_FILLED = "not filled yet: Promote & Chain > Extra layers > Copy layer"
+
+
 def _query(layer_name, sql, options=None, timeout=None):
     """Rows of a SELECT in the database of a layer (text values). The settings are collected under DB_LOCK, the query itself runs without it."""
     ly = _find_layer(layer_name)
@@ -2031,7 +2162,12 @@ def _query(layer_name, sql, options=None, timeout=None):
         args, env = psql_base_args(ly.database), psql_env(options=options)
     copy_sql = "COPY (\n" + sql.strip().rstrip(";") + "\n) TO STDOUT WITH (FORMAT csv, HEADER true)"
     with DB_SLOTS:
-        res = run_subprocess_checked(args + ["-v", "ON_ERROR_STOP=1", "-c", copy_sql], env=env, what="psql query", **({"timeout": timeout} if timeout else {}))
+        try:
+            res = run_subprocess_checked(args + ["-v", "ON_ERROR_STOP=1", "-c", copy_sql], env=env, what="psql query", **({"timeout": timeout} if timeout else {}))
+        except RuntimeError as e:
+            if ly.extra and re.search(r'(relation|schema) "[^"]*" does not exist', str(e)):
+                raise RuntimeError(NOT_FILLED) from None
+            raise
     return list(csv.DictReader(io.StringIO(res.stdout, newline="")))
 
 
@@ -2224,7 +2360,7 @@ def _log_text(path):
 
 
 def steps_status(track, layer):
-    if track not in ("oracle", "vsam", "layers") or layer not in LAYERS:
+    if track not in ("oracle", "vsam", "layers") or layer not in layer_names():
         raise HttpError(400, "track oracle|vsam|layers and a layer are required")
     from engine.monitor.sweep_jobs import list_jobs, _load_jobs_registry
     js = list_jobs()
@@ -2415,7 +2551,7 @@ def _file_roots():
 
 
 def _scan_files():
-    out = []
+    out, names = [], layer_names()
     for key, (grp, track, root) in _file_roots().items():
         if not root.is_dir():
             continue
@@ -2427,7 +2563,7 @@ def _scan_files():
                 st = f.stat()
             except (OSError, ValueError):
                 continue
-            layer = rel.parts[0] if len(rel.parts) > 1 and rel.parts[0] in LAYERS else ""
+            layer = rel.parts[0] if len(rel.parts) > 1 and rel.parts[0] in names else ""
             out.append({"id": f"{key}:{rel.as_posix()}", "name": rel.as_posix(), "group": grp, "track": track, "layer": layer, "size": st.st_size,
                         "mtime": st.st_mtime, "kind": "sheet" if f.suffix.lower() == ".xlsx" else "text"})
     return out
@@ -2456,9 +2592,9 @@ _DEMO_FILES = [("report", "oracle", "", "validate_silver_20261215.xlsx", 48211, 
                ("post", "oracle", "silver", "bcs_post_load.sql", 33001, "text"), ("fe", "oracle", "", "FE1_create_program_bank_capacity.sql", 2210, "text"),
                ("in-oracle", "oracle", "", "oracle_master_ddl.sql", 48211000, "text"), ("in-vsam", "vsam", "", "vsam_master_mapping.xlsx", 88120, "sheet"),
                ("in-vsam", "vsam", "", "copybooks/ACCTMAST.txt", 4210, "text"), ("model", "", "", "DM01_cusip.py", 31200, "text"), ("model", "", "", "DM02_bank.py", 28800, "text"),
-               ("report", "oracle", "", "sweepb_oracle_08_validate_report_20261214_181502.xlsx", 96120, "sheet"), ("report", "vsam", "", "sweepb_vsam_08_validate_report_20261214_190011.xlsx", 71230, "sheet"),
+               ("report", "oracle", "", "demo_bronze_oracle_08_validate_report_20261214_181502.xlsx", 96120, "sheet"), ("report", "vsam", "", "demo_bronze_vsam_08_validate_report_20261214_190011.xlsx", 71230, "sheet"),
                ("report", "oracle", "", "demo_gold_layers_reconcile_silver_to_gold_20261214_201530.xlsx", 38804, "sheet"),
-               ("report", "oracle", "", "sweepb_oracle_03_type_gate_report_20261213_140205.xlsx", 210333, "sheet")]
+               ("report", "oracle", "", "demo_bronze_oracle_03_type_gate_report_20261213_140205.xlsx", 210333, "sheet")]
 
 
 def _demo_file_rows():
@@ -3086,7 +3222,7 @@ def overview():
     lay = _layers()
     failed_sql = ("SELECT target_schema||'.'||target_table AS t, left(message,120) AS m FROM sweep_ctl.load_history WHERE status='FAILED' ORDER BY id DESC LIMIT 5")
     js, failed, kpi, *counts = _par(jobs, lambda: _safe(q, "bronze", failed_sql), lambda: _safe(_bronze_kpi), *[lambda ly=ly: _safe(_layer_counts, ly) for ly in lay])
-    out = [{"name": ly.name, "database": ly.database, "allow_ddl": ly.allow_ddl, "upstream": ly.upstream, **c} for ly, c in zip(lay, counts)]
+    out = [{"name": ly.name, "database": ly.database, "allow_ddl": ly.allow_ddl, "upstream": ly.upstream, "extra": ly.extra, **c} for ly, c in zip(lay, counts)]
     return {"layers": out, "jobs": js[:8], "failed": failed if isinstance(failed, list) else [], "kpi": kpi}
 
 
@@ -3459,7 +3595,7 @@ def report_path(name):
 # ---------------------------------------------------------------- settings
 def settings():
     prof = [{"name": ly.name, "database": ly.database, "allow_ddl": ly.allow_ddl, "lock_timeout": ly.lock_timeout,
-             "statement_timeout": ly.statement_timeout, "objects": ly.objects, "upstream": ly.upstream} for ly in _layers()]
+             "statement_timeout": ly.statement_timeout, "objects": ly.objects, "upstream": ly.upstream, "extra": ly.extra} for ly in _layers()]
     return {"layers": prof, "file": LAYERS_FILE.name, "mtime": str(LAYERS_FILE.stat().st_mtime_ns)}
 
 
@@ -3497,12 +3633,16 @@ def layers_save(body, who):
         if str(body.get("mtime")) != token:
             raise PermissionError("the file changed since you opened it; reload and try again")
         by = {ly["name"]: ly for ly in cur}
+        ddl_now = {n: ly.get("allow_ddl", True) for n, ly in by.items()} if demo else {ly.name: ly.allow_ddl for ly in load_layers()}
+        for name in set(changes) & set(extra_names()) - set(by):          # the first own rule of an extra layer
+            by[name] = {"name": name}
+            cur.append(by[name])
         for name, fields in changes.items():
             if name not in by:
                 raise ValueError(f"unknown layer {name!r}")
             for f, v in fields.items():
                 v = _layer_value(name, f, v)
-                if f == "allow_ddl" and v and not by[name].get("allow_ddl", True) and name in ("gold", "app") and body.get("ddl_ok") is not True:
+                if f == "allow_ddl" and v and not ddl_now.get(name, True) and name not in LAYERS[:2] and body.get("ddl_ok") is not True:
                     raise PermissionError(f"allowing DDL on {name} has to be confirmed")
                 by[name][f] = v
         backup = None
@@ -3637,8 +3777,9 @@ def datasets_meta():
     out = {}
     for key, ds in DATASETS.items():
         lab = {c["k"]: c["label"] for c in ds["cols"]}
+        opts = {"target_layer": list(layer_names()[1:])}
         out[key] = {"title": ds["title"], "cols": ds["cols"], "date": ds["date"],
-                    "filters": [{"k": k, "label": lab.get(k, k), "type": t, "options": o} for k, (t, o) in ds["filters"].items()]}
+                    "filters": [{"k": k, "label": lab.get(k, k), "type": t, "options": opts.get(k, o)} for k, (t, o) in ds["filters"].items()]}
     out["load_log"]["ctl"] = False
     return {"datasets": out, "ctl": CTL_DATASETS}
 
@@ -3697,7 +3838,7 @@ def data_page(p, export=False):
     if not ds:
         return {"error": "unknown dataset"}
     layer = p.get("layer", "bronze")
-    if layer not in LAYERS:
+    if layer not in layer_names():
         return {"error": "bad layer"}
     sql, size, page = build_select(ds, p, export)
     rows = _ro(layer, sql)
@@ -3724,7 +3865,7 @@ def _loadtime_sql(p, export=False):
 
 def loadtime(p, export=False):
     layer = p.get("layer", "bronze")
-    if layer not in LAYERS:
+    if layer not in layer_names():
         return {"error": "bad layer"}
     cols, inner, sql, size, page = _loadtime_sql(p, export)
     keys = LOADTIME_BY[p.get("by", "table")]
@@ -4044,7 +4185,7 @@ def overview_tables(p=None):
 
 def table_count(p):
     layer, schema, table = p.get("layer", ""), p.get("schema", ""), p.get("table", "")
-    if layer not in LAYERS or not (_IDENT.match(schema) and _IDENT.match(table)):
+    if layer not in layer_names() or not (_IDENT.match(schema) and _IDENT.match(table)):
         return {"error": "bad name"}
     t0 = time.time()
     r = _ro(layer, f"SELECT count(*) AS n FROM \"{schema}\".\"{table}\"", 120000)
@@ -4053,7 +4194,7 @@ def table_count(p):
 
 def delta_gaps(p):
     layer = p.get("layer", "bronze")
-    if layer not in LAYERS:
+    if layer not in layer_names():
         return {"error": "bad layer"}
     return _ro(layer, "SELECT target_schema AS schema, target_table AS \"table\", min(seq) AS first_seq, max(seq) AS last_seq, count(*) AS deltas, "
                       f"max(seq) - min(seq) + 1 - count(*) AS missing FROM {CTL_SCHEMA}.delta_registry r WHERE seq >= COALESCE((SELECT max(z.seq) FROM "
@@ -4200,11 +4341,14 @@ def demo_layers_check():
             txt += f"  [{'WARN' if name == 'silver' else 'OK  '}] schema drift vs {up}: " + ("1 table(s) lack source columns (bcs.bank: region_cd); 0 table(s) missing\n" if name == "silver" else "none\n")
         txt += "  [OK  ] sequences: all sequences are at or beyond max(column)\n  [OK  ] staging leftovers: sweep_stage is empty\n"
         up = name
+    for n, _, db, src in _demo_extra():
+        txt += (f"== {n} ({db}) ==\n  [OK  ] database reachable: {db}\n  [OK  ] sweep_ctl migrated: schema version 12 (current 12)\n  [OK  ] schema drift vs gold: none\n" if src else
+                f"== {n} ({db}) ==\n  [WARN] not filled yet: run python3 sweep.py layers copy --from app --to {n}\n")
     return parse_layers_check(txt + "1 check(s) FAILED.\n")
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.35
+    txt = """[+] Framework Version ------- SWEEP v8.36
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -4217,6 +4361,7 @@ def demo_check():
 [+] Target Database -------- SUCCESS (demo_bronze) (SSL: prefer)
 [+] Connection ------------- SUCCESS
 [+] PostgreSQL version ----- SUCCESS (PostgreSQL 16.4; 16 or later required)
+[+] pg_dump check ---------- SUCCESS (/usr/bin/pg_dump, version 16)
 [+] Region ----------------- us-east-2
 [+] Oracle S3 Bucket ------- SUCCESS (s3://demo-bucket/oracle/)
 [+] VSAM S3 Bucket --------- NOT CONFIGURED (VSAM_S3_BUCKET not set in app/sweep_settings.env)
@@ -4238,7 +4383,8 @@ def demo_check():
     - vsam_master_mapping.xlsx
     - copybooks (0) - MISSING (no copybook files found)
 """
-    return parse_check(txt)
+    more = "".join(f"[+] PGDATABASE_{i} ({n}) -- SUCCESS ({db})\n" for n, i, db, _ in _demo_extra())
+    return parse_check(txt.replace("  Workers & tools\n", more + "  Workers & tools\n"))
 
 
 # ---------------------------------------------------------------- settings file editor (Settings > Environment)
@@ -4259,17 +4405,29 @@ ENV_BACKUPS_KEEP = 30
 ENV_LOCK = threading.Lock()
 
 
-def env_catalog():
+def _env_sections(lines):
+    """ENV_SECTIONS plus the LAYER_<n> and PGDATABASE_<n> lines of the extra layers, in the section of the databases."""
+    numbers = sorted({int(n.rsplit("_", 1)[1]) for n in env_parse(lines) if ENV_LAYER_VAR.match(n)} - set(range(len(LAYERS) + 1)))
+    more = tuple(x for i in numbers for x in (f"LAYER_{i}", f"PGDATABASE_{i}"))
+    return [(title, tuple(names) + (more if "PGDATABASE_1" in names else ())) for title, names in ENV_SECTIONS]
+
+
+def env_catalog(lines=()):
     """The variables of the settings file in file order, with their section, default, description and kind."""
     known, cat = {r[1]: r for r in _ENV_CORE + list(ENV_REGISTRY)}, {}
-    for title, names in ENV_SECTIONS:
+    owner = {f"PGDATABASE_{i}": name for name, i in (layer_numbers or (lambda v: {}))({n: e["value"] for n, e in env_parse(lines).items()}).items()}
+    for title, names in _env_sections(lines):
         for name in names:
+            if name not in known:
+                if name not in owner:            # LAYER_<n> belongs to Settings > Databases
+                    continue
+                known[name] = ("", name, "", f"Database of {owner[name]}: extra layer, a copy of gold or app (see Databases)")
             _, _, default, desc = known[name]
             kind = ("secret" if "PASSWORD" in name else "switch" if name in ENV_SWITCHES else "choice" if name in ENV_CHOICES else
                     "int" if re.fullmatch(r"\d+", default) else "float" if re.fullmatch(r"\d+\.\d+", default) else "text")
             cat[name] = {"name": name, "section": title, "default": default, "desc": desc, "kind": kind, "choices": ENV_CHOICES.get(name)}
-            if name.startswith("PGDATABASE_"):
-                cat[name]["layer"] = LAYERS[int(name.rsplit("_", 1)[1]) - 1]
+            if name in owner:
+                cat[name]["layer"] = owner[name]
     return cat
 
 
@@ -4307,7 +4465,8 @@ def _env_fill():
 def env_render(lines, changes, fill):
     """The whole file again: the variables in their fixed order, no commented-out ones, then every other line that sets something. An unchanged line is kept as it is."""
     cur, out = env_parse(lines), ["# SWEEP settings, written by the SWEEP UI. What each variable does: Settings > Environment, or docs/flag_arguments.md"]
-    for title, names in ENV_SECTIONS:
+    sections = _env_sections(lines)
+    for title, names in sections:
         out += ["", "# " + title]
         for n in names:
             if n in changes:
@@ -4319,7 +4478,7 @@ def env_render(lines, changes, fill):
                 line = f"export {n}={_env_quote(fill[n])}" if n in fill else None
             if line:
                 out.append(line)
-    listed, rest, seen = {n for _, names in ENV_SECTIONS for n in names} | ENV_DROPPED, [], set()
+    listed, rest, seen = {n for _, names in sections for n in names} | ENV_DROPPED, [], set()
     for ln in lines:
         s, kv = ln.strip(), parse_env_line(ln)
         if s and not s.startswith("#") and not (kv and (kv[0] in listed or kv[0] in seen)):
@@ -4339,10 +4498,9 @@ def _env_commented(lines):
 
 
 def env_view():
-    cat = env_catalog()
     with ENV_LOCK:
         lines, mtime, exists = _env_read()
-        fill = _env_fill()
+        cat, fill = env_catalog(lines), _env_fill()
     cur, vars_ = env_parse(lines), []
     for n, c in cat.items():
         e, v = cur.get(n), dict(c)
@@ -4353,7 +4511,7 @@ def env_view():
             v["in_force"] = os.environ.get(n)
         vars_.append(v)
     return {"file": "app/" + SETTINGS_NAME if STATE["demo"] else settings_label(), "exists": exists, "mtime": mtime, "vars": vars_, "demo": STATE["demo"], "sections": [s for s, _ in ENV_SECTIONS],
-            "others": [n for n in cur if n not in cat and n not in ENV_DROPPED], "dropped": [n for n in cur if n in ENV_DROPPED], "commented": len(_env_commented(lines)),
+            "others": [n for n in cur if n not in cat and n not in ENV_DROPPED and not ENV_LAYER_VAR.match(n)], "dropped": [n for n in cur if n in ENV_DROPPED], "commented": len(_env_commented(lines)),
             "missing": [v["name"] for v in vars_ if v["state"] == "missing" and v["name"] in fill], "tidy": _env_tidy(lines, fill),
             "backups": 0 if STATE["demo"] else len(list(settings_file().parent.glob(SETTINGS_NAME + ".bak.*")))}
 
@@ -4368,7 +4526,7 @@ def _env_quote(v):
     raise ValueError("this value mixes quote characters that cannot be stored safely in the settings file")
 
 
-DB_NAME, DB_NAME_HINT = re.compile(r"^[A-Za-z_][A-Za-z0-9_$-]{0,62}$"), "a database name has letters, digits, _ $ - (at most 63)"
+DB_NAME_HINT = "a database name has letters, digits, _ $ - (at most 63)"
 
 
 def env_validate(name, value, entry):
@@ -4424,15 +4582,17 @@ def env_save(mtime, changes, who):
     """Writes the changed values and brings the file into its fixed form (env_render). Without changes it only tidies the file up."""
     if not isinstance(changes, dict):
         raise ValueError("nothing to save")
-    cat = env_catalog()
     with ENV_LOCK:
         lines, cur_mtime, exists = _env_read()
+        cat = env_catalog(lines)
         if str(mtime) != cur_mtime:
             raise PermissionError("the file changed since you opened it; reload and try again")
         for n, v in changes.items():
             if n not in cat:
                 raise ValueError(f"{n}: not an editable variable")
             env_validate(n, v, cat[n])
+            if v == "" and cat[n].get("layer") not in (None, *LAYERS):
+                raise ValueError(f"{n}: remove the layer {cat[n]['layer']} under Databases instead of emptying its database name")
         fill = _env_fill()
         new = env_render(lines, changes, fill)
         _env_databases(new)
@@ -4450,12 +4610,143 @@ def env_save(mtime, changes, who):
     return {"saved": sorted(changes), "backup": backup, "mtime": token}
 
 
+# ---------------------------------------------------------------- databases: Settings > Databases and Promote & Chain > Extra layers
+_DB_STATE_SQL = ("SELECT to_regclass('sweep_ctl.layer_identity') IS NOT NULL AS stamped, to_regclass('sweep_ctl.promote_log') IS NOT NULL AS log, EXISTS (SELECT 1 FROM pg_class r "
+                 "JOIN pg_namespace n ON n.oid = r.relnamespace WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema') AS filled")
+
+
+def _db_state(ly):
+    """What one layer's database is: ready | empty | unfinished | other | migrate | unreachable | unnamed, and where an extra layer was copied from."""
+    if not ly.database:
+        return {"state": "unnamed"}
+    r = _safe(_ro, ly.name, _DB_STATE_SQL)
+    if isinstance(r, dict):
+        return {"state": "unreachable", "note": r["error"]}
+    if r[0]["filled"] != "t":
+        return {"state": "empty"}
+    row = (_ro(ly.name, "SELECT * FROM sweep_ctl.layer_identity") if r[0]["stamped"] == "t" else []) or [{}]
+    if not row[0]:
+        return {"state": "unfinished", "note": "not a finished copy: copy again"} if ly.extra else {"state": "migrate", "note": f"run migrate for {ly.name}"}
+    if row[0]["layer"] != ly.name:
+        return {"state": "other", "note": f"this database was set up as layer {row[0]['layer']}"}
+    out = {"state": "ready", "copied_from": row[0].get("copied_from"), "copied_at": (row[0].get("copied_at") or "")[:19], "copied_tables": _int(row[0].get("copied_tables")), "copied_rows": _int(row[0].get("copied_rows"))}
+    if r[0]["log"] == "t":
+        last = _ro(ly.name, f"SELECT status, finished_at::timestamp(0) AS at FROM {CTL_SCHEMA}.promote_log WHERE target_layer = {_lit(ly.name)} ORDER BY id DESC LIMIT 1")
+        out["last_promote"] = last[0] if last else None
+    return out
+
+
+def databases():
+    lay = _layers()
+    rows = [{"number": ly.number, "name": ly.name, "database": ly.database, "extra": ly.extra, **(s if "error" not in s else {"state": "unreachable", "note": s["error"]})}
+            for ly, s in zip(lay, _par(*[lambda ly=ly: _safe(_db_state, ly) for ly in lay]))]
+    running = _copies_running() if any(r["extra"] for r in rows) else set()
+    for r in rows:
+        if r["name"] in running:
+            r.update(state="copying", note="see Pipelines > Jobs & logs")
+    return {"file": settings_label(), "rows": rows, "problems": layer_line_problems()}
+
+
+def _commands_running():
+    """{job name: command} of the running jobs."""
+    from engine.monitor.sweep_jobs import _load_jobs_registry
+    reg = _load_jobs_registry()
+    return {j["name"]: str((reg.get(j["name"]) or {}).get("command", "")) for j in jobs() if j.get("alive")}
+
+
+def _copies_running():
+    """The layers a running job copies into."""
+    return {m.group(1) for cmd in _commands_running().values() if "layers copy" in cmd for m in [re.search(r"--to (\S+)", cmd)] if m}
+
+
+def _layers_changed():
+    """The list of layers or the content of one changed: what was read before is out of date."""
+    with OBJ_LOCK:
+        OBJ_CACHE.clear()
+
+
+def _jobs_of(name):
+    """Running jobs whose command names the layer."""
+    return [n for n, cmd in _commands_running().items() if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", cmd)]
+
+
+def database_add(body, who):
+    """Adds an extra layer: LAYER_<n> and PGDATABASE_<n> in the settings file, after a test connection."""
+    import engine.pipeline.sweep_copy as sc
+    name, db = str(body.get("name") or "").strip().lower(), str(body.get("database") or "").strip()
+    with ENV_LOCK:
+        if STATE["demo"]:
+            new, n = sc.add_lines(_env_read()[0], name, db, {ly["name"]: ly["database"] for ly in demo_settings()["layers"]})
+            state, backup = "empty", _env_write(new, True)[0]
+        else:
+            n, state, backup = sc.add_layer(name, db)
+    _layers_changed()
+    audit(who, "layer_add", layer=name, number=n, backup=backup)
+    return {"number": n, "name": name, "state": state, "backup": backup, "layers": list(layer_names())}
+
+
+def database_remove(body, who):
+    """Removes an extra layer from the settings file. The database itself is never touched."""
+    import engine.pipeline.sweep_copy as sc
+    name = str(body.get("name") or "").strip().lower()
+    busy = [] if STATE["demo"] or name not in extra_names() else _jobs_of(name)
+    if busy:
+        raise PermissionError(f"a job works on {name} ({', '.join(busy[:3])}): wait until it has finished")
+    with ENV_LOCK:
+        number = layer_numbers({n: e["value"] for n, e in env_parse(_env_read()[0]).items()}).get(name)
+        if STATE["demo"]:
+            backup = _env_write(sc.remove_lines(_env_read()[0], name), True)[0]
+            STATE.get("demo_copied", {}).pop(name, None)
+        else:
+            with LAYERS_LOCK:
+                backup = sc.remove_layer(name)
+            for k in (f"LAYER_{number}", f"PGDATABASE_{number}"):       # jobs the UI starts inherit this process's environment
+                os.environ.pop(k, None)
+    _layers_changed()
+    audit(who, "layer_remove", layer=name, number=number, backup=backup)
+    return {"name": name, "backup": backup, "layers": list(layer_names())}
+
+
+def copy_check(body, who=None):
+    """The check before a copy. Changes nothing."""
+    frm, to = _copy_pair(body)
+    if STATE["demo"]:
+        return demo_copy_check(frm, to)
+    import engine.pipeline.sweep_copy as sc
+    src, tgt = _find_layer(frm), _find_layer(to)
+    facts, notes, blockers = sc.check(src, tgt, replace=True)
+    if to in _copies_running():
+        blockers.append(f"a copy into {to} is running")
+    return {"facts": facts, "notes": notes, "blockers": blockers, "filled": dict(facts).get("Target content") != "empty", "database": tgt.database}
+
+
 # =====================================================================================================================
 # Demo data (--demo): same shapes as the live data
 # =====================================================================================================================
 
 
 # ---- demo data for Loads & Deltas and Data Overview (same shapes as the live functions)
+def _demo_extra():
+    """[(name, number, database, layer it was copied from or None)] of the extra layers of the demo."""
+    cur = env_parse(_env_read()[0])
+    return [(n, i, cur.get(f"PGDATABASE_{i}", {}).get("value", ""), STATE.get("demo_copied", {}).get(n)) for n, i in layer_numbers({k: e["value"] for k, e in cur.items()}).items() if n not in LAYERS]
+
+
+def demo_databases():
+    rows = [{"number": i, "name": n, "database": f"demo_{n}", "extra": False, "state": "ready", "last_promote": {"status": "OK", "at": "2026-12-14 23:40:00"} if i > 1 else None} for i, n in enumerate(LAYERS, 1)]
+    for n, i, db, src in _demo_extra():
+        rows.append({"number": i, "name": n, "database": db, "extra": True, "state": "ready" if src else "empty",
+                     **({"copied_from": src, "copied_at": "2026-12-15 08:05:00", "copied_tables": 4975, "copied_rows": 2_710_000_000, "last_promote": {"status": "OK", "at": "2026-12-14 23:40:00"}} if src else {})})
+    return {"file": "app/" + SETTINGS_NAME, "rows": rows, "problems": []}
+
+
+def demo_copy_check(frm, to):
+    _, _, db, src = next(x for x in _demo_extra() if x[0] == to)
+    facts = [("Source", f"{frm} (demo_{frm}), 2.4 TB in the database (tables, indexes and history)"), ("Target", f"{to} ({db})"), ("Tools", "pg_dump 16 for PostgreSQL 16 (/usr/bin/pg_dump)"),
+             ("Target content", "9,812 object(s): everything in it would be replaced" if src else "empty")]
+    return {"facts": facts, "notes": [f"rights of the database demo_{frm} that {db} lacks and a copy does not carry over (GRANT ... ON DATABASE): app_user: CONNECT"], "blockers": [], "filled": bool(src), "database": db}
+
+
 def _demo_tables():
     return [("bss01001", "customer"), ("bss01001", "account"), ("bss01001", "event"), ("bss01104", "ledger_entry"), ("bss01104", "ledger"), ("bss01112", "txn"),
             ("bss01112", "broker"), ("bss00098", "stg_genledger"), ("bcs", "bank"), ("bcs", "customer_xref"), ("bcs", "cusip"), ("bcs", "program")]
@@ -4626,8 +4917,9 @@ def demo_overview_tables(p=None):
             if i == 3 and t in ("customer_xref", "program"):
                 continue                                            # missing in app on purpose
             row[ly] = {"rows": None if (t == "cusip" and i == 1) else int(n * (1 - 0.001 * i)), "size": n * 90}
+        row.update({n: row["app"] for n, _, _, src in _demo_extra() if src and "app" in row})
         tabs.append(row)
-    return {"layers": ["bronze", "silver", "gold", "app"], "tables": tabs, "errors": {}, "note": "Demo data. Row counts are estimates; use Exact count for one table."}
+    return {"layers": list(layer_names()), "tables": tabs, "errors": {n: NOT_FILLED for n, _, _, src in _demo_extra() if not src}, "note": "Demo data. Row counts are estimates; use Exact count for one table."}
 
 
 def demo_table_count(p):
@@ -4639,7 +4931,8 @@ def demo_delta_gaps(p):
 
 
 def demo_delta_layers(p):
-    return {"bronze": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 06:30:00"}, "silver": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 07:00:00"},
+    return {**{n: {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 23:00:00"} if src else {"error": NOT_FILLED} for n, _, _, src in _demo_extra()},
+            "bronze": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 06:30:00"}, "silver": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 07:00:00"},
             "gold": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 22:00:00"}, "app": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 23:00:00"}}
 
 
@@ -4650,13 +4943,26 @@ def demo_datasets_meta():
 def demo_layers():
     L = [("bronze", "demo_bronze", True, None, 5120, 2_840_000_000, "OK", "07:12"), ("silver", "demo_silver", True, "bronze", 4980, 2_790_000_000, "RUNNING", "07:24"),
          ("gold", "demo_gold", False, "silver", 4975, 2_710_000_000, "OK", "Dec 14"), ("app", "demo_app", False, "gold", 4975, 2_710_000_000, "OK", "Dec 14")]
-    return [{"name": n, "database": d, "allow_ddl": a, "upstream": u, "tables": t, "schemas": 38, "rows": r, "last_promote": {"run_id": "412", "status": s, "at": at}} for n, d, a, u, t, r, s, at in L]
+    return [{"name": n, "database": d, "allow_ddl": a, "upstream": u, "tables": t, "schemas": 38, "rows": r, "last_promote": {"run_id": "412", "status": s, "at": at}, "extra": False} for n, d, a, u, t, r, s, at in L] + [
+        {"name": n, "database": d, "allow_ddl": False, "upstream": "gold", "extra": True, **({"tables": 4975, "schemas": 38, "rows": 2_710_000_000, "last_promote": {"run_id": "412", "status": "OK", "at": "Dec 14"}}
+                                                                                                if src else {"error": NOT_FILLED})} for n, _, d, src in _demo_extra()]
 
 
 _DEMO_OBJ = {}
 
 
 def _demo_objects():
+    """The objects of the main layers; an extra layer holds what app holds."""
+    d, extra = _demo_main_objects(), _demo_extra()
+    if not extra:
+        return d
+    same, wait = [n for n, _, _, src in extra if src], [n for n, _, _, src in extra if not src]
+    return {"layers": d["layers"] + [n for n, *_ in extra], "rows": [{**r, **{n: r["app"] for n in same}, **{n: "?" for n in wait}} for r in d["rows"]],
+            "counts": {**d["counts"], **{(t, n): v for (t, ly), v in d["counts"].items() if ly == "app" for n in same}}, "per": {**d["per"], **{n: d["per"]["app"] for n in same}},
+            "errors": {n: NOT_FILLED for n in wait}}
+
+
+def _demo_main_objects():
     if _DEMO_OBJ:
         return _DEMO_OBJ
     rnd, layers = random.Random(9), ("bronze", "silver", "gold", "app")
@@ -4731,7 +5037,7 @@ def demo_object_sql(p):
 
 
 def demo_scripts():
-    return {"fe": {"total": 17, "applied": {"silver": 15, "gold": 13, "app": 12}}, "models": {"total": 11, "ok": 9, "failed": 1, "never": 1, "unknown": False}}
+    return {"fe": {"total": 17, "applied": {"silver": 15, "gold": 13, "app": 12, **{n: 12 if src else None for n, _, _, src in _demo_extra()}}}, "models": {"total": 11, "ok": 9, "failed": 1, "never": 1, "unknown": False}}
 
 
 def demo_overview():
@@ -4784,7 +5090,8 @@ def demo_promote_matrix():
     cells = {"silver": {s: ok() for s in seqs[1:]}, "gold": {s: ok() for s in seqs[2:] if s != "409"}, "app": {s: ok() for s in seqs[2:] if s != "409"}}
     cells["silver"]["412"] = {"status": "running", "at": "07:24", "tables": 500, "error": None}
     cells["gold"]["409"] = {"status": "failed", "at": "2026-12-14 09:40", "tables": 3, "error": "statement_timeout 30min on bss01001.account_hist"}
-    return {"layers": ["silver", "gold", "app"], "seqs": seqs, "cells": cells}
+    cells.update({n: dict(cells["app"]) if src else {"error": NOT_FILLED} for n, _, _, src in _demo_extra()})
+    return {"layers": list(layer_names()[1:]), "seqs": seqs, "cells": cells}
 
 
 def demo_tables():
@@ -4803,7 +5110,7 @@ def demo_fe():
     names = ["FE1_create_program_bank_capacity.sql", "FE2_create_program_bank_rate.sql", "FE5_create_ledger_config_all_schemas.sql", "FE12_drop_legacy_code_from_product.sql",
              "FE14_alter_customer_all_schemas.sql", "FE15_alter_account_all_schemas.sql", "FE16_alter_brokeraccountdetail_partitioned.sql", "FE17_alter_schema_exclusive_tables.sql"]
     st = [("APPLIED",) * 3] * 4 + [("APPLIED", "APPLIED", "PENDING"), ("APPLIED", "PENDING", "PENDING"), ("FAILED", "PENDING", "PENDING"), ("PENDING",) * 3]
-    return {"layers": ["silver", "gold", "app"], "files": [{"file": n, "silver": s[0], "gold": s[1], "app": s[2]} for n, s in zip(names, st)]}
+    return {"layers": list(layer_names()[1:]), "files": [{"file": n, "silver": s[0], "gold": s[1], "app": s[2], **{x: s[2] if src else "error" for x, _, _, src in _demo_extra()}} for n, s in zip(names, st)]}
 
 
 def demo_fe_sql(name):
@@ -4823,6 +5130,9 @@ def demo_settings():
         {"name": n, "database": d, "allow_ddl": a, "lock_timeout": lt, "statement_timeout": st, "objects": o, "upstream": u} for n, d, a, lt, st, o, u in
         [("bronze", "demo_bronze", True, "30s", "0", "apply", None), ("silver", "demo_silver", True, "30s", "0", "apply", "bronze"),
          ("gold", "demo_gold", False, "5s", "30min", "apply", "silver"), ("app", "demo_app", False, "5s", "30min", "report", "gold")]]
+    app = next(ly for ly in base if ly["name"] == "app")
+    base = [ly for ly in base if not ly.get("extra")] + [{**app, "name": n, "database": d, "upstream": "gold", **{k: v for k, v in next((x for x in base if x["name"] == n), {}).items() if k not in ("name", "database", "upstream")},
+                                                          "extra": True} for n, _, d, _ in _demo_extra()]
     return {"layers": [dict(ly) for ly in base], "file": "sweep_layers.json", "mtime": str(STATE.get("demo_layers_mtime", 1))}
 
 
@@ -4863,7 +5173,7 @@ def _read(name, *a, **k):
 
 def _qlayer(q):
     layer = q.get("layer", "bronze")
-    if layer not in LAYERS:
+    if layer not in layer_names():
         raise HttpError(400, "bad layer")
     return layer
 
@@ -4878,7 +5188,7 @@ def api_get(path, q, who):
 def _api_get(path, q, who):
     one = lambda k, d="": q.get(k, d)  # noqa: E731
     if path == "/api/spec":
-        return FLAG_SPEC
+        return spec_view()
     if path == "/api/users":
         return users_view()
     if path == "/api/https":
@@ -4893,7 +5203,7 @@ def _api_get(path, q, who):
         return {"items": _x_trash()}
     if path in ("/api/file", "/api/sheet") and q.get("id", "").startswith("x-"):
         return _safe(file_view if path == "/api/file" else sheet_view, q)
-    simple = {"/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix",
+    simple = {"/api/databases": "databases", "/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix",
               "/api/fe": "fe", "/api/models": "models", "/api/reports": "reports", "/api/settings": "settings"}
     if path in simple:
         return _read(simple[path])
@@ -4961,13 +5271,20 @@ def api_post(path, body, who):
             raise HttpError(409, str(e))
         except (ValueError, OSError) as e:
             raise HttpError(400, str(e))
+    if path in ("/api/databases/add", "/api/databases/remove", "/api/copy_check"):
+        try:
+            return {"/api/databases/add": database_add, "/api/databases/remove": database_remove, "/api/copy_check": copy_check}[path](body, who)
+        except PermissionError as e:
+            raise HttpError(409, str(e))
+        except (LayerError, RuntimeError, ValueError, OSError) as e:
+            raise HttpError(400, str(e))
     if path == "/api/action":
         try:
             after, app, mutating, label = build(body.get("kind"), body.get("params"))
         except ActionError as e:
             raise HttpError(400, str(e))
         if app and mutating and body.get("confirm") != CONFIRM_PHRASE:
-            raise HttpError(412, f"type {CONFIRM_PHRASE!r} to confirm promoting data into app")
+            raise HttpError(412, f"type {CONFIRM_PHRASE!r} to confirm promoting data into {after[after.index('--to') + 1] if '--to' in after else 'app'}")
         if after[:2] == ["layers", "reset-table"] and mutating:
             table = after[after.index("--tables") + 1]
             if str(body.get("confirm") or "").strip().lower() != table.lower():
@@ -4976,6 +5293,16 @@ def api_post(path, body, who):
             if busy:
                 raise HttpError(409, "a job that writes tables is running (" + ", ".join(busy[:3]) + "): wait until it has finished")
             after = after + ["--confirm", table]
+        if body.get("kind") == "copy":
+            to = after[after.index("--to") + 1]
+            if "--replace" in after:
+                database = next(ly["database"] for ly in demo_settings()["layers"] if ly["name"] == to) if STATE["demo"] else _find_layer(to).database
+                if str(body.get("confirm") or "").strip() != database:
+                    raise HttpError(412, f"type {database!r} to confirm replacing everything in this database")
+                after = after + ["--confirm", database]
+            _layers_changed()
+            if STATE["demo"]:
+                STATE.setdefault("demo_copied", {})[to] = after[after.index("--from") + 1]
         audit(who, "run", action=label, argv=after, app=app, dry=not mutating)
         shown = " ".join(["python3", "sweep.py"] + after)
         if STATE["demo"]:
@@ -5028,7 +5355,7 @@ def _who(ip, user="", role="", must_change=False):
 
 
 def me(who):
-    return {"user": who.user, "role": who.role, "group": GROUPS.get(who.role, ""), "must_change": who.must_change, "demo": STATE["demo"], "auth": STATE["auth"],
+    return {"user": who.user, "role": who.role, "group": GROUPS.get(who.role, ""), "must_change": who.must_change, "demo": STATE["demo"], "auth": STATE["auth"], "layers": list(layer_names()),
             "min_password": MIN_PASSWORD, **({"cert_days": cert_days()} if who.role == "admin" else {})}
 
 
@@ -5357,7 +5684,7 @@ _pick = lambda d, *keys: {k: d.get(k) for k in keys if k in d}      # noqa: E731
 
 def _v_overview(q, who):
     d = api_get("/api/overview", {}, who)
-    lay = [{**_pick(x, "name", "tables", "schemas", "rows"), "last_promote": _pick(x["last_promote"], "status", "at") if x.get("last_promote") else None, **({"error": NA} if x.get("error") else {})} for x in d["layers"]]
+    lay = [{**_pick(x, "name", "tables", "schemas", "rows", "extra"), "last_promote": _pick(x["last_promote"], "status", "at") if x.get("last_promote") else None, **({"error": NA} if x.get("error") else {})} for x in d["layers"]]
     k = d.get("kpi") or {}
     return {"layers": lay, "jobs": [_pick(j, "name", "started_at", "runtime", "status") for j in d["jobs"]], "failed": [{"t": f["t"], "m": ""} for f in d["failed"]],
             "kpi": {"error": NA} if k.get("error") else _pick(k, "ok_tables", "failed_tables", "manifest_tables", "rows", "rejected", "bytes")}

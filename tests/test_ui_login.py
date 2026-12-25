@@ -140,7 +140,7 @@ def test_viewer_report_ids_on_real_folders(tmp_path, monkeypatch):
     rep, inp = tmp_path / "track_oracle" / "reports", tmp_path / "track_oracle" / "inputs"
     rep.mkdir(parents=True)
     inp.mkdir()
-    ok = ["db_oracle_08_validate_report_20261214_181502.xlsx", "sweeps_validate_silver_20261214_181502.xlsx", "g_layers_reconcile_silver_to_gold_20261214_181502.xlsx"]
+    ok = ["db_oracle_08_validate_report_20261214_181502.xlsx", "db2_validate_silver_20261214_181502.xlsx", "g_layers_reconcile_silver_to_gold_20261214_181502.xlsx"]
     bad = ["db_oracle_03_type_gate_report_20261214_181502.xlsx", "db_oracle_06_load_data_report_20261214_181502.xlsx", "g_promote_bronze_to_silver_20261214_181502.xlsx",
            "x_validate_silver_20261214_181502.xlsx.csv", "validate_silver_notes.xlsx"]
     for n in ok + bad:

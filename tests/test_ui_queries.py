@@ -37,7 +37,7 @@ def fake_db(monkeypatch):
         if args[0] == "app":
             raise RuntimeError("app is down")
         return SimpleNamespace(stdout="n,schema,table,kind,est_rows,size_bytes\n1,s,t,r,5,6\n")
-    monkeypatch.setattr(ui, "_layers", lambda: [SimpleNamespace(name=n, database=n, allow_ddl=True, upstream=None) for n in NAMES])
+    monkeypatch.setattr(ui, "_layers", lambda: [SimpleNamespace(extra=False, name=n, database=n, allow_ddl=True, upstream=None) for n in NAMES])
     monkeypatch.setattr(ui, "use_layer", use_layer)
     monkeypatch.setattr(ui, "has_db_auth", lambda: True)
     monkeypatch.setattr(ui, "psql_base_args", lambda db: [now["db"], db])

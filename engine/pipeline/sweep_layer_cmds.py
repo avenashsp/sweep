@@ -13,7 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from engine.core.sweep_common import META_CONSTRAINTS_CSV, META_PARTITIONS_CSV, META_TABLES_CSV, VSAM_OUTPUTS_DIR, get_logger, norm_col, partition_child_names
-from engine.pipeline.sweep_layers import LayerError, MANIFEST_FIELDS, _root, chain, get_layer, load_layers, manifest_rows, read_manifest, write_manifest
+from engine.pipeline.sweep_layers import LayerError, MANIFEST_FIELDS, _root, chain, every_layer, get_layer, manifest_rows, read_manifest, write_manifest
 from engine.core.sweep_merge import atomic_write_csv, atomic_write_text
 
 logger = get_logger("sweep_layers_cmds", to_file=False)
@@ -123,7 +123,7 @@ def draft_manifests():
         else:
             ora.append(_row("oracle", s, t, k))
     vsm = [_row("vsam", s, t, k) for s, t, k in vsam_destination_tables()]        # bronze: every (active schema x table) pair, as Step 04 generates it
-    layers = [l.name for l in load_layers()]
+    layers = [l.name for l in chain()]
     drafts = {}
     for name in layers:
         drafts[name] = list(ora) + (vsm if name == layers[0] else [])
@@ -134,7 +134,7 @@ def init_manifests(force=False):
     """Writes the draft manifests. Existing manifests are kept unless force. Returns {layer: (path or None, rows)}."""
     result = {}
     for name, rows in draft_manifests().items():
-        layer = next(l for l in load_layers() if l.name == name)
+        layer = next(l for l in chain() if l.name == name)
         if layer.manifest_path.exists() and not force:
             logger.warning(f"{layer.manifest_path} exists and is kept (reviewed by people); use --force to replace it")
             result[name] = (None, rows)
@@ -144,7 +144,7 @@ def init_manifests(force=False):
         result[name] = (path, rows)
     try:                                           # views and other schema-level objects (layers/<layer>_objects.csv)
         from engine.pipeline.sweep_objects import draft_objects
-        for name, (opath, n) in draft_objects(load_layers(), force=force).items():
+        for name, (opath, n) in draft_objects(chain(), force=force).items():
             if opath:
                 logger.info(f"Drafted {opath}: {n} object(s)")
     except (LayerError, OSError, RuntimeError) as e:
@@ -347,7 +347,7 @@ def accept_drafts(layers=None, dry_run=False):
     """
     from engine.pipeline.sweep_layers import KINDS
     root = _root() / "layers"
-    known = [l.name for l in load_layers() if l.upstream is not None]            # bronze has no model drafts
+    known = [l.name for l in chain() if l.upstream is not None]            # bronze has no model drafts
     names = [n.strip() for n in (layers or known) if n.strip()]
     bad = [n for n in names if n not in known]
     if bad:
@@ -449,7 +449,7 @@ def cleanup_stage(lay, dry_run=False, lock_timeout="2s"):
 
 def cleanup_stage_cmd(layer=None, all_layers=False, dry_run=False, lock_timeout="2s"):
     """CLI of `layers cleanup-stage`: lists, drops, prints the freed space; 0 when nothing is left behind (a dry run always 0)."""
-    layers = chain() if all_layers else [get_layer(layer)]
+    layers = every_layer() if all_layers else [get_layer(layer)]
     left = 0
     for lay in layers:
         rows = cleanup_stage(lay, dry_run, lock_timeout)

@@ -77,6 +77,10 @@ python3 sweep.py validate --layer silver                        # one report and
 python3 sweep.py chain --until gold                     # load bronze, promote to silver, FE files, models, gold, review ...
 python3 sweep.py promote --from gold --to app          # ... then app (explicit; app is the live database)
 python3 sweep.py promote --status                              # delta x layer status matrix
+
+python3 sweep.py layers add --name app_1 --database <name>     # an extra layer after app (create the empty database first)
+python3 sweep.py layers copy --from app --to app_1 --dry-run   # check first, then without --dry-run: a complete copy of gold or app
+python3 sweep.py promote --from gold --to app_1                # later: update the copy
 ```
 
 `--layer {bronze,silver,gold,app}` is **required** on every step that touches a database; a step refuses to run when the connected
@@ -125,7 +129,7 @@ engine/                 the shared engine used by both tracks
   core/                 shared code: config/env + psql helpers (sweep_common), OS-specific code (sweep_platform), audit columns (sweep_audit),
                         selectors (sweep_targeting), merge-safe outputs (sweep_merge), DDL fragments (sweep_ddlfrag), S3 streaming (sweep_streaming)
   pipeline/             layers + manifests + objects (sweep_layers, sweep_layer_cmds, sweep_objects), shared load pipeline (sweep_loadpipe),
-                        delta capture (sweep_delta), promote / chain (sweep_promote), S3 metadata (sweep_s3meta)
+                        delta capture (sweep_delta), promote / chain (sweep_promote), extra layers and copies (sweep_copy), S3 metadata (sweep_s3meta)
   evolution/            FE SQL files and loader rules (sweep_fe_ddl, sweep_fe_rules), data-model runner (sweep_models), migrations (sweep_migrate)
   checks/               reconcile / check / validate (sweep_reconcile), ledger + FE overlay (sweep_validate)
   monitor/              background jobs and the live dashboard (sweep_bg, sweep_jobs, sweep_metrics, sweep_dashboard, sweep_format)
@@ -164,4 +168,4 @@ python3 make_package.py         # fdicsweep_package_v<version>.docx in package/ 
 - [Flag and environment reference](docs/flag_arguments.md)
 - [Sample outputs](docs/sweep_outputs.md)
 - [Web UI](docs/web_ui.md) (`python3 sweep_ui.py`, one file, no install)
-- [Changelog](CHANGELOG_v8.35.md)
+- [Changelog](CHANGELOG_v8.36.md)

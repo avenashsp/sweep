@@ -137,7 +137,8 @@ sweep/
 │   │   ├── sweep_loadpipe.py    #   shared by both Step 06 loaders: reject table, upsert SQL, table metadata, output markers
 │   │   ├── sweep_s3meta.py      #   S3 LastModified / ETag / size: capture, HEAD, 'already loaded' comparison
 │   │   ├── sweep_delta.py       #   delta capture and registry
-│   │   └── sweep_promote.py     #   promote / chain / status / purge
+│   │   ├── sweep_promote.py     #   promote / chain / status / purge
+│   │   └── sweep_copy.py        #   extra layers: add / remove / copy
 │   ├── evolution/               # schema and model evolution
 │   │   ├── sweep_fe_ddl.py / sweep_fe_rules.py   # fe-ddl: FE SQL files, compatibility check, loader rules
 │   │   ├── sweep_models.py      #   data-model runner: models list / run / status
@@ -212,7 +213,7 @@ sweep/
 │   ├── fe_ddl.md               # FE SQL files: fe-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.35.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v8.36.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

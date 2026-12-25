@@ -22,7 +22,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.35"
+__version__ = "8.36"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -192,9 +192,46 @@ def read_settings(path=None):
     return out
 
 
+DB_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_$-]{0,62}$")
+
+
+def extra_name_problem(name, used=()):
+    """Why `name` cannot be the name of an extra layer, or None. used: the layer names that exist."""
+    if not re.match(r"^[a-z][a-z0-9_]{0,30}$", name or ""):
+        return "a layer name has lower-case letters, digits and _ and starts with a letter (at most 31), for example app_1"
+    if name in ("models", "gold_backup", "all"):
+        return f"{name} is a reserved word; choose another layer name"
+    return f"layer {name} already exists" if name in used else None
+
+
+def _layer_lines(values):
+    """[(number, name)] of the LAYER_<n> lines, by number."""
+    found = [(int(m.group(1)), v.strip().lower()) for k, v in values.items() for m in [re.match(r"^LAYER_(\d+)$", k)] if m]
+    return sorted(found)
+
+
 def layer_numbers(values=None):
-    """{layer name: number} in chain order: the number is the <n> of PGDATABASE_<n>."""
-    return {name: i for i, name in enumerate(MAIN_LAYERS, 1)}
+    """{layer name: number}: the four main layers in chain order, then the extra ones (LAYER_<n>=<name>, n > 4). The number is the <n> of PGDATABASE_<n>."""
+    out = {name: i for i, name in enumerate(MAIN_LAYERS, 1)}
+    for n, name in _layer_lines(read_settings() if values is None else values):
+        if n > len(MAIN_LAYERS) and not extra_name_problem(name, out):
+            out[name] = n
+    return out
+
+
+def layer_line_problems(values=None):
+    """Texts about LAYER_<n> / PGDATABASE_<n> lines that are not used, because something is wrong with them."""
+    values = read_settings() if values is None else values
+    out, used, numbers = [], list(MAIN_LAYERS), set(range(1, len(MAIN_LAYERS) + 1))
+    for n, name in _layer_lines(values):
+        problem = f"numbers 1 to {len(MAIN_LAYERS)} belong to the main layers" if n in numbers else extra_name_problem(name, used)
+        if problem:
+            out.append(f"LAYER_{n}={name} is ignored: {problem}")
+        else:
+            used.append(name)
+        numbers.add(n)
+    out += [f"{k} is ignored: LAYER_{k[11:]} is missing" for k in values if re.match(r"^PGDATABASE_\d+$", k) and int(k[11:]) not in numbers]
+    return out
 
 
 def layer_database(name, values=None):

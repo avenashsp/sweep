@@ -15,7 +15,7 @@ from engine.core.sweep_common import (MIN_PG_VERSION, ORACLE_REPORTS_DIR, clip_e
                           query_db_dicts)
 from engine.pipeline.sweep_delta import TOOL_AUDIT_COLS
 from engine.evolution.sweep_fe_ddl import load_fe_changes
-from engine.pipeline.sweep_layers import LayerError, chain, get_layer, layer_conn, manifest_rows, same_credentials, use_layer
+from engine.pipeline.sweep_layers import LayerError, every_layer, get_layer, layer_conn, manifest_rows, same_credentials, use_layer
 from engine.core.sweep_targeting import Selector, SelectorError, parse_table_ref
 from engine.checks.sweep_validate import (FE_STATUSES, PART_DEFAULT_ROWS, PART_FAILURES, PART_OK, FeLog, _existing_tables, exact_counts, inventory, inventory_metrics, partition_comparison,
                             partition_failures)
@@ -108,7 +108,7 @@ def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
         raise LayerError(str(e))
     fe = load_fe_changes(tgt.database)
     felog = felog if felog is not None else FeLog(fe)
-    superset = tgt.name == "app"
+    superset = tgt.final
     out = []
     for r in tgt_rows:
         key = (r["schema"], r["table"])
@@ -181,10 +181,10 @@ def partition_report(src, tgt, rows):
     if not parents:
         return [], [], []
     kids = [(r["parent"], (r["schema"], r["table"])) for r in manifest_rows(tgt, kinds=("partition",))]
-    prow = partition_comparison(src.database, tgt.database, kids, parents, superset=tgt.name == "app")
+    prow = partition_comparison(src.database, tgt.database, kids, parents, superset=tgt.final)
     bad, info = [], []
     for p in partition_failures(prow):
-        (bad if strict.get(p["parent"], True) and tgt.name != "app" else info).append(p)
+        (bad if strict.get(p["parent"], True) and not tgt.final else info).append(p)
     return prow, bad, info
 
 
@@ -197,7 +197,7 @@ def verify_hop(src, tgt, results):
     the strict tracks (Oracle, model outputs), the partitions' index sets, and no rows in a default partition. app is informational (the application
     changes data there) and VSAM stays informational. Returns {table: [gap, ...]}; the data itself is never rolled back.
     """
-    if tgt.name == "app":
+    if tgt.final:
         return {}
     touched = [r["table"] for r in results if r["status"] == "SUCCESS" and r.get("track") in STRICT_TRACKS]
     if not touched:
@@ -243,7 +243,7 @@ def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
     report = ORACLE_REPORTS_DIR / f"{tgt.database.lower()}_layers_reconcile_{src.name}_to_{tgt.name}_{get_timestamp()}.xlsx"
     generate_excel_report(report, {
         "Summary": [{"Metric": "From", "Value": src.name}, {"Metric": "To", "Value": tgt.name},
-                    {"Metric": "Comparison", "Value": ("superset check, " if tgt.name == "app" else "") + ("exact" if exact else f"sampled 1/{SAMPLE_MOD}")},
+                    {"Metric": "Comparison", "Value": ("superset check, " if tgt.final else "") + ("exact" if exact else f"sampled 1/{SAMPLE_MOD}")},
                     {"Metric": "Tables compared", "Value": len(rows)}, {"Metric": "Partitions compared", "Value": len(prow)}, *totals,
                     {"Metric": "Mismatches (enforced)", "Value": len(bad)},
                     {"Metric": "Mismatches (informational)", "Value": len(info)},
@@ -389,7 +389,7 @@ def _check_layer(lay):
 
 def check_cmd(layer=None):
     """CLI entry: prints a status line per check and layer; returns 1 when a check FAILED."""
-    layers = [get_layer(layer)] if layer else chain()
+    layers = [get_layer(layer)] if layer else every_layer()
     failed = 0
     for lay in layers:
         print(f"== {lay.name} ({lay.database}) ==")
@@ -483,7 +483,7 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
             components.append({"component": f"partitions vs {up.name}", "verdict": "PASS" if not pbad else "FAIL",
                                "detail": f"{len(prow)} partition row(s), {len(pbad)} enforced difference(s), {len(pinfo)} informational, "
                                          f"{sum(1 for p in prow if p['status'] == PART_DEFAULT_ROWS)} default-partition warning(s)"})
-            components.append({"component": f"reconcile with {up.name} ({'superset' if lay.name == 'app' else 'equal'})",
+            components.append({"component": f"reconcile with {up.name} ({'superset' if lay.final else 'equal'})",
                                "verdict": "PASS" if not bad else "FAIL",
                                "detail": f"{len(rec)} table(s), {len(bad)} enforced difference(s), {len(info)} informational"})
             sch = schema_comparison(up, lay, tables, FeLog(fe))

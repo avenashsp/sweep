@@ -4,7 +4,7 @@ Only this README and `sweep_settings.env.sample` are in git. The rest stays on t
 
 | File | What it is |
 |---|---|
-| `sweep_settings.env` | **the one settings file**: connection, database of each layer, S3 locations, global settings. Copy it from the sample: `cp app/sweep_settings.env.sample app/sweep_settings.env && chmod 600 app/sweep_settings.env` |
+| `sweep_settings.env` | **the one settings file**: connection, database of each layer (also of extra layers), S3 locations, global settings. Copy it from the sample: `cp app/sweep_settings.env.sample app/sweep_settings.env && chmod 600 app/sweep_settings.env` |
 | `sweep_certificate.pem`, `sweep_key.pem` | HTTPS certificate and private key; `python3 sweep_ui.py` needs both, unless you start it with `--http` |
 | `ui_users.json` | users, roles and password hashes (`ui_users.lock` protects changes) |
 | `logs/` | `ui_audit.jsonl` (who did what), `sweep_ui.out` and `sweep_ui.pid` (background run) |

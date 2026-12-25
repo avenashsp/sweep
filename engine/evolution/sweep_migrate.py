@@ -6,6 +6,7 @@ sweep_migrate.py - versioned, idempotent, transactional migrations of the sweep_
 does not list yet. Each migration runs in ONE transaction together with its schema_version row, so a failure leaves
 the database exactly as it was. Re-running is a no-op.
 
+Migration 9 (v8.36): where an extra layer was copied from (sweep_ctl.layer_identity).
 Migration 8 (v8.35): sweep_ctl.layer_identity, the layer this database belongs to.
 Migration 7 (v8.12): the FE tables are renamed fwd_ddl_* -> fe_ddl_* (rows kept).
 Migration 2 (v6.0.0): sweep_ctl.fe_ddl_log / fe_ddl_changes / fe_ddl_rules (FE SQL), load_history, model_run_log.
@@ -467,6 +468,14 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.layer_identity (
 );
 """
 
+# Migration 9 (v8.36): where an extra layer was copied from. Written by `layers copy` as its last step.
+CTL_OBJECTS_V9_SQL = """
+ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_from    text;
+ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_at      timestamp;
+ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_tables  bigint;
+ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_rows    bigint;
+"""
+
 # (version, name, sql) - append new migrations here; never edit one that has been released.
 MIGRATIONS = [
     (1, "log_tables_delta_registry_promote_log", CTL_OBJECTS_SQL + LEGACY_COPY_SQL),
@@ -477,8 +486,9 @@ MIGRATIONS = [
     (6, "object_log_all_objects_timestamp", CTL_OBJECTS_V6_SQL),
     (7, "fe_ddl_tables_renamed", CTL_OBJECTS_V7_SQL),
     (8, "layer_identity", CTL_OBJECTS_V8_SQL),
+    (9, "layer_identity_copy", CTL_OBJECTS_V9_SQL),
 ]
-CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL + CTL_OBJECTS_V7_SQL + CTL_OBJECTS_V8_SQL      # the state a fresh install (sweep_meta.sql) creates
+CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL + CTL_OBJECTS_V7_SQL + CTL_OBJECTS_V8_SQL + CTL_OBJECTS_V9_SQL      # the state a fresh install (sweep_meta.sql) creates
 LATEST_VERSION = MIGRATIONS[-1][0]
 
 _VERSION_TABLE_SQL = """

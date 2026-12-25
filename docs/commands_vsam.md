@@ -58,7 +58,7 @@ python3 sweep.py logs --track vsam -f
 python3 sweep.py logs --track vsam -n 100
 
 # View a specific log file in the vsam logs directory
-python3 sweep.py logs --file track_vsam/logs/SWEEPB_vsam_07_load_data_20261108_154430.log
+python3 sweep.py logs --file track_vsam/logs/mydb_vsam_07_load_data_20261108_154430.log
 ```
 
 ### Clean Cancellation (`stop`)

@@ -564,3 +564,9 @@ CREATE TABLE IF NOT EXISTS sweep_ctl.layer_identity (
     layer       text NOT NULL,
     set_at      timestamp NOT NULL DEFAULT localtimestamp
 );
+
+-- 8.36: where an extra layer was copied from (migration 9)
+ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_from    text;
+ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_at      timestamp;
+ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_tables  bigint;
+ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_rows    bigint;

@@ -60,7 +60,7 @@ python3 sweep.py logs --track oracle -f
 python3 sweep.py logs --track oracle -n 100
 
 # View a specific log file in the oracle logs directory
-python3 sweep.py logs --file track_oracle/logs/SWEEPB_oracle_06_load_data_20261108_154430.log
+python3 sweep.py logs --file track_oracle/logs/mydb_oracle_06_load_data_20261108_154430.log
 ```
 
 ### Clean Cancellation (`stop`)

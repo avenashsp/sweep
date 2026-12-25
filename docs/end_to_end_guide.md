@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.35)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.36)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -664,6 +664,19 @@ damage it. The rules the code enforces:
 How the two layers are built (Day 1) and fed (Day 2) is in sections 5 (Phase E) and 6. Keep gold and app in lock-step: after every chain,
 review gold (`validate --layer gold`), then move to app.
 
+### Extra layers: a complete copy of gold or app
+
+Once gold or app is filled you can copy it into as many extra databases as you like. Create an **empty** database in pgAdmin (no schemas), then:
+
+```bash
+python3 sweep.py layers add --name app_1 --database <name>      # tell SWEEP about it
+python3 sweep.py layers copy --from app --to app_1 --dry-run    # check first, changes nothing
+python3 sweep.py layers copy --from app --to app_1 --bg         # the copy
+python3 sweep.py promote --from gold --to app_1                 # later deliveries (chain does not fill extra layers)
+```
+
+In the UI: Settings > Databases, then Promote & Chain > Extra layers. Rules and details: `docs/layers_and_promote.md`, section 1a.
+
 ---
 
 ## 12. Checking the result
@@ -787,7 +800,7 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 | Path | Content |
 |---|---|
 | `sweep.py` | the one command line entry point |
-| `sweep_layers.json` | the four layers: names, databases, upstream, manifest file, `allow_ddl`, lock/timeout settings (no secrets) |
+| `sweep_layers.json` | the rules of the layers: names, upstream, manifest file, `allow_ddl`, lock/timeout settings (no secrets) |
 | `app/sweep_settings.env` | the one settings file: connection, database names, S3, global settings (git-ignored; copy the `.sample`) |
 | `layers/*.csv` | manifests (tables and objects) |
 | `fe_ddl/` | FE SQL files |

@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.36] - 2026-12-25
+
+### Added
+- **Extra layers after app, any number and any name.** `python3 sweep.py layers add --name app_1 --database <name>` tests the connection and writes `LAYER_5` / `PGDATABASE_5` to the settings file; `layers remove` takes them out again and never deletes a database. They follow the rules and the table list of `app`; an optional entry in `sweep_layers.json` changes single rules.
+- **`layers copy --from gold|app --to <extra layer>`**: a complete copy at one point in time: schemas, tables, rows, keys, indexes, views, functions, triggers, sequences, permissions and the SWEEP history. Parallel (`--workers`), without disk space for the rows, compared with the source at the end. `--dry-run` checks first. A target that is not empty needs `--replace` and the typed database name; the four main layers can never be overwritten.
+- **`promote --from gold --to <extra layer>`** updates a copy, with the same typed confirmation as app. `chain` fills only the four main layers.
+- **UI:** new tab *Settings > Databases* and new section *Promote & Chain > Extra layers*. New layers appear on all pages without a restart. In *Environment* each `PGDATABASE_n` shows its layer.
+- `sweep.py check` tests for a `pg_dump` that is new enough and names wrong `LAYER_n` lines.
+- Migration 9 (`sweep_ctl.layer_identity_copy`): what a copy was made from, when, and how many tables and rows.
+
+### After the update
+- Run `python3 sweep.py migrate --all-layers` once.
+
 ## [8.35] - 2026-12-25
 
 ### Changed - please read before you update

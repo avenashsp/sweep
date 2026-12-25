@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-sweep_layers.py - the four medallion layers (bronze -> silver -> gold -> app), their databases and manifests.
+sweep_layers.py - the four medallion layers (bronze -> silver -> gold -> app), their databases and manifests, and the extra layers after app.
 
   * sweep_layers.json lists the layers in chain order with their rules (upstream, manifest, allow_ddl, trigger_mode, lock/statement timeouts,
     default conflict policy). The database names, host, user and password are in ONE git-ignored file, app/sweep_settings.env (PGDATABASE_1 ... _4).
+  * Extra layers (8.36): LAYER_<n>=<name> + PGDATABASE_<n>=<database> in the settings file, n > 4. They follow the rules and the manifest of app and are
+    filled by `layers copy`, then by `promote --from gold`. An entry {"name": "app_1", ...} without "upstream" in sweep_layers.json changes single rules.
   * `--layer` is REQUIRED on every step that touches a database. `ensure_layer` selects the layer and REFUSES to
     run when the connected database is not the one configured for the layer or was set up as another layer (sweep_ctl.layer_identity; so a bronze command can
     never touch app by accident).
@@ -15,7 +17,7 @@ import json
 import os
 import sys
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import engine.core.sweep_common as c
@@ -35,6 +37,7 @@ OBJECTS_MODES = ("apply", "report")
 TRACKS = ("oracle", "vsam", "model_output")
 PROMOTE_MODES = ("upsert", "replace", "insert_only")
 CONFLICT_POLICIES = ("source_wins", "keep_target")
+EXTRA_FIELDS = ("allow_ddl", "trigger_mode", "lock_timeout", "statement_timeout", "conflict_policy", "objects")      # what an extra layer may change
 EXIT_NO_LAYER = 2
 EXIT_GUARD = 3
 
@@ -56,16 +59,32 @@ class Layer:
     conflict_policy: str = "source_wins"
     objects: str = ""                    # "apply" (schema-obj creates the layer's views and other objects) | "report" (only reports; default for the last layer)
     downstream: str = field(default=None)
+    base: str = ""                       # extra layer: the main layer whose rules and manifest it uses
+
+    @property
+    def extra(self):
+        """A layer after app that the settings file adds."""
+        return bool(self.base)
+
+    @property
+    def profile(self):
+        """The main layer whose rules apply: the layer itself, or app for an extra layer."""
+        return self.base or self.name
+
+    @property
+    def final(self):
+        """app or a copy of it: an application may change the data, so the layer can hold more than gold."""
+        return self.profile == c.MAIN_LAYERS[-1]
 
     @property
     def manifest_path(self):
-        p = Path(self.manifest or f"layers/{self.name}_tables.csv")
+        p = Path(self.manifest or f"layers/{self.profile}_tables.csv")
         return p if p.is_absolute() else _root() / p
 
     @property
     def objects_path(self):
         """layers/<layer>_objects.csv: the schema-level objects (views, sequences, functions ...) of the layer (7.0.0)."""
-        p = Path(f"layers/{self.name}_objects.csv")
+        p = Path(f"layers/{self.profile}_objects.csv")
         return p if p.is_absolute() else _root() / p
 
     @property
@@ -80,15 +99,18 @@ def _root():
 
 
 def load_layers(path=None):
-    """The layers in chain order. Raises LayerError for a malformed file."""
+    """The main layers in chain order, then the extra ones. Raises LayerError for a malformed file."""
     path = Path(path or LAYERS_FILE)
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise LayerError(f"cannot read the layer profiles {path}: {e}")
-    layers, values = [], c.read_settings()
+    layers, values, single = [], c.read_settings(), {}
     for raw in doc.get("layers", []):
-        known = {k: raw[k] for k in Layer.__dataclass_fields__ if k in raw and k not in ("database", "downstream")}
+        if "upstream" not in raw:                  # the own rules of an extra layer
+            single[raw.get("name")] = raw
+            continue
+        known = {k: raw[k] for k in Layer.__dataclass_fields__ if k in raw and k not in ("database", "downstream", "base")}
         known["database"] = c.layer_database(raw.get("name"), values)
         try:
             layers.append(Layer(**known))
@@ -110,6 +132,14 @@ def load_layers(path=None):
     for i, l in enumerate(layers):
         if not l.objects:                # default: every layer applies its objects except the LAST one (app = owned by the application): it only reports
             l.objects = "report" if i == len(layers) - 1 else "apply"
+    model = next((l for l in layers if l.name == c.MAIN_LAYERS[-1]), None)
+    if model is None:
+        return layers
+    for name in [n for n in c.layer_numbers(values) if n not in names and n not in c.MAIN_LAYERS]:
+        own = {k: v for k, v in single.get(name, {}).items() if k in EXTRA_FIELDS}
+        if own.get("objects", "report") not in OBJECTS_MODES:
+            raise LayerError(f"layer {name!r}: \"objects\" must be one of {', '.join(OBJECTS_MODES)} (got {own['objects']!r})")
+        layers.append(replace(model, name=name, database=c.layer_database(name, values), downstream=None, base=model.name, **own))
     return layers
 
 
@@ -127,12 +157,28 @@ def get_layer(name):
 
 
 def chain(from_layer=None, to_layer=None):
-    """Layers in chain order, optionally from `from_layer` to `to_layer` (inclusive)."""
-    layers = load_layers()
+    """The main layers in chain order, optionally from `from_layer` to `to_layer` (inclusive). Extra layers are not part of the chain."""
+    layers = [l for l in load_layers() if not l.extra]
     names = [l.name for l in layers]
     i = names.index(get_layer(from_layer).name) if from_layer else 0
     j = names.index(get_layer(to_layer).name) if to_layer else len(layers) - 1
     return layers[i:j + 1]
+
+
+def every_layer():
+    """The main layers and the extra layers a copy has filled (for --all-layers). Names the others on the screen."""
+    out = chain()
+    for l in load_layers():
+        if l.extra:
+            try:
+                problem = identity_problem(l, dbname=l.database) if l.database else no_database(l)
+            except RuntimeError as e:
+                problem = c.clip_error(e)
+            if problem:
+                print(f"{l.name}: skipped, {problem}")
+            else:
+                out.append(l)
+    return out
 
 
 # -----------------------------------------------------------------------------
@@ -210,7 +256,7 @@ def add_layer_arg(parser):
     """`--layer` (falls back to SWEEP_LAYER); steps that touch a database call ensure_layer after parsing."""
     if "--layer" not in {o for a in parser._actions for o in a.option_strings}:
         parser.add_argument("--layer", default=None,
-                            help="Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)")
+                            help="Layer to work on: bronze, silver, gold, app or an extra layer (required for steps that touch a database)")
     if "--allow-ddl" not in {o for a in parser._actions for o in a.option_strings}:
         parser.add_argument("--allow-ddl", action="store_true",
                             help="Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)")
@@ -287,6 +333,9 @@ def identity_problem(layer, dbname=None):
                     f"two database names are probably swapped")
         if was:
             return None
+    if layer.extra:                          # only the last step of a copy writes the row
+        return (f"{where} of layer {layer.name} is not filled yet, or its last copy did not finish; run "
+                f"`python3 sweep.py layers copy --from {layer.base} --to {layer.name}`")
     if log == "1" and c.query_db_rows(f"SELECT 1 FROM sweep_ctl.promote_log WHERE {lit('gold_backup')} IN (source_layer, target_layer) LIMIT 1", dbname=dbname):
         return (f"{where} was filled by SWEEP 8.34 or older, where the layers had other names (gold_backup is now gold, gold is now app). "
                 f"Use new, empty databases with this version")

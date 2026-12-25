@@ -418,6 +418,9 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 | `layers scan-models` | `--models-dir PATH` (default `data_models/`) |
 | `layers reconcile` | `--from L`, `--to L` (required), `--tables`, `--exact` |
 | `layers check` | `--layer L` (default: all layers) |
+| `layers add` (8.36) | `--name N`, `--database DB` (both required) |
+| `layers remove` (8.36) | `--name N` (required) |
+| `layers copy` (8.36) | `--from gold\|app`, `--to N` (both required), `--dry-run`, `--workers N`, `--replace`, `--confirm DB`, `--bg` |
 | `layers cleanup-stage` | `--layer L` or `--all-layers` (required), `--dry-run`, `--lock-timeout 2s` |
 | `layers reset-table` | `--tables S.T,...` (required), `--layers bronze` (default), `--reload`, `--dry-run`, `--allow-app`, `--confirm S.T,...` |
 | `oracle load-rejects` / `vsam load-rejects` | `--layer bronze`, `--tables S.T,...` (required), `--schemas`, `--reason R1,R2`, `--dry-run`, `--bg` |

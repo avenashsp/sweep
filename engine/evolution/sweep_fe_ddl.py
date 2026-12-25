@@ -364,7 +364,7 @@ def check_fk_parent_keys(files, layer):
     """
     have = {}
     for f in files:
-        if layer.name not in f.layers:
+        if layer.profile not in f.layers:
             continue
         for s, t in fk_parents(f):
             if (s, t) not in have:
@@ -614,7 +614,7 @@ def apply_file(f, layer, *, dry_run, force=False, allow_data=False, selector=Non
     {file, status: APPLIED|DRY_RUN|BLOCKED|FAILED|NOT_APPLICABLE, changes, checks, warnings, message}.
     """
     res = {"file": f.name, "status": "APPLIED", "changes": [], "checks": [], "warnings": warnings_of(f), "message": ""}
-    if layer.name not in f.layers:
+    if layer.profile not in f.layers:
         res["status"] = "NOT_APPLICABLE"
         res["message"] = f"layers pragma ({', '.join(f.layers)}) does not include {layer.name}"
         if not dry_run:
@@ -692,7 +692,7 @@ def dry_run_files(files, layer, *, force=False, allow_data=False):
     for n, f in enumerate(files):
         res = {"file": f.name, "status": "DRY_RUN", "changes": [], "checks": [], "warnings": warnings_of(f), "message": ""}
         results.append(res)
-        if layer.name not in f.layers:
+        if layer.profile not in f.layers:
             res.update(status="NOT_APPLICABLE", message=f"layers pragma ({', '.join(f.layers)}) does not include {layer.name}")
             continue
         refuse_data(f, allow_data)

@@ -62,6 +62,31 @@ Promote copies the six canonical audit columns **as data** (a row keeps its `cre
 * **`allow_ddl=false` (gold, app):** Steps 04, 05 and 07 refuse to run (exit code 2) unless `--allow-ddl` is given explicitly. Schema changes there come only from controlled migrations by the Database team. Even with `--allow-ddl` a step only touches tables of the layer's manifest.
 * **Step 06 loads bronze only:** `--layer silver|gold|app` is refused with the `promote` command to use instead.
 
+## 1a. Extra layers after app (8.36)
+
+Besides the four main layers you can have any number of extra layers, with any name: complete copies of `gold` or `app`, for example `app_1`.
+
+```bash
+# 1. create an EMPTY database on the same server (pgAdmin); do not create schemas in it
+python3 sweep.py layers add --name app_1 --database <name>        # 2. tests the connection, writes LAYER_5 / PGDATABASE_5 to app/sweep_settings.env
+python3 sweep.py layers copy --from app --to app_1 --dry-run      # 3. check first: size, target, differences, what blocks the copy
+python3 sweep.py layers copy --from app --to app_1 [--workers 4] [--bg]
+python3 sweep.py promote --from gold --to app_1                   # later: apply the new deltas of gold (typed confirmation, like app)
+python3 sweep.py layers remove --name app_1                       # takes it out of the settings; the database is never deleted
+```
+
+In the UI: *Settings > Databases* and *Promote & Chain > Extra layers*.
+
+* **What is copied:** schemas, extensions, types, tables with partitions, rows, sequence values, keys, indexes, foreign keys, views, functions, triggers, permissions and the SWEEP history (`sweep_ctl`). Not copied: stored deltas (`sweep_delta`), staging, publications, subscriptions and large objects.
+* **One point in time:** the whole copy reads one snapshot of the source, which stays in use. The rows are streamed from database to database; they never touch the disk of this machine. A long copy of a busy source keeps old row versions there until it ends, so prefer a quiet time.
+* **Conditions:** the source is filled, its last promote succeeded and no SWEEP job is writing to it. This machine needs `psql`, `pg_dump` and `pg_restore` at least as new as the server; `python3 sweep.py check` tests it.
+* **Only extra layers can be overwritten.** A target that is not empty needs `--replace` and the typed database name (`--confirm <database>` in jobs without a terminal). Everything in that database is deleted first.
+* **Afterwards** row counts and objects are compared with the source. Only then is the database marked as that layer. A copy that failed is never used by any other command: fix the reason and run it again with `--replace`.
+* **Rules:** an extra layer has the rules and the table list (`layers/app_tables.csv`) of `app` and its upstream is `gold`. Different values go into an optional entry in `sweep_layers.json`, for example `{"name": "app_1", "statement_timeout": "2h"}`; the UI writes it in *Layer profiles*. The database name is only in the settings file.
+* **`chain` fills only the four main layers.** Update an extra layer by promote or by a new copy. `promote --purge` does not wait for extra layers; when deltas it still needs are gone, promote says so and you make a new copy.
+* Changes made directly in `app` reach the extra layer only with a new copy, because promote reads from `gold`.
+* **Lines in the settings file:** `LAYER_n` and `PGDATABASE_n` belong together, `n` is 5 or higher. They are read from the file only, not from the shell.
+
 ## 2. Manifests - `layers/<layer>_tables.csv`
 
 Columns: `track` (`oracle` | `vsam` | `model_output`), `schema`, `table`, `promote_mode` (`upsert` | `replace` | `insert_only`), `conflict_policy` (`source_wins` | `keep_target`), `enabled`.

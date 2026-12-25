@@ -110,7 +110,12 @@ def cmd_check(args):
             run_psql("SELECT 1;")
             print(fmt_line("Connection", "SUCCESS"))
             try:
-                print(fmt_line("PostgreSQL version", f"SUCCESS (PostgreSQL {check_postgres_version()}; 16 or later required)"))
+                major = check_postgres_version()
+                print(fmt_line("PostgreSQL version", f"SUCCESS (PostgreSQL {major}; 16 or later required)"))
+                from engine.pipeline.sweep_copy import find_tools
+                tools = find_tools(int(major))
+                print(fmt_line("pg_dump check", f"SUCCESS ({tools[0]}, version {tools[2]})" if tools
+                               else f"WARNING (pg_dump {major} or newer not found; only `layers copy` needs it)"))
             except RuntimeError as e:
                 print(fmt_line("PostgreSQL version", f"FAILED ({str(e)[:90]})"))
                 check_ok = False
@@ -168,13 +173,15 @@ def cmd_check(args):
     print()
 
     # 3b. The settings file, the database of every layer, then every registered variable (value in force and where it comes from) + the others of the file
-    from engine.core.sweep_common import env_file_settings, env_registry_values, env_shell_overrides, layer_database, layer_numbers, settings_label
+    from engine.core.sweep_common import env_file_settings, env_registry_values, env_shell_overrides, layer_database, layer_line_problems, layer_numbers, settings_label
     env_path, env_extra = env_file_settings(skip_known=True)
     problem = settings_problem()
     print(fmt_line("Settings file", str(env_path) if env_path else f"FAILED ({problem})" if problem else f"NOT FOUND ({settings_label()}; copy app/sweep_settings.env.sample)"))
     for name, n in layer_numbers().items():
         db = layer_database(name)
         print(fmt_line(f"PGDATABASE_{n} ({name})", f"SUCCESS ({db})" if db else f"NOT CONFIGURED (database of layer {name} not set in {settings_label()})"))
+    for text in layer_line_problems():
+        print(fmt_line("Extra layers", f"WARNING ({text})"))
     overrides = env_shell_overrides()
     if overrides:
         print(fmt_line("Shell overrides", f"WARNING ({', '.join(overrides)}: the shell value is used, not the different one in the settings file)"))
@@ -679,11 +686,11 @@ def cmd_chain(args):
 
 
 def cmd_migrate(args):
-    from engine.pipeline.sweep_layers import LayerError, chain as layer_chain, get_layer, use_layer, verify_database
+    from engine.pipeline.sweep_layers import LayerError, every_layer, get_layer, use_layer, verify_database
     import engine.evolution.sweep_migrate as sweep_migrate
     try:
         if args.all_layers:
-            layers = layer_chain()
+            layers = every_layer()
         elif args.layer:
             layers = [get_layer(args.layer)]
         else:
@@ -722,6 +729,31 @@ def cmd_validate(args):
         return _layer_error(e)
 
 
+def cmd_layers_extra(args):
+    """layers add / remove / copy: databases after app (8.36)."""
+    import engine.pipeline.sweep_copy as sc
+    from engine.core.sweep_common import settings_label
+    if args.layers_cmd == "add":
+        n, state, backup = sc.add_layer(args.name, args.database)
+        name = args.name.strip().lower()
+        print(f"Added LAYER_{n}={name} and PGDATABASE_{n}={args.database.strip()} to {settings_label()} (backup: {backup}).")
+        print(f"The database is {state}. Next: python3 sweep.py layers copy --from app --to {name} --dry-run")
+        return 0
+    if args.layers_cmd == "remove":
+        backup = sc.remove_layer(args.name)
+        print(f"Removed layer {args.name.strip().lower()} from the settings (backup: {backup}). Its database was not touched.")
+        return 0
+    if args.bg:
+        from engine.pipeline.sweep_layers import LayerError, get_layer
+        if args.replace and (args.confirm or "").strip() != get_layer(args.to_layer).database:
+            raise LayerError(f"--bg cannot ask: add --confirm {get_layer(args.to_layer).database} to replace everything in that database")
+        cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "layers", "copy", "--from", args.from_layer, "--to", args.to_layer, "--workers", str(args.workers),
+               *(["--replace", "--confirm", args.confirm] if args.replace else []), *(["--dry-run"] if args.dry_run else [])]
+        sweep_bg.start_background_job(f"layers_copy_{args.to_layer}", cmd)
+        return 0
+    return sc.copy_layer(args.from_layer, args.to_layer, workers=args.workers, dry_run=args.dry_run, replace=args.replace, confirm=args.confirm)
+
+
 def cmd_layers(args):
     from engine.pipeline.sweep_layers import LayerError
     import engine.pipeline.sweep_layer_cmds as lc
@@ -751,10 +783,12 @@ def cmd_layers(args):
             if not args.all_layers:
                 ensure_layer(args, None, db=False)           # --layer (or SWEEP_LAYER) is required, like every command that touches a database
             return lc.cleanup_stage_cmd(None if args.all_layers else ensure_layer(args, None, db=False).name, args.all_layers, args.dry_run, args.lock_timeout)
+        if args.layers_cmd in ("add", "remove", "copy"):
+            return cmd_layers_extra(args)
         if args.layers_cmd == "reset-table":
             from engine.pipeline.sweep_reset import reset_table_cmd
             return reset_table_cmd(args.tables, args.layers, args.reload, args.dry_run, args.allow_app, args.confirm)
-        print("Usage: python3 sweep.py layers {init-manifests,scan-models,accept-drafts,sync-manifests,schema-obj,cleanup-stage,reset-table,reconcile,check} ...")
+        print("Usage: python3 sweep.py layers {init-manifests,scan-models,accept-drafts,sync-manifests,schema-obj,cleanup-stage,reset-table,reconcile,check,add,remove,copy} ...")
         return 0
     except LayerError as e:
         return _layer_error(e)
@@ -951,6 +985,19 @@ def main():
     l_rec.add_argument("--to", dest="to_layer", required=True)
     l_rec.add_argument("--tables", help="Comma-separated tables")
     l_rec.add_argument("--exact", action="store_true", help="Hash every row (default: a 1 percent sample of the keys)")
+    l_add = l_sub.add_parser("add", help="Add an extra layer after app: writes its name and database to the settings file (the empty database must exist)")
+    l_add.add_argument("--name", required=True, help="Layer name, for example app_1")
+    l_add.add_argument("--database", required=True, help="Name of its database on the same server")
+    l_rem = l_sub.add_parser("remove", help="Remove an extra layer from the settings; its database is never touched")
+    l_rem.add_argument("--name", required=True, help="Layer name")
+    l_cp = l_sub.add_parser("copy", help="Copy everything of gold or app into an extra layer: schemas, tables, rows, keys, views, functions, triggers, rights, SWEEP history")
+    l_cp.add_argument("--from", dest="from_layer", required=True, help="gold or app")
+    l_cp.add_argument("--to", dest="to_layer", required=True, help="An extra layer")
+    l_cp.add_argument("--dry-run", action="store_true", help="Check first: size, target, differences and what blocks the copy; change nothing")
+    l_cp.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Tables (or parts of big tables) copied at the same time")
+    l_cp.add_argument("--replace", action="store_true", help="The target is not empty: delete everything in it first (asks for the database name)")
+    l_cp.add_argument("--confirm", metavar="DATABASE", help="The database name, instead of typing it when asked (for jobs without a terminal)")
+    l_cp.add_argument("--bg", action="store_true", help="Run in the background")
     l_chk = l_sub.add_parser("check", help="Database reachable, PostgreSQL >= 16, privileges, sweep_ctl migrated, drift, sequences")
     l_chk.add_argument("--layer", help="Check one layer (default: all)")
 

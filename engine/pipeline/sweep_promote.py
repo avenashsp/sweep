@@ -34,7 +34,7 @@ import engine.core.sweep_common as c
 from engine.pipeline.sweep_loadpipe import choose_staging, is_insert_only, require_stage_schema, staging_settings
 from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, psql_base_args, psql_env, q, query_db_dicts, run_psql, run_psql_script
 from engine.pipeline.sweep_delta import REGISTRY, ensure_delta_table, reset_marker_sql
-from engine.pipeline.sweep_layers import (DATA_KINDS, KINDS, LayerError, chain, get_layer, layer_conn, manifest_rows, read_manifest, same_credentials, use_layer, validate_manifest_rows)
+from engine.pipeline.sweep_layers import (DATA_KINDS, KINDS, LayerError, chain, every_layer, get_layer, layer_conn, manifest_rows, read_manifest, same_credentials, use_layer, validate_manifest_rows)
 from engine.pipeline.sweep_loadpipe import (ensure_reject_table, history_insert_sql, load_table_meta, parse_output, persist_failed_file_rejects,
                             probe_trigger_mode, record_history_failure, sequence_sql)
 from engine.evolution.sweep_fe_rules import load_rules, resolve_columns, rules_for
@@ -728,7 +728,9 @@ def plan_deltas(src, tgt, mrow, opts):
             raise PromoteError(f"sequence gap: expected delta {expect} of {schema}.{table} but the source offers {d['seq']}; the "
                                f"table has no baseline in {tgt.name} yet - run `promote --full` for it first")
         if d["purged_at"]:
-            raise PromoteError(f"delta {d['seq']} of {schema}.{table} was purged from {src.name}; run `promote --full` to resynchronize")
+            how = (f"make a new copy: `python3 sweep.py layers copy --from {src.name} --to {tgt.name} --replace`" if tgt.extra
+                   else "run `promote --full` to resynchronize")
+            raise PromoteError(f"delta {d['seq']} of {schema}.{table} was purged from {src.name}; {how}")
         out.append({"seq": d["seq"], "full": d["full_copy"], "columns": (d["columns"] or "").split(","),
                     "delta_table": d["delta_table"] or None, "origin_layer": d["origin_layer"] or src.name, "message": d["message"]})
         expect += 1
@@ -1039,7 +1041,7 @@ def promote_status(tables=None, limit=10, schemas=None):
     (SUCCESS = applied, FAILED = last attempt failed, BLOCKED = previous layer has not applied it, PENDING = can be promoted).
     Returns (rows, layers).
     """
-    layers = chain()
+    layers = every_layer()
     reg = {}
     failures = {}
     for lay in layers:
@@ -1067,14 +1069,15 @@ def promote_status(tables=None, limit=10, schemas=None):
     for (s, t), seqs in sorted(per_table.items()):
         for sq in sorted(seqs, reverse=True)[:limit]:
             row = {"table": f"{s}.{t}", "seq": sq}
-            prev_ok = True
+            fine = {None: True}
             for lay in layers:
+                prev_ok = fine.get(lay.upstream, True)
                 st = reg.get((lay.name, s, t, sq)) or failures.get((lay.name, s, t, sq))
                 if st:
                     row[lay.name] = st
                 else:
                     row[lay.name] = "PENDING" if prev_ok else "BLOCKED"
-                prev_ok = prev_ok and row[lay.name] == "SUCCESS"
+                fine[lay.name] = prev_ok and row[lay.name] == "SUCCESS"
             out.append(row)
     return out, [l.name for l in layers]
 

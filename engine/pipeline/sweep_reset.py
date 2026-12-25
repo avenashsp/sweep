@@ -19,7 +19,7 @@ from engine.core.sweep_common import BASE_DIR, ORACLE_LOAD_LOG_TABLE, ORACLE_OUT
 from engine.core.sweep_merge import current_run_id
 from engine.core.sweep_targeting import split_list
 from engine.pipeline.sweep_delta import DELTA_SCHEMA, REGISTRY, reset_marker_sql
-from engine.pipeline.sweep_layers import LayerError, chain, get_layer, manifest_rows, use_layer, verify_database
+from engine.pipeline.sweep_layers import LayerError, chain, get_layer, load_layers, manifest_rows, use_layer, verify_database
 from engine.pipeline.sweep_loadpipe import is_insert_only
 
 CTL = "sweep_ctl"
@@ -149,11 +149,12 @@ def reset_table_cmd(tables_text, layers_text="bronze", reload=False, dry_run=Fal
     """CLI of `layers reset-table`. Exit code 0 / 1 (failed) ; LayerError = refused, nothing was changed."""
     tables = parse_tables(tables_text)
     chosen = {get_layer(x).name for x in split_list(layers_text or "bronze")}
-    layers = [l for l in reversed(chain()) if l.name in chosen]            # app first: a failure half way leaves the layers it could be filled from
+    layers = [l for l in reversed(load_layers()) if l.name in chosen]            # app first: a failure half way leaves the layers it could be filled from
     if not layers:
         raise LayerError("--layers needs at least one layer")
-    if "app" in chosen and not allow_app:
-        raise LayerError("app is the live database: changes made directly by the application would be lost. Add --allow-app to reset it")
+    final = [l.name for l in layers if l.final]
+    if final and not allow_app:
+        raise LayerError(f"{', '.join(final)} is a live database: changes made directly by the application would be lost. Add --allow-app to reset it")
     if reload and "bronze" not in chosen:
         raise LayerError("--reload loads the S3 files into bronze: bronze must be one of --layers (for another layer reset it and run promote)")
     kinds = tracks(tables, layers)

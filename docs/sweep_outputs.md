@@ -127,7 +127,7 @@ bss01105.stg_statement_msg_rec_v                     25             1s          
 Real-time streaming log feed from worker threads and loaders:
 
 ```text
---- Tailing: SWEEPB_vsam_07_load_data_20261108_154430.log (last 40 lines; following with -f, Ctrl+C to exit) ---
+--- Tailing: mydb_vsam_07_load_data_20261108_154430.log (last 40 lines; following with -f, Ctrl+C to exit) ---
 [2026-11-08 16:44:37] [INFO] [vsam_07_load_data] [SUCCESS] bss01115.stg_ftxref_v (FDICSWP_FINTEC...)
 [2026-11-08 16:44:55] [INFO] [vsam_07_load_data] [SUCCESS] bss01116.stg_ftxref_v (FDICSWP_FINTEC...)
 [2026-11-08 16:45:34] [INFO] [vsam_07_load_data] [SUCCESS] bss01104,bss01112.vsamkorg <- FDICSWP_FDIC_VSAMKORG_FLAT_20260901.csv.gz (1840221 rows, 24.1s)
