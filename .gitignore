@@ -1,4 +1,4 @@
-# --- Secrets / environment (keep only sweep.env.sample in git) ---
+# --- Secrets / environment (8.34 and older: left over files stay ignored) ---
 sweep.env
 sweep.env.txt
 sweep_env.sh
@@ -63,14 +63,15 @@ package/
 *.lock
 *.bak
 
-# Per-layer environment files hold passwords (commit only the *.sample files)
+# Environment files of 8.34 and older hold passwords
 sweep.*.env
-!sweep.*.env.sample
-env/*
-!env/*.sample
-# web UI: certificate, private key, users, audit log (only the README is in git)
-ui/*
-!ui/README.md
+env/
+# app/: the settings file with the password, the web UI's certificate, private key, users and audit log (only the README and the sample are in git)
+app/*
+!app/README.md
+!app/sweep_settings.env.sample
+# folder of 8.33 and 8.34: left over files stay ignored
+ui/
 data_models/work/
 data_models/logs/
 !data_models/config/**/*.csv

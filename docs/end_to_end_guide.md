@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.34)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.35)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -15,7 +15,7 @@ Contents
 8. Forward-engineering (FE) DDL files
 9. Data models
 10. Promote in detail
-11. gold_backup and gold: how they are protected
+11. gold and app: how they are protected
 12. Checking the result (validate, reconcile, check)
 13. When something goes wrong
 14. Flag cheat sheet
@@ -39,16 +39,16 @@ a fixed order, like water through filters:
  S3 files
     |  (only bronze ever reads S3)
     v
- BRONZE      SWEEPB    raw copy of everything, exactly as delivered
+ BRONZE      raw copy of everything, exactly as delivered
     |  promote
     v
- SILVER      SWEEPS    + the forward-engineering (FE) changes + the data models run HERE
+ SILVER      + the forward-engineering (FE) changes + the data models run HERE
     |  promote
     v
- GOLD_BACKUP SWEEPGB   the gate / rehearsal: everything is proven here before gold
+ GOLD        the gate / rehearsal: everything is proven here before app
     |  promote
     v
- GOLD        SWEEPG    the real database; the application and the FE team use it
+ APP         the real database; the application and the FE team use it
 ```
 
 Why four databases and not one?
@@ -56,8 +56,8 @@ Why four databases and not one?
 * **bronze** keeps a pristine copy of what the source sent, so anything can be re-checked or re-derived.
 * **silver** is where the team changes things on purpose (new/changed columns = FE files, calculated tables = data models) without touching the
   pristine copy.
-* **gold_backup** is a rehearsal of gold: if something would break gold, it breaks here first.
-* **gold** is live. The application changes data there. The pipeline therefore treats gold very carefully (section 11).
+* **gold** is a rehearsal of app: if something would break app, it breaks here first.
+* **app** is live. The application changes data there. The pipeline therefore treats app very carefully (section 11).
 
 Two phases of work:
 
@@ -72,7 +72,7 @@ Two phases of work:
 | Word | Meaning |
 |---|---|
 | **Track** | `oracle` or `vsam`: the two sources. Each has its own numbered steps. |
-| **Layer** | one of `bronze`, `silver`, `gold_backup`, `gold` (= one database). Most commands need `--layer <name>`. |
+| **Layer** | one of `bronze`, `silver`, `gold`, `app` (= one database). Most commands need `--layer <name>`. |
 | **Step** | one numbered stage of a track (Oracle 01-08, VSAM 01-08). |
 | **Load / loader** | Step 06 (Oracle) or Step 07 (VSAM): streams S3 files into **bronze**. |
 | **Delta** | the rows a load really inserted or changed. The loader keeps a copy so the next layer only has to move those rows. |
@@ -94,27 +94,27 @@ Two phases of work:
 
 * Python 3.9 or newer, with `pip install -r requirements.txt`.
 * `psql` (PostgreSQL client) and the AWS command line (`aws`) on the PATH.
-* An Aurora PostgreSQL **16 or newer** cluster with **four empty databases**: `SWEEPB`, `SWEEPS`, `SWEEPGB`, `SWEEPG` (the Database team creates
-  them). The names are defined in `sweep_layers.json`.
+* An Aurora PostgreSQL **16 or newer** cluster with **four empty databases** with any names (the Database team creates
+  them). You enter the names in `app/sweep_settings.env`.
 * The database user must be allowed to create schemas/tables in all four, to set `session_replication_role`, and (for models) to create an
   event trigger (on Aurora: `rds_superuser`).
 * Access to the S3 buckets (credentials via the usual AWS configuration).
 
-### 3.2 The environment files
+### 3.2 The settings file
 
-Secrets are never in git. Create one file per layer from the samples:
+Secrets are never in git. All layers share ONE file; create it from the sample:
 
 ```bash
-cp env/sweep.env.sample env/sweep.env                       # single database / defaults
-for l in bronze silver gold_backup gold; do cp env/sweep.$l.env.sample env/sweep.$l.env; done
-# edit each file: PGHOST, PGPORT, PGDATABASE (SWEEPB / SWEEPS / SWEEPGB / SWEEPG), PGUSER, PGPASSWORD,
-# the S3 buckets (ORACLE_S3_BUCKET, VSAM_S3_BUCKET), AWS region, workers
+cp app/sweep_settings.env.sample app/sweep_settings.env && chmod 600 app/sweep_settings.env
+# edit it: PGHOST, PGPORT, PGUSER, PGPASSWORD (the same for all layers), the four database names
+#   PGDATABASE_1 = bronze, PGDATABASE_2 = silver, PGDATABASE_3 = gold, PGDATABASE_4 = app
+# the S3 buckets (ORACLE_S3_BUCKET, VSAM_S3_BUCKET) and the AWS region (used by bronze only), workers
 ```
 
-* Host, user and password must be the **same in all four files** (promote copies between databases with the target layer's credentials).
-  Only `PGDATABASE` differs.
-* Every setting has a default and is listed, with its explanation, in the sample files. A flag on the command line always beats the env file,
-  and the env file beats the built-in default.
+* There is no default database name: a job stops and names the missing variable. `python3 sweep.py check` lists all of them.
+* `migrate` records in each database which layer it is. If two names are swapped later, a job stops before it changes anything.
+* For host, port, user, password and database names the file beats the shell. For every other setting: flag on the command line, then shell, then
+  the file, then the built-in default. What each one does: UI Settings > ENVIRONMENT, or `flag_arguments.md`.
 
 ### 3.3 Put the input files in place
 
@@ -189,7 +189,7 @@ the next one run. `python3 sweep.py oracle run-all` / `vsam run-all` run the who
 
 Targeting flags that work on (almost) every step: `--tables a,b` (or `SCHEMA.TABLE`), `--schemas S1,S2` (aliases `--owners`, `--schema`),
 `--exclude-tables x,y`, `--dry-run`, `--bg`. Steps that touch a database also need `--layer <name>` (steps 05-08 for Oracle; 05-08 for VSAM).
-`gold` and `gold_backup` refuse DDL-type steps unless you add `--allow-ddl` (a safety lock).
+`app` and `gold` refuse DDL-type steps unless you add `--allow-ddl` (a safety lock).
 
 ### 4.2 Deltas: how only the changes travel
 
@@ -318,34 +318,34 @@ python3 sweep.py models run                              # run the models (DM01 
 python3 sweep.py models status                           # SUCCESS / FAILED per model
 ```
 
-### Phase E - Build GOLD_BACKUP, then GOLD
+### Phase E - Build GOLD, then APP
 
-These two layers do not allow DDL by default, so every structural step needs `--allow-ddl`. Do the **whole** sequence for gold_backup, review,
-and only then for gold.
+These two layers do not allow DDL by default, so every structural step needs `--allow-ddl`. Do the **whole** sequence for gold, review,
+and only then for app.
 
 ```bash
-# gold_backup
-python3 sweep.py oracle apply-ddl --layer gold_backup --allow-ddl           # tables
-python3 sweep.py oracle load-obj  --layer gold_backup --stage pk --allow-ddl
-python3 sweep.py fe-ddl promote  --from silver --to gold_backup --allow-ddl   # the FE files silver applied
-python3 sweep.py promote --from silver --to gold_backup --allow-ddl --dry-run  # then without --dry-run
-python3 sweep.py oracle load-obj  --layer gold_backup --stage all --allow-ddl
-python3 sweep.py layers schema-obj --layer gold_backup
-python3 sweep.py layers reconcile --from silver --to gold_backup
-python3 sweep.py validate --layer gold_backup
-
-# gold  (only after gold_backup was reviewed)
-python3 sweep.py oracle apply-ddl --layer gold --allow-ddl
+# gold
+python3 sweep.py oracle apply-ddl --layer gold --allow-ddl           # tables
 python3 sweep.py oracle load-obj  --layer gold --stage pk --allow-ddl
-python3 sweep.py fe-ddl promote  --from gold_backup --to gold --allow-ddl
-python3 sweep.py promote --from gold_backup --to gold --allow-ddl --dry-run    # then without --dry-run
+python3 sweep.py fe-ddl promote  --from silver --to gold --allow-ddl   # the FE files silver applied
+python3 sweep.py promote --from silver --to gold --allow-ddl --dry-run  # then without --dry-run
 python3 sweep.py oracle load-obj  --layer gold --stage all --allow-ddl
 python3 sweep.py layers schema-obj --layer gold
-python3 sweep.py layers reconcile --from gold_backup --to gold
+python3 sweep.py layers reconcile --from silver --to gold
 python3 sweep.py validate --layer gold
+
+# app  (only after gold was reviewed)
+python3 sweep.py oracle apply-ddl --layer app --allow-ddl
+python3 sweep.py oracle load-obj  --layer app --stage pk --allow-ddl
+python3 sweep.py fe-ddl promote  --from gold --to app --allow-ddl
+python3 sweep.py promote --from gold --to app --allow-ddl --dry-run    # then without --dry-run
+python3 sweep.py oracle load-obj  --layer app --stage all --allow-ddl
+python3 sweep.py layers schema-obj --layer app
+python3 sweep.py layers reconcile --from gold --to app
+python3 sweep.py validate --layer app
 ```
 
-Order rule for gold_backup and gold: **DDL -> source views -> keys -> FE files -> data -> remaining objects (indexes, foreign keys) -> validate.**
+Order rule for gold and app: **DDL -> source views -> keys -> FE files -> data -> remaining objects (indexes, foreign keys) -> validate.**
 `--allow-ddl` on `promote` is what lets promote replay the DDL a data model ran in silver (new table/column/index) before it copies rows.
 
 ### Phase F - Day 1 finished: the final checks
@@ -353,9 +353,9 @@ Order rule for gold_backup and gold: **DDL -> source views -> keys -> FE files -
 ```bash
 python3 sweep.py layers check
 python3 sweep.py layers reconcile --from bronze --to silver
-python3 sweep.py layers reconcile --from silver --to gold_backup
-python3 sweep.py layers reconcile --from gold_backup --to gold       # superset check (gold may hold more)
-python3 sweep.py validate --layer bronze   # and silver, gold_backup, gold
+python3 sweep.py layers reconcile --from silver --to gold
+python3 sweep.py layers reconcile --from gold --to app       # superset check (app may hold more)
+python3 sweep.py validate --layer bronze   # and silver, gold, app
 python3 sweep.py promote --status          # every delta x layer should be SUCCESS
 ```
 
@@ -386,12 +386,12 @@ Copy the new `fe_ddl/FE<number>_<description>.sql` files into `fe_ddl/`. Never e
 ### 6.3 Run the chain - the normal Day-2 command
 
 ```bash
-python3 sweep.py chain --until gold_backup          # load bronze, promote to silver, FE files, models, promote to gold_backup
-python3 sweep.py validate --layer gold_backup       # review the verdict / Excel report
-python3 sweep.py chain --until gold --skip-load     # promote gold_backup -> gold (bronze is already loaded)
+python3 sweep.py chain --until gold          # load bronze, promote to silver, FE files, models, promote to gold
+python3 sweep.py validate --layer gold       # review the verdict / Excel report
+python3 sweep.py chain --until app --skip-load     # promote gold -> app (bronze is already loaded)
 ```
 
-(`python3 sweep.py promote --from gold_backup --to gold` does the last hop alone.)
+(`python3 sweep.py promote --from gold --to app` does the last hop alone.)
 
 What `chain` does, in this order, **stopping at the first failure**:
 
@@ -400,8 +400,8 @@ What `chain` does, in this order, **stopping at the first failure**:
 2. check manifest completeness, promote bronze -> silver (the FE rules of silver are applied while staging the delta)
 3. apply pending FE files in silver (never goes past silver while silver has pending FE files)
 4. run the data models in silver (only the ones whose inputs changed)
-5. fe-ddl promote + promote silver -> gold_backup (data deltas and model outputs together)
-6. fe-ddl promote + promote gold_backup -> gold
+5. fe-ddl promote + promote silver -> gold (data deltas and model outputs together)
+6. fe-ddl promote + promote gold -> app
 After each layer's data step it also creates that layer's schema-level objects (views etc.).
 ```
 
@@ -409,12 +409,12 @@ Chain flags:
 
 | Flag | Meaning |
 |---|---|
-| `--until bronze\|silver\|models\|gold_backup\|gold` | stop after that stage (review before going further) |
+| `--until bronze\|silver\|models\|gold\|app` | stop after that stage (review before going further) |
 | `--skip-load` | do not read S3 (promote what bronze already holds) |
 | `--tracks oracle,vsam` | which track(s) to load into bronze (default both) |
 | `--skip-models` | promote without running the data models |
 | `--models a,b` / `--force-models` | run only those models / run them even if their inputs did not change |
-| `--allow-ddl` | also apply FE files to gold_backup / gold |
+| `--allow-ddl` | also apply FE files to gold / app |
 | `--skip-objects` | do not create views and other schema-level objects |
 | `--tables a,b` | promote only these tables (does not limit the load) |
 | `--schemas S1,S2` | one schema all the way: limits the bronze loads and the promotes; when the schema belongs to one track only, add `--tracks` |
@@ -432,17 +432,17 @@ python3 sweep.py vsam   load-data --layer bronze --workers 4        #   and VSAM
 python3 sweep.py promote --from bronze --to silver                   # 2
 python3 sweep.py fe-ddl apply --layer silver                        # 3
 python3 sweep.py models run                                          # 4
-python3 sweep.py fe-ddl promote --from silver --to gold_backup --allow-ddl
-python3 sweep.py promote --from silver --to gold_backup --allow-ddl  # 5
-python3 sweep.py fe-ddl promote --from gold_backup --to gold --allow-ddl
-python3 sweep.py promote --from gold_backup --to gold --allow-ddl    # 6
+python3 sweep.py fe-ddl promote --from silver --to gold --allow-ddl
+python3 sweep.py promote --from silver --to gold --allow-ddl  # 5
+python3 sweep.py fe-ddl promote --from gold --to app --allow-ddl
+python3 sweep.py promote --from gold --to app --allow-ddl    # 6
 ```
 
 ### 6.5 After the chain
 
 ```bash
 python3 sweep.py promote --status                 # delta x layer matrix: SUCCESS / FAILED / PENDING / BLOCKED
-python3 sweep.py validate --layer silver          # (and gold_backup / gold)
+python3 sweep.py validate --layer silver          # (and gold / app)
 python3 sweep.py promote --purge                  # remove delta copies every layer already applied (+ 14 days retention)
 ```
 
@@ -452,26 +452,26 @@ python3 sweep.py promote --purge                  # remove delta copies every la
 
 ### 7.1 What they are
 
-A manifest is a CSV file in `layers/`, one per layer: `layers/bronze_tables.csv`, `silver_tables.csv`, `gold_backup_tables.csv`,
-`gold_tables.csv` (plus `<layer>_objects.csv`, see below). Each row names a table the layer **owns**.
+A manifest is a CSV file in `layers/`, one per layer: `layers/bronze_tables.csv`, `silver_tables.csv`, `gold_tables.csv`,
+`app_tables.csv` (plus `<layer>_objects.csv`, see below). Each row names a table the layer **owns**.
 
 | Column | Values | Meaning |
 |---|---|---|
 | `track` | `oracle`, `vsam`, `model_output` | where the table's data comes from |
 | `schema`, `table` | names | the table |
-| `promote_mode` | `upsert`, `replace`, `insert_only` | how promote writes it: `upsert` = insert new keys, update changed rows; `insert_only` = insert rows the target does not have (an Oracle table without a key is replaced by each full snapshot); `replace` = replace the whole table (VSAM keyless tables in silver; refused on gold_backup/gold) |
+| `promote_mode` | `upsert`, `replace`, `insert_only` | how promote writes it: `upsert` = insert new keys, update changed rows; `insert_only` = insert rows the target does not have (an Oracle table without a key is replaced by each full snapshot); `replace` = replace the whole table (VSAM keyless tables in silver; refused on gold/app) |
 | `conflict_policy` | `source_wins`, `keep_target` | on the same key: overwrite the target row (only if different), or keep the target row and only insert new keys |
 | `enabled` | `true`/`false` | `false` = deliberately excluded |
 | `kind`, `parent` | `table`, `partitioned`, `partition` | partitioned tables: the parent carries the data, children are listed with `parent=schema.table` |
 
 ### 7.2 Why they exist
 
-* **Safety.** A layer only ever touches the tables of its own manifest. In gold the application team creates its own tables: they are not in the
+* **Safety.** A layer only ever touches the tables of its own manifest. In app the application team creates its own tables: they are not in the
   manifest, so the pipeline never sees them, changes them or counts them.
 * **One agreed list.** Every command (load, promote, reconcile, validate, check) uses the same list, so a table cannot be forgotten by one step and
   included by another.
 * **Different layers hold different things.** Bronze = all Oracle + every VSAM table; silver = Oracle + the VSAM tables the models read + model
-  outputs; gold_backup and gold = Oracle + model outputs.
+  outputs; gold and app = Oracle + model outputs.
 * **Completeness check.** Before every hop the chain verifies that every enabled table of the upstream layer is an enabled row of the next
   layer's manifest (an exclusion is `enabled=false`, never a missing row), and that every enabled table exists in its database. A violation stops
   the chain before anything moves.
@@ -482,7 +482,7 @@ A manifest is a CSV file in `layers/`, one per layer: `layers/bronze_tables.csv`
 python3 sweep.py layers init-manifests [--force]   # drafts all four from the inventory (Oracle Steps 01-02, VSAM Steps 01-04)
 python3 sweep.py layers scan-models                # reads the SWEEP_MODEL headers of data_models/*.py; writes DRAFT files
                                                    #   layers/silver_vsam_tables.draft.csv, layers/model_output_tables.draft.csv, layers/models_scan.json
-python3 sweep.py layers accept-drafts [--layers silver,gold_backup,gold] [--dry-run]   # copies accepted draft rows into the manifests
+python3 sweep.py layers accept-drafts [--layers silver,gold,app] [--dry-run]   # copies accepted draft rows into the manifests
 python3 sweep.py layers sync-manifests             # lists tables/partitions/objects that exist in a database but not in its manifest (writes *.additions.csv for review)
 ```
 
@@ -493,7 +493,7 @@ python3 sweep.py layers sync-manifests             # lists tables/partitions/obj
   `track=model_output` when accepted.
 * The **objects manifest** (`layers/<layer>_objects.csv`) lists views, sequences, functions and other schema-level objects. They are never
   promoted: each layer creates its own with `layers schema-obj --layer X`, and only when every table the object reads is in that layer's manifest
-  and exists there. Gold only reports missing objects (the Database team owns gold).
+  and exists there. App only reports missing objects (the Database team owns app).
 
 ---
 
@@ -515,13 +515,13 @@ Rules:
 * **An applied file is immutable.** Its checksum is stored; if it changes later it is refused (`CHANGED`). Make a correction as a **new file**.
 * **One transaction per file**: any error rolls the whole file back and the file stays pending.
 * Files contain **structure only**. Data statements (INSERT/UPDATE/DELETE...) are refused unless `--allow-data`.
-* FE files **never run in bronze**: bronze is the raw mirror. They run in **silver**, then move on to gold_backup and gold.
+* FE files **never run in bronze**: bronze is the raw mirror. They run in **silver**, then move on to gold and app.
 
 ### 8.2 Pragmas (instructions to the loaders, written as SQL comments)
 
 | Pragma | Meaning |
 |---|---|
-| `-- sweep:layers silver,gold_backup,gold` | apply only in those layers |
+| `-- sweep:layers silver,gold,app` | apply only in those layers |
 | `-- sweep:ignore-column schema.table.column` | the table no longer has this column; promote ignores it in the incoming data |
 | `-- sweep:rename-column schema.table.old -> new` | the incoming column `old` is loaded into `new` |
 | `-- sweep:default-column schema.table.column = <expression>` | a column the source does not have gets this value on **insert** (existing rows keep theirs) |
@@ -538,8 +538,8 @@ table (an unexpected change is never hidden). A new `NOT NULL` column without a 
 python3 sweep.py fe-ddl status [--layer silver]                 # APPLIED / PENDING / FAILED / CHANGED per layer
 python3 sweep.py fe-ddl check  [--layer silver]                 # read-only dry-run of every pending file + compatibility check
 python3 sweep.py fe-ddl apply  --layer silver [--file F] [--dry-run]
-python3 sweep.py fe-ddl promote --from silver --to gold_backup --allow-ddl
-python3 sweep.py fe-ddl promote --from gold_backup --to gold --allow-ddl
+python3 sweep.py fe-ddl promote --from silver --to gold --allow-ddl
+python3 sweep.py fe-ddl promote --from gold --to app --allow-ddl
 ```
 
 * `apply` runs the pending files of silver in order. After each file the tool records what really changed (before/after catalog snapshot) in
@@ -547,9 +547,9 @@ python3 sweep.py fe-ddl promote --from gold_backup --to gold --allow-ddl
 * The **compatibility check** blocks a file when the next load would fail: (a) a source column is neither kept nor covered by a rule, (b) a
   `NOT NULL` column without default is not in the source, (c) a table was dropped without a `skip-table` rule. `--force` applies it anyway
   (rarely a good idea; add the missing pragma in a new file instead).
-* `fe-ddl promote` replays the files silver applied in the next layer (each layer is its own database). On gold_backup and gold it needs
+* `fe-ddl promote` replays the files silver applied in the next layer (each layer is its own database). On gold and app it needs
   `--allow-ddl`.
-* A **data promote** from silver to gold_backup (or gold_backup to gold) is refused while the target layer still has pending FE files that
+* A **data promote** from silver to gold (or gold to app) is refused while the target layer still has pending FE files that
   the source layer applied: apply them first (`--ignore-pending-fe` overrides, only for repairs).
 * A foreign key in an FE file needs the referenced table to have a primary/unique key in that layer; if not, the tool stops *before* running
   anything and tells you to run `oracle load-obj --layer <L> --stage pk`. The chain does this automatically.
@@ -583,7 +583,7 @@ output (`update_in_place` or `insert_missing`). A note per model is in `data_mod
 
 ### 9.2 Where and when they run
 
-Models run **in silver**, after the data was promoted to silver and the FE files were applied, and **before** the promote to gold_backup. The
+Models run **in silver**, after the data was promoted to silver and the FE files were applied, and **before** the promote to gold. The
 runner starts each script in its own process with **only the silver credentials**.
 
 ```bash
@@ -606,10 +606,10 @@ python3 sweep.py models status                      # last run of each model and
 
 ### 9.3 How the results travel
 
-Model output tables are listed in the manifests with `track=model_output`. `promote --from silver --to gold_backup` copies them like any
+Model output tables are listed in the manifests with `track=model_output`. `promote --from silver --to gold` copies them like any
 table (upsert on the primary key, only changed rows). It **refuses** a model output whose model has no SUCCESS newer than the latest change of its
 inputs (`--ignore-model-status` overrides). If a model changed the structure in silver (a new column or table), promote **replays that DDL**
-in the next layer before copying rows (on gold_backup/gold this needs `--allow-ddl`).
+in the next layer before copying rows (on gold/app this needs `--allow-ddl`).
 
 Models write the six audit columns themselves (`createdby_m = 'fe_migration'`); see `docs/audit_columns.md`.
 
@@ -623,7 +623,7 @@ python3 sweep.py promote --status            # the delta x layer matrix
 python3 sweep.py promote --purge             # delete delta copies that every layer applied (+ retention days)
 ```
 
-* **One hop at a time**: `--from silver --to gold` is refused.
+* **One hop at a time**: `--from silver --to app` is refused.
 * Tables are processed **parent first** (foreign keys), several in parallel within a level (`--workers`).
 * Per table: **one transaction**. The rows are staged, validated, compared and applied; a row count check must balance
   (`read = inserted + updated + unchanged + rejected + duplicates`); a promote log row records the result. The target layer records its own delta
@@ -642,27 +642,27 @@ Statuses in `--status`: `SUCCESS`, `FAILED`, `PENDING`, `BLOCKED` (waiting for t
 
 ---
 
-## 11. gold_backup and gold
+## 11. gold and app
 
-Gold is live: the application and the FE team add and change data, tables, columns and triggers directly there. The pipeline must never
+App is live: the application and the FE team add and change data, tables, columns and triggers directly there. The pipeline must never
 damage it. The rules the code enforces:
 
 | Rule | What it means in practice |
 |---|---|
-| **gold_backup is the gate** | gold only receives what gold_backup applied successfully. Everything is rehearsed in gold_backup first. |
-| **No deletes, no truncates** | promote only inserts and updates. One exception: an Oracle table **without a key** arrives as a full snapshot and is replaced (truncate + insert in one transaction) in every layer. Any other `replace` is refused on gold_backup and gold. |
+| **gold is the gate** | app only receives what gold applied successfully. Everything is rehearsed in gold first. |
+| **No deletes, no truncates** | promote only inserts and updates. One exception: an Oracle table **without a key** arrives as a full snapshot and is replaced (truncate + insert in one transaction) in every layer. Any other `replace` is refused on gold and app. |
 | **No DDL without a key** | both layers have `allow_ddl=false`: steps that create tables/keys/indexes, and FE or model DDL replay, need `--allow-ddl`. |
-| **Only manifest tables** | tables the application created in gold are not in the manifest, so they are never touched. |
+| **Only manifest tables** | tables the application created in app are not in the manifest, so they are never touched. |
 | **Schema drift fails the table** | a missing column stops that table with a clear message; there is no automatic ALTER. |
 | **Conflict policy per table** | `source_wins` overwrites a row with the same key only if different; `keep_target` only inserts new keys. |
-| **Superset check** | `layers reconcile --from gold_backup --to gold` checks that every key of gold_backup still exists in gold and that gold has at least as many rows: the application may add and change rows, never remove them. |
+| **Superset check** | `layers reconcile --from gold --to app` checks that every key of gold still exists in app and that app has at least as many rows: the application may add and change rows, never remove them. |
 | **Triggers do not fire** | application/FE triggers are switched off (`session_replication_role = replica`) while the pipeline writes. |
 | **Sequences are kept ahead** | after each apply, identity/serial sequences are advanced to `GREATEST(current, max(column))`, never backwards. |
 | **Short locks** | `lock_timeout` 5 s and a statement timeout; retry with back-off; one small transaction per table; no lock is held across tables. |
-| **Extra columns are fine** | columns the application added to a gold table are left alone when nullable or defaulted. |
+| **Extra columns are fine** | columns the application added to an app table are left alone when nullable or defaulted. |
 
-How the two layers are built (Day 1) and fed (Day 2) is in sections 5 (Phase E) and 6. Keep gold_backup and gold in lock-step: after every chain,
-review gold_backup (`validate --layer gold_backup`), then move to gold.
+How the two layers are built (Day 1) and fed (Day 2) is in sections 5 (Phase E) and 6. Keep gold and app in lock-step: after every chain,
+review gold (`validate --layer gold`), then move to app.
 
 ---
 
@@ -701,7 +701,7 @@ All Excel reports are in `track_oracle/reports/`, `track_vsam/reports/` and the 
 | A model failed | Read `data_models/logs/<db>_<model>_<time>.log`. Fix the cause and run `models run` again (a failed model only blocks the models after it). |
 | Chain stopped at silver | There are pending FE files in silver or a model failed; nothing after silver was touched. Fix it and run `chain` again. |
 | Manifest completeness error | A table is enabled upstream but not in the next layer's manifest (or missing in its database). Add/enable the row, or set `enabled=false` on purpose. |
-| "database guard" (exit code 3) | The connected database is not the one configured for that layer: check `--layer` and the env file. |
+| "database guard" (exit code 3) | The connected database is not the one configured for that layer: check `--layer` and the settings file. |
 | Exit codes | `0` success, `1` failure, `2` invalid selection or `--layer`/`--allow-ddl` missing, `3` wrong database for the layer. |
 | An XML value from Oracle looks broken | Oracle does not double the quotes inside XML fields; since 8.04 the loader repairs fields named `xmlnode` or of type `xml` automatically. |
 
@@ -749,7 +749,7 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 
 **`validate`:** `--layer`, `--tables`, `--exact`, `--tracks oracle,vsam` (bronze)
 
-**Environment defaults** (set in the env file, overridden by a flag): `SWEEP_PLAIN_INSERT`, `SWEEP_FAST_BULK`, `SWEEP_MAX_REJECTS`, `SWEEP_TRIGGER_MODE`,
+**Environment defaults** (set in the settings file, overridden by a flag): `SWEEP_PLAIN_INSERT`, `SWEEP_FAST_BULK`, `SWEEP_MAX_REJECTS`, `SWEEP_TRIGGER_MODE`,
 `SWEEP_CHUNK_ROWS`, `SWEEP_CHUNK_MIN_MB`, `SWEEP_STAGING`, `SWEEP_STAGING_MIN_MB`, `SWEEP_DELTA_BATCH_ROWS`, `SWEEP_FILE_RETRIES`, `SWEEP_LOAD_TIMEOUT`,
 `SWEEP_DELTA_RETENTION_DAYS`, `ORACLE_WORKERS`, `VSAM_WORKERS`. `python3 sweep.py check` prints them all with their current value and source.
 
@@ -766,18 +766,18 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 5. Manifests: `layers init-manifests`, `scan-models`, `accept-drafts`, review `layers/*.csv`, `layers check`
 6. Silver: `apply-ddl --layer silver`, `load-obj --stage pk`, `promote --from bronze --to silver`, `load-obj --stage all`, `schema-obj`, `reconcile`
 7. `fe-ddl apply --layer silver`, `models run`, `models status`
-8. gold_backup (all with `--allow-ddl`): `apply-ddl`, `load-obj --stage pk`, `fe-ddl promote`, `promote`, `load-obj --stage all`, `schema-obj`, `reconcile`, `validate`
-9. gold: the same sequence, after gold_backup was reviewed
+8. gold (all with `--allow-ddl`): `apply-ddl`, `load-obj --stage pk`, `fe-ddl promote`, `promote`, `load-obj --stage all`, `schema-obj`, `reconcile`, `validate`
+9. app: the same sequence, after gold was reviewed
 10. `promote --status` all SUCCESS; `validate` for the four layers
 
 ### DAY 2
 
 1. `oracle inventory`, `vsam inventory` (and `vsam type-gate` if keys may have changed)
 2. New FE files copied into `fe_ddl/`; new tables/copybooks: Steps 01/04, `apply-ddl`, manifests
-3. `chain --until gold_backup`
-4. `validate --layer gold_backup`, `promote --status`, `models status`, `fe-ddl status`
-5. `chain --until gold --skip-load`
-6. `validate --layer gold`; `layers reconcile --from gold_backup --to gold`
+3. `chain --until gold`
+4. `validate --layer gold`, `promote --status`, `models status`, `fe-ddl status`
+5. `chain --until app --skip-load`
+6. `validate --layer app`; `layers reconcile --from gold --to app`
 7. `promote --purge` (occasionally)
 
 ---
@@ -788,7 +788,7 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 |---|---|
 | `sweep.py` | the one command line entry point |
 | `sweep_layers.json` | the four layers: names, databases, upstream, manifest file, `allow_ddl`, lock/timeout settings (no secrets) |
-| `env/sweep.<layer>.env` | per-layer credentials and settings (git-ignored; samples end in `.sample`) |
+| `app/sweep_settings.env` | the one settings file: connection, database names, S3, global settings (git-ignored; copy the `.sample`) |
 | `layers/*.csv` | manifests (tables and objects) |
 | `fe_ddl/` | FE SQL files |
 | `data_models/` | the models, `analysis/` notes, `config/` (files people edit), `work/` and `logs/` (generated) |
@@ -819,7 +819,7 @@ Everything in this guide can also be started from a browser. The UI is one file,
 
 ```bash
 python3 sweep_ui.py --add-admin NAME # first time: create an admin (asks for a password)
-python3 sweep_ui.py                  # https://<host-ip>:8000 (listens on 0.0.0.0; needs ui/sweep_certificate.pem and ui/sweep_key.pem)
+python3 sweep_ui.py                  # https://<host-ip>:8000 (listens on 0.0.0.0; needs app/sweep_certificate.pem and app/sweep_key.pem)
 python3 sweep_ui.py --http           # without https
 python3 sweep_ui.py --host 127.0.0.1 # this host only (then use an SSH / SSM tunnel)
 python3 sweep_ui.py --demo           # sample data, no database, nothing is run
@@ -836,9 +836,9 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | FE Files, Data Models | FE status per layer; model dependency graph and column lineage |
 | Validate & Reconcile | verdicts, Excel reports |
 | File Explorer | view, upload, download and delete files in the inputs, outputs, `fe_ddl` and `data_models` folders |
-| Settings | layer profiles, env files, users and the HTTPS certificate |
+| Settings | layer profiles, settings file, users and the HTTPS certificate |
 
 Rules: every button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job (so `status` and `monitor` see it); dry run is on by
-default; promoting data into gold (Promote to gold, Chain until gold) needs the typed confirmation `CONFIRM PROMOTE`; everybody logs in: Admins can use everything, Viewers
+default; promoting data into app (Promote to app, Chain until app) needs the typed confirmation `CONFIRM PROMOTE`; everybody logs in: Admins can use everything, Viewers
 only read status, numbers and the validate / reconcile reports. Keep the port restricted in the security group as well. Details: `docs/web_ui.md`.
 

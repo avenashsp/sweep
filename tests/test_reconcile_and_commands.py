@@ -1,4 +1,4 @@
-"""layers reconcile / check, `sweep.py migrate`, the promote CLI and the gold DDL safeguards (needs PostgreSQL)."""
+"""layers reconcile / check, `sweep.py migrate`, the promote CLI and the app DDL safeguards (needs PostgreSQL)."""
 import argparse
 import subprocess
 import sys
@@ -29,17 +29,17 @@ def test_reconcile_matches_when_layers_agree_and_flags_a_difference(chain_env, c
         rc.reconcile_cmd("bronze", "silver", tables=["app.nosuch"])
 
 
-def test_gold_is_a_superset_check_application_changes_pass_and_a_removed_key_fails(chain_env, capsys, monkeypatch):
+def test_app_is_a_superset_check_application_changes_pass_and_a_removed_key_fails(chain_env, capsys, monkeypatch):
     env = chain_env
     monkeypatch.setattr(rc, "ORACLE_REPORTS_DIR", env.tmp / "reports")
     day1(env)
-    psql(env.dbs["gold"], "UPDATE app.customer SET name = 'application change' WHERE id = 1; INSERT INTO app.customer VALUES (9, 'app', 1)")
-    assert rc.reconcile_cmd("gold_backup", "gold", exact=True) == 0                 # changed values and extra rows are fine
+    psql(env.dbs["app"], "UPDATE app.customer SET name = 'application change' WHERE id = 1; INSERT INTO app.customer VALUES (9, 'app', 1)")
+    assert rc.reconcile_cmd("gold", "app", exact=True) == 0                 # changed values and extra rows are fine
     capsys.readouterr()
-    psql(env.dbs["gold"], "DELETE FROM app.customer WHERE id = 2")
-    assert rc.reconcile_cmd("gold_backup", "gold", exact=True) == 1                 # a key of gold_backup is gone (and one row fewer is masked by the extra row)
+    psql(env.dbs["app"], "DELETE FROM app.customer WHERE id = 2")
+    assert rc.reconcile_cmd("gold", "app", exact=True) == 1                 # a key of gold is gone (and one row fewer is masked by the extra row)
     out = capsys.readouterr().out
-    assert "MISMATCH" in out and "key(s) of gold_backup missing in gold" in out
+    assert "MISMATCH" in out and "key(s) of gold missing in app" in out
     psql(env.dbs["silver"], "ALTER TABLE app.customer ADD COLUMN createddate_m timestamp DEFAULT now()")
     assert rc.reconcile_cmd("bronze", "silver", exact=True) == 0                    # tool audit columns are not compared
     assert len(list((env.tmp / "reports").glob("*layers_reconcile*.xlsx"))) >= 2     # an Excel report per run
@@ -78,16 +78,16 @@ def test_reconcile_a_table_dropped_by_an_fe_file_is_fe_dropped_not_an_error(chai
     assert "FE_DROPPED" in capsys.readouterr().out
 
 
-def test_vsam_tables_are_enforced_in_silver_and_informational_in_gold_backup(chain_env, capsys, monkeypatch):
+def test_vsam_tables_are_enforced_in_silver_and_informational_in_gold(chain_env, capsys, monkeypatch):
     env = chain_env
     monkeypatch.setattr(rc, "ORACLE_REPORTS_DIR", env.tmp / "reports")
     env.everywhere("CREATE SCHEMA bcs; CREATE TABLE bcs.v (a int PRIMARY KEY);")
-    for l in ("bronze", "silver", "gold_backup"):
+    for l in ("bronze", "silver", "gold"):
         env.manifest(l, [{"schema": "bcs", "table": "v", "track": "vsam"}])
     psql(env.dbs["bronze"], "INSERT INTO bcs.v VALUES (1), (2)")
     assert rc.reconcile_cmd("bronze", "silver", exact=True) == 1                    # silver must equal bronze
     psql(env.dbs["silver"], "INSERT INTO bcs.v VALUES (1)")
-    assert rc.reconcile_cmd("silver", "gold_backup", exact=True) == 0               # informational there
+    assert rc.reconcile_cmd("silver", "gold", exact=True) == 0               # informational there
     assert "informational" in capsys.readouterr().out
 
 
@@ -97,8 +97,8 @@ def test_layers_check_reports_every_layer_and_fails_when_a_layer_is_not_migrated
     assert rc.check_cmd() == 0
     out = capsys.readouterr().out
     assert out.count("[OK  ] database reachable") == 4 and "All checks passed." in out
-    psql(env.dbs["gold"], "DROP TABLE sweep_ctl.schema_version")
-    assert rc.check_cmd("gold") == 1
+    psql(env.dbs["app"], "DROP TABLE sweep_ctl.schema_version")
+    assert rc.check_cmd("app") == 1
     assert "[FAIL] sweep_ctl migrated" in capsys.readouterr().out
     psql(env.dbs["silver"], "ALTER TABLE app.customer DROP COLUMN qty")
     assert rc.check_cmd("silver") == 0                                                              # drift is a WARN, not a failure
@@ -143,12 +143,12 @@ def test_migrate_command_runs_layers_in_chain_order_and_is_idempotent(chain_env,
     env = chain_env
     assert sweep.cmd_migrate(argparse.Namespace(layer=None, all_layers=True, dry_run=False)) == 0
     out = capsys.readouterr().out.splitlines()
-    assert [l.split(" ")[0] for l in out] == ["bronze", "silver", "gold_backup", "gold"] and all(l.endswith("up to date") for l in out)
-    psql(env.dbs["gold"], "DELETE FROM sweep_ctl.schema_version")
-    assert sweep.cmd_migrate(argparse.Namespace(layer="gold", all_layers=False, dry_run=True)) == 0
+    assert [l.split(" ")[0] for l in out] == ["bronze", "silver", "gold", "app"] and all(l.endswith("up to date") for l in out)
+    psql(env.dbs["app"], "DELETE FROM sweep_ctl.schema_version")
+    assert sweep.cmd_migrate(argparse.Namespace(layer="app", all_layers=False, dry_run=True)) == 0
     assert "would apply 1" in capsys.readouterr().out
-    assert psql(env.dbs["gold"], "SELECT count(*) FROM sweep_ctl.schema_version") == "0"           # dry run changed nothing
-    assert sweep.cmd_migrate(argparse.Namespace(layer="gold", all_layers=False, dry_run=False)) == 0
+    assert psql(env.dbs["app"], "SELECT count(*) FROM sweep_ctl.schema_version") == "0"           # dry run changed nothing
+    assert sweep.cmd_migrate(argparse.Namespace(layer="app", all_layers=False, dry_run=False)) == 0
     assert sweep.cmd_migrate(argparse.Namespace(layer=None, all_layers=False, dry_run=False)) == 2   # a layer is required
 
 
@@ -164,7 +164,7 @@ def test_promote_cli_status_and_errors(chain_env, capsys):
     out = capsys.readouterr().out
     assert "app.customer" in out and "SUCCESS" in out and "PENDING" in out
     assert sweep.cmd_promote(argparse.Namespace(**{**ns, "from_layer": None})) == 2                # --from / --to are required
-    assert sweep.cmd_promote(argparse.Namespace(**{**ns, "from_layer": "bronze", "to_layer": "gold"})) == 2
+    assert sweep.cmd_promote(argparse.Namespace(**{**ns, "from_layer": "bronze", "to_layer": "app"})) == 2
 
 
 def test_chain_stops_at_the_first_failure_and_until_stops_early(chain_env):
@@ -172,25 +172,25 @@ def test_chain_stops_at_the_first_failure_and_until_stops_early(chain_env):
     day1(env)
     env.bronze_load("id,name,qty\n2,b2,20\n")
     import engine.pipeline.sweep_promote as sp
-    assert sp.run_chain(until="gold_backup", transport="program") == 0
-    assert rows(env, "gold_backup") == "1:a:10,2:b2:20,3:c:30" and rows(env, "gold") == "1:a:10,2:b:20,3:c:30"     # reviewed at gold_backup
-    psql(env.dbs["gold"], "ALTER TABLE app.customer DROP COLUMN qty")
-    assert sp.run_chain(transport="program") == 1                                                    # gold drift: the chain reports the failure
+    assert sp.run_chain(until="gold", transport="program") == 0
+    assert rows(env, "gold") == "1:a:10,2:b2:20,3:c:30" and rows(env, "app") == "1:a:10,2:b:20,3:c:30"     # reviewed at gold
+    psql(env.dbs["app"], "ALTER TABLE app.customer DROP COLUMN qty")
+    assert sp.run_chain(transport="program") == 1                                                    # app drift: the chain reports the failure
     with pytest.raises(sl.LayerError, match="unknown --until"):
         sp.run_chain(until="platinum")
 
 
-def test_gold_refuses_ddl_steps_without_allow_ddl_and_stays_inside_its_manifest(chain_env, tmp_path):
+def test_app_refuses_ddl_steps_without_allow_ddl_and_stays_inside_its_manifest(chain_env, tmp_path):
     env = chain_env
     day1(env)
     import os
-    envvars = {**os.environ, "SWEEP_LAYERS_FILE": str(sl.LAYERS_FILE), "PGDATABASE": env.dbs["gold"]}
+    envvars = {**os.environ, "SWEEP_LAYERS_FILE": str(sl.LAYERS_FILE), "PGDATABASE": env.dbs["app"]}
     for module, extra in (("track_oracle.oracle_05_apply_ddl", []), ("track_oracle.oracle_07_load_objects", []), ("track_vsam.vsam_05_apply_ddl", [])):
-        r = subprocess.run([sys.executable, "-m", module, "--layer", "gold", *extra], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, "-m", module, "--layer", "app", *extra], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
         assert r.returncode == 2 and "allow_ddl=false" in (r.stdout + r.stderr), (module, r.stdout[-300:], r.stderr[-300:])
-    r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_06_load_data", "--layer", "gold"], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
-    assert r.returncode == 2 and "promote --from gold_backup --to gold" in (r.stdout + r.stderr)    # S3 is read into bronze only
-    r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_08_validate", "--layer", "gold", "--dry-run"], cwd=c.BASE_DIR, env=envvars,
+    r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_06_load_data", "--layer", "app"], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
+    assert r.returncode == 2 and "promote --from gold --to app" in (r.stdout + r.stderr)    # S3 is read into bronze only
+    r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_08_validate", "--layer", "app", "--dry-run"], cwd=c.BASE_DIR, env=envvars,
                        capture_output=True, text=True)
     assert r.returncode != 3                                                                       # the guard accepts the right database
     r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_08_validate", "--dry-run"], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
@@ -215,7 +215,7 @@ def test_validate_gives_one_report_and_a_verdict_per_layer_with_fe_differences_e
     wb = openpyxl.load_workbook(reports[-1])
     assert {"Summary", "Reconcile", "Schema", "Ledger", "FE_Changes"} <= set(wb.sheetnames)
     assert any("FE7_qty.sql" in [c.value for c in r] for r in wb["FE_Changes"].iter_rows())
-    assert rc.validate_layer_cmd("gold") == 0                                      # superset check for gold
+    assert rc.validate_layer_cmd("app") == 0                                      # superset check for app
 
 
 def test_monitor_header_has_the_layer_database_last_promote_and_pending_fe_files(chain_env):
@@ -367,10 +367,10 @@ def test_a_report_only_layer_creates_nothing_and_lists_missing_and_extra_objects
     _objects_env(env, "CREATE VIEW app.app_made AS SELECT 1 AS x;")
     rows = [_obj("wanted", ["app.t"])]
     _ddl(rows[0], "CREATE OR REPLACE VIEW app.wanted AS SELECT id FROM app.t")
-    sl.write_objects("gold", rows)
-    res = _run_objects("gold")
+    sl.write_objects("app", rows)
+    res = _run_objects("app")
     assert res["app.wanted"]["status"] == "MISSING" and res["app.app_made"]["status"] == "EXTRA"
-    assert psql(env.dbs["gold"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app' AND viewname = 'wanted'") == "0"      # no DDL ran in gold
+    assert psql(env.dbs["app"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app' AND viewname = 'wanted'") == "0"      # no DDL ran in app
 
 
 def test_sync_manifests_writes_additions_files_and_never_edits_a_manifest(chain_env):
@@ -506,11 +506,11 @@ def test_reconcile_report_has_a_partitions_sheet_totals_and_a_partition_failure_
     assert "INDEX_MISMATCH" in capsys.readouterr().out
 
 
-def test_a_partition_gap_is_informational_for_vsam_in_gold_backup_and_for_gold(chain_env, capsys):
+def test_a_partition_gap_is_informational_for_vsam_in_gold_and_for_app(chain_env, capsys):
     env = chain_env
     _part_env(env, track="vsam")
     psql(env.dbs["silver"], "CREATE INDEX ix_part1_v ON app.part1 (v)")                                                   # same rows, one index only upstream
-    assert rc.reconcile_cmd("silver", "gold_backup", exact=True) == 0                                                     # VSAM is informational outside silver
+    assert rc.reconcile_cmd("silver", "gold", exact=True) == 0                                                     # VSAM is informational outside silver
     assert "INDEX_MISMATCH (informational)" in capsys.readouterr().out
     psql(env.dbs["bronze"], "CREATE INDEX ix_part1_v ON app.part1 (v)")
     assert rc.reconcile_cmd("bronze", "silver", exact=True) == 0 and "INDEX_MISMATCH" not in capsys.readouterr().out      # now equal
@@ -519,10 +519,10 @@ def test_a_partition_gap_is_informational_for_vsam_in_gold_backup_and_for_gold(c
     capsys.readouterr()
     _part_env_oracle = [{"schema": "app", "table": "part", "kind": "partitioned"}] + \
                        [{"schema": "app", "table": ch, "kind": "partition", "parent": "app.part"} for ch in ("part1", "part2")]
-    for l in ("gold_backup", "gold"):
+    for l in ("gold", "app"):
         env.manifest(l, _part_env_oracle)
-    psql(env.dbs["gold_backup"], "CREATE INDEX ix_part2_v ON app.part2 (v)")
-    assert rc.reconcile_cmd("gold_backup", "gold", exact=True) == 0 and "(informational)" in capsys.readouterr().out    # gold: the application owns it
+    psql(env.dbs["gold"], "CREATE INDEX ix_part2_v ON app.part2 (v)")
+    assert rc.reconcile_cmd("gold", "app", exact=True) == 0 and "(informational)" in capsys.readouterr().out    # app: the application owns it
 
 
 def test_validate_has_a_partitions_component_and_the_objects_totals(chain_env, capsys, monkeypatch):
@@ -582,5 +582,5 @@ def test_objects_warnings_missing_not_in_manifest_and_created_although_a_depende
     out = capsys.readouterr().out
     assert "[WARN] objects:" in out and "eligible but missing: app.wanted (view)" in out and "not in the manifest: app.unlisted (view)" in out
     assert "created although a dependency is not in the manifest: app.undue (view)" in out
-    sl.write_objects("gold", rows[:1])                                                                                    # a report-only layer says so
-    assert rc.check_cmd("gold") == 0 and "layer objects=report: nothing is created here" in capsys.readouterr().out
+    sl.write_objects("app", rows[:1])                                                                                    # a report-only layer says so
+    assert rc.check_cmd("app") == 0 and "layer objects=report: nothing is created here" in capsys.readouterr().out

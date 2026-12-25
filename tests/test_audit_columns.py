@@ -279,7 +279,7 @@ def test_post_step_stops_on_a_createdby_longer_than_40_characters_naming_table_c
 def test_without_normalize_an_existing_audit_named_column_is_left_alone(pg_db):
     c.set_loader_tag("")
     c.run_psql("CREATE SCHEMA na; CREATE TABLE na.t (id int, createdby varchar(100))")
-    c.run_psql(au.ensure_for_query_sql("SELECT 'na' AS s, 't' AS t"))                                       # gold backup / gold: the old skip-existing behaviour
+    c.run_psql(au.ensure_for_query_sql("SELECT 'na' AS s, 't' AS t"))                                       # gold / app: the old skip-existing behaviour
     assert _q("SELECT character_maximum_length FROM information_schema.columns WHERE table_schema = 'na' AND table_name = 't' AND column_name = 'createdby'") == "100"
 
 

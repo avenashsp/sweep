@@ -480,7 +480,7 @@ BEGIN
 END
 $fn$;
 
--- DDL a data model ran in silver (captured by the event trigger below, replayed by promote into GB / gold)
+-- DDL a data model ran in silver (captured by the event trigger below, replayed by promote into gold / app)
 CREATE TABLE IF NOT EXISTS sweep_ctl.model_ddl_history (
     id            bigserial PRIMARY KEY,
     capture_tag   text NOT NULL,                 -- '<run_id>:<model>'
@@ -555,3 +555,12 @@ BEGIN
 END
 $m6$;
 
+-- -----------------------------------------------------------------------------
+-- 8.35: which layer this database is (migration 8); the row is written by `python3 sweep.py migrate --layer X`
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS sweep_ctl.layer_identity (
+    only_row    boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+    layer       text NOT NULL,
+    set_at      timestamp NOT NULL DEFAULT localtimestamp
+);

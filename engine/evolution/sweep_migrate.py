@@ -6,6 +6,7 @@ sweep_migrate.py - versioned, idempotent, transactional migrations of the sweep_
 does not list yet. Each migration runs in ONE transaction together with its schema_version row, so a failure leaves
 the database exactly as it was. Re-running is a no-op.
 
+Migration 8 (v8.35): sweep_ctl.layer_identity, the layer this database belongs to.
 Migration 7 (v8.12): the FE tables are renamed fwd_ddl_* -> fe_ddl_* (rows kept).
 Migration 2 (v6.0.0): sweep_ctl.fe_ddl_log / fe_ddl_changes / fe_ddl_rules (FE SQL), load_history, model_run_log.
 
@@ -240,7 +241,7 @@ CREATE INDEX IF NOT EXISTS idx_sweep_model_run_log_model ON sweep_ctl.model_run_
 # Migration 3 (v6.3.0): canonical audit trigger function, DDL capture of data models (model_ddl_history)
 from engine.core.sweep_audit import FUNCTION_SQL as _AUDIT_FUNCTION_SQL
 CTL_OBJECTS_V3_SQL = _AUDIT_FUNCTION_SQL + """
--- DDL a data model ran in silver (captured by the event trigger below, replayed by promote into GB / gold)
+-- DDL a data model ran in silver (captured by the event trigger below, replayed by promote into gold / app)
 CREATE TABLE IF NOT EXISTS sweep_ctl.model_ddl_history (
     id            bigserial PRIMARY KEY,
     capture_tag   text NOT NULL,                 -- '<run_id>:<model>'
@@ -457,6 +458,15 @@ END
 $mig$;
 """
 
+# Migration 8 (v8.35): which layer this database is. One row, written by `migrate` for the layer it was called with; the layer guard compares it.
+CTL_OBJECTS_V8_SQL = """
+CREATE TABLE IF NOT EXISTS sweep_ctl.layer_identity (
+    only_row    boolean PRIMARY KEY DEFAULT true CHECK (only_row),
+    layer       text NOT NULL,
+    set_at      timestamp NOT NULL DEFAULT localtimestamp
+);
+"""
+
 # (version, name, sql) - append new migrations here; never edit one that has been released.
 MIGRATIONS = [
     (1, "log_tables_delta_registry_promote_log", CTL_OBJECTS_SQL + LEGACY_COPY_SQL),
@@ -466,8 +476,9 @@ MIGRATIONS = [
     (5, "sweep_stage_schema", CTL_OBJECTS_V5_SQL),
     (6, "object_log_all_objects_timestamp", CTL_OBJECTS_V6_SQL),
     (7, "fe_ddl_tables_renamed", CTL_OBJECTS_V7_SQL),
+    (8, "layer_identity", CTL_OBJECTS_V8_SQL),
 ]
-CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL + CTL_OBJECTS_V7_SQL      # the state a fresh install (sweep_meta.sql) creates
+CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL + CTL_OBJECTS_V7_SQL + CTL_OBJECTS_V8_SQL      # the state a fresh install (sweep_meta.sql) creates
 LATEST_VERSION = MIGRATIONS[-1][0]
 
 _VERSION_TABLE_SQL = """
@@ -503,8 +514,15 @@ def apply_migration(version, name, sql):
         raise RuntimeError(f"migration {version} ({name}) failed and was rolled back: {(res.stderr or res.stdout).strip()}")
 
 
-def migrate_current_database(dry_run=False):
-    """Applies the pending migrations to the database the process is connected to. Returns the versions applied."""
+def migrate_current_database(dry_run=False, layer=None):
+    """Applies the pending migrations to the database the process is connected to and records which layer it is (once). Returns the versions applied."""
+    done = _apply_pending(dry_run)
+    if layer and not dry_run:
+        run_psql(f"INSERT INTO sweep_ctl.layer_identity (layer) VALUES ({lit(layer)}) ON CONFLICT DO NOTHING")
+    return done
+
+
+def _apply_pending(dry_run):
     if not dry_run:
         run_psql(_VERSION_TABLE_SQL)  # the version table exists before anything is recorded in it
     todo = pending_migrations()

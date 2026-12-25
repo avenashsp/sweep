@@ -28,7 +28,7 @@ SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v7.2.0)
 [+] PSQL CLI check -------------- SUCCESS (/usr/bin/psql)
 [+] Host & Port ----------------- SUCCESS (aurora-cluster.xyz.us-east-2.rds.amazonaws.com:8432)
 [+] Username -------------------- SUCCESS (qardsuser)
-[+] Target Database ------------- SUCCESS (SWEEPB) (SSL: prefer)
+[+] Target Database ------------- SUCCESS (demo_bronze) (SSL: prefer)
 [+] Connection ------------------ SUCCESS
 
 [+] Region ---------------------- us-east-2
@@ -53,7 +53,7 @@ SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v7.2.0)
 
 ```text
 [+] Connection ------------------ FAILED (psql execution failed (code 2): psql: error: connection to server at "10.0.0.5", port 5432 failed: Connection refused)
-[+] Connection ------------------ FAILED (no credentials: set PGPASSWORD in env/sweep.env, or use ~/.pgpass / PGSERVICE)
+[+] Connection ------------------ FAILED (no credentials: set PGPASSWORD in app/sweep_settings.env, or use ~/.pgpass / PGSERVICE)
 ```
 
 ---

@@ -1,4 +1,5 @@
 """Shared pytest fixtures. Integration tests need a reachable PostgreSQL (PG* env vars) and psql."""
+import os
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+os.environ["SWEEP_SETTINGS_FILE"] = str(ROOT / "app" / "absent_in_tests.env")      # before the first import: the tests never read the real settings file
+os.environ.setdefault("PGDATABASE", "postgres")
 import engine.core.sweep_common as sweep_common  # noqa: E402  (after sys.path setup)
 
 
@@ -22,7 +25,7 @@ def _pg_reachable():
     if not sweep_common.has_db_auth():
         return False
     try:
-        sweep_common.run_psql("SELECT 1", timeout=15)
+        sweep_common.run_psql("SELECT 1", timeout=15, dbname="postgres")
         return True
     except RuntimeError:
         return False
@@ -71,25 +74,47 @@ def gz_file(tmp_path):
 
 
 def write_layers_file(path, databases, **overrides):
-    """A sweep_layers.json for tests: {layer: database name}; per-layer overrides {layer: {key: value}}."""
+    """
+    A sweep_layers.json for tests and a settings file next to it: {layer: database name}; per-layer overrides {layer: {key: value}}.
+    SWEEP_SETTINGS_FILE points to it until the end of the test (fixture _settings_file).
+    """
     import json
-    names = ["bronze", "silver", "gold_backup", "gold"]
+    names = ["bronze", "silver", "gold", "app"]
     layers = []
     for i, n in enumerate(names):
-        entry = {"name": n, "database": databases.get(n, databases.get("bronze", "x")), "env_file": f"sweep.{n}.env.absent",
-                 "upstream": names[i - 1] if i else None, "manifest": str(Path(path).parent / "layers" / f"{n}_tables.csv"),
+        entry = {"name": n, "upstream": names[i - 1] if i else None, "manifest": str(Path(path).parent / "layers" / f"{n}_tables.csv"),
                  "allow_ddl": n in ("bronze", "silver"), "trigger_mode": "auto", "lock_timeout": "5s", "statement_timeout": "0",
                  "conflict_policy": "source_wins"}
         entry.update(overrides.get(n, {}))
         layers.append(entry)
     Path(path).write_text(json.dumps({"layers": layers}))
+    settings = Path(path).parent / "sweep_settings.env"
+    settings.write_text("".join(f"export PGDATABASE_{i}={databases.get(n, databases.get('bronze', 'x'))}\n" for i, n in enumerate(names, 1)))
+    os.environ["SWEEP_SETTINGS_FILE"] = str(settings)
     return Path(path)
 
 
 def layer_env(tmp_path, db_name, layer="bronze"):
     """Environment variables that make a step subprocess run on `layer` of a one-database test setup."""
-    f = write_layers_file(tmp_path / "sweep_layers.json", {"bronze": db_name, "silver": db_name, "gold_backup": db_name, "gold": db_name})
-    return {"SWEEP_LAYERS_FILE": str(f), "SWEEP_LAYER": layer}
+    f = write_layers_file(tmp_path / "sweep_layers.json", {"bronze": db_name, "silver": db_name, "gold": db_name, "app": db_name})
+    return {"SWEEP_LAYERS_FILE": str(f), "SWEEP_LAYER": layer, "SWEEP_SETTINGS_FILE": os.environ["SWEEP_SETTINGS_FILE"]}
+
+
+_DB_VARS = ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "PGSSLMODE", "LAYER")
+
+
+@pytest.fixture(autouse=True)
+def _settings_file():
+    """Undoes what a test changes in the connection settings (environment and module values), so that the next test on this worker starts clean."""
+    mine = ("PG", "SWEEP_SETTINGS", "SWEEP_ENV_")
+    before = {k: v for k, v in os.environ.items() if k.startswith(mine)}
+    values = {n: getattr(sweep_common, n) for n in _DB_VARS}
+    yield
+    for k in [k for k in os.environ if k.startswith(mine) and k not in before]:
+        del os.environ[k]
+    os.environ.update(before)
+    for n, v in values.items():
+        setattr(sweep_common, n, v)
 
 
 @pytest.fixture()

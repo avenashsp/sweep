@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-sweep_layers.py - the four medallion layers (bronze -> silver -> gold_backup -> gold), their databases and manifests.
+sweep_layers.py - the four medallion layers (bronze -> silver -> gold -> app), their databases and manifests.
 
-  * sweep_layers.json lists the layers in chain order (database, env file, upstream, manifest, allow_ddl, trigger_mode,
-    lock/statement timeouts, default conflict policy). No secrets: those live in the git-ignored sweep.<layer>.env files.
-  * `--layer` is REQUIRED on every step that touches a database. `ensure_layer` selects the layer, loads its environment
-    file and REFUSES to run when the connected database is not the one configured for the layer (so a bronze command can
-    never touch gold by accident).
+  * sweep_layers.json lists the layers in chain order with their rules (upstream, manifest, allow_ddl, trigger_mode, lock/statement timeouts,
+    default conflict policy). The database names, host, user and password are in ONE git-ignored file, app/sweep_settings.env (PGDATABASE_1 ... _4).
+  * `--layer` is REQUIRED on every step that touches a database. `ensure_layer` selects the layer and REFUSES to
+    run when the connected database is not the one configured for the layer or was set up as another layer (sweep_ctl.layer_identity; so a bronze command can
+    never touch app by accident).
   * layers/<layer>_tables.csv is the manifest of a layer: a layer only ever touches the tables listed in its own manifest
     (tables created by the application or the FE team are never touched).
 """
@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import engine.core.sweep_common as c
-from engine.core.sweep_common import BASE_DIR, get_logger, norm_col, parse_env_line
+from engine.core.sweep_common import BASE_DIR, get_logger, lit, norm_col
 from engine.core.sweep_merge import atomic_write_csv
 
 logger = get_logger("sweep_layers", to_file=False)
@@ -46,8 +46,7 @@ class LayerError(RuntimeError):
 @dataclass
 class Layer:
     name: str
-    database: str
-    env_file: str
+    database: str = ""                   # from the settings file, never from sweep_layers.json
     upstream: str = None
     manifest: str = ""
     allow_ddl: bool = True
@@ -70,18 +69,13 @@ class Layer:
         return p if p.is_absolute() else _root() / p
 
     @property
-    def env_path(self):
-        p = Path(self.env_file or f"sweep.{self.name}.env")
-        if p.is_absolute():
-            return p
-        if p.parent != Path("."):                        # an explicit sub-path (env/x.env) is kept as given
-            return _root() / p
-        from engine.core.sweep_common import resolve_env_file
-        return resolve_env_file(p.name, _root())         # 7.3.1: env/<file> first, then the root
+    def number(self):
+        """The <n> of PGDATABASE_<n>."""
+        return c.layer_numbers().get(self.name)
 
 
 def _root():
-    """Folder of sweep_layers.json (manifests and env files are resolved against it; the repository root by default)."""
+    """Folder of sweep_layers.json (manifests are resolved against it; the repository root by default)."""
     return LAYERS_FILE.parent
 
 
@@ -92,9 +86,10 @@ def load_layers(path=None):
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise LayerError(f"cannot read the layer profiles {path}: {e}")
-    layers = []
+    layers, values = [], c.read_settings()
     for raw in doc.get("layers", []):
-        known = {k: raw[k] for k in Layer.__dataclass_fields__ if k in raw}
+        known = {k: raw[k] for k in Layer.__dataclass_fields__ if k in raw and k not in ("database", "downstream")}
+        known["database"] = c.layer_database(raw.get("name"), values)
         try:
             layers.append(Layer(**known))
         except TypeError as e:
@@ -113,7 +108,7 @@ def load_layers(path=None):
         if l.objects and l.objects not in OBJECTS_MODES:
             raise LayerError(f"layer {l.name!r}: \"objects\" must be one of {', '.join(OBJECTS_MODES)} (got {l.objects!r})")
     for i, l in enumerate(layers):
-        if not l.objects:                # default: every layer applies its objects except the LAST one (gold = owned by the application): it only reports
+        if not l.objects:                # default: every layer applies its objects except the LAST one (app = owned by the application): it only reports
             l.objects = "report" if i == len(layers) - 1 else "apply"
     return layers
 
@@ -127,7 +122,8 @@ def get_layer(name):
     for l in load_layers():
         if l.name == name:
             return l
-    raise LayerError(f"unknown layer {name!r}: choose one of {', '.join(layer_names())}")
+    hint = " (gold_backup is called gold since 8.35, the former gold is app)" if name == "gold_backup" else ""
+    raise LayerError(f"unknown layer {name!r}: choose one of {', '.join(layer_names())}{hint}")
 
 
 def chain(from_layer=None, to_layer=None):
@@ -155,21 +151,20 @@ class LayerConn:
 
 def layer_conn(layer):
     """
-    Connection settings of a layer: host / port / user / password from its env file (when present) over the process
-    environment; the DATABASE is the layer's own (its env file may name it, the process-wide PGDATABASE never overrides it).
+    Connection of a layer: host / port / user / password / SSL mode are shared by all layers (settings file, else the environment), the database is
+    the layer's PGDATABASE_<n>. Read at every call, so a change made in the UI counts at once.
     """
     layer = layer if isinstance(layer, Layer) else get_layer(layer)
-    env = dict(os.environ)
-    file_env = {}
-    if layer.env_path.exists():
-        for raw in layer.env_path.read_text(encoding="utf-8").splitlines():
-            kv = parse_env_line(raw)
-            if kv:
-                file_env[kv[0]] = kv[1]
-        env.update(file_env)
-    return LayerConn(layer.name, env.get("PGHOST", "localhost"), env.get("PGPORT", "5432"), env.get("PGUSER", "postgres"),
-                     env.get("PGPASSWORD") or env.get("PG_PASSWORD") or env.get("DB_PASSWORD") or "",
-                     env.get("PGSSLMODE", "prefer"), file_env.get("PGDATABASE") or layer.database)
+    if not layer.database:
+        raise LayerError(no_database(layer))
+    values = c.read_settings()
+    get = lambda name, default="": values.get(name) or os.environ.get(name) or default      # noqa: E731
+    return LayerConn(layer.name, get("PGHOST", "localhost"), get("PGPORT", "5432"), get("PGUSER", "postgres"),
+                     get("PGPASSWORD") or get("PG_PASSWORD") or get("DB_PASSWORD"), get("PGSSLMODE", "prefer"), layer.database)
+
+
+def no_database(layer):
+    return f"no database name for layer {layer.name}: set PGDATABASE_{layer.number} in {c.settings_label()}"
 
 
 @contextmanager
@@ -183,7 +178,7 @@ def use_layer(layer):
     lay = layer if isinstance(layer, Layer) else get_layer(layer)
     opts = []
     if lay.lock_timeout and str(lay.lock_timeout) != "0":
-        opts.append(f"-c lock_timeout={lay.lock_timeout}")       # no statement of ours waits for a lock longer than this (gold: 5s)
+        opts.append(f"-c lock_timeout={lay.lock_timeout}")       # no statement of ours waits for a lock longer than this (app: 5s)
     if lay.statement_timeout and str(lay.statement_timeout) != "0":
         opts.append(f"-c statement_timeout={lay.statement_timeout}")
     c.EXTRA_PGOPTIONS = " ".join(opts)
@@ -215,10 +210,10 @@ def add_layer_arg(parser):
     """`--layer` (falls back to SWEEP_LAYER); steps that touch a database call ensure_layer after parsing."""
     if "--layer" not in {o for a in parser._actions for o in a.option_strings}:
         parser.add_argument("--layer", default=None,
-                            help="Medallion layer to work on: bronze, silver, gold_backup or gold (required for steps that touch a database)")
+                            help="Medallion layer to work on: bronze, silver, gold or app (required for steps that touch a database)")
     if "--allow-ddl" not in {o for a in parser._actions for o in a.option_strings}:
         parser.add_argument("--allow-ddl", action="store_true",
-                            help="Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold_backup, gold)")
+                            help="Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, app)")
 
 
 def _fail(message, code, log=None):
@@ -252,6 +247,9 @@ def ensure_layer(args, log=None, *, required=True, db=True, ddl_what=None):
               f"SWEEP_LAYER alone is not enough", EXIT_NO_LAYER, log)
     if c.LAYER and c.LAYER != layer.name:
         _fail(f"internal error: environment was loaded for layer {c.LAYER!r} but --layer is {layer.name!r}", EXIT_GUARD, log)
+    problem = c.settings_problem() or (no_database(layer) if db and not layer.database else None)
+    if problem:
+        _fail(problem, EXIT_GUARD, log)
     if ddl_what:
         require_ddl(layer, args, log, ddl_what)
     if db:
@@ -267,12 +265,36 @@ def verify_database(layer, log=None):
         _fail(f"cannot connect to the database of layer {layer.name} ({layer.database}): {e}", EXIT_GUARD, log)
     if actual.lower() != layer.database.lower():
         _fail(f"layer guard: connected to database {actual!r}, but layer {layer.name!r} is configured as {layer.database!r}. "
-              f"Check PGDATABASE / {layer.env_file}; nothing was changed.", EXIT_GUARD, log)
+              f"Check PGDATABASE_{layer.number} in {c.settings_label()}; nothing was changed.", EXIT_GUARD, log)
+    problem = identity_problem(layer)
+    if problem:
+        _fail(f"layer guard: {problem}. Nothing was changed.", EXIT_GUARD, log)
     (log or logger).info(f"Layer {layer.name}: database {actual} verified")
 
 
+def identity_problem(layer, dbname=None):
+    """
+    Text when the database was set up as ANOTHER layer (`migrate` records the layer in sweep_ctl.layer_identity), e.g. after two names were swapped in
+    the settings file, or when it was filled with the layer names of 8.34 and older; else None. dbname: default the connected database.
+    """
+    have = c.query_db_rows("SELECT (to_regclass('sweep_ctl.layer_identity') IS NOT NULL)::int || '|' || (to_regclass('sweep_ctl.promote_log') IS NOT NULL)::int", dbname=dbname)
+    ident, log = (have or ["0|0"])[0].strip().split("|")
+    where = f"database {layer.database!r}"
+    if ident == "1":
+        was = (c.query_db_rows("SELECT layer FROM sweep_ctl.layer_identity", dbname=dbname) or [""])[0].strip()
+        if was and was != layer.name:
+            return (f"{where} was set up as layer {was!r}, but {c.settings_label()} names it as PGDATABASE_{layer.number} ({layer.name}): "
+                    f"two database names are probably swapped")
+        if was:
+            return None
+    if log == "1" and c.query_db_rows(f"SELECT 1 FROM sweep_ctl.promote_log WHERE {lit('gold_backup')} IN (source_layer, target_layer) LIMIT 1", dbname=dbname):
+        return (f"{where} was filled by SWEEP 8.34 or older, where the layers had other names (gold_backup is now gold, gold is now app). "
+                f"Use new, empty databases with this version")
+    return None
+
+
 def require_ddl(layer, args, log=None, what="this step"):
-    """Steps that change the schema refuse to run on gold / gold_backup unless --allow-ddl is given explicitly."""
+    """Steps that change the schema refuse to run on app / gold unless --allow-ddl is given explicitly."""
     if layer is not None and not layer.allow_ddl and not getattr(args, "allow_ddl", False):
         _fail(f"{what} changes the schema, and layer {layer.name!r} has allow_ddl=false (schema changes there come only from "
               f"controlled migrations by the Database team). Pass --allow-ddl explicitly if this is such a change.",

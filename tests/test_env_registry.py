@@ -1,4 +1,4 @@
-"""8.01: the env file is the central control file - the registry and the code agree, the samples hold the offered variables; `check` lists every variable."""
+"""The settings file (one for all layers since 8.35): the registry and the code agree, the sample holds the offered variables; `check` lists every variable."""
 import ast
 import os
 import re
@@ -11,43 +11,31 @@ import engine.core.sweep_common as sc
 
 ROOT = Path(__file__).resolve().parent.parent
 PREFIXES = ("SWEEP_", "VSAM_", "ORACLE_")
-SAMPLE = ROOT / "env" / "sweep.env.sample"
+SAMPLE = ROOT / "app" / "sweep_settings.env.sample"
+OFFERED = [n for _, names in sc.ENV_SECTIONS for n in names]
 
 
-def test_the_samples_hold_exactly_the_offered_variables_in_order():
-    offered = [*sc.ENV_FILE_BASIC, *sc.ENV_FILE_ADVANCED]
-    assert len(offered) == len(set(offered)) == 41 and list(sc.ENV_FILE_ADVANCED) == sorted(sc.ENV_FILE_ADVANCED)
+def test_the_sample_holds_exactly_the_offered_variables_in_order():
+    assert len(OFFERED) == len(set(OFFERED)) == 44 and list(sc.ENV_SECTIONS[-1][1]) == sorted(sc.ENV_SECTIONS[-1][1])
     reg = {r[1]: r[2] for r in sc.ENV_REGISTRY}
-    assert all(n in reg or n.startswith(("PG", "AWS_")) or n in sc.ENV_HIDDEN_NAMES for n in offered)
-    samples = sorted((ROOT / "env").glob("sweep*.env.sample"))
-    assert len(samples) == 5 and SAMPLE in samples
-    for s in samples:
-        text = s.read_text()
-        got = [sc.parse_env_line(ln) for ln in text.splitlines() if sc.parse_env_line(ln)]
-        assert [n for n, _ in got] == offered, s.name
-        assert not re.search(r"^\s*#\s*(export\s+)?[A-Z][A-Z0-9_]*=", text, re.M), s.name          # no commented-out variables
-        assert all(v == reg[n] for n, v in got if n in reg), s.name
+    assert all(n in reg or n.startswith(("PG", "AWS_")) or n in sc.ENV_HIDDEN_NAMES for n in OFFERED)
+    text = SAMPLE.read_text()
+    got = [sc.parse_env_line(ln) for ln in text.splitlines() if sc.parse_env_line(ln)]
+    assert [n for n, _ in got] == OFFERED
+    assert not re.search(r"^\s*#\s*(export\s+)?[A-Z][A-Z0-9_]*=", text, re.M)          # no commented-out variables
+    assert all(v == reg[n] for n, v in got if n in reg)
+    assert all(v == "" for n, v in got if n.startswith("PGDATABASE_"))                  # no database name is ever suggested
+    for title, _ in sc.ENV_SECTIONS:
+        assert "# " + title in text.splitlines()
+    assert not (ROOT / "env").exists() or not list((ROOT / "env").glob("*.sample"))
 
 
-def test_the_layer_file_wins_over_values_a_parent_read_from_the_general_file(tmp_path):
-    """The UI and chain start steps with their own environment: a sweep.env value in it must not beat the layer's env file; a shell value must."""
-    (tmp_path / "env").mkdir()
-    (tmp_path / "env" / "sweep.env").write_text("export SWEEP_FILE_RETRIES=2\nexport SWEEP_STALL_WARN_MIN=7\nexport PGPASSWORD=general\n")
-    (tmp_path / "env" / "sweep.silver.env").write_text("export SWEEP_FILE_RETRIES=9\nexport PGPASSWORD=layer\n")
-    child = "import json, os, sys; sys.path.insert(0, %r); import pathlib; import engine.core.sweep_common as c" % str(ROOT)
-    show = "; print(json.dumps([os.environ.get(n) for n in ('SWEEP_FILE_RETRIES', 'SWEEP_STALL_WARN_MIN', 'PGPASSWORD')]))"
-    # both processes read the env files of tmp_path instead of the repository
-    use = "; c.BASE_DIR = pathlib.Path(%r); [os.environ.pop(n, None) for n in %s]; c.load_env_file()"
-    names = "('SWEEP_FILE_RETRIES', 'SWEEP_STALL_WARN_MIN', 'PGPASSWORD')"
-    inner = child + "; c.BASE_DIR = pathlib.Path(%r); c.load_env_file()" % str(tmp_path) + show
-    outer = child + use % (str(tmp_path), names) + "; import subprocess; %s subprocess.run([sys.executable, '-c', " + repr(inner) + ", '--layer', 'silver'])"
-
-    def run(extra=""):
-        env = {k: v for k, v in os.environ.items() if k not in ("SWEEP_FILE_RETRIES", "SWEEP_STALL_WARN_MIN", "PGPASSWORD", "SWEEP_LAYER", sc.ENV_MARK)}
-        r = subprocess.run([sys.executable, "-c", outer.replace("%s", extra)], env=env, capture_output=True, text=True, timeout=60)
-        return __import__("json").loads(r.stdout.strip().splitlines()[-1])
-    assert run() == ["9", "7", "layer"]                                     # the layer file wins; what it does not set stays
-    assert run("os.environ['SWEEP_FILE_RETRIES'] = '5';") == ["5", "7", "layer"]        # set on purpose, not read from a file: it wins
+def test_no_database_name_is_built_in():
+    """The names change from one installation to the next: only the settings file has them."""
+    old = re.compile("SWEEP" + r"(B|S|GB|G)\b")
+    for f in [*ROOT.glob("*.py"), *ROOT.glob("*.json"), *ROOT.glob("*.sql"), *ROOT.glob("engine/**/*.py"), *ROOT.glob("track_*/*.py"), *ROOT.glob("docs/*.md"), ROOT / "README.md"]:
+        assert not old.search(f.read_text(encoding="utf-8")), f
+    assert "database" not in (ROOT / "sweep_layers.json").read_text().replace("database per layer", "").replace("database names", "")
 
 
 def test_every_setting_the_code_reads_is_registered():
@@ -107,7 +95,7 @@ def test_the_flag_beats_the_variable():
     assert "default 7" in out                                    # the help shows the value that a missing flag gets; a flag replaces it (argparse)
 
 
-def test_the_source_of_a_value_is_default_env_file_or_shell(tmp_path, monkeypatch):
+def test_the_source_of_a_value_is_default_settings_file_or_shell(tmp_path, monkeypatch):
     f = tmp_path / "sweep.env"
     f.write_text("export SWEEP_STALL_WARN_MIN=5\nexport SWEEP_FILE_RETRIES=7\nexport SWEEP_MODEL_PGPASSWORD=secret\n")
     for n in ("SWEEP_STALL_WARN_MIN", "SWEEP_FILE_RETRIES", "SWEEP_MODEL_PGPASSWORD", "SWEEP_PSQL_TIMEOUT"):
@@ -115,10 +103,10 @@ def test_the_source_of_a_value_is_default_env_file_or_shell(tmp_path, monkeypatc
     sc.load_env_file(f)                                          # the file fills the environment (shell values win over it)
     monkeypatch.setenv("SWEEP_FILE_RETRIES", "9")                # a shell value that differs from the file
     got = {n: (now, src) for _s, n, now, src, _d in sc.env_registry_values(f)}
-    assert got["SWEEP_STALL_WARN_MIN"] == ("5", "env file")
+    assert got["SWEEP_STALL_WARN_MIN"] == ("5", "settings file")
     assert got["SWEEP_FILE_RETRIES"] == ("9", "shell")
     assert got["SWEEP_PSQL_TIMEOUT"] == ("7200", "default")
-    assert got["SWEEP_MODEL_PGPASSWORD"] == ("****", "env file")  # a secret is never shown
+    assert got["SWEEP_MODEL_PGPASSWORD"] == ("****", "settings file")  # a secret is never shown
     assert len(got) == len(sc.ENV_REGISTRY)
     for n in ("SWEEP_STALL_WARN_MIN", "SWEEP_MODEL_PGPASSWORD"):
         monkeypatch.delenv(n, raising=False)
@@ -130,7 +118,7 @@ def test_check_lists_every_variable_in_the_format_of_its_other_lines():
         assert re.search(rf"^\[\+\] {name} -+ ", out, re.M), name
     assert re.search(r"^\[\+\] SWEEP_FILE_RETRIES -+ 9  \(shell\)", out, re.M)
     assert re.search(r"^\[\+\] SWEEP_PSQL_TIMEOUT -+ 7200  \(default\)", out, re.M)
-    assert not re.search(r"^\[\+\] (PG\w*|AWS_\w+|ORACLE_S3_BUCKET|VSAM_S3_BUCKET) -", out, re.M)
+    assert not re.search(r"^\[\+\] (PG(?!DATABASE_)\w*|AWS_\w+|ORACLE_S3_BUCKET|VSAM_S3_BUCKET) -", out, re.M)
 
 
 def test_find_oracle_dump_prefers_the_explicit_file_then_the_master_name_then_the_first_file(tmp_path, monkeypatch):
@@ -155,41 +143,81 @@ def test_the_oracle_steps_use_the_one_finder():
         assert "find_oracle_dump" in text and 'glob("*.ddl")' not in text, rel
 
 
-def _override_run(tmp_path, args=(), code="c.warn_shell_overrides(); c.warn_shell_overrides()", **shell):
-    (tmp_path / "env").mkdir(exist_ok=True)
-    (tmp_path / "env" / "sweep.env").write_text("export PGHOST=h1\nexport ORACLE_WORKERS=4\nexport PGPASSWORD=\n")
-    (tmp_path / "env" / "sweep.bronze.env").write_text("export PGHOST=h1\nexport ORACLE_WORKERS=9\nexport PGPASSWORD=topsecret\n")
-    prog = f"import sys, os, pathlib, subprocess; sys.path.insert(0, {str(ROOT)!r}); import engine.core.sweep_common as c; "
-    prog += "[os.environ.pop(k) for k in list(os.environ) if k.startswith(('PG', 'SWEEP_', 'ORACLE_'))]; "
-    prog += f"os.environ.update({shell!r}); c.BASE_DIR = pathlib.Path({str(tmp_path)!r}); c.load_env_file(); {code}"
-    r = subprocess.run([sys.executable, "-c", prog, *args], capture_output=True, text=True, timeout=60)
+SETTINGS = "export PGHOST=h1\nexport PGPASSWORD=\nexport PGDATABASE_1=db_b\nexport PGDATABASE_4=db_a\nexport ORACLE_WORKERS=9\n"
+
+
+def _settings_run(tmp_path, args=(), code="", text=SETTINGS, **shell):
+    f = tmp_path / "s.env"
+    f.write_text(text)
+    prog = f"import sys, os, subprocess; sys.path.insert(0, {str(ROOT)!r}); import engine.core.sweep_common as c; {code}"
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PG", "SWEEP_", "ORACLE_"))}
+    r = subprocess.run([sys.executable, "-c", prog, *args], env={**env, "SWEEP_SETTINGS_FILE": str(f), **shell}, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     return r
 
 
-def test_a_sourced_general_file_that_beats_the_layer_file_gives_one_warning_without_values(tmp_path):
-    r = _override_run(tmp_path, ("--layer", "bronze"), PGHOST="h1", ORACLE_WORKERS="4", PGPASSWORD="shellpw")
-    assert r.stderr.count("WARNING") == 1 and r.stdout == ""                       # the second call does not repeat it
-    assert "2 settings from your shell override env/sweep.bronze.env: ORACLE_WORKERS, PGPASSWORD" in r.stderr
-    assert "topsecret" not in r.stderr and "shellpw" not in r.stderr
+SHOW = "print(c.PGHOST, c.PGDATABASE or '-', c.PGPASSWORD or '-', os.environ.get('ORACLE_WORKERS'))"
 
 
-def test_no_override_warning_without_a_different_shell_value(tmp_path):
-    assert _override_run(tmp_path, ("--layer", "bronze")).stderr == ""              # nothing set in the shell
-    assert _override_run(tmp_path, ("--layer", "bronze"), ORACLE_WORKERS="9").stderr == ""
-    assert _override_run(tmp_path).stderr == ""                                     # sweep.env read by SWEEP itself is not a shell value
+def test_the_file_wins_for_the_connection_and_the_shell_for_everything_else(tmp_path):
+    shell = dict(PGHOST="other", PGDATABASE="other_db", PGPASSWORD="shellpw", ORACLE_WORKERS="4")
+    assert _settings_run(tmp_path, code=SHOW).stdout.split() == ["h1", "db_b", "-", "9"]                          # without a layer: bronze
+    assert _settings_run(tmp_path, code=SHOW, **shell).stdout.split() == ["h1", "db_b", "shellpw", "4"]           # an empty PGPASSWORD line is not a setting
+    assert _settings_run(tmp_path, ("--layer", "app"), SHOW, **shell).stdout.split() == ["h1", "db_a", "shellpw", "4"]
+    assert _settings_run(tmp_path, ("--layer", "gold"), SHOW, **shell).stdout.split() == ["h1", "-", "shellpw", "4"]        # no name: never the PGDATABASE of the shell
 
 
-def test_without_a_layer_every_layer_file_is_compared(tmp_path):
-    shell = dict(ORACLE_WORKERS="4", PGPASSWORD="x")
-    r = _override_run(tmp_path, **shell)                                           # an empty PGPASSWORD in sweep.env is not a setting
-    assert "override env/sweep.bronze.env: ORACLE_WORKERS, PGPASSWORD" in r.stderr and "env/sweep.env:" not in r.stderr
-    r = _override_run(tmp_path, code="c.warn_shell_overrides(connection=False)", **shell)      # promote connects with the layer's file
-    assert "1 setting from your shell overrides env/sweep.bronze.env: ORACLE_WORKERS\n" in r.stderr
+def test_a_missing_database_name_is_named(tmp_path):
+    code = "\ntry:\n    c.run_psql('SELECT 1')\nexcept RuntimeError as e:\n    print(e)"
+    out = _settings_run(tmp_path, ("--layer", "gold"), code, PGPASSWORD="x").stdout
+    assert "PGDATABASE_3 (gold)" in out and "s.env" in out
+
+
+def test_a_child_process_takes_the_values_of_its_own_layer_and_of_the_changed_file(tmp_path):
+    """The UI and chain start steps with their own environment: values that came from the file are read again, a shell value stays."""
+    inner = f"import sys, os; sys.path.insert(0, {str(ROOT)!r}); import engine.core.sweep_common as c; {SHOW}"
+    code = ("open(os.environ['SWEEP_SETTINGS_FILE'], 'a').close(); p = os.environ['SWEEP_SETTINGS_FILE']; s = open(p).read(); "
+            f"open(p, 'w').write(s.replace('WORKERS=9', 'WORKERS=7')); subprocess.run([sys.executable, '-c', {inner!r}, '--layer', 'app'])")
+    assert _settings_run(tmp_path, code=code).stdout.split() == ["h1", "db_a", "-", "7"]
+    assert _settings_run(tmp_path, code=code, ORACLE_WORKERS="5").stdout.split() == ["h1", "db_a", "-", "5"]
+
+
+def test_shell_values_that_beat_the_file_give_one_warning_without_values(tmp_path):
+    twice = "c.warn_shell_overrides(); c.warn_shell_overrides()"
+    r = _settings_run(tmp_path, code=twice, PGHOST="other", ORACLE_WORKERS="4", PGPASSWORD="shellpw")
+    assert r.stderr.count("WARNING") == 1 and r.stdout == ""
+    assert "1 setting from your shell overrides" in r.stderr and "ORACLE_WORKERS" in r.stderr and "PGHOST" not in r.stderr and "shellpw" not in r.stderr
+    assert _settings_run(tmp_path, code=twice).stderr == "" and _settings_run(tmp_path, code=twice, ORACLE_WORKERS="9").stderr == ""
+    inner = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import engine.core.sweep_common as c; c.warn_shell_overrides()"
+    child = f"{twice}; subprocess.run([sys.executable, '-c', {inner!r}])"
+    assert _settings_run(tmp_path, code=child, ORACLE_WORKERS="4").stderr.count("WARNING") == 1            # a process started from here does not repeat it
+
+
+def test_old_env_files_alone_stop_a_job(tmp_path, monkeypatch):
+    monkeypatch.setattr(sc, "BASE_DIR", tmp_path)
+    monkeypatch.delenv("SWEEP_SETTINGS_FILE")
+    assert sc.settings_problem() is None                                                                    # nothing at all: the shell may hold the settings
+    (tmp_path / "env").mkdir()
+    (tmp_path / "env" / "sweep.silver.env").write_text("export PGDATABASE=x\n")
+    text = sc.settings_problem()
+    assert "app/sweep_settings.env does not exist" in text and "env/sweep.silver.env" in text and "sweep_settings.env.sample" in text
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "sweep_settings.env").write_text("")
+    assert sc.settings_problem() is None
+
+
+def test_check_lists_the_database_of_every_layer(tmp_path):
+    f = tmp_path / "s.env"
+    f.write_text(SETTINGS)
+    out = _run(["sweep.py", "check"], SWEEP_SETTINGS_FILE=str(f)).stdout
+    assert re.search(r"^\[\+\] PGDATABASE_4 \(app\) -+ SUCCESS \(db_a\)", out, re.M)
+    assert re.search(r"^\[\+\] PGDATABASE_3 \(gold\) -+ NOT CONFIGURED", out, re.M)
 
 
 def test_the_ui_shows_the_override_line_of_check_as_a_warning():
     import sweep_ui
-    rep = sweep_ui.parse_check("[+] Environment file ------ /x/env/sweep.env\n[+] Shell overrides ------- WARNING (ORACLE_WORKERS: the shell value is used, not the different one in sweep.bronze.env)\n")
-    item = [i for g in rep["groups"] if g["title"] == "Environment" for i in g["items"] if i["label"] == "Shell overrides"][0]
-    assert item["state"] == "warn" and "ORACLE_WORKERS" in item["detail"] and rep["counts"]["warn"] == 1
+    rep = sweep_ui.parse_check("[+] Settings file --------- /x/app/sweep_settings.env\n[+] PGDATABASE_4 (app) ---- SUCCESS (db_a)\n"
+                               "[+] Shell overrides ------- WARNING (ORACLE_WORKERS: the shell value is used, not the different one in the settings file)\n")
+    items = {i["label"]: i for g in rep["groups"] if g["title"] == "Environment" for i in g["items"]}
+    assert items["Shell overrides"]["state"] == "warn" and "ORACLE_WORKERS" in items["Shell overrides"]["detail"] and rep["counts"]["warn"] == 1
+    assert items["PGDATABASE_4 (app)"]["state"] == "ok"

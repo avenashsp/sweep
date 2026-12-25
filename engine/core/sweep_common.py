@@ -22,7 +22,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.34"
+__version__ = "8.35"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -81,7 +81,7 @@ def _peek_layer():
     return (os.environ.get("SWEEP_LAYER") or "").strip().lower() or None
 
 
-LAYER = _peek_layer()          # bronze | silver | gold_backup | gold | None (not layer specific)
+LAYER = _peek_layer()          # bronze | silver | gold | app | None (not layer specific)
 
 
 def layer_dir(base):
@@ -159,21 +159,67 @@ EXCLUDED_SCHEMAS = ("pg_catalog", "information_schema", "pg_toast", "public", "s
 EXCLUDED_SCHEMAS_SQL = "(" + ", ".join(f"'{_s}'" for _s in EXCLUDED_SCHEMAS) + ")"      # for `... NOT IN <this>` in SQL text
 
 
-# Environment-file names probed (in order) under BASE_DIR. The first one found wins.
-ENV_FILE_NAMES = ("sweep.env", "sweep.env.txt", "sweep_env.sh", "qa.env", ".env")
-ENV_DIR_NAME = "env"          # 7.3.1: the env files live in <project>/env/; the project root is still searched afterwards (older set-ups keep working)
+# -----------------------------------------------------------------------------
+# The settings file: ONE file for all layers (8.35). app/ also holds the web UI's certificate, key, users and logs; nothing of it is in git
+# except its README and the sample.
+# -----------------------------------------------------------------------------
+SETTINGS_NAME = "sweep_settings.env"
+MAIN_LAYERS = ("bronze", "silver", "gold", "app")          # in chain order; the number of a layer (PGDATABASE_<n>) is its position
 
 
-def env_candidates(name, base=None):
-    """[<base>/env/<name>, <base>/<name>]: where an env file is looked for, in order (the first existing one wins)."""
-    base = Path(base) if base else BASE_DIR
-    return [base / ENV_DIR_NAME / name, base / name]
+def settings_file():
+    """Path of the settings file (it may not exist): SWEEP_SETTINGS_FILE, else app/sweep_settings.env in the repository."""
+    return Path(os.environ.get("SWEEP_SETTINGS_FILE") or BASE_DIR / "app" / SETTINGS_NAME)
 
 
-def resolve_env_file(name, base=None):
-    """The existing env file called `name` (env/ first, then the root); when none exists, the path in env/ (where it should be created)."""
-    cands = env_candidates(name, base)
-    return next((c for c in cands if c.exists()), cands[0])
+def settings_label():
+    """The path as shown in messages (relative to the repository)."""
+    p = settings_file()
+    return p.relative_to(BASE_DIR).as_posix() if BASE_DIR in p.parents else str(p)
+
+
+def read_settings(path=None):
+    """{name: value} of the settings file ({} when it does not exist); the FIRST line of a name counts."""
+    out = {}
+    try:
+        text = Path(path or settings_file()).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return out
+    for raw in text.splitlines():
+        kv = parse_env_line(raw)
+        if kv:
+            out.setdefault(*kv)
+    return out
+
+
+def layer_numbers(values=None):
+    """{layer name: number} in chain order: the number is the <n> of PGDATABASE_<n>."""
+    return {name: i for i, name in enumerate(MAIN_LAYERS, 1)}
+
+
+def layer_database(name, values=None):
+    """The database name of a layer from the settings file (or from the environment when there is no such line), '' when it is not set."""
+    values = read_settings() if values is None else values
+    n = layer_numbers(values).get(name)
+    return (values.get(f"PGDATABASE_{n}") or os.environ.get(f"PGDATABASE_{n}") or "").strip() if n else ""
+
+
+def old_env_files():
+    """The env files of 8.34 and older that still exist (they are not read any more)."""
+    names = ["sweep.env", "sweep.env.txt", "sweep_env.sh", "qa.env"] + [f"sweep.{n}.env" for n in ("bronze", "silver", "gold_backup", "gold")]
+    return [d / n for d in (BASE_DIR / "env", BASE_DIR) for n in names if (d / n).is_file()]
+
+
+def settings_problem():
+    """Text when only env files of an older version exist (a job must not start with half of its settings), else None."""
+    if os.environ.get("SWEEP_SETTINGS_FILE") or settings_file().exists():
+        return None
+    old = old_env_files()
+    if not old:
+        return None
+    return (f"{settings_label()} does not exist. Since 8.35 all settings are in this ONE file; the old files are not read any more: "
+            f"{', '.join(p.relative_to(BASE_DIR).as_posix() for p in old)}. Create it (cp app/{SETTINGS_NAME}.sample app/{SETTINGS_NAME} && chmod 600 app/{SETTINGS_NAME}), "
+            f"fill in the connection, the database names and the S3 locations, and start again")
 
 
 def parse_env_line(line):
@@ -212,10 +258,10 @@ def find_oracle_dump(explicit=None):
 
 
 # -----------------------------------------------------------------------------
-# The variables of the env file: ONE registry of every setting the code reads (the PostgreSQL / AWS / bucket ones are described in the env file
-# itself). `sweep.py check` lists every one of them with the value in force and where it comes from (default | env file | shell);
-# tests/test_env_registry.py keeps this list and the code in step. The env files hold ENV_FILE_BASIC + ENV_FILE_ADVANCED only (below).
-# (section, name, default shown, what it does). Precedence: command-line flag > shell > env file > this default.
+# The variables of the settings file: ONE registry of every setting the code reads (the PostgreSQL / AWS / bucket ones are described in the settings file
+# itself). `sweep.py check` lists every one of them with the value in force and where it comes from (default | settings file | shell);
+# tests/test_env_registry.py keeps this list and the code in step. The settings file holds the variables of ENV_SECTIONS only (below).
+# (section, name, default shown, what it does). Precedence: command-line flag > shell > settings file > this default.
 # -----------------------------------------------------------------------------
 ENV_REGISTRY = [
     ("Workers & tools", "ORACLE_WORKERS", "4", "Parallel workers of the Oracle track (also the default of --workers)"),
@@ -242,7 +288,7 @@ ENV_REGISTRY = [
     ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_BATCH_ROWS", "5000000", "Rows per committed batch of a big keyed file (0 = one transaction per file)"),
     ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_WORK_MEM", "1GB", "work_mem of the batch transactions"),
     ("Oracle Step 06 - staging & batches", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "100", "Cap in GB on temporary files while the alternate-key probes run (0 = no cap)"),
-    ("Layers, promote & models", "SWEEP_LAYER", "", "Layer the run works on (the --layer flag wins): bronze | silver | gold_backup | gold"),
+    ("Layers, promote & models", "SWEEP_LAYER", "", "Layer the run works on (the --layer flag wins): bronze | silver | gold | app"),
     ("Layers, promote & models", "SWEEP_LAYERS_FILE", "", "Path of the layer definitions (blank = sweep_layers.json in the repository folder)"),
     ("Layers, promote & models", "SWEEP_PROMOTE_TRANSPORT", "auto", "How promote copies rows between layers: auto | stream | program"),
     ("Layers, promote & models", "SWEEP_DELTA_RETENTION_DAYS", "14", "Days a captured delta is kept before `layers purge-deltas` may remove it"),
@@ -269,21 +315,25 @@ ENV_REGISTRY = [
     ("VSAM track", "VSAM_MASTER_OVERRIDES", "", "Path of vsam_master_overrides.xlsx (blank = track_vsam/inputs/vsam_master_overrides.xlsx)"),
     ("Security", "SWEEP_ALLOW_NO_PASSWORD", "0", "1 = allow trust / peer authentication without a password"),
 ]
-# The variables of an env file, in file order: the *.env.sample files, the UI's Environment tab and the files it saves hold exactly these.
+# The variables of the settings file, in file order: the sample, the UI's Environment tab and the file it saves hold exactly these.
 # The other registered settings still work when they are set, but are not offered.
-ENV_FILE_BASIC = ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "PGSSLMODE", "AWS_DEFAULT_REGION", "AWS_REGION", "ORACLE_S3_BUCKET",
-                  "VSAM_S3_BUCKET", "ORACLE_WORKERS", "VSAM_WORKERS", "VSAM_DELIM", "VSAM_QUOTE", "VSAM_ENCODING", "VSAM_COMMON_SCHEMA_CASE",
-                  "VSAM_TBL_COL", "VSAM_MAP_ACCEPT", "VSAM_MAP_MIN")
-ENV_FILE_ADVANCED = ("SWEEP_AGILE_MODE", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "SWEEP_CHUNK_MIN_MB", "SWEEP_CHUNK_ROWS", "SWEEP_CONNECT_RETRIES",
-                     "SWEEP_DELTA_BATCH_ROWS", "SWEEP_DELTA_RETENTION_DAYS", "SWEEP_DELTA_WORK_MEM", "SWEEP_FAST_BULK", "SWEEP_FILE_RETRIES",
-                     "SWEEP_FILE_RETRY_PAUSE", "SWEEP_LOAD_TIMEOUT", "SWEEP_MAX_REJECTS", "SWEEP_MERGE_LOCK_TIMEOUT", "SWEEP_MODEL_TIMEOUT",
-                     "SWEEP_PLAIN_INSERT", "SWEEP_PROMOTE_TRANSPORT", "SWEEP_PSQL_TIMEOUT", "SWEEP_STAGING", "SWEEP_STAGING_MIN_MB",
-                     "SWEEP_STALL_WARN_MIN", "SWEEP_TRIGGER_MODE")
-ENV_LAYER_NAMES = ("bronze", "silver", "gold_backup", "gold")
+ENV_SECTIONS = (
+    ("Database connection (all layers)", ("PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGSSLMODE")),
+    ("Database of each layer: 1 = bronze, 2 = silver, 3 = gold, 4 = app", tuple(f"PGDATABASE_{i}" for i in range(1, len(MAIN_LAYERS) + 1))),
+    ("AWS / S3 (used by bronze only)", ("AWS_DEFAULT_REGION", "AWS_REGION", "ORACLE_S3_BUCKET", "VSAM_S3_BUCKET")),
+    ("Global settings (all layers)", ("ORACLE_WORKERS", "VSAM_WORKERS", "VSAM_DELIM", "VSAM_QUOTE", "VSAM_ENCODING", "VSAM_COMMON_SCHEMA_CASE",
+                                      "VSAM_TBL_COL", "VSAM_MAP_ACCEPT", "VSAM_MAP_MIN")),
+    ("Advanced settings (all layers)", ("SWEEP_AGILE_MODE", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "SWEEP_CHUNK_MIN_MB", "SWEEP_CHUNK_ROWS", "SWEEP_CONNECT_RETRIES",
+                                        "SWEEP_DELTA_BATCH_ROWS", "SWEEP_DELTA_RETENTION_DAYS", "SWEEP_DELTA_WORK_MEM", "SWEEP_FAST_BULK", "SWEEP_FILE_RETRIES",
+                                        "SWEEP_FILE_RETRY_PAUSE", "SWEEP_LOAD_TIMEOUT", "SWEEP_MAX_REJECTS", "SWEEP_MERGE_LOCK_TIMEOUT", "SWEEP_MODEL_TIMEOUT",
+                                        "SWEEP_PLAIN_INSERT", "SWEEP_PROMOTE_TRANSPORT", "SWEEP_PSQL_TIMEOUT", "SWEEP_STAGING", "SWEEP_STAGING_MIN_MB",
+                                        "SWEEP_STALL_WARN_MIN", "SWEEP_TRIGGER_MODE")),
+)
 ENV_MARK = "SWEEP_ENV_FROM_FILE"      # names (and value fingerprints) that load_env_file put into the environment; child processes inherit it
+ENV_LAYER_VAR = re.compile(r"^(?:PGDATABASE|LAYER)_\d+$")
 ENV_WARNED = "SWEEP_ENV_WARNED"       # override warnings already shown by a parent process, so that the steps it starts do not repeat them
-# names in the code that are not settings of the env file (set by SWEEP itself, aliases, internal markers, removed settings, or the PG / AWS / bucket ones)
-ENV_INTERNAL = {ENV_MARK, ENV_WARNED, "SWEEP_DAEMON", "SWEEP_JOB_NAME", "SWEEP_LOG_FILE", "SWEEP_LOADER_TAG", "SWEEP_RUN_ID", "SWEEP_WORKERS", "SWEEP_S3_BUCKET",
+# names in the code that are not settings of the settings file (set by SWEEP itself, aliases, internal markers, removed settings, or the PG / AWS / bucket ones)
+ENV_INTERNAL = {ENV_MARK, ENV_WARNED, "SWEEP_SETTINGS_FILE", "SWEEP_DAEMON", "SWEEP_JOB_NAME", "SWEEP_LOG_FILE", "SWEEP_LOADER_TAG", "SWEEP_RUN_ID", "SWEEP_WORKERS", "SWEEP_S3_BUCKET",
                 "ORACLE_S3_BUCKET", "VSAM_S3_BUCKET", "VSAM_ANALYZE_MAX_ROWS", "SWEEP_TEST_ONLY_FILE", "SWEEP_TEST_VAR",
                 # set by SWEEP for the data model scripts it starts (see sweep_models.py) and names of other constants
                 "SWEEP_MODEL", "SWEEP_MODE", "SWEEP_MODEL_RESULT", "SWEEP_MODEL_WORKDIR", "SWEEP_MODEL_CONFIG", "SWEEP_INPUT_DELTAS", "SWEEP_",
@@ -334,20 +384,13 @@ def env_choice(name, choices, default):
 
 
 def env_registry_values(filepath=None):
-    """[(section, name, value in force, where it comes from: 'default' | 'env file' | 'shell', description)] for every ENV_REGISTRY variable."""
-    file_vals = {}
-    p = env_file_in_use(filepath)
-    if p is not None:
-        with open(p, "r", encoding="utf-8") as f:
-            for raw in f:
-                kv = parse_env_line(raw)
-                if kv:
-                    file_vals[kv[0]] = kv[1]
+    """[(section, name, value in force, where it comes from: 'default' | 'settings file' | 'shell', description)] for every ENV_REGISTRY variable."""
+    file_vals = read_settings(filepath)
     out = []
     for section, name, default, desc in ENV_REGISTRY:
         if name in os.environ:
             now = os.environ[name]
-            src = "env file" if file_vals.get(name) == now else "shell"
+            src = "settings file" if file_vals.get(name) == now else "shell"
         else:
             now, src = default, "default"
         if any(w in name.upper() for w in ENV_SECRET_WORDS) and now:
@@ -361,35 +404,23 @@ ENV_HIDDEN_NAMES = {"ORACLE_S3_BUCKET", "VSAM_S3_BUCKET", "S3_BUCKET"}
 ENV_SECRET_WORDS = ("PASSWORD", "SECRET", "TOKEN", "CREDENTIAL")
 
 
-def env_file_in_use(filepath=None):
-    """The env file load_env_file reads (the same order: the layer's sweep.<layer>.env first when a layer is selected), or None."""
-    layer_env = env_candidates(f"sweep.{LAYER}.env") if LAYER else []
-    for p in [filepath] + layer_env + [c for n in ENV_FILE_NAMES for c in env_candidates(n)]:
-        if p and Path(p).exists():
-            return Path(p)
-    return None
-
-
 def env_file_settings(filepath=None, skip_known=False):
     """
-    (env file in use or None, [(name, value in the file, value in force, '(shell)' when the shell overrides it)]) for every variable of that file
-    except the PostgreSQL (PG*) and AWS ones (AWS_*, the S3 buckets). A name that looks like a secret (PASSWORD / SECRET / TOKEN / CREDENTIAL) shows ****.
+    (settings file or None, [(name, value in the file, value in force, '(shell)' when the shell overrides it)]) for every variable of that file
+    except the PostgreSQL (PG*), layer and AWS ones (AWS_*, the S3 buckets). A name that looks like a secret (PASSWORD / SECRET / TOKEN / CREDENTIAL) shows ****.
     """
-    p = env_file_in_use(filepath)
-    if p is None:
+    p = Path(filepath or settings_file())
+    if not p.exists():
         return None, []
     known = {r[1] for r in ENV_REGISTRY} if skip_known else set()      # skip_known: the registered variables are listed on their own
     out = []
-    with open(p, "r", encoding="utf-8") as f:
-        for raw in f:
-            kv = parse_env_line(raw)
-            if not kv or kv[0].upper().startswith(ENV_HIDDEN_PREFIXES) or kv[0].upper() in ENV_HIDDEN_NAMES or kv[0] in known:
-                continue
-            name, val = kv
-            now = os.environ.get(name, val)
-            if any(w in name.upper() for w in ENV_SECRET_WORDS):
-                val, now = "****", "****"
-            out.append((name, val, now, "(shell)" if now != val else ""))
+    for name, val in read_settings(p).items():
+        if name.upper().startswith(ENV_HIDDEN_PREFIXES) or name.upper() in ENV_HIDDEN_NAMES or ENV_LAYER_VAR.match(name) or name in known:
+            continue
+        now = os.environ.get(name, val)
+        if any(w in name.upper() for w in ENV_SECRET_WORDS):
+            val, now = "****", "****"
+        out.append((name, val, now, "(shell)" if now != val else ""))
     return p, out
 
 
@@ -402,7 +433,7 @@ def _env_marks():
 
 
 def set_env_from_file(values):
-    """Puts values of an env file into os.environ and remembers that they come from a file, not from the shell (see load_env_file)."""
+    """Puts values of the settings file into os.environ and remembers that they come from a file, not from the shell (see load_env_file)."""
     marks = _env_marks()
     for name, value in values.items():
         os.environ[name] = value
@@ -412,73 +443,53 @@ def set_env_from_file(values):
 
 def load_env_file(filepath=None):
     """
-    Loads KEY=VALUE pairs from env/sweep.env (or sweep_env.sh, qa.env, .env; env/ first, then the project root) into os.environ.
-    Variables ALREADY present in the real process environment win over the file, so an operator
-    can always override a setting with `export VAR=...` or `VAR=... python3 sweep.py ...`.
-    One exception: a value that a parent SWEEP process (the UI, chain) read from ITS env file and passed on is not a shell setting,
-    so the env file of the selected layer wins over it.
+    Loads the settings file into os.environ.
+    PG* and LAYER_<n>: the FILE wins over the shell, so a forgotten `export PGHOST=...` cannot send a job to another server. A line without a value is
+    not a setting (PGPASSWORD may come from the shell or ~/.pgpass).
+    Everything else: a value from the shell wins, so `ORACLE_WORKERS=8 python3 sweep.py ...` works. A value that a parent SWEEP process (the UI,
+    chain) read from the file and passed on is not a shell setting: the file is read again and wins.
+    PGDATABASE is always the database of the selected layer; without a layer it is bronze.
     """
-    layer_env = env_candidates(f"sweep.{LAYER}.env") if LAYER else []   # sweep.<layer>.env wins when a layer is selected (env/ first, then the root)
-    paths_to_check = [filepath] + layer_env + [c for n in ENV_FILE_NAMES for c in env_candidates(n)]
-    for p in paths_to_check:
-        if p and Path(p).exists():
-            marks = _env_marks() if p in layer_env else {}
-            new = {}
-            with open(p, "r", encoding="utf-8") as f:
-                for raw in f:
-                    kv = parse_env_line(raw)
-                    if not kv or kv[0] in new:
-                        continue
-                    now = os.environ.get(kv[0])
-                    if now is None or (kv[0] in marks and marks[kv[0]] == _env_print(now)):
-                        new[kv[0]] = kv[1]
-            set_env_from_file(new)
-            break
+    values, marks = read_settings(filepath), _env_marks()
+    new = {}
+    for name, val in values.items():
+        now = os.environ.get(name)
+        if name.startswith("PG") or ENV_LAYER_VAR.match(name):
+            if val:
+                new[name] = val
+        elif now is None or marks.get(name) == _env_print(now):
+            new[name] = val
+    database = layer_database(LAYER or MAIN_LAYERS[0], values)
+    if database:
+        new["PGDATABASE"] = database
+    elif values:                                  # a settings file without this name: never fall back to a PGDATABASE of the shell
+        new.pop("PGDATABASE", None)
+        os.environ.pop("PGDATABASE", None)
+    if new:
+        set_env_from_file(new)
     refresh_db_settings()
 
 
-def env_shell_overrides(connection=True):
-    """
-    [(env file, [names])]: variables whose value from the shell beats a DIFFERENT value of the env file. With a layer selected: the env file in use;
-    without one: the general file and the env file of every layer. Names only, never values. An empty value in the file is not a setting.
-    connection=False leaves out PG* of the layer files (promote and models connect with the layer's file, the shell does not override it there).
-    """
-    general = env_file_in_use()
-    files = [general] if general else []
-    if not LAYER:
-        for name in ENV_LAYER_NAMES:
-            files += [p for p in env_candidates(f"sweep.{name}.env") if p.exists()][:1]
-    marks, out = _env_marks(), []
-    for p in files:
-        names, seen = [], set()
-        with open(p, "r", encoding="utf-8") as f:
-            for raw in f:
-                kv = parse_env_line(raw)
-                if not kv or kv[0] in seen:
-                    continue
-                seen.add(kv[0])
-                name, val = kv
-                now = os.environ.get(name)
-                if not val or now is None or now == val or marks.get(name) == _env_print(now):       # marked: read from an env file by SWEEP itself
-                    continue
-                if connection or p == general or not name.startswith("PG"):
-                    names.append(name)
-        if names:
-            out.append((p, sorted(names)))
-    return out
+def env_shell_overrides():
+    """Names of the settings whose value from the shell beats a DIFFERENT value of the settings file. Never the values. PG* are not among them: there the file wins."""
+    marks, names = _env_marks(), []
+    for name, val in read_settings().items():
+        now = os.environ.get(name)
+        if val and now not in (None, val) and marks.get(name) != _env_print(now) and not name.startswith("PG") and not ENV_LAYER_VAR.match(name):
+            names.append(name)
+    return sorted(names)
 
 
-def warn_shell_overrides(connection=True):
-    """Prints the overrides of env_shell_overrides() once to stderr; processes started from here do not repeat the same warning."""
-    found = env_shell_overrides(connection)
-    lines = [f"WARNING: {len(names)} setting{'s' if len(names) > 1 else ''} from your shell override{'' if len(names) > 1 else 's'} "
-             f"{p.relative_to(BASE_DIR).as_posix() if BASE_DIR in p.parents else p}: {', '.join(names)}" for p, names in found]
-    shown = set(filter(None, os.environ.get(ENV_WARNED, "").split("|")))
-    new = [ln for ln in lines if _env_print(ln) not in shown]
-    if new:
-        print("\n".join(new) + '\nIf you ran "source env/sweep.env", open a new terminal and start again. If you set them on purpose, ignore this.', file=sys.stderr, flush=True)
-        os.environ[ENV_WARNED] = "|".join(sorted(shown | {_env_print(ln) for ln in new}))
-    return new
+def warn_shell_overrides():
+    """Prints the names of env_shell_overrides() once to stderr; processes started from here do not repeat the same warning."""
+    names = env_shell_overrides()
+    if not names:
+        return None
+    line = f"WARNING: {len(names)} setting{'s' if len(names) > 1 else ''} from your shell override{'' if len(names) > 1 else 's'} {settings_label()}: {', '.join(names)}"
+    if os.environ.get(ENV_WARNED) != _env_print(line):
+        print(line + "\nIf you did not set them on purpose, open a new terminal and start again.", file=sys.stderr, flush=True)
+        os.environ[ENV_WARNED] = _env_print(line)
+    return line
 
 
 def refresh_db_settings():
@@ -486,7 +497,7 @@ def refresh_db_settings():
     global PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD, PGSSLMODE
     PGHOST = os.getenv("PGHOST", "localhost")
     PGPORT = os.getenv("PGPORT", "5432")
-    PGDATABASE = os.getenv("PGDATABASE", "sweep")
+    PGDATABASE = os.getenv("PGDATABASE") or ""
     PGUSER = os.getenv("PGUSER", "postgres")
     PGPASSWORD = os.getenv("PGPASSWORD") or os.getenv("PG_PASSWORD") or os.getenv("DB_PASSWORD") or ""
     PGSSLMODE = os.getenv("PGSSLMODE", "prefer")
@@ -500,7 +511,7 @@ load_env_file()
 
 
 def get_db_name():
-    """Returns the database name (lowercased) configured in env/sweep.env or environment."""
+    """Returns the database name (lowercased) of the selected layer (bronze without a layer); used in the names of logs and reports."""
     db = os.getenv("PGDATABASE") or PGDATABASE or "sweep"
     return db.strip().lower()
 
@@ -520,7 +531,7 @@ def has_db_auth():
 
 
 AUTH_HELP = (
-    "No database credentials found. Set PGPASSWORD in env/sweep.env (export PGPASSWORD=...), "
+    "No database credentials found. Set PGPASSWORD in app/sweep_settings.env (export PGPASSWORD=...), "
     "or provide ~/.pgpass / PGPASSFILE / PGSERVICE, or set SWEEP_ALLOW_NO_PASSWORD=1 for trust auth."
 )
 
@@ -858,6 +869,9 @@ def psql_env(extra_env=None, options=None):
 
 
 def psql_base_args(dbname=None):
+    if not (dbname or PGDATABASE):
+        n = layer_numbers().get(LAYER or MAIN_LAYERS[0], "?")
+        raise RuntimeError(f"no database name: set PGDATABASE_{n} ({LAYER or MAIN_LAYERS[0]}) in {settings_label()}")
     return [PSQL_BIN, "-X", "-w", "-h", PGHOST, "-p", str(PGPORT), "-U", PGUSER, "-d", dbname or PGDATABASE]
 
 

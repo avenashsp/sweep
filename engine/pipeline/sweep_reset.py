@@ -3,7 +3,7 @@
 sweep_reset.py - `sweep.py layers reset-table`: empties tables in the chosen layers and removes their entries from sweep_ctl, so that the next load
 starts from scratch (optionally right away: --reload).
 
-Per layer ONE transaction (the layers from gold back to bronze): TRUNCATE of all named tables together (never CASCADE: a table that another table
+Per layer ONE transaction (the layers from app back to bronze): TRUNCATE of all named tables together (never CASCADE: a table that another table
 references is refused unless that table is reset too), their delta tables, and their rows in oracle_load_log, vsam_load_log, load_rejects, load_history,
 delta_registry and promote_log. load_audit (per run) and the DDL history stay.
 
@@ -145,15 +145,15 @@ def reload_commands(kinds):
     return out
 
 
-def reset_table_cmd(tables_text, layers_text="bronze", reload=False, dry_run=False, allow_gold=False, confirm=None, ask=input, run=subprocess.run):
+def reset_table_cmd(tables_text, layers_text="bronze", reload=False, dry_run=False, allow_app=False, confirm=None, ask=input, run=subprocess.run):
     """CLI of `layers reset-table`. Exit code 0 / 1 (failed) ; LayerError = refused, nothing was changed."""
     tables = parse_tables(tables_text)
     chosen = {get_layer(x).name for x in split_list(layers_text or "bronze")}
-    layers = [l for l in reversed(chain()) if l.name in chosen]            # gold first: a failure half way leaves the layers it could be filled from
+    layers = [l for l in reversed(chain()) if l.name in chosen]            # app first: a failure half way leaves the layers it could be filled from
     if not layers:
         raise LayerError("--layers needs at least one layer")
-    if "gold" in chosen and not allow_gold:
-        raise LayerError("gold is the live database: changes made directly by the application would be lost. Add --allow-gold to reset it")
+    if "app" in chosen and not allow_app:
+        raise LayerError("app is the live database: changes made directly by the application would be lost. Add --allow-app to reset it")
     if reload and "bronze" not in chosen:
         raise LayerError("--reload loads the S3 files into bronze: bronze must be one of --layers (for another layer reset it and run promote)")
     kinds = tracks(tables, layers)

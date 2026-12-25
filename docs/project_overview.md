@@ -1,10 +1,10 @@
 # SWEEP Unified Data Migration Framework (v7.4.4)
 
-> **7.2.0 - the VSAM datatype standard, the `type_overrides` sheet and `--agile-mode cpy|infer`.** 7.1.0 - staging of big files and big promotes in UNLOGGED cluster-volume tables (`--staging`, `sweep_stage`, `layers cleanup-stage`). 7.0.0 - repository layout (engine/, track_oracle/, track_vsam/), partition and object manifests, validators that count them, plain-INSERT promote, FE file names and audit columns.** FE SQL files are named `FE<number>_<description>.sql`; every table carries the six canonical audit columns (`docs/audit_columns.md`); the real data models DM01-DM11 run in silver and their DDL is replayed to gold backup / gold (`docs/data_models.md`).
+> **7.2.0 - the VSAM datatype standard, the `type_overrides` sheet and `--agile-mode cpy|infer`.** 7.1.0 - staging of big files and big promotes in UNLOGGED cluster-volume tables (`--staging`, `sweep_stage`, `layers cleanup-stage`). 7.0.0 - repository layout (engine/, track_oracle/, track_vsam/), partition and object manifests, validators that count them, plain-INSERT promote, FE file names and audit columns.** FE SQL files are named `FE<number>_<description>.sql`; every table carries the six canonical audit columns (`docs/audit_columns.md`); the real data models DM01-DM11 run in silver and their DDL is replayed to gold / app (`docs/data_models.md`).
 >
-> **6.1.0 - FE SQL files, validation and data models.** `sweep.py fe-ddl` applies the forward-engineering SQL files of `fe_ddl/` in silver and moves them on to gold_backup and gold - never in bronze, the raw source mirror (immutable, one transaction per file, pragmas the loaders obey); every load attempt is a row of `sweep_ctl.load_history` and the ledger check compares each table with it; `sweep.py validate --layer L` gives one report and a verdict per layer; the data models are scripts of `data_models/` that `sweep.py models run` runs in silver (only silver credentials, delta mode, update in place) between the silver and gold_backup promotes. See `fe_ddl.md` and `data_models.md`.
+> **6.1.0 - FE SQL files, validation and data models.** `sweep.py fe-ddl` applies the forward-engineering SQL files of `fe_ddl/` in silver and moves them on to gold and app - never in bronze, the raw source mirror (immutable, one transaction per file, pragmas the loaders obey); every load attempt is a row of `sweep_ctl.load_history` and the ledger check compares each table with it; `sweep.py validate --layer L` gives one report and a verdict per layer; the data models are scripts of `data_models/` that `sweep.py models run` runs in silver (only silver credentials, delta mode, update in place) between the silver and gold promotes. See `fe_ddl.md` and `data_models.md`.
 
-> **6.0.0 - medallion layers.** The target is four databases in one Aurora cluster (bronze SWEEPB -> silver SWEEPS -> gold_backup SWEEPGB -> gold SWEEPG). S3 is read once, into bronze; `sweep.py promote` / `chain` move the applied deltas one hop at a time (strict sequence order, gated by gold_backup, never deleting rows, never touching gold's schema). Every step takes `--layer`, the uniform targeting flags and writes merge-safe outputs. See [layers_and_promote.md](layers_and_promote.md) and [targeting_and_outputs.md](targeting_and_outputs.md).
+> **6.0.0 - medallion layers.** The target is four databases in one Aurora cluster (bronze -> silver -> gold -> app). S3 is read once, into bronze; `sweep.py promote` / `chain` move the applied deltas one hop at a time (strict sequence order, gated by gold, never deleting rows, never touching app's schema). Every step takes `--layer`, the uniform targeting flags and writes merge-safe outputs. See [layers_and_promote.md](layers_and_promote.md) and [targeting_and_outputs.md](targeting_and_outputs.md).
 
 ## 1. Executive Summary
 
@@ -91,13 +91,13 @@ VSAM files always have a header row, but its names and column order differ from 
 - **Exit codes:** every step exits non-zero when it cannot do its job (missing inputs, failed loads, failed DDL, failed validation), so `run-all` and CI stop at the first failing step.
 - **No shell injection:** S3 keys and file names are never interpolated into shell command lines. Python callers use argument lists; the one `\copy ... FROM PROGRAM '...'` command string is built with `shlex.quote`. Keys containing spaces, quotes, `;` or `$()` load correctly.
 - **Stream errors are visible:** S3 / gzip failures surface as errors (not as "empty file"); header and sample peeks check the pipeline's exit status and stderr.
-- **Timeouts and retries:** every `psql` call has a timeout (`SWEEP_PSQL_TIMEOUT`, default 2 h); file loads have NO time limit by default (`SWEEP_LOAD_TIMEOUT=0`, 7.4.3; set seconds in `env/sweep.env` to bound one) and, when a limit is set, are killed together with their S3/gzip child processes. Connection-establishment failures (statement never ran) are retried with backoff (`SWEEP_CONNECT_RETRIES`, default 3).
-- **Credentials:** a password is no longer mandatory - `~/.pgpass`, `PGPASSFILE`, `PGSERVICE` or `SWEEP_ALLOW_NO_PASSWORD=1` (trust/peer auth) also work. Values exported in the real environment override `sweep.env`. `python3 sweep.py check` lists every registered setting with its value and source (default / env file / shell) - 8.01.
+- **Timeouts and retries:** every `psql` call has a timeout (`SWEEP_PSQL_TIMEOUT`, default 2 h); file loads have NO time limit by default (`SWEEP_LOAD_TIMEOUT=0`, 7.4.3; set seconds in `app/sweep_settings.env` to bound one) and, when a limit is set, are killed together with their S3/gzip child processes. Connection-establishment failures (statement never ran) are retried with backoff (`SWEEP_CONNECT_RETRIES`, default 3).
+- **Credentials:** a password is no longer mandatory - `~/.pgpass`, `PGPASSFILE`, `PGSERVICE` or `SWEEP_ALLOW_NO_PASSWORD=1` (trust/peer auth) also work. The connection comes from the settings file; other values exported in the shell override it. `python3 sweep.py check` lists every registered setting with its value and source (default / settings file / shell) - 8.01.
 - **Safe job control:** background jobs run in their own process group; `stop` verifies the PID still belongs to a SWEEP supervisor (no killing of re-used PIDs), terminates the whole group, and `--kill-db` only ends the database sessions of those jobs (each job has its own `application_name`, `sweep/<id>`); `--all-sessions` ends every SWEEP session after a typed confirmation. The job registry is updated under a file lock with atomic writes.
 - **Lookup failures never guess:** a failed "is the table empty?" or "does it have a PK?" query fails the file instead of falling back to a bulk append that could create duplicates.
 
 - **Audit trail on every row (6.3.0):** six canonical audit columns on every table of every layer (`createdby` / `modifiedby` = `SESSION_USER`, `createddate` / `modifieddate`, and the nullable `createdby_m` / `createddate_m` that tell tool-written rows - `dcc_migration` loaders, `fe_migration` models - from application rows). Updates change only `modifiedby` / `modifieddate`. See [audit_columns.md](audit_columns.md).
-- **Model DDL travels with the data (6.3.0):** DDL a data model runs in silver is captured and replayed by promote into gold backup and gold before the rows (`--allow-ddl` on the live layers).
+- **Model DDL travels with the data (6.3.0):** DDL a data model runs in silver is captured and replayed by promote into gold and app before the rows (`--allow-ddl` on the live layers).
 
 ### 8. Dual-Track Operational Monitoring
 - `python3 sweep.py monitor --layer L` adds the layer and database name, the last promote into the layer and the pending FE files to the header.
@@ -115,9 +115,8 @@ sweep/
 ├── sweep.py                     # Root unified CLI entrypoint (v7.2.0)
 ├── make_package.py              # builds the encoded docx package of the codebase (without tests/)
 ├── sweep_stream.sh              # Zero-disk S3-to-PostgreSQL streaming Unix pipe
-├── sweep_layers.json            # layer profiles (database names, guards)
-├── ui/                                 # web UI: certificate, key, users and logs (only the README is in git)
-├── env/                                # env/sweep.env.sample, env/sweep.<layer>.env.sample templates (the real env/*.env files are git-ignored)
+├── sweep_layers.json            # layer profiles (rules and guards; the database names are in the settings file)
+├── app/                                # sweep_settings.env (the one settings file) + certificate, key, users and logs of the web UI (only the README and the sample are in git)
 ├── .gitattributes               # LF line endings for every text file (a Windows copy must not add CR characters)
 ├── pyproject.toml               # Packaging (`pip install -e .`), pytest config
 ├── requirements.txt             # Runtime dependencies (requirements-dev.txt adds pytest, pyflakes)
@@ -213,7 +212,7 @@ sweep/
 │   ├── fe_ddl.md               # FE SQL files: fe-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.34.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v8.35.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`
@@ -252,8 +251,8 @@ sweep/
 | Stage | Command | What |
 | :--- | :--- | :--- |
 | Promote | `python3 sweep.py promote --from bronze --to silver` | the captured deltas; the FE rules of silver are applied here |
-| FE files | `python3 sweep.py fe-ddl apply --layer silver`, then `fe-ddl promote --from silver --to gold_backup` and `--from gold_backup --to gold` | structure, never in bronze |
+| FE files | `python3 sweep.py fe-ddl apply --layer silver`, then `fe-ddl promote --from silver --to gold` and `--from gold --to app` | structure, never in bronze |
 | Models | `python3 sweep.py models run` | the `data_models/` scripts in silver (only when an input changed) |
-| Promote | `promote --from silver --to gold_backup`, then `--to gold` | deltas and model outputs |
+| Promote | `promote --from silver --to gold`, then `--to app` | deltas and model outputs |
 | Validate | `python3 sweep.py validate --layer L` | one report and a verdict per layer |
 | All of it | `python3 sweep.py chain [--until ...]` | stops at the first failure |

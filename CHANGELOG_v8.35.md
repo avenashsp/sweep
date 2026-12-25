@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.35] - 2026-12-25
+
+### Changed - please read before you update
+- **New layer names: bronze -> silver -> gold -> app.** `gold_backup` is now `gold` and the former `gold` is now `app`, in every command, page, report and manifest. The protections moved with the role: `app` is the live database with the typed confirmation and no DDL by default. The flag `--allow-gold` is now `--allow-app`. FE files with `-- sweep:layers silver,gold_backup,gold` keep working: the old names are translated.
+- **One settings file: `app/sweep_settings.env`** replaces the five env files and the `env/` folder. Create it with `cp app/sweep_settings.env.sample app/sweep_settings.env`. Host, port, user, password and SSL mode are there once; AWS and S3 settings are used by bronze only; everything else is global.
+- **Database names are only in that file**, as `PGDATABASE_1` (bronze), `_2` (silver), `_3` (gold) and `_4` (app). They are no longer in `sweep_layers.json` or the code and have no default. A missing name stops the job and is named. Commands without `--layer` use bronze.
+- **For the connection and the database names the file wins over the shell**, so a forgotten `export PGHOST=...` cannot send a job to another server. An empty `PGPASSWORD` line still leaves the password to the shell or `~/.pgpass`. For every other setting the shell wins as before, with the warning of 8.34.
+- **The folder `ui/` is now `app/`.** The first start of the UI moves the certificate, key, users and logs. The script keeps its name.
+- **Settings > Environment** shows the one file, grouped by section, without a file picker. The layer profiles show the database name but no longer edit it.
+
+### Added
+- **Protection against swapped database names:** `migrate --layer X` records the layer in the database (migration 8, `sweep_ctl.layer_identity`). A job on a database that was set up as another layer stops before it changes anything.
+- `sweep.py check` lists the database of every layer.
+- `stop --kill-db` also ends the sessions of data models started by the stopped job; they had no job label.
+
+### Not converted
+- Env files of 8.34 and older are not read any more. If only those exist, jobs stop with a message that names them.
+- Databases filled by 8.34 or older hold the old layer names in their history and are refused. Use new, empty databases.
+
 ## [8.34] - 2026-12-25
 
 ### Fixed

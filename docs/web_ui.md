@@ -16,16 +16,16 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 Screens: Dashboard, Pipelines (Oracle / VSAM steps and a LAYERS tab: the command at the top, text boxes left, switches right, important options first, then the rest alphabetically; jobs and live logs underneath), Live Monitor, Promote & Chain (delta x layer matrix), Objects Explorer, Table Explorer, FE Files,
 Data Models (dependency graph), Validate & Reconcile, File Explorer, Settings. The user menu at the top right holds the role, dark mode (remembered), change password and log out.
 
-* **Reads:** the `sweep_ctl` tables of each layer database (read-only, credentials from `env/sweep.<layer>.env` like the CLI) and the job registry.
+* **Reads:** the `sweep_ctl` tables of each layer database (read-only, connection from `app/sweep_settings.env` like the CLI) and the job registry.
   A layer that cannot be read shows its error on the page; the rest keeps working.
   The queries of a page run at the same time, at most 8 for the whole UI.
 * **Files** are shown by name; click one to see and copy the full S3 path. Search, the File filter and CSV use the full path.
 * **Actions:** each button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job, so `sweep.py status` / `monitor` see it.
   Dry run is on by default in the forms.
 * **Login** with two roles, see *Login: Admin and Viewer* below. Keep the port restricted in the security group as well.
-  Also: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into gold (Promote `gold_backup -> gold`, Chain `--until gold`; never for a dry run); validated arguments (no shell,
+  Also: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into app (Promote `gold -> app`, Chain `--until app`; never for a dry run); validated arguments (no shell,
   no free text); a CSRF header; log / report paths confined to the logs / reports folders; an audit log of every action with the user and client IP in
-  `ui/logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
+  `app/logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
 
 The flags per step live in `FLAG_SPEC` inside `sweep_ui.py`; `tests/test_ui.py` checks every flag (and choice list) against the real `sweep.py` parsers, so a renamed flag fails the test.
 
@@ -48,22 +48,22 @@ Tests: `python3 -m pytest tests/test_ui.py`.
 
 - **The server decides**, not the menu: Viewers get the routes in `VIEWER_GET` (`sweep_ui.py`) and only the fields listed there. Every other request is answered with 403, so a new page stays closed for Viewers until it is added to that list. Error texts are replaced by *not available right now*.
 - **Why not all reports:** the type gate reports contain sample values of the data files and the load reports list rejected rows. Viewers do see schema, table, column (lineage) and model names; the VSAM validate report also lists file names.
-- **Passwords** are stored as salted PBKDF2 hashes in `ui/ui_users.json` (mode 600, ignored by git, not in the package). Back up `ui/` together with `env/`. At least 12 characters.
+- **Passwords** are stored as salted PBKDF2 hashes in `app/ui_users.json` (mode 600, ignored by git, not in the package). Back up `app/`. At least 12 characters.
 - **Lock:** 5 wrong passwords lock the account for 15 minutes (30 from one address lock that address). A new password (Settings → USERS or `--add-admin`) unlocks the account.
 - **Sessions** end after 30 minutes without mouse or keyboard activity (a page that refreshes itself does not count), after 12 hours, when the user is changed, and when the UI is restarted.
-- **https:** the UI needs `ui/sweep_certificate.pem` and `ui/sweep_key.pem` and does not start without them. Put the files of your IT team there under these names (no passphrase on the key), or create them yourself; a self-made certificate shows a browser warning. With `--http` the UI runs without https and passwords cross the network unencrypted.
+- **https:** the UI needs `app/sweep_certificate.pem` and `app/sweep_key.pem` and does not start without them. Put the files of your IT team there under these names (no passphrase on the key), or create them yourself; a self-made certificate shows a browser warning. With `--http` the UI runs without https and passwords cross the network unencrypted.
 
 ```bash
-mkdir -p ui && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:$(hostname -I | cut -d' ' -f1)" -keyout ui/sweep_key.pem -out ui/sweep_certificate.pem && chmod 600 ui/sweep_key.pem
+mkdir -p app && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=sweep" -addext "subjectAltName=IP:$(hostname -I | cut -d' ' -f1)" -keyout app/sweep_key.pem -out app/sweep_certificate.pem && chmod 600 app/sweep_key.pem
 python3 sweep_ui.py --bg
 ```
 
-- **Upgrade from 8.32 or older** (users and certificate were in `env/`, UI logs in `logs/`): stop the UI, get the new code, copy the certificate and key once, start. The start moves the users and the UI logs to `ui/`; the old users file is kept as `env/ui_users.json.old`. In a new folder, copy the old `env/` and `logs/` into it first.
+- **Upgrade from 8.34 or older:** stop the UI, get the new code, create the settings file, start. The first start moves the certificate, the users and the UI logs from `ui/` (8.33, 8.34) or `env/` and `logs/` (older) to `app/`; the old users file is kept as `ui_users.json.old`. From 8.32 or older copy your certificate and key to `app/sweep_certificate.pem` and `app/sweep_key.pem`. In a new folder, copy the old folders into it first. The old env files are not read any more: enter their values in the new file.
 
 ```bash
 python3 sweep_ui.py --stop
 git pull
-cp env/cert.pem ui/sweep_certificate.pem && cp env/key.pem ui/sweep_key.pem && chmod 600 ui/sweep_key.pem
+cp app/sweep_settings.env.sample app/sweep_settings.env && chmod 600 app/sweep_settings.env      # then fill it in (or in the UI: Settings > ENVIRONMENT)
 python3 sweep_ui.py --bg
 ```
 
@@ -83,7 +83,7 @@ python3 sweep_ui.py --bg
 | Runs | `load_audit` |
 | Rejects | rejected rows (reason, source row number, table; **never the row values**) and a summary by reason |
 
-**Data Overview** has two tabs. *Tables in all layers* lists every `schema.table` with estimated rows and size in bronze, silver, gold_backup and gold side by side, filter *missing in a layer*, and a click shows the columns/keys plus an **Exact count** button per layer (estimates come from PostgreSQL statistics and may be stale until ANALYZE). *Control tables* browses `promote_log`, `ddl_history`, `fe_ddl_log`, `model_run_log`, `object_log`, `schema_version` and the load tables. It is metadata only: there is no preview of table data.
+**Data Overview** has two tabs. *Tables in all layers* lists every `schema.table` with estimated rows and size in bronze, silver, gold and app side by side, filter *missing in a layer*, and a click shows the columns/keys plus an **Exact count** button per layer (estimates come from PostgreSQL statistics and may be stale until ANALYZE). *Control tables* browses `promote_log`, `ddl_history`, `fe_ddl_log`, `model_run_log`, `object_log`, `schema_version` and the load tables. It is metadata only: there is no preview of table data.
 
 Every table has search, dropdown filters, a date range, click-to-sort headers, a page-size selector and **CSV export** (up to 50,000 rows, the current filter). The Promote matrix, FE Files, Data Models and Jobs tables have a quick text filter. Timestamps are shown as stored (no time-zone conversion).
 
@@ -95,20 +95,20 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 
 Four tabs, for Admins only.
 
-**LAYER PROFILES** shows `sweep_layers.json`. **✎ Edit** unlocks database, DDL, lock timeout, statement timeout and objects (`apply` = `schema-obj` creates the views and other objects of the layer, `report` = it only reports them). Layer names, their order, the env file and the manifest are not editable here.
+**LAYER PROFILES** shows `sweep_layers.json`. **✎ Edit** unlocks DDL, lock timeout, statement timeout and objects (`apply` = `schema-obj` creates the views and other objects of the layer, `report` = it only reports them). Layer names, their order and the manifest are not editable here; the database name is shown, it is set in ENVIRONMENT.
 
 - A save validates the values and keeps a backup `sweep_layers.json.bak.<time>` (newest 30). A file changed since you opened it is refused (409).
-- Allowing DDL on gold or gold_backup asks once more.
-- The database must be the one in `PGDATABASE` of the layer's env file; SWEEP refuses to run the layer otherwise. The save warns when they differ.
+- Allowing DDL on app or gold asks once more.
 - The file is tracked in git: a `git pull` that also changes it stops with an error. Put your copy aside, pull, then enter your values again (or commit them).
 
-**ENVIRONMENT** edits `sweep.env` and the `sweep.<layer>.env` files. Pick the file first, then **✎ Edit**. Basic settings are on the left, Advanced settings on the right; the search covers both. *↺ default* puts the default back.
+**ENVIRONMENT** edits `app/sweep_settings.env`, the one settings file of all layers: database connection, database of each layer (`PGDATABASE_1` = bronze, `_2` = silver, `_3` = gold, `_4` = app), AWS / S3 (bronze only), global and advanced settings. **✎ Edit** unlocks it; the search covers all sections. *↺ default* puts the default back.
 
-- A save writes the 41 variables in a fixed order without commented-out ones. Missing variables are added with the value of `sweep.env`, else the default; the connection, region and buckets are never guessed. Other settings in the file stay at its end and are named on the page.
+- A save writes the variables in a fixed order without commented-out ones. Missing variables are added with their default; the connection, database names, region and buckets are never guessed. Other settings in the file stay at its end and are named on the page.
+- Two layers cannot have the same database.
 - Passwords are never sent to the browser; leave the field empty to keep the stored one.
 - Values are validated (numbers, choices, `s3://` buckets, port range); a value mixing quote characters is refused.
 - A backup `<file>.bak.<time>` is made before every save (newest 30). The file is replaced atomically and keeps its permissions (new files: 600). A file changed since you opened it is refused (409).
-- Steps that already run keep their old values. In a job for a layer, the layer's file wins over `sweep.env`; a variable exported in the shell that started the UI wins over both; the UI names such variables in a warning when it starts.
+- Steps that already run keep their old values; the pages use the new ones at once. For the connection and the database names the file wins over the shell; any other variable exported in the shell that started the UI wins over the file, and the UI names it in a warning when it starts.
 - The audit log records the file and the variable **names**, never the values.
 
 **USERS** manages the accounts and **SECURITY** shows the HTTPS certificate, see *Login: Admin and Viewer*.
@@ -119,8 +119,8 @@ Four tabs, for Admins only.
 
 - **☰** (top left) collapses the sidebar to icons and back; the choice is remembered. On a narrow window the menu slides in over the page.
 - **Pipelines** opens on step 1 of the chosen track. Run all steps / Run step are at the top right of the options card. Options are split in two columns: *Switches* and *Values*; the flag is printed under the topic. `--owners` is an alias of `--schemas` and is not shown.
-- **Promote & Chain**: the left panel holds the dry-run buttons, the right panel the buttons that write. Gold needs the typed confirmation as before.
-- **Data Models**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). The **Lineage** tab adds source, S3, bronze, silver, model output, gold backup and gold for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
+- **Promote & Chain**: the left panel holds the dry-run buttons, the right panel the buttons that write. App needs the typed confirmation as before.
+- **Data Models**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). The **Lineage** tab adds source, S3, bronze, silver, model output, gold and app for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
 
 ## Column lineage and name suggestions
 
@@ -131,7 +131,7 @@ Four tabs, for Admins only.
 ## Pipelines logs, manifests, Reports & DDL (8.08)
 
 - **Logs are on the Pipelines page** (the separate Logs & Jobs page is gone; `#logs` redirects). Below the options: the job list (stop button, filter) and the log of the selected job. Starting a step opens its log. The viewer has **no line limit**: it loads the last 1 MB, *Earlier* adds 1 MB at a time, *Whole file* loads everything, *follow the end* keeps it live, the search box shows only matching lines, *download* gets the file. The server hands out 1 MB chunks (8 MB at most per request), so a multi-GB log does not freeze the page.
-- **Manifests tab** on Pipelines: `layers init-manifests` (`--force`), `scan-models`, `accept-drafts` (`--layers`, `--dry-run`), `sync-manifests` (`--layer`, `--all-layers`). They only write `layers/*.csv`, so no typed gold confirmation.
+- **Manifests tab** on Pipelines: `layers init-manifests` (`--force`), `scan-models`, `accept-drafts` (`--layers`, `--dry-run`), `sync-manifests` (`--layer`, `--all-layers`). They only write `layers/*.csv`, so no typed app confirmation.
 - **Option order**: layer, object stage, schemas, tables, workers, exclude tables, S3 file, S3 file name first, then the rest alphabetically. Text / number / drop-down fields are on the left, switches on the right.
 - **Reports & DDL** page (read-only): reports (`reports/`, `track_oracle/reports`, `track_vsam/reports`; `.xlsx` shown as sheets, 500 rows per page), pre-load DDL (`track_oracle/outputs/pre_load/<layer>`, `track_vsam/outputs/gen_ddl/<layer>`), post-load DDL (`track_oracle/outputs/post_load/<layer>`) and forward DDL (`fe_ddl/`). Filter by type, track, layer and file name; open a file in the chunked viewer; download. Only files under those folders can be opened.
 
@@ -139,7 +139,7 @@ Four tabs, for Admins only.
 
 - **Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card, so nothing sticks out of the page (this fixes the Loads & Deltas load log).
 - **Pipelines**: the steps stay in a row at the top; the selected step has a thick green border, a running step is filled green and fades in and out. **JOBS & LOGS** is a tab of the page (with the number of running jobs). Jobs are shown 20 at a time (rows per page 10 / 20 / 50 / 100, Prev / Next, filter). Click a job to open its log in a pop-up with the search box, follow the end, Earlier, Whole file and a Download button at the bottom centre. After you start a step the page switches to this tab and highlights the new job.
-- **Edit the command**: *Edit* in the command box turns it into a text field; *Run step* then runs exactly that text. No shell is used: the text must start with `python3 sweep.py <track> <step>` of the selected step, every flag has to be a flag of that step and every value is validated like the form's values. Anything else is refused with a message. `--layer gold` still asks for the typed confirmation.
+- **Edit the command**: *Edit* in the command box turns it into a text field; *Run step* then runs exactly that text. No shell is used: the text must start with `python3 sweep.py <track> <step>` of the selected step, every flag has to be a flag of that step and every value is validated like the form's values. Anything else is refused with a message. `--layer app` still asks for the typed confirmation.
 
 ## Live Monitor, jobs tab layout, Reports & DDL pop-up (8.10)
 
@@ -160,7 +160,7 @@ The Pipelines tab formerly called MANIFESTS is now **LAYERS** and has six steps:
 
 ## Background run, step status and times (8.16)
 
-- `python3 sweep_ui.py --bg` starts the UI detached from the terminal (add `--port` / `--host` / `--demo` as usual); `--status` and `--stop` manage it. PID: `ui/logs/sweep_ui.pid`, output: `ui/logs/sweep_ui.out`. Stopping the UI does not stop jobs.
+- `python3 sweep_ui.py --bg` starts the UI detached from the terminal (add `--port` / `--host` / `--demo` as usual); `--status` and `--stop` manage it. PID: `app/logs/sweep_ui.pid`, output: `app/logs/sweep_ui.out`. Stopping the UI does not stop jobs.
 - The ORACLE and VSAM step cards show **running / completed / failed** for the layer chosen in "status for layer". The source is the job registry (jobs started from the UI or with `--bg`); commands run in a terminal without `--bg` are not shown. Steps without a `--layer` flag (extract, inventory, gate) count for every layer. A dry run never marks a step completed.
 - **×N on a step** is how many times it ran, from the same job registry: completed, failed, stopped and running runs of the chosen layer (LAYERS tab: all layers together). Dry runs are listed in the tooltip but not counted; run-all adds one to each step it started. A red dot means that at least one run failed. Click it to see only those runs in JOBS & LOGS. A `--bg` run that reuses a job name replaces the earlier entry, and the count starts again when `.sweep_bg_jobs.json` is deleted or not copied to a new folder.
 - **Reset counters** (Admins, right end of the tab row) starts every ×N again, in all tabs and layers. Jobs, logs and step status are kept. Only runs started after the reset are counted. The reset time is in `.sweep_run_counters.json`; copy it together with `.sweep_bg_jobs.json` when you move to a new folder.
@@ -208,4 +208,4 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 ## Reload rejected rows and reset a table (8.21)
 
 * **Loads & Deltas > Rejects > Reload rejected rows.** Works with the filters of the page (track, schema, table, reason); the button is active for the bronze layer once a track and a table are chosen. The dialog shows the reasons, the exact command, and the buttons Dry run and Reload. It is not a step of the Pipelines page.
-* **Table Explorer > Reset table** and **Pipelines > LAYERS > `reset-table`.** One table at a time; bronze is preselected and Pipelines starts with the dry run on. A real run asks you to type the table name (the server checks it too). Gold can only be reset from the command line, and nothing is reset while a load or promote started from the UI is running.
+* **Table Explorer > Reset table** and **Pipelines > LAYERS > `reset-table`.** One table at a time; bronze is preselected and Pipelines starts with the dry run on. A real run asks you to type the table name (the server checks it too). App can only be reset from the command line, and nothing is reset while a load or promote started from the UI is running.

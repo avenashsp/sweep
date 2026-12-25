@@ -182,15 +182,15 @@ def test_data_statements_are_refused_unless_allow_data(fwd, capsys):
     assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM app.customer WHERE a = 1") == "3"
 
 
-def test_layer_pragma_scopes_a_file_and_gold_needs_allow_ddl(fwd, capsys):
+def test_layer_pragma_scopes_a_file_and_app_needs_allow_ddl(fwd, capsys):
     fwd.write("FE1_vsam_only.sql", "-- sweep:layers silver\nALTER TABLE app.customer ADD COLUMN a int;\n")
     assert fd.cmd_apply(fwd.args("silver")) == 0 and _cols(fwd.env, "silver").endswith("a")
-    assert fd.cmd_apply(fwd.args("gold_backup")) == 0 and _cols(fwd.env, "gold_backup") == "id,name,qty,modifieddate"      # not applicable there
+    assert fd.cmd_apply(fwd.args("gold")) == 0 and _cols(fwd.env, "gold") == "id,name,qty,modifieddate"      # not applicable there
     assert "NOT_APPLICABLE" in capsys.readouterr().out
-    assert psql(fwd.env.dbs["gold_backup"], "SELECT status || ':' || message FROM sweep_ctl.fe_ddl_log").startswith("APPLIED:not applicable")
+    assert psql(fwd.env.dbs["gold"], "SELECT status || ':' || message FROM sweep_ctl.fe_ddl_log").startswith("APPLIED:not applicable")
     assert fd.cmd_apply(fwd.args("silver")) == 0 and "no pending" in capsys.readouterr().out
     with pytest.raises(SystemExit) as e:
-        fd.cmd_apply(fwd.args("gold", allow_ddl=False))
+        fd.cmd_apply(fwd.args("app", allow_ddl=False))
     assert e.value.code == 2
 
 
@@ -243,18 +243,18 @@ def test_no_transaction_files_run_statement_by_statement(fwd, capsys):
     assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.fe_ddl_changes WHERE kind = 'index'") == "1"
 
 
-def test_fe_ddl_promote_goes_one_hop_in_order_and_gold_follows_gold_backup(fwd, capsys):
+def test_fe_ddl_promote_goes_one_hop_in_order_and_app_follows_gold(fwd, capsys):
     fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
     fwd.write("FE2_b.sql", "ALTER TABLE app.customer ADD COLUMN b int;\n")
     assert fd.cmd_apply(fwd.args("silver")) == 0
-    assert fd.cmd_promote(fwd.args("gold", from_layer="gold_backup", to_layer="gold")) == 0              # gold_backup applied nothing: nothing to take
-    assert "nothing to promote" in capsys.readouterr().out and _cols(fwd.env, "gold") == "id,name,qty,modifieddate"
-    assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold_backup")) == 0
-    assert _cols(fwd.env, "gold_backup").endswith("a,b") and _cols(fwd.env, "gold") == "id,name,qty,modifieddate"
-    assert fd.cmd_promote(fwd.args(from_layer="gold_backup", to_layer="gold")) == 0
-    assert _cols(fwd.env, "gold").endswith("a,b")
-    assert fd.cmd_promote(fwd.args(from_layer="gold_backup", to_layer="gold")) == 0 and "nothing to promote" in capsys.readouterr().out
-    assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold")) == 1 and "ONE hop" in capsys.readouterr().out
+    assert fd.cmd_promote(fwd.args("app", from_layer="gold", to_layer="app")) == 0              # gold applied nothing: nothing to take
+    assert "nothing to promote" in capsys.readouterr().out and _cols(fwd.env, "app") == "id,name,qty,modifieddate"
+    assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold")) == 0
+    assert _cols(fwd.env, "gold").endswith("a,b") and _cols(fwd.env, "app") == "id,name,qty,modifieddate"
+    assert fd.cmd_promote(fwd.args(from_layer="gold", to_layer="app")) == 0
+    assert _cols(fwd.env, "app").endswith("a,b")
+    assert fd.cmd_promote(fwd.args(from_layer="gold", to_layer="app")) == 0 and "nothing to promote" in capsys.readouterr().out
+    assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="app")) == 1 and "ONE hop" in capsys.readouterr().out
 
 
 def test_fe_files_never_run_in_bronze(fwd, capsys):
@@ -269,8 +269,8 @@ def test_fe_files_never_run_in_bronze(fwd, capsys):
     assert fd.cmd_status(argparse.Namespace(layer="bronze")) == 0 and "never applied in bronze" in capsys.readouterr().out
     assert fd.cmd_status(argparse.Namespace(layer=None)) == 0
     out = capsys.readouterr().out
-    assert "== bronze" not in out and "== silver" in out and "layers behind: silver, gold_backup, gold" in out
-    assert fd.FeIndex is not None and [l.name for l in fd.fe_layers()] == ["silver", "gold_backup", "gold"]
+    assert "== bronze" not in out and "== silver" in out and "layers behind: silver, gold, app" in out
+    assert fd.FeIndex is not None and [l.name for l in fd.fe_layers()] == ["silver", "gold", "app"]
 
 
 def test_status_without_layer_is_read_only_and_names_the_layers_that_are_behind(fwd, capsys):
@@ -279,12 +279,12 @@ def test_status_without_layer_is_read_only_and_names_the_layers_that_are_behind(
     capsys.readouterr()
     assert fd.cmd_status(argparse.Namespace(layer=None)) == 0
     out = capsys.readouterr().out
-    assert "== silver" in out and "applied 1, pending 0" in out and "== gold" in out and "layers behind: gold_backup, gold" in out
+    assert "== silver" in out and "applied 1, pending 0" in out and "== app" in out and "layers behind: gold, app" in out
     assert fd.cmd_check(argparse.Namespace(layer=None, allow_ddl=False, allow_data=False, tables=None, schemas=None, exclude_tables=None,
                                            file=None, filename=None, dry_run=False)) == 0
     out = capsys.readouterr().out
-    assert "== gold_backup: skipped (allow_ddl=false" in out and "== bronze" not in out
-    assert _cols(fwd.env, "gold_backup") == "id,name,qty,modifieddate"                                    # check wrote nothing
+    assert "== gold: skipped (allow_ddl=false" in out and "== bronze" not in out
+    assert _cols(fwd.env, "gold") == "id,name,qty,modifieddate"                                    # check wrote nothing
 
 
 def test_several_pending_files_are_rehearsed_in_one_transaction_in_order(fwd, capsys):
@@ -302,12 +302,12 @@ def test_data_promote_between_fe_layers_refuses_a_hop_while_the_target_has_pendi
     fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
     assert fd.cmd_apply(fwd.args("silver")) == 0
     assert sp.promote("bronze", "silver", transport="program")[1] == 0                                    # bronze has no FE files: no gate there
-    with pytest.raises(sl.LayerError, match="pending FE file.*FE1_a.sql.*fe-ddl promote --from silver --to gold_backup"):
-        sp.promote("silver", "gold_backup", transport="program")
-    assert psql(fwd.env.dbs["gold_backup"], "SELECT name FROM app.customer WHERE id = 2") == "b"          # nothing applied
-    assert sp.promote("silver", "gold_backup", transport="program", ignore_pending_fe=True)[1] == 0       # explicit override
-    assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold_backup")) == 0
-    assert sp.promote("silver", "gold_backup", transport="program")[1] == 0                               # gate open now
+    with pytest.raises(sl.LayerError, match="pending FE file.*FE1_a.sql.*fe-ddl promote --from silver --to gold"):
+        sp.promote("silver", "gold", transport="program")
+    assert psql(fwd.env.dbs["gold"], "SELECT name FROM app.customer WHERE id = 2") == "b"          # nothing applied
+    assert sp.promote("silver", "gold", transport="program", ignore_pending_fe=True)[1] == 0       # explicit override
+    assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold")) == 0
+    assert sp.promote("silver", "gold", transport="program")[1] == 0                               # gate open now
 
 
 def test_promote_applies_the_fe_rules_of_silver_to_the_bronze_delta(fwd):
@@ -323,10 +323,10 @@ def test_promote_applies_the_fe_rules_of_silver_to_the_bronze_delta(fwd):
     results, code = sp.promote("bronze", "silver", transport="program")
     assert code == 0 and results[0]["status"] == "SUCCESS", results
     assert psql(fwd.env.dbs["silver"], "SELECT string_agg(id || ':' || full_name || ':' || must, ',' ORDER BY id) FROM app.customer") == "1:a:old,2:b2:old,3:c:old,4:d:dflt"
-    assert sp.promote("silver", "gold_backup", transport="program", ignore_pending_fe=True)[1] == 1       # gold_backup lacks the FE files: drift is reported
-    assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold_backup")) == 0
-    assert sp.promote("silver", "gold_backup", transport="program")[1] == 0
-    assert psql(fwd.env.dbs["gold_backup"], "SELECT string_agg(id || ':' || full_name || ':' || must, ',' ORDER BY id) FROM app.customer") == "1:a:x,2:b2:old,3:c:x,4:d:dflt"
+    assert sp.promote("silver", "gold", transport="program", ignore_pending_fe=True)[1] == 1       # gold lacks the FE files: drift is reported
+    assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold")) == 0
+    assert sp.promote("silver", "gold", transport="program")[1] == 0
+    assert psql(fwd.env.dbs["gold"], "SELECT string_agg(id || ':' || full_name || ':' || must, ',' ORDER BY id) FROM app.customer") == "1:a:x,2:b2:old,3:c:x,4:d:dflt"
 
 
 def test_a_source_column_without_a_rule_is_still_schema_drift_and_skip_table_skips(fwd):
@@ -350,12 +350,12 @@ def test_chain_loads_bronze_raw_promotes_to_silver_then_applies_fe_and_stops_at_
     assert _cols(fwd.env, "bronze") == "id,name,qty,modifieddate"                                           # bronze never gets FE files
     assert _cols(fwd.env, "silver").endswith("a")
     assert psql(fwd.env.dbs["silver"], "SELECT name FROM app.customer WHERE id = 2") == "b2"
-    assert _cols(fwd.env, "gold_backup") == "id,name,qty,modifieddate"                                      # stopped at silver
-    # gold_backup needs --allow-ddl for the pending FE file; without it the chain stops and says so
+    assert _cols(fwd.env, "gold") == "id,name,qty,modifieddate"                                      # stopped at silver
+    # gold needs --allow-ddl for the pending FE file; without it the chain stops and says so
     assert sp.run_chain(skip_models=True, transport="program") == 1
-    assert _cols(fwd.env, "gold_backup") == "id,name,qty,modifieddate"
+    assert _cols(fwd.env, "gold") == "id,name,qty,modifieddate"
     assert sp.run_chain(skip_models=True, transport="program", allow_ddl=True) == 0
-    assert _cols(fwd.env, "gold").endswith("a") and psql(fwd.env.dbs["gold"], "SELECT name FROM app.customer WHERE id = 2") == "b2"
+    assert _cols(fwd.env, "app").endswith("a") and psql(fwd.env.dbs["app"], "SELECT name FROM app.customer WHERE id = 2") == "b2"
     with pytest.raises(sl.LayerError, match="unknown --until"):
         sp.run_chain(until="nowhere")
 
@@ -366,9 +366,9 @@ def test_chain_applies_new_fe_files_in_silver_after_the_data_promote(fwd):
     assert fd.cmd_apply(fwd.args("silver")) == 0
     fwd.write("FE2_b.sql", "ALTER TABLE app.customer ADD COLUMN b int;\n")                              # a new file
     fwd.env.bronze_load("id,name,qty\n2,b2,20\n")
-    assert sp.run_chain(until="gold_backup", skip_models=True, transport="program", allow_ddl=True) == 0
-    assert _cols(fwd.env, "silver").endswith("a,b") and _cols(fwd.env, "gold_backup").endswith("a,b")     # silver first, then gold_backup
-    assert _cols(fwd.env, "gold") == "id,name,qty,modifieddate" and _cols(fwd.env, "bronze") == "id,name,qty,modifieddate"
+    assert sp.run_chain(until="gold", skip_models=True, transport="program", allow_ddl=True) == 0
+    assert _cols(fwd.env, "silver").endswith("a,b") and _cols(fwd.env, "gold").endswith("a,b")     # silver first, then gold
+    assert _cols(fwd.env, "app") == "id,name,qty,modifieddate" and _cols(fwd.env, "bronze") == "id,name,qty,modifieddate"
 
 
 # ---------------------------------------------------------------- 6.3.0: audit post-step

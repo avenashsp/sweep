@@ -13,27 +13,27 @@ from conftest import write_layers_file
 
 @pytest.fixture()
 def layers_file(tmp_path, monkeypatch):
-    f = write_layers_file(tmp_path / "sweep_layers.json", {"bronze": "SWEEPB", "silver": "SWEEPS", "gold_backup": "SWEEPGB", "gold": "SWEEPG"})
+    f = write_layers_file(tmp_path / "sweep_layers.json", {"bronze": "db_bronze", "silver": "db_silver", "gold": "db_gold", "app": "db_app"})
     monkeypatch.setattr(sl, "LAYERS_FILE", f)
     return f
 
 
-def test_shipped_profile_lists_the_four_layers_in_chain_order():
+def test_shipped_profile_lists_the_four_layers_in_chain_order(layers_file):
     layers = sl.load_layers(sl.BASE_DIR / "sweep_layers.json")
-    assert [l.name for l in layers] == ["bronze", "silver", "gold_backup", "gold"]
-    assert [l.database for l in layers] == ["SWEEPB", "SWEEPS", "SWEEPGB", "SWEEPG"]
-    assert [l.upstream for l in layers] == [None, "bronze", "silver", "gold_backup"]
-    assert [l.downstream for l in layers] == ["silver", "gold_backup", "gold", None]
+    assert [l.name for l in layers] == ["bronze", "silver", "gold", "app"]
+    assert [l.database for l in layers] == ["db_bronze", "db_silver", "db_gold", "db_app"]
+    assert [l.upstream for l in layers] == [None, "bronze", "silver", "gold"]
+    assert [l.downstream for l in layers] == ["silver", "gold", "app", None]
     assert [l.allow_ddl for l in layers] == [True, True, False, False]
-    assert layers[3].lock_timeout == "5s" and layers[0].env_file == "sweep.bronze.env"
+    assert layers[3].lock_timeout == "5s" and [l.number for l in layers] == [1, 2, 3, 4]
     raw = json.loads((sl.BASE_DIR / "sweep_layers.json").read_text())
-    assert not any(k.lower() in ("password", "pgpassword", "secret", "user") for l in raw["layers"] for k in l)      # no secrets in the profile
+    assert not any(k.lower() in ("password", "pgpassword", "secret", "user", "database", "env_file") for l in raw["layers"] for k in l)      # no secrets and no database names in the profile
 
 
 def test_bad_profiles_are_rejected(tmp_path):
     f = tmp_path / "l.json"
-    f.write_text(json.dumps({"layers": [{"name": "a", "database": "A", "env_file": "a.env", "upstream": None},
-                                        {"name": "b", "database": "B", "env_file": "b.env", "upstream": "zzz"}]}))
+    f.write_text(json.dumps({"layers": [{"name": "a", "upstream": None},
+                                        {"name": "b", "upstream": "zzz"}]}))
     with pytest.raises(sl.LayerError, match="upstream must be 'a'"):
         sl.load_layers(f)
     f.write_text("{not json")
@@ -41,6 +41,8 @@ def test_bad_profiles_are_rejected(tmp_path):
         sl.load_layers(f)
     with pytest.raises(sl.LayerError, match="unknown layer 'platinum'"):
         sl.get_layer("platinum")
+    with pytest.raises(sl.LayerError, match="gold_backup is called gold since 8.35"):
+        sl.get_layer("gold_backup")
 
 
 def test_layer_is_required_and_unknown_layers_are_refused(layers_file, grab):
@@ -52,7 +54,7 @@ def test_layer_is_required_and_unknown_layers_are_refused(layers_file, grab):
         sl.ensure_layer(argparse.Namespace(layer="platinum"), db=False)
     assert e.value.code == sl.EXIT_NO_LAYER
     assert sl.ensure_layer(argparse.Namespace(layer=None), required=False, db=False) is None
-    assert sl.ensure_layer(argparse.Namespace(layer="GOLD"), db=False).name == "gold"
+    assert sl.ensure_layer(argparse.Namespace(layer="APP"), db=False).name == "app"
 
 
 @pytest.mark.integration
@@ -68,13 +70,49 @@ def test_wrong_database_is_refused_and_the_right_one_accepted(pg_db, tmp_path, m
     assert sl.ensure_layer(argparse.Namespace(layer="silver")).database == pg_db       # case-insensitive match of the right one
 
 
-def test_ddl_is_refused_on_gold_unless_allowed_and_s3_loading_only_on_bronze(layers_file, grab):
+@pytest.mark.integration
+def test_a_database_that_was_set_up_as_another_layer_is_refused(pg_db, tmp_path, monkeypatch, grab):
+    import engine.evolution.sweep_migrate as sm
     msgs = grab(sl.logger)
-    gold, silver, bronze = sl.get_layer("gold"), sl.get_layer("silver"), sl.get_layer("bronze")
+    monkeypatch.setattr(sl, "LAYERS_FILE", write_layers_file(tmp_path / "l.json", {"bronze": "other", "silver": "other2", "gold": pg_db, "app": pg_db}))
+    assert sl.ensure_layer(argparse.Namespace(layer="gold")).name == "gold"            # not recorded yet
+    assert sm.migrate_current_database(dry_run=True, layer="gold") == [] and c.run_psql("SELECT count(*) FROM sweep_ctl.layer_identity", tuples_only=True).strip() == "0"
+    sm.migrate_current_database(layer="gold")
+    sm.migrate_current_database(layer="app")                                           # the first name stays
+    assert sl.ensure_layer(argparse.Namespace(layer="gold")).name == "gold"
     with pytest.raises(SystemExit) as e:
-        sl.require_ddl(gold, argparse.Namespace(allow_ddl=False), what="Step 05")
+        sl.ensure_layer(argparse.Namespace(layer="app"))
+    assert e.value.code == sl.EXIT_GUARD and "was set up as layer 'gold'" in msgs[-1] and "PGDATABASE_4 (app)" in msgs[-1]
+
+
+@pytest.mark.integration
+def test_a_database_filled_with_the_old_layer_names_is_refused(pg_db, tmp_path, monkeypatch, grab):
+    msgs = grab(sl.logger)
+    monkeypatch.setattr(sl, "LAYERS_FILE", write_layers_file(tmp_path / "l.json", {"bronze": "other", "gold": pg_db}))
+    cols = c.query_db_rows("SELECT string_agg(quote_ident(column_name), ',') FROM information_schema.columns WHERE table_schema = 'sweep_ctl' AND table_name = 'promote_log' "
+                           "AND is_nullable = 'NO' AND column_default IS NULL AND is_identity = 'NO' AND column_name NOT IN ('source_layer', 'target_layer') AND data_type IN ('text')")[0].strip()
+    names = [x for x in cols.split(",") if x]
+    c.run_psql(f"INSERT INTO sweep_ctl.promote_log (source_layer, target_layer{''.join(', ' + n for n in names)}) VALUES ('silver', 'gold_backup'{', $$x$$' * len(names)})")
+    with pytest.raises(SystemExit):
+        sl.ensure_layer(argparse.Namespace(layer="gold"))
+    assert "Use new, empty databases" in msgs[-1]
+
+
+def test_a_layer_without_a_database_name_is_refused(tmp_path, monkeypatch, grab):
+    msgs = grab(sl.logger)
+    monkeypatch.setattr(sl, "LAYERS_FILE", write_layers_file(tmp_path / "l.json", {"bronze": "b", "app": ""}))
+    with pytest.raises(SystemExit) as e:
+        sl.ensure_layer(argparse.Namespace(layer="app"))
+    assert e.value.code == sl.EXIT_GUARD and "set PGDATABASE_4" in msgs[-1]
+
+
+def test_ddl_is_refused_on_app_unless_allowed_and_s3_loading_only_on_bronze(layers_file, grab):
+    msgs = grab(sl.logger)
+    app, silver, bronze = sl.get_layer("app"), sl.get_layer("silver"), sl.get_layer("bronze")
+    with pytest.raises(SystemExit) as e:
+        sl.require_ddl(app, argparse.Namespace(allow_ddl=False), what="Step 05")
     assert e.value.code == sl.EXIT_NO_LAYER and "allow_ddl=false" in msgs[-1]
-    sl.require_ddl(gold, argparse.Namespace(allow_ddl=True))
+    sl.require_ddl(app, argparse.Namespace(allow_ddl=True))
     sl.require_ddl(silver, argparse.Namespace(allow_ddl=False))
     sl.require_ddl(None, argparse.Namespace(allow_ddl=False))
     sl.require_bronze(bronze)
@@ -96,22 +134,22 @@ def test_manifest_roundtrip_validation_and_no_silent_overwrite(layers_file, tmp_
     assert path.with_name(path.name + ".bak").exists() and len(sl.read_manifest("silver", include_disabled=True)) == 1
     with pytest.raises(sl.LayerError, match="unknown promote_mode"):
         sl.validate_manifest_rows([{**rows[0], "promote_mode": "delete"}])
-    assert sl.read_manifest("gold") == []                                                  # no manifest file -> nothing is owned
+    assert sl.read_manifest("app") == []                                                  # no manifest file -> nothing is owned
 
 
-def test_restrict_to_manifest_keeps_only_listed_tables_and_gold_needs_a_manifest(layers_file):
-    sl.write_manifest("gold", [{"track": "oracle", "schema": "s1", "table": "a", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": True}])
-    kept = sl.restrict_to_manifest(sl.get_layer("gold"), [("s1", "a"), ("s1", "fe_created_table")])
+def test_restrict_to_manifest_keeps_only_listed_tables_and_app_needs_a_manifest(layers_file):
+    sl.write_manifest("app", [{"track": "oracle", "schema": "s1", "table": "a", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": True}])
+    kept = sl.restrict_to_manifest(sl.get_layer("app"), [("s1", "a"), ("s1", "fe_created_table")])
     assert kept == [("s1", "a")]
     with pytest.raises(SystemExit):
-        sl.restrict_to_manifest(sl.get_layer("gold_backup"), [("s1", "a")])                # allow_ddl=false and no manifest
+        sl.restrict_to_manifest(sl.get_layer("gold"), [("s1", "a")])                # allow_ddl=false and no manifest
     assert sl.restrict_to_manifest(sl.get_layer("silver"), [("s1", "a")]) == [("s1", "a")]  # no manifest, DDL allowed: warn only
 
 
 def test_use_layer_switches_the_psql_helpers_and_restores_them(layers_file):
     before = (c.PGDATABASE, c.PGHOST)
-    with sl.use_layer("gold") as conn:
-        assert c.PGDATABASE == "SWEEPG" == conn.dbname
+    with sl.use_layer("app") as conn:
+        assert c.PGDATABASE == "db_app" == conn.dbname
     assert (c.PGDATABASE, c.PGHOST) == before
 
 
@@ -140,12 +178,12 @@ def test_init_manifests_drafts_the_layer_layout(layers_file, tmp_path, monkeypat
     import track_vsam.common_mapping as cm
     monkeypatch.setattr(cm, "get_all_active_schemas", lambda: ["bss01104", "bss00098", "bcs"])     # the list Step 04 provisions
     drafts = lc.init_manifests()
-    assert set(drafts) == {"bronze", "silver", "gold_backup", "gold"}
+    assert set(drafts) == {"bronze", "silver", "gold", "app"}
     bronze = {(r["track"], r["schema"], r["table"]): r["promote_mode"] for r in sl.read_manifest("bronze")}
     assert bronze == {("oracle", "bss01001", "customer"): "upsert", ("oracle", "bss01001", "log"): "insert_only",
                       **{("vsam", sc, "stg_ach_v"): "upsert" for sc in ("bss01104", "bss00098", "bcs")},          # EVERY (active schema x table) pair
                       **{("vsam", sc, "stg_xref_v"): "replace" for sc in ("bss01104", "bss00098", "bcs")}}
-    for layer in ("silver", "gold_backup", "gold"):                                        # VSAM only in bronze until reviewed
+    for layer in ("silver", "gold", "app"):                                        # VSAM only in bronze until reviewed
         assert {r["track"] for r in sl.read_manifest(layer)} == {"oracle"}
     again = lc.init_manifests()                                                            # reviewed manifests are never overwritten
     assert all(path is None for path, _ in again.values())
@@ -216,13 +254,13 @@ def test_a_model_output_that_is_also_a_loaded_table_is_reported_by_the_scan(laye
     assert {(r["schema"], r["table"]) for r in out_rows} == {("models", "ok")}
 
 
-def test_gold_must_be_selected_explicitly_never_by_default(layers_file, monkeypatch, grab):
+def test_app_must_be_selected_explicitly_never_by_default(layers_file, monkeypatch, grab):
     msgs = grab(sl.logger)
-    monkeypatch.setenv("SWEEP_LAYER", "gold")
+    monkeypatch.setenv("SWEEP_LAYER", "app")
     with pytest.raises(SystemExit) as e:
-        sl.ensure_layer(argparse.Namespace(layer=None), db=False)             # SWEEP_LAYER alone does not select gold
-    assert e.value.code == sl.EXIT_NO_LAYER and "must be selected explicitly with --layer gold" in msgs[-1]
-    assert sl.ensure_layer(argparse.Namespace(layer="gold"), db=False).name == "gold"
+        sl.ensure_layer(argparse.Namespace(layer=None), db=False)             # SWEEP_LAYER alone does not select app
+    assert e.value.code == sl.EXIT_NO_LAYER and "must be selected explicitly with --layer app" in msgs[-1]
+    assert sl.ensure_layer(argparse.Namespace(layer="app"), db=False).name == "app"
     monkeypatch.setenv("SWEEP_LAYER", "silver")
     assert sl.ensure_layer(argparse.Namespace(layer=None), db=False).name == "silver"   # the other layers may come from the environment
 
@@ -274,15 +312,15 @@ def test_objects_manifest_roundtrip_validation_and_the_objects_key_default(layer
         sl.validate_object_rows([{**rows[0], "object_type": "package"}])
     with pytest.raises(sl.LayerError, match="unknown source 'x'"):
         sl.validate_object_rows([{**rows[0], "source": "x"}])
-    assert sl.read_objects("gold") == []                                                  # no file
-    assert [sl.get_layer(n).objects for n in ("bronze", "silver", "gold_backup", "gold")] == ["apply", "apply", "apply", "report"]      # the LAST layer only reports
+    assert sl.read_objects("app") == []                                                  # no file
+    assert [sl.get_layer(n).objects for n in ("bronze", "silver", "gold", "app")] == ["apply", "apply", "apply", "report"]      # the LAST layer only reports
 
 
 def test_the_objects_key_is_read_and_validated(tmp_path, monkeypatch):
     from conftest import write_layers_file
-    f = write_layers_file(tmp_path / "l.json", {"bronze": "x"}, gold={"objects": "apply"}, bronze={"objects": "report"})
+    f = write_layers_file(tmp_path / "l.json", {"bronze": "x"}, app={"objects": "apply"}, bronze={"objects": "report"})
     monkeypatch.setattr(sl, "LAYERS_FILE", f)
-    assert (sl.get_layer("bronze").objects, sl.get_layer("gold").objects) == ("report", "apply")
+    assert (sl.get_layer("bronze").objects, sl.get_layer("app").objects) == ("report", "apply")
     f = write_layers_file(tmp_path / "l2.json", {"bronze": "x"}, silver={"objects": "create"})
     monkeypatch.setattr(sl, "LAYERS_FILE", f)
     with pytest.raises(sl.LayerError, match='"objects" must be one of apply, report'):
@@ -310,7 +348,7 @@ def test_init_manifests_drafts_partition_children_with_the_step_04_naming(layers
     monkeypatch.setattr(lc, "VSAM_OUTPUTS_DIR", tmp_path / "no_vsam")
     lc.init_manifests()
     from engine.core.sweep_common import child_name
-    for layer in ("bronze", "silver", "gold_backup", "gold"):
+    for layer in ("bronze", "silver", "gold", "app"):
         rows = sl.manifest_rows(layer, kinds=sl.KINDS)
         by = {(r["table"], r["kind"], r["parent"]) for r in rows}
         assert by == {("events", "partitioned", ""), ("plain", "table", ""),
@@ -337,7 +375,7 @@ def test_accept_drafts_enables_appends_and_turns_a_colliding_oracle_row_into_mod
     """7.4.2: layers accept-drafts (a .bak is kept; a model output that is also an Oracle row of silver changes THAT row)."""
     row = lambda t, s, tb, m="upsert", e=True: {"track": t, "schema": s, "table": tb, "promote_mode": m, "conflict_policy": "source_wins", "enabled": e, "kind": "table", "parent": ""}
     sl.write_manifest("silver", [row("oracle", "bcs", "bank"), row("oracle", "bcs", "account")], force=False)
-    sl.write_manifest("gold_backup", [row("oracle", "bcs", "account")], force=False)
+    sl.write_manifest("gold", [row("oracle", "bcs", "account")], force=False)
     (tmp_path / "layers").mkdir(exist_ok=True)
     fields = sl.MANIFEST_FIELDS
     for name, rows in (("silver_vsam_tables.draft.csv", [{"track": "vsam", "schema": "bss01104", "table": "stg_x_v", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": "false"}]),
@@ -349,11 +387,11 @@ def test_accept_drafts_enables_appends_and_turns_a_colliding_oracle_row_into_mod
             w.writerows(rows)
     dry = lc.accept_drafts(["silver"], dry_run=True)
     assert [a for a, _ in dry["silver"]].count("added") == 2 and not (tmp_path / "layers" / "silver_tables.csv.bak").exists()
-    got = lc.accept_drafts(["silver", "gold_backup"])
+    got = lc.accept_drafts(["silver", "gold"])
     silver = {(r["track"], r["schema"], r["table"]) for r in sl.read_manifest("silver", include_disabled=True)}
     assert silver == {("model_output", "bcs", "bank"), ("oracle", "bcs", "account"), ("vsam", "bss01104", "stg_x_v"), ("model_output", "bcs", "rate_out")}
     assert any(a == "changed to model_output" for a, _ in got["silver"]) and (tmp_path / "layers" / "silver_tables.csv.bak").exists()
-    gb = {(r["track"], r["schema"], r["table"]) for r in sl.read_manifest("gold_backup", include_disabled=True)}
+    gb = {(r["track"], r["schema"], r["table"]) for r in sl.read_manifest("gold", include_disabled=True)}
     assert ("vsam", "bss01104", "stg_x_v") not in gb and ("model_output", "bcs", "rate_out") in gb          # the VSAM draft is silver only
     with pytest.raises(sl.LayerError, match="unknown or non-draft"):
         lc.accept_drafts(["bronze"])

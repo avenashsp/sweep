@@ -39,18 +39,18 @@ def row(typ, name, tables="", d1="", d2="", schema="a", n="0"):
 def test_merge_states_counts_and_tracks():
     b = [row("#table", "", n="2"), row("#partition", "", n="3"), row("pk", "p1", "a.t1", "id"), row("view", "v1", "a.t1, a.t2"), row("view", "v2", "a.v1"), row("function", "f", d1="x int"), row("pk", "p9", "a.model", "id")]
     s = [row("#table", "", n="2"), row("view", "v1", "a.t1, a.t2"), row("trigger", "g", "a.t2")]
-    d = ui._obj_merge({"bronze": b, "silver": s, "gold_backup": None, "gold": s}, {"a.t1": {"Oracle"}, "a.t2": {"VSAM"}})
+    d = ui._obj_merge({"bronze": b, "silver": s, "gold": None, "app": s}, {"a.t1": {"Oracle"}, "a.t2": {"VSAM"}})
     r = {x["name"]: x for x in d["rows"]}
     assert [r["p1"][ly] for ly in d["layers"]] == ["yes", "missing", "?", "missing"]
     assert [r["g"][ly] for ly in d["layers"]] == ["no", "yes", "?", "yes"]
     assert r["p1"]["track"] == "Oracle" and r["g"]["track"] == "VSAM" and r["v2"]["track"] == "Oracle, VSAM" and r["f"]["track"] == "Oracle" and r["p9"]["track"] == ""
-    d["errors"] = {"gold_backup": "down"}
+    d["errors"] = {"gold": "down"}
     n = {x["label"]: x["n"] for x in ui._obj_summary(d)["rows"]}
-    assert n["Tables"] == {"bronze": 2, "silver": 2, "gold_backup": None, "gold": 2} and n["Partitions"]["bronze"] == 3 and n["Schemas"]["bronze"] == 1
+    assert n["Tables"] == {"bronze": 2, "silver": 2, "gold": None, "app": 2} and n["Partitions"]["bronze"] == 3 and n["Schemas"]["bronze"] == 1
     page = lambda **p: ui._obj_page(d, p)  # noqa: E731
     assert page(type="pk", track="none")["total"] == 1 and page(type="view", track="VSAM")["total"] == 2
     assert page(type="view", table="t1")["total"] == 1 and page(type="view", table="a.t")["total"] == 1 and page(type="function", table="t1")["total"] == 1
-    assert page(type="pk", missing="silver")["total"] == 2 and page(type="pk")["counts"] == {"bronze": 2, "silver": 0, "gold_backup": None, "gold": 0}
+    assert page(type="pk", missing="silver")["total"] == 2 and page(type="pk")["counts"] == {"bronze": 2, "silver": 0, "gold": None, "app": 0}
 
 
 def test_every_tab_filters_pages_and_exports(get):
@@ -64,7 +64,7 @@ def test_every_tab_filters_pages_and_exports(get):
     last = get("/api/objects?type=fk&schema=bcs&track=Oracle&q=fk_&size=25&page=999")[1]
     assert last["page"] == last["pages"] == f["pages"]
     code, text = get("/api/export?ds=objects&type=fk&schema=bcs")
-    assert code == 200 and text.splitlines()[0] == "Schema,Name,Table,Columns,References,Track,bronze,silver,gold_backup,gold" and len(text.splitlines()) > 50
+    assert code == 200 and text.splitlines()[0] == "Schema,Name,Table,Columns,References,Track,bronze,silver,gold,app" and len(text.splitlines()) > 50
     sql = get("/api/objects/sql?id=" + f["rows"][0]["id"])[1]
     assert sql["parts"][0]["sql"] and "error" in get("/api/objects/sql?id=nope")[1]
 

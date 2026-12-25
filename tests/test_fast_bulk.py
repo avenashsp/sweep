@@ -305,10 +305,10 @@ def test_promote_copies_a_table_with_several_full_copy_entries_once_and_the_next
     assert env.promote("bronze", "silver")[0][0]["status"] == "UP_TO_DATE"                                   # and nothing is pending any more
     # the next hop sees the same three sequence numbers in order (no gap)
     calls.clear()
-    results, code = env.promote("silver", "gold_backup")
-    assert code == 0 and results[0]["status"] == "SUCCESS" and calls == [1] and psql(env.dbs["gold_backup"], "SELECT count(*) FROM app.parts") == "12"
-    results, code = env.promote("gold_backup", "gold")
-    assert code == 0 and psql(env.dbs["gold"], "SELECT count(*) FROM app.parts") == "12"
+    results, code = env.promote("silver", "gold")
+    assert code == 0 and results[0]["status"] == "SUCCESS" and calls == [1] and psql(env.dbs["gold"], "SELECT count(*) FROM app.parts") == "12"
+    results, code = env.promote("gold", "app")
+    assert code == 0 and psql(env.dbs["app"], "SELECT count(*) FROM app.parts") == "12"
     # a later part is a new full copy: copied once, appended
     _bronze_part(env, tmp_path, gz_file, "part4.csv.gz", 13, 15)
     calls.clear()

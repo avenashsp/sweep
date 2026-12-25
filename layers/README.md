@@ -1,6 +1,6 @@
 # Layer manifests
 
-`layers/<layer>_tables.csv` lists the tables each layer (bronze, silver, gold_backup, gold) owns:
+`layers/<layer>_tables.csv` lists the tables each layer (bronze, silver, gold, app) owns:
 `track` (oracle | vsam | model_output), `schema`, `table`, `promote_mode` (upsert | replace | insert_only),
 `conflict_policy` (source_wins | keep_target), `enabled`, and (since 7.0.0) `kind` and `parent`.
 
@@ -18,11 +18,11 @@
 Example: `view,bss01001,v_active,bss01001.customer;bss01001.v_base,oracle_dump,true,`. The translated DDL of an object lives in
 `track outputs/objects/<schema>/<name>.<type>.sql`. Objects that cannot be translated (Oracle PL/SQL) are drafted with `enabled=false` and a note;
 packages and synonyms are listed in `layers/objects_untranslated.draft.csv`. The optional key `"objects": "apply" | "report"` of a layer in
-`sweep_layers.json` decides whether `schema-obj` creates (default) or only reports (default of the LAST layer, gold).
+`sweep_layers.json` decides whether `schema-obj` creates (default) or only reports (default of the LAST layer, app).
 
 The bronze manifest lists every VSAM **(active schema x table) pair** (all tables of the load matrix in every active schema + `bcs`), because Step 06 routes rows by `korg` to any active schema and Step 05 only provisions what the manifest lists.
 
-`python3 sweep.py layers accept-drafts [--layers ...] [--dry-run]` accepts the drafts of `scan-models` (a `.bak` is kept; a model output that is also an Oracle row of silver turns that row into `model_output`). Gold only reports missing source views (`objects: report`): the Database team owns gold.
+`python3 sweep.py layers accept-drafts [--layers ...] [--dry-run]` accepts the drafts of `scan-models` (a `.bak` is kept; a model output that is also an Oracle row of silver turns that row into `model_output`). App only reports missing source views (`objects: report`): the Database team owns app.
 
 A layer only ever touches the tables of its own manifest. Create drafts with `python3 sweep.py layers init-manifests`
 (tables, partition children and objects) and `python3 sweep.py layers scan-models` (reads the `data_models/` headers), **review them**, and commit the

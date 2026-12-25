@@ -4,7 +4,7 @@ sweep_objects.py - the schema-level OBJECTS of a layer (types, sequences, functi
 objects and belong to Step 07): the objects manifest layers/<layer>_objects.csv, `layers schema-obj` and `layers sync-manifests` (7.0.0, renamed 7.5.0).
 
   * VIEWS ARE NEVER PROMOTED (they hold no data): `schema-obj` creates them in every layer whose "objects" key is "apply"; the last layer
-    (gold, owned by the application) defaults to "report": it only lists missing / extra objects and never runs DDL.
+    (app, owned by the application) defaults to "report": it only lists missing / extra objects and never runs DDL.
   * An object is created only when EVERY name in `reads` is (a) an enabled table or partitioned parent of THAT layer's tables manifest that exists in
     the layer's database, or (b) another view of the same layer that is itself eligible. A partition child is never a valid `reads` target.
   * Creation order: types, sequences, functions / procedures, views (topological), materialized views; one transaction per object, a failure is

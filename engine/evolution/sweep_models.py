@@ -3,7 +3,7 @@
 sweep_models.py - the data models run INSIDE the repository (part K): `sweep.py models list | run | status`.
 
 A model is a Python script under data_models/ (`<NN>_<name>.py`). It runs in silver, after the bronze -> silver promote and before the
-promote to gold_backup. The runner starts every model as its own subprocess (cwd = repository root) with ONLY the silver credentials
+promote to gold. The runner starts every model as its own subprocess (cwd = repository root) with ONLY the silver credentials
 and a small contract of environment variables (docs/data_models.md):
 
     PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE      libpq connection to the silver database
@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import engine.core.sweep_audit as sweep_audit
-from engine.core.sweep_common import BASE_DIR, CTL_SCHEMA, clip_error, get_logger, get_timestamp, lit, parse_env_line, q, query_db_dicts, run_psql, run_psql_script
+from engine.core.sweep_common import BASE_DIR, CTL_SCHEMA, clip_error, get_logger, get_timestamp, lit, q, query_db_dicts, read_settings, run_psql, run_psql_script
 from engine.pipeline.sweep_layers import LayerError, get_layer, layer_conn, manifest_rows, use_layer, verify_database
 from engine.core.sweep_merge import current_run_id
 from engine.core.sweep_platform import group_popen_kwargs, kill_process_group
@@ -405,7 +405,7 @@ def check_preconditions(models, skip_promote_check=False, layer=None):
         capture_ok = False
     if not capture_ok:
         problems.append("(e) the DDL capture event trigger sweep_capture_ddl does not exist in " + layer.database + ": a data model's DDL could not be replayed in "
-                        "gold backup / gold. Run `python3 sweep.py migrate --layer " + layer.name + "` as a user that may create event triggers (rds_superuser on Aurora)")
+                        "gold / app. Run `python3 sweep.py migrate --layer " + layer.name + "` as a user that may create event triggers (rds_superuser on Aurora)")
     pend = pending_count(layer.name)
     if pend is None:
         problems.append(f"(a) the FE state of {layer.name} cannot be read: run `python3 sweep.py migrate --layer {layer.name}`")
@@ -474,24 +474,16 @@ def output_collisions(model, loaded):
 # -----------------------------------------------------------------------------
 # running one model (K1)
 # -----------------------------------------------------------------------------
-def _layer_file_env(layer, key):
-    try:
-        for raw in layer.env_path.read_text(encoding="utf-8").splitlines():
-            kv = parse_env_line(raw)
-            if kv and kv[0] == key:
-                return kv[1]
-    except OSError:
-        pass
-    return None
-
-
 def model_env(model, layer, run_id, mode, deltas):
     """ONLY the silver credentials: everything PG* / SWEEP_* of the current process (other layers, other settings) is dropped."""
     conn = layer_conn(layer)
     env = {k: v for k, v in os.environ.items() if not (k.startswith("PG") or k.startswith("SWEEP_"))}
-    alt_user = os.environ.get("SWEEP_MODEL_PGUSER") or _layer_file_env(layer, "SWEEP_MODEL_PGUSER")
+    if os.environ.get("PGAPPNAME"):          # the session label of a background job: `stop --kill-db` must also find the sessions of its models
+        env["PGAPPNAME"] = os.environ["PGAPPNAME"]
+    settings = read_settings()
+    alt_user = os.environ.get("SWEEP_MODEL_PGUSER") or settings.get("SWEEP_MODEL_PGUSER")
     if alt_user:          # an optional account with write rights on the output tables (same silver database)
-        user, password = alt_user, os.environ.get("SWEEP_MODEL_PGPASSWORD") or _layer_file_env(layer, "SWEEP_MODEL_PGPASSWORD")
+        user, password = alt_user, os.environ.get("SWEEP_MODEL_PGPASSWORD") or settings.get("SWEEP_MODEL_PGPASSWORD")
     else:
         user, password = conn.user, conn.password
     env.update(PGHOST=str(conn.host), PGPORT=str(conn.port), PGUSER=str(user), PGDATABASE=str(conn.dbname))

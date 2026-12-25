@@ -239,7 +239,7 @@ def partition_comparison(src_db, tgt_db, manifest_children=None, parents=None, s
     = [(parent 'schema.table', (schema, table))]) or in either database. Counts are EXACT counts of the child tables. status (the first that applies):
     MISSING_IN_TARGET, EXTRA_IN_TARGET, ROWCOUNT_MISMATCH, INDEX_MISMATCH, DEFAULT_PARTITION_ROWS (a warning: the rows mean a child partition is missing), OK.
     A parent whose children sum differs from the parent's own count gets an extra row `(sum of children)` with ROWCOUNT_MISMATCH.
-    superset=True (gold, where the application adds rows): a target with MORE rows than the source is not a mismatch.
+    superset=True (app, where the application adds rows): a target with MORE rows than the source is not a mismatch.
     """
     src_kids = {(k["parent"], k["child"]): k["is_default"] for k in partition_children(src_db)}
     tgt_kids = {(k["parent"], k["child"]): k["is_default"] for k in partition_children(tgt_db)}

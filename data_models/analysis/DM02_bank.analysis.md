@@ -6,7 +6,7 @@ Real data model Bank mnemonic enrichment (spec: Change L + M, 6.3.0). The user's
 
 Adds `bank_statement_mnemonic varchar(10)` to `bcs.bank` when it is missing (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`; the alias `bank_statemnt_mnemonic` is detected), fills it from `bcs.stg_program_bank_primary_rec_v` (match on upper(trim(displayname)) = upper(trim(bank_name))) and applies the five manual overrides (First Bank & Trust -> FRSTBKTR, East West Bank -> ESTWST, American Bank of Dallas -> AMERICAN, Union Bank & Trust -> UNIONBK, Metropolitan Commercial -> METCOMM).
 
-`bcs.bank` is both an Oracle table (loaded with createdby_m = 'dcc_migration') and an output of this model. When the model updates a bank, `createdby_m` flips from 'dcc_migration' to 'fe_migration' and `createddate_m` is left as loaded: the row now carries the model's data. The ALTER TABLE is captured by the runner (docs/data_models.md, DDL capture) and replayed by promote into gold backup and gold before the rows are copied.
+`bcs.bank` is both an Oracle table (loaded with createdby_m = 'dcc_migration') and an output of this model. When the model updates a bank, `createdby_m` flips from 'dcc_migration' to 'fe_migration' and `createddate_m` is left as loaded: the row now carries the model's data. The ALTER TABLE is captured by the runner (docs/data_models.md, DDL capture) and replayed by promote into gold and app before the rows are copied.
 
 Target: `bcs.bank` - natural key bankid. DRY RUN unless `--execute`.
 

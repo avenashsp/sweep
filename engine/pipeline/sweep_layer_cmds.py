@@ -113,7 +113,7 @@ def _row(track, schema, table, keyed, enabled=True, kind="table", parent=""):
 
 def draft_manifests():
     """{layer: [rows]} per the layout: bronze = all Oracle + every VSAM (active schema x table) pair; silver = all Oracle (VSAM / outputs come from review);
-    gold_backup and gold = all Oracle (model outputs come from review)."""
+    gold and app = all Oracle (model outputs come from review)."""
     parts = oracle_partitions()
     ora = []
     for s, t, k in oracle_tables():
@@ -157,7 +157,7 @@ def init_manifests(force=False):
         logger.warning(f"data models not scanned: {e}")
     logger.info("Review the drafts: silver also needs the VSAM tables the data models read and the model output tables "
                 "(layers/silver_vsam_tables.draft.csv, layers/model_output_tables.draft.csv from the data_models/ headers); "
-                "gold_backup / gold need the model output tables. Accept them with: python3 sweep.py layers accept-drafts [--layers silver,gold_backup,gold] [--dry-run]")
+                "gold / app need the model output tables. Accept them with: python3 sweep.py layers accept-drafts [--layers silver,gold,app] [--dry-run]")
     return result
 
 

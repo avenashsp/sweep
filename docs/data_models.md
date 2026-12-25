@@ -1,13 +1,13 @@
 # Data models (v7.4.4) - `data_models/` and `sweep.py models`
 
-The data models are **Python scripts in this repository** (`data_models/<NN>_<name>.py` or `data_models/DM<nn>_<name>.py`). They run in **silver**, after the bronze -> silver promote and **before** the promote to gold_backup. The runner starts each script in
+The data models are **Python scripts in this repository** (`data_models/<NN>_<name>.py` or `data_models/DM<nn>_<name>.py`). They run in **silver**, after the bronze -> silver promote and **before** the promote to gold. The runner starts each script in
 its own subprocess and gives it only the silver credentials.
 
 ```
 python3 sweep.py models list                     # models in run order with inputs, outputs, dependencies
 python3 sweep.py models run [--models a,b] [--with-deps] [--full] [--force] [--workers N] [--dry-run] [--skip-promote-check]
 python3 sweep.py models status                   # last run of every model and whether it is due
-python3 sweep.py chain [--until bronze|silver|models|gold_backup|gold] [--skip-models] [--models a,b] [--force-models]
+python3 sweep.py chain [--until bronze|silver|models|gold|app] [--skip-models] [--models a,b] [--force-models]
 ```
 
 ## 1. Layout
@@ -28,7 +28,7 @@ Every model runs as `python3 data_models/<file> [--execute] [--mode full|delta]`
 
 | Environment variable | Content |
 |---|---|
-| `PGHOST` `PGPORT` `PGUSER` `PGPASSWORD` `PGDATABASE` | libpq connection to the **silver** database (credentials from `env/sweep.silver.env` ONLY - every other `PG*` / `SWEEP_*` variable of the parent is dropped) |
+| `PGHOST` `PGPORT` `PGUSER` `PGPASSWORD` `PGDATABASE` | libpq connection to the **silver** database (connection from `app/sweep_settings.env`, database `PGDATABASE_2` - every other `PG*` / `SWEEP_*` variable of the parent is dropped) |
 | `PGOPTIONS` | `-c sweep.loader=fe_migration -c sweep.capture=<run_id>:<model>`: the session is a model session (`createdby_m` = `fe_migration`) and its DDL is captured (6.3.0) |
 | `SWEEP_LAYER` | `silver` |
 | `SWEEP_RUN_ID` | the run id (also written to `model_run_log` and the `load_history` rows) |
@@ -37,7 +37,7 @@ Every model runs as `python3 data_models/<file> [--execute] [--mode full|delta]`
 | `SWEEP_MODEL_CONFIG` | `data_models/config/<model>/` (created) |
 | `SWEEP_INPUT_DELTAS` | JSON per input table: `{"full": true}` or `{"full": false, "delta_table": "sweep_delta.<schema>__<table>", "seq_from": N, "seq_to": M}` (delta rows: `_seq > N AND _seq <= M`, columns of the table + `_seq`, `_op`, `_row_no`) |
 
-A model prints exactly one line `SWEEP_MODEL_RESULT {json}` on stdout and exits `0`; any error exits non-zero. Without the result line a run counts as failed. The optional `SWEEP_MODEL_PGUSER` / `SWEEP_MODEL_PGPASSWORD` (in `sweep.silver.env` or the environment) give a model another account of the same silver database, for example one that may write the output tables. `SWEEP_MODEL_TIMEOUT` (seconds, default 21600 = 6 h) or the `timeout` of the header ends a run: the process group is killed and the run is `FAILED`.
+A model prints exactly one line `SWEEP_MODEL_RESULT {json}` on stdout and exits `0`; any error exits non-zero. Without the result line a run counts as failed. The optional `SWEEP_MODEL_PGUSER` / `SWEEP_MODEL_PGPASSWORD` (in `app/sweep_settings.env` or the environment) give a model another account of the same silver database, for example one that may write the output tables. `SWEEP_MODEL_TIMEOUT` (seconds, default 21600 = 6 h) or the `timeout` of the header ends a run: the process group is killed and the run is `FAILED`.
 
 ## 3. The header (`SWEEP_MODEL`)
 
@@ -83,7 +83,7 @@ The runner verifies every output table: it exists and has a **primary key** or i
 
 ## 8. Promote gate
 
-`promote --from silver --to gold_backup` refuses a `model_output` table whose producing model has no SUCCESS newer than the latest delta of its silver inputs (message names the model and the reason); `--ignore-model-status` overrides. `chain --skip-models` promotes without running the models (and without this check).
+`promote --from silver --to gold` refuses a `model_output` table whose producing model has no SUCCESS newer than the latest delta of its silver inputs (message names the model and the reason); `--ignore-model-status` overrides. `chain --skip-models` promotes without running the models (and without this check).
 
 ## 9. Rules for adapting a script (R1 - R13)
 
@@ -146,7 +146,7 @@ UPDATE: the data columns + `modifiedby = SESSION_USER` + `modifieddate = now()` 
 `createdby_m = 'fe_migration'`. Legacy variants a target carries (`created_at`, `created_by`, ...) are filled with `CURRENT_TIMESTAMP` / `SESSION_USER` and never renamed.
 Details and the rules for every layer: [audit_columns.md](audit_columns.md).
 
-### DDL capture and replay (silver -> gold backup -> gold)
+### DDL capture and replay (silver -> gold -> app)
 
 A model may run DDL in silver (DM02: `ALTER TABLE bcs.bank ADD COLUMN bank_statement_mnemonic`). The runner starts every model with
 `PGOPTIONS='-c sweep.loader=fe_migration -c sweep.capture=<run_id>:<model>'`; the event trigger `sweep_capture_ddl` (migration 3, needs `rds_superuser`
@@ -156,5 +156,5 @@ output / created / altered table (also captured) and stores the list in `model_r
 `promote` then replays the table's DDL **before** it copies the rows: from the *source* catalog it generates idempotent statements (the table when missing,
 missing columns - NOT NULL only with a default -, primary / unique / check constraints and plain indexes by name, the audit trigger), runs them in the target
 and records them in the target's `model_run_log`, so the next hop replays them too. It never drops anything and is not counted as drift. On a layer with
-`allow_ddl=false` (gold backup, gold) the replay needs **`promote --allow-ddl`** (also `chain --allow-ddl`); without it the promote reports the drift and names the flag.
+`allow_ddl=false` (gold, app) the replay needs **`promote --allow-ddl`** (also `chain --allow-ddl`); without it the promote reports the drift and names the flag.
 

@@ -14,7 +14,7 @@ from conftest import write_layers_file
 from track_oracle import oracle_06_load_data as o6
 from track_oracle import oracle_06_order as order
 
-LAYERS = ["bronze", "silver", "gold_backup", "gold"]
+LAYERS = ["bronze", "silver", "gold", "app"]
 MANIFEST_HEADER = ["track", "schema", "table", "promote_mode", "conflict_policy", "enabled", "kind", "parent"]
 
 
@@ -31,7 +31,7 @@ def chain_env(pg_available, tmp_path, monkeypatch):
     for name in dbs.values():
         c.run_psql(f'CREATE DATABASE "{name}"', dbname="postgres")
     meta = c.SWEEP_META_SQL
-    f = write_layers_file(tmp_path / "sweep_layers.json", dbs, gold={"lock_timeout": "1s"}, gold_backup={"lock_timeout": "1s"})
+    f = write_layers_file(tmp_path / "sweep_layers.json", dbs, app={"lock_timeout": "1s"}, gold={"lock_timeout": "1s"})
     monkeypatch.setattr(sl, "LAYERS_FILE", f)
     monkeypatch.setattr(order, "live_edges", lambda: {})
     monkeypatch.setattr(order, "extracted_edges", lambda *a: {})

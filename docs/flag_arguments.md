@@ -270,7 +270,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | `--exclude TABLES` / `--exclude-tables TABLES` | string | none | Tables that stay keyless | `--exclude stg_notefile_v` |
 | `--schemas SCHEMAS` | string | all | Schemas to touch | `--schemas bss01104` |
 | `--dry-run` | flag | false | Check and list the keys that would be created | `--dry-run` |
-| `--layer LAYER` | string | required | bronze (and the other layers; gold needs `--allow-ddl`) | `--layer bronze` |
+| `--layer LAYER` | string | required | bronze (and the other layers; app needs `--allow-ddl`) | `--layer bronze` |
 | `--bg` | flag | false | Run in background daemon | `--bg` |
 
 Skip the step (`vsam run-all --skip-load-obj`, or simply do not run it) and every table stays keyless.
@@ -320,7 +320,7 @@ Pre-flight host environment, AWS S3, and RDS Aurora diagnostic check. Exits non-
 | `-h, --help` | flag | - | Show help message and exit | `python3 sweep.py check -h` |
 | `--s3 S3` | string | `ORACLE_S3_BUCKET`| Custom S3 bucket URI to test connectivity against | `python3 sweep.py check --s3 s3://my-bucket/` |
 
-Since 8.01 `check` lists every env-file setting as `[+] NAME ---- value  (default | env file | shell)`; precedence flag > shell > env file > default (see `docs/commands_oracle.md`).
+Since 8.01 `check` lists every setting as `[+] NAME ---- value  (default | settings file | shell)`; precedence flag > shell > settings file > default (see `docs/commands_oracle.md`).
 
 ---
 
@@ -396,19 +396,19 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 
 | Flag | Meaning |
 | :--- | :--- |
-| `--layer {bronze,silver,gold_backup,gold}` | **Required** (or `SWEEP_LAYER`, except for `gold`, which must always be named with `--layer gold`). Exit code 2 when missing, 3 when the connected database is not the layer's database |
-| `--allow-ddl` | Allow a DDL step (Oracle 04 / 05 / 07, VSAM 04 / 05) on a layer with `allow_ddl=false` (gold_backup, gold); ignored elsewhere |
+| `--layer {bronze,silver,gold,app}` | **Required** (or `SWEEP_LAYER`, except for `app`, which must always be named with `--layer app`). Exit code 2 when missing, 3 when the connected database is not the layer's database |
+| `--allow-ddl` | Allow a DDL step (Oracle 04 / 05 / 07, VSAM 04 / 05) on a layer with `allow_ddl=false` (gold, app); ignored elsewhere |
 | `--full` (Oracle Step 06 / VSAM Step 07) | Do not capture the applied delta of this load: the promote hop copies the whole table |
 
 ### `python3 sweep.py promote | chain | migrate | layers`
 
 | Command | Flags |
 | :--- | :--- |
-| `promote` | `--from L`, `--to L`, `--tables`, `--schemas` (alias `--owners`, `--schema`; 8.02), `--full`, `--dry-run`, `--workers N`, `--transport {auto,program,stream}`, `--status`, `--purge`, `--limit N`, `--ignore-pending-fe`, `--ignore-model-status`, `--allow-ddl` (replay the DDL a data model ran in silver on gold backup / gold) |
-| `chain` | `--schemas` (8.02: one schema through every layer; limits the bronze loads too), `--until {bronze,silver,models,gold_backup,gold}`, `--skip-models`, `--models a,b`, `--force-models`, `--allow-ddl`, `--tracks oracle,vsam`, `--skip-load`, `--workers N`, `--transport`, `--tables`, `--dry-run` |
-| `fe-ddl status` / `check` | `--layer L` (optional: all layers), `--allow-ddl` (check on gold / gold_backup) |
-| `fe-ddl apply` | `--layer L` (required; silver, gold_backup or gold - bronze is refused), `--file F`, `--dry-run`, `--allow-data`, `--force`, `--allow-ddl` (required on gold / gold_backup) |
-| `fe-ddl promote` | `--from L`, `--to L` (required; silver -> gold_backup -> gold), `--dry-run`, `--allow-data`, `--force`, `--allow-ddl` |
+| `promote` | `--from L`, `--to L`, `--tables`, `--schemas` (alias `--owners`, `--schema`; 8.02), `--full`, `--dry-run`, `--workers N`, `--transport {auto,program,stream}`, `--status`, `--purge`, `--limit N`, `--ignore-pending-fe`, `--ignore-model-status`, `--allow-ddl` (replay the DDL a data model ran in silver on gold / app) |
+| `chain` | `--schemas` (8.02: one schema through every layer; limits the bronze loads too), `--until {bronze,silver,models,gold,app}`, `--skip-models`, `--models a,b`, `--force-models`, `--allow-ddl`, `--tracks oracle,vsam`, `--skip-load`, `--workers N`, `--transport`, `--tables`, `--dry-run` |
+| `fe-ddl status` / `check` | `--layer L` (optional: all layers), `--allow-ddl` (check on app / gold) |
+| `fe-ddl apply` | `--layer L` (required; silver, gold or app - bronze is refused), `--file F`, `--dry-run`, `--allow-data`, `--force`, `--allow-ddl` (required on app / gold) |
+| `fe-ddl promote` | `--from L`, `--to L` (required; silver -> gold -> app), `--dry-run`, `--allow-data`, `--force`, `--allow-ddl` |
 | `validate` | `--layer L` (required), `--tables a,b`, `--exact`, `--tracks oracle,vsam` (bronze only) |
 | `models list` / `status` | - |
 | `models run` | `--models a,b`, `--with-deps`, `--full`, `--force`, `--workers N`, `--dry-run`, `--skip-promote-check` |
@@ -419,7 +419,7 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 | `layers reconcile` | `--from L`, `--to L` (required), `--tables`, `--exact` |
 | `layers check` | `--layer L` (default: all layers) |
 | `layers cleanup-stage` | `--layer L` or `--all-layers` (required), `--dry-run`, `--lock-timeout 2s` |
-| `layers reset-table` | `--tables S.T,...` (required), `--layers bronze` (default), `--reload`, `--dry-run`, `--allow-gold`, `--confirm S.T,...` |
+| `layers reset-table` | `--tables S.T,...` (required), `--layers bronze` (default), `--reload`, `--dry-run`, `--allow-app`, `--confirm S.T,...` |
 | `oracle load-rejects` / `vsam load-rejects` | `--layer bronze`, `--tables S.T,...` (required), `--schemas`, `--reason R1,R2`, `--dry-run`, `--bg` |
 
 Details: [layers_and_promote.md](layers_and_promote.md).
@@ -428,7 +428,7 @@ Details: [layers_and_promote.md](layers_and_promote.md).
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `SWEEP_LAYER` | Layer for steps without `--layer` (never selects `gold`) | unset |
+| `SWEEP_LAYER` | Layer for steps without `--layer` (never selects `app`) | unset |
 | `SWEEP_LAYERS_FILE` | Alternative layer profile file | `sweep_layers.json` |
 | `SWEEP_DELTA_RETENTION_DAYS` | Days a delta table is kept after every layer applied it (`promote --purge`) | `14` |
 | `SWEEP_AGILE_MODE` | `cpy` or `infer`: the default of `--agile-mode` (AGILETIC source company only) | `cpy` |
@@ -442,15 +442,17 @@ Details: [layers_and_promote.md](layers_and_promote.md).
 | `SWEEP_LOADER_TAG` | Set by the loaders (`dcc_migration`) for their worker processes: every psql session then runs with `-c sweep.loader=<tag>` (audit columns, see [audit_columns.md](audit_columns.md)); not meant to be set by hand | unset |
 | `SWEEP_MODELS_DIR` | Folder of the data models (`config/`, `work/`, `logs/` live below it) | `data_models/` |
 | `SWEEP_MODEL_TIMEOUT` | Seconds a data model may run (a header `timeout` wins); the process group is killed on expiry | `21600` |
-| `SWEEP_MODEL_PGUSER` / `SWEEP_MODEL_PGPASSWORD` | Optional account of the silver database used by the models instead of the layer's (set in `env/sweep.silver.env`) | unset |
+| `SWEEP_MODEL_PGUSER` / `SWEEP_MODEL_PGPASSWORD` | Optional account of the silver database used by the models instead of the layer's (set in `app/sweep_settings.env`) | unset |
 
 ---
 
-## 5. Environment Variables (`env/sweep.env`)
+## 5. Environment Variables (`app/sweep_settings.env`)
 
-All parameters can be pre-configured via `env/sweep.env` in the `env/` folder at the project root (copy `env/sweep.env.sample`; since 7.3.1; a `sweep.env` in the project root is still read when `env/` has none).
-**Variables already exported in your shell win over `env/sweep.env`**, so `VAR=value python3 sweep.py ...` always works. Since 8.34 a job, the UI at its start and `sweep.py check` name the variables whose shell value overrides a different value in an env file (names only). Do not run `source env/sweep.env` before a job: its values then count as shell values and beat the layer's env file.
-`env/sweep.env` is git-ignored; never commit it.
+All parameters can be set in `app/sweep_settings.env`, the one settings file of all layers (copy `app/sweep_settings.env.sample`; since 8.35).
+**Order:** for the PostgreSQL connection (`PG*`) and the database names the file wins over your shell, so a forgotten `export` cannot send a job to another server; `PGPASSWORD` may stay empty in the file and come from the shell or `~/.pgpass`. For every other variable the shell wins, so `VAR=value python3 sweep.py ...` always works; a job, the UI at its start and `sweep.py check` name the variables whose shell value overrides a different value of the file (names only).
+`app/sweep_settings.env` is git-ignored; never commit it.
+
+`PGDATABASE_1` = bronze, `PGDATABASE_2` = silver, `PGDATABASE_3` = gold, `PGDATABASE_4` = app. There is no default. Commands without `--layer` (for example `check`) use bronze. `AWS_*` and the S3 buckets are used by bronze only.
 
 | Variable | Description | Example / Default |
 | :--- | :--- | :--- |
@@ -464,7 +466,7 @@ All parameters can be pre-configured via `env/sweep.env` in the `env/` folder at
 | `SWEEP_PSQL_TIMEOUT` | Timeout in seconds for every `psql` call (queries, DDL files) | `7200` |
 | `SWEEP_FILE_RETRIES` | Automatic file retry (7.4.4), Oracle Step 06 and VSAM Step 07: a file that fails on a stream error or a lost connection (S3 download reset, `connection to server was lost`, `terminating connection`, `unexpected end of file`, ...) is reloaded from the start up to this many times; `0` = no retry. Data errors (rejected rows, constraint violations, row-count mismatches) are never retried. The failed attempt's transaction rolled back, so a retry is safe | `2` |
 | `SWEEP_FILE_RETRY_PAUSE` | Seconds before the first retry; doubled after every try (30, 60, ...) | `30` |
-| `SWEEP_LOAD_TIMEOUT` | Timeout in seconds for one file load (`\copy` pipeline); `0` = NO limit (default since 7.4.3: a single file takes as long as it needs). Set it in `env/sweep.env` (or the layer env file) to cap a file; the load and its S3/gzip children are killed on expiry. Listed in every `env/*.sample` | `0` |
+| `SWEEP_LOAD_TIMEOUT` | Timeout in seconds for one file load (`\copy` pipeline); `0` = NO limit (default since 7.4.3: a single file takes as long as it needs). Set it in `app/sweep_settings.env` to cap a file; the load and its S3/gzip children are killed on expiry. Listed in the `.sample` | `0` |
 | `SWEEP_HEAD_THREADS` | Parallel S3 `HEAD` requests used to compare LastModified / ETag / size of already-loaded files before a load | `16` |
 | `SWEEP_CONNECT_RETRIES` | Retries (exponential backoff) for connection-establishment failures only; statements that actually ran are never retried | `3` |
 | `AWS_DEFAULT_REGION` | AWS Region for S3 buckets | `us-east-2` |
@@ -482,6 +484,5 @@ All parameters can be pre-configured via `env/sweep.env` in the `env/` folder at
 | `PSQL` | `psql` executable to use | `psql` |
 | `NO_COLOR` | Disable ANSI colours in the dashboard | unset |
 
-> The env files and the UI list 41 of these variables (see `env/sweep.env.sample`). The others are optional: add the line yourself when you need one.
+> The sample and the UI list the usual variables. The others are optional: add the line yourself when you need one.
 
-> With `--layer X` only `env/sweep.X.env` is read, not `env/sweep.env`. In jobs started from the UI and in the steps of `chain`, a variable that is missing in the layer file keeps its `sweep.env` value.

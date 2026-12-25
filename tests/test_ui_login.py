@@ -91,7 +91,7 @@ def test_login_cookie_and_logout(srv):
     assert c.login(" BOSS ", ADMIN_PW)[0] == 200
     assert "HttpOnly" in c.set_cookie and "SameSite=Strict" in c.set_cookie
     me = c("/api/me")[1]
-    assert (me["user"], me["role"]) == ("boss", "admin") and me["gold_phrase"]
+    assert (me["user"], me["role"]) == ("boss", "admin") and me["confirm_phrase"]
     old = c.cookie
     assert c("/api/logout", {})[0] == 200
     c.cookie = old
@@ -104,12 +104,12 @@ def test_viewer_reads_only_the_list(client):
         assert client(p)[0] == (200 if p in ui.VIEWER_GET and p != "/api/sheet" else 403), p
         if p not in ("/api/login", "/api/logout", "/api/password"):
             assert client(p, {"kind": "check", "op": "add", "name": "x9"})[0] == 403, p
-    assert "gold_phrase" not in client("/api/me")[1]
+    assert "confirm_phrase" not in client("/api/me")[1]
 
 
 def test_viewer_gets_no_technical_details(client, boss):
     text = json.dumps([client("/api/overview"), client("/api/monitor")])
-    for word in ("pid", "daemon", "database", "SWEEPB", "count mismatch", "log_file", "workers\": [{"):
+    for word in ("pid", "daemon", "database", "demo_bronze", "count mismatch", "log_file", "workers\": [{"):
         assert word not in text, word
     assert client("/api/overview")[1]["kpi"] == boss("/api/overview")[1]["kpi"]
     assert client("/api/loadtime?by=table")[0] == 200 and client("/api/loadtime?by=file")[0] == 403
@@ -140,7 +140,7 @@ def test_viewer_report_ids_on_real_folders(tmp_path, monkeypatch):
     rep, inp = tmp_path / "track_oracle" / "reports", tmp_path / "track_oracle" / "inputs"
     rep.mkdir(parents=True)
     inp.mkdir()
-    ok = ["db_oracle_08_validate_report_20261214_181502.xlsx", "sweeps_validate_silver_20261214_181502.xlsx", "g_layers_reconcile_silver_to_gold_backup_20261214_181502.xlsx"]
+    ok = ["db_oracle_08_validate_report_20261214_181502.xlsx", "sweeps_validate_silver_20261214_181502.xlsx", "g_layers_reconcile_silver_to_gold_20261214_181502.xlsx"]
     bad = ["db_oracle_03_type_gate_report_20261214_181502.xlsx", "db_oracle_06_load_data_report_20261214_181502.xlsx", "g_promote_bronze_to_silver_20261214_181502.xlsx",
            "x_validate_silver_20261214_181502.xlsx.csv", "validate_silver_notes.xlsx"]
     for n in ok + bad:
@@ -343,8 +343,8 @@ def test_roles_are_called_admin_and_viewer(client, boss):
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     """The folders of the UI in a temporary root."""
-    for n, p in {"ROOT": "", "UI_DIR": "ui", "USERS_FILE": "ui/ui_users.json", "CERT_FILE": "ui/sweep_certificate.pem", "KEY_FILE": "ui/sweep_key.pem",
-                 "AUDIT": "ui/logs/ui_audit.jsonl", "OLD_USERS": "env/ui_users.json", "OLD_LOGS": "logs"}.items():
+    for n, p in {"ROOT": "", "UI_DIR": "app", "USERS_FILE": "app/ui_users.json", "CERT_FILE": "app/sweep_certificate.pem", "KEY_FILE": "app/sweep_key.pem",
+                 "AUDIT": "app/logs/ui_audit.jsonl", "OLD_UI": "ui", "OLD_USERS": "env/ui_users.json", "OLD_LOGS": "logs"}.items():
         monkeypatch.setattr(ui, n, tmp_path / p)
     monkeypatch.setitem(ui.STATE, "auth", True)
     monkeypatch.setitem(ui.STATE, "demo", False)
@@ -361,17 +361,32 @@ def test_the_files_of_older_versions_are_moved_once(home, capsys):
     (home / "logs/ui_audit.jsonl").write_text("old\n")
     (home / "logs/sweep_ui.out").write_text("out\n")
     (home / "logs/sweep_ui.pid").write_text("999999999")
-    (home / "ui/logs").mkdir(parents=True)
-    (home / "ui/logs/ui_audit.jsonl").write_text("new\n")
+    (home / "app/logs").mkdir(parents=True)
+    (home / "app/logs/ui_audit.jsonl").write_text("new\n")
     ui.move_old_files()
-    assert ui.load_users() == USERS["users"] and ui.USERS_FILE.stat().st_mode & 0o777 == 0o600 and (home / "ui").stat().st_mode & 0o777 == 0o700
+    assert ui.load_users() == USERS["users"] and ui.USERS_FILE.stat().st_mode & 0o777 == 0o600 and (home / "app").stat().st_mode & 0o777 == 0o700
     assert (home / "env/ui_users.json.old").exists() and not (home / "env/ui_users.json").exists() and not (home / "logs").exists()
-    assert ui.AUDIT.read_text() == "old\nnew\n" and (home / "ui/logs/sweep_ui.out").read_text() == "out\n"
+    assert ui.AUDIT.read_text() == "old\nnew\n" and (home / "app/logs/sweep_ui.out").read_text() == "out\n"
     capsys.readouterr()
     ui.move_old_files()                                                      # nothing left to do
     (home / "env/ui_users.json").write_text(json.dumps({"version": 1, "users": {}}))
     ui.move_old_files()
-    assert capsys.readouterr().out == "" and ui.load_users() == USERS["users"]        # the users in ui/ are never overwritten
+    assert capsys.readouterr().out == "" and ui.load_users() == USERS["users"]        # the users in app/ are never overwritten
+
+
+def test_the_folder_of_8_34_is_moved_once(home, capsys):
+    (home / "ui/logs").mkdir(parents=True)
+    (home / "ui/ui_users.json").write_text(json.dumps(USERS))
+    (home / "env/ui_users.json").write_text(json.dumps({"version": 1, "users": {}}))           # the newer file wins
+    (home / "ui/logs/ui_audit.jsonl").write_text("old\n")
+    (home / "ui/sweep_certificate.pem").write_text("c")
+    ui.move_old_files()
+    assert not ui.CERT_FILE.exists() and (home / "ui/sweep_certificate.pem").exists()         # a certificate without its key stays
+    (home / "ui/sweep_key.pem").write_text("k")
+    (home / "ui/sweep_key.pem").chmod(0o600)
+    ui.move_old_files()
+    assert ui.CERT_FILE.read_text() == "c" and ui.KEY_FILE.read_text() == "k" and ui.KEY_FILE.stat().st_mode & 0o777 == 0o600
+    assert ui.load_users() == USERS["users"] and ui.AUDIT.read_text() == "old\n" and [p.name for p in (home / "ui").iterdir()] == ["ui_users.json.old"]
 
 
 def test_damaged_old_users_stop_the_start(home, capsys):
@@ -388,11 +403,11 @@ def test_damaged_old_users_stop_the_start(home, capsys):
 
 @pytest.mark.skipif(not shutil.which("openssl"), reason="needs openssl")
 def test_the_certificate_is_checked_before_the_start(home, capsys):
-    (home / "ui").mkdir()
+    (home / "app").mkdir()
     a = type("A", (), {"demo": False, "http": False})()
     assert not ui._ready(a)
     text = capsys.readouterr().err
-    assert "ui/sweep_certificate.pem and ui/sweep_key.pem are missing" in text and ui.MAKE_CERT in text and "--http" in text
+    assert "app/sweep_certificate.pem and app/sweep_key.pem are missing" in text and ui.MAKE_CERT in text and "--http" in text
     subprocess.run(["bash", "-c", ui.MAKE_CERT.replace("$(hostname -I | cut -d' ' -f1)", "127.0.0.1")], cwd=home, check=True, capture_output=True)      # the command we show works
     assert ui.cert_problem() is None and ui._ready(a) and ui.KEY_FILE.stat().st_mode & 0o777 == 0o600 and ui._expiry_note() == ""
     _, k = make_cert(home, "x", 5)
@@ -402,12 +417,12 @@ def test_the_certificate_is_checked_before_the_start(home, capsys):
     subprocess.run(["openssl", "rsa", "-aes256", "-passout", "pass:abcd", "-in", str(k), "-out", str(ui.KEY_FILE)], check=True, capture_output=True)
     assert "passphrase" in ui.cert_problem()
     ui.KEY_FILE.write_text("junk")
-    assert "ui/sweep_key.pem is damaged" in ui.cert_problem()
+    assert "app/sweep_key.pem is damaged" in ui.cert_problem()
     ui.KEY_FILE.write_bytes(good)
     ui.CERT_FILE.write_bytes((home / "x.pem").read_bytes())
     assert "expires in 4 day" in ui._expiry_note()
     ui.CERT_FILE.unlink()
-    assert "ui/sweep_certificate.pem is missing" in ui.cert_problem()
+    assert "app/sweep_certificate.pem is missing" in ui.cert_problem()
     a.http = True
     assert ui._ready(a)
 

@@ -5,8 +5,8 @@ sweep_reconcile.py - `sweep.py layers reconcile` and `sweep.py layers check` (F6
 Day-1 was loaded into each database separately, so before the first chained delta the layers must be proven to agree:
 
   reconcile --from A --to B   per-table row counts plus a key-hash comparison (exact = every row, default = a 1 percent
-                              sample of the keys), Excel report, exit code. Bronze vs silver vs gold_backup must match for
-                              the Oracle tables (and model outputs); for gold the report is informational only (the
+                              sample of the keys), Excel report, exit code. Bronze vs silver vs gold must match for
+                              the Oracle tables (and model outputs); for app the report is informational only (the
                               application changes data there); VSAM tables are informational.
   check [--layer X]           database reachable, PostgreSQL >= 16, privilege to set session_replication_role, sweep_ctl
                               migrated, schema drift summary, sequence status.
@@ -68,7 +68,7 @@ def fingerprint(schema, table, dbname, cols, key, exact):
 
 def superset_missing(src, tgt, schema, table, cols, key, exact):
     """
-    Gold check: how many of the (sampled) keys of the source table do NOT exist in the target. The keys are streamed from the
+    App check: how many of the (sampled) keys of the source table do NOT exist in the target. The keys are streamed from the
     source database into the target (the same cross-database pipe promote uses) and compared there in one read-only transaction.
     Returns (keys checked, keys missing).
     """
@@ -108,7 +108,7 @@ def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
         raise LayerError(str(e))
     fe = load_fe_changes(tgt.database)
     felog = felog if felog is not None else FeLog(fe)
-    superset = tgt.name == "gold"
+    superset = tgt.name == "app"
     out = []
     for r in tgt_rows:
         key = (r["schema"], r["table"])
@@ -116,7 +116,7 @@ def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
             continue
         mode = (f"superset, {'exact' if exact else f'sample 1/{SAMPLE_MOD}'}" if superset else "exact" if exact else f"sample 1/{SAMPLE_MOD}")
         row = {"table": f"{key[0]}.{key[1]}", "track": r["track"], "mode": mode}
-        # gold: every key of gold_backup must still exist (the application adds and changes rows there, it never removes them).
+        # app: every key of gold must still exist (the application adds and changes rows there, it never removes them).
         # VSAM tables are enforced in silver (bronze must equal silver) and informational elsewhere.
         row["enforced"] = r["track"] in ("oracle", "model_output") or (r["track"] == "vsam" and tgt.name == "silver")
         try:
@@ -173,7 +173,7 @@ def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
 def partition_report(src, tgt, rows):
     """
     The Partitions sheet of a comparison src -> tgt: one row per partition child of the compared partitioned parents (kind=partitioned in the target
-    manifest), plus the failures split by how strict the parent's track is (Oracle / model_output enforced, VSAM and gold informational).
+    manifest), plus the failures split by how strict the parent's track is (Oracle / model_output enforced, VSAM and app informational).
     Returns (rows, enforced failures, informational failures).
     """
     strict = {r["table"]: r["enforced"] for r in rows}
@@ -181,23 +181,23 @@ def partition_report(src, tgt, rows):
     if not parents:
         return [], [], []
     kids = [(r["parent"], (r["schema"], r["table"])) for r in manifest_rows(tgt, kinds=("partition",))]
-    prow = partition_comparison(src.database, tgt.database, kids, parents, superset=tgt.name == "gold")
+    prow = partition_comparison(src.database, tgt.database, kids, parents, superset=tgt.name == "app")
     bad, info = [], []
     for p in partition_failures(prow):
-        (bad if strict.get(p["parent"], True) and tgt.name != "gold" else info).append(p)
+        (bad if strict.get(p["parent"], True) and tgt.name != "app" else info).append(p)
     return prow, bad, info
 
 
-STRICT_TRACKS = ("oracle", "model_output")        # row counts must be equal after a hop; VSAM (informational outside silver) and gold (the application changes it) are not enforced
+STRICT_TRACKS = ("oracle", "model_output")        # row counts must be equal after a hop; VSAM (informational outside silver) and app (the application changes it) are not enforced
 
 
 def verify_hop(src, tgt, results):
     """
     Post-promote verification (7.0.0) of the tables a hop APPLIED (status SUCCESS): row count equality source vs target per table and per partition for
-    the strict tracks (Oracle, model outputs), the partitions' index sets, and no rows in a default partition. gold is informational (the application
+    the strict tracks (Oracle, model outputs), the partitions' index sets, and no rows in a default partition. app is informational (the application
     changes data there) and VSAM stays informational. Returns {table: [gap, ...]}; the data itself is never rolled back.
     """
-    if tgt.name == "gold":
+    if tgt.name == "app":
         return {}
     touched = [r["table"] for r in results if r["status"] == "SUCCESS" and r.get("track") in STRICT_TRACKS]
     if not touched:
@@ -243,7 +243,7 @@ def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
     report = ORACLE_REPORTS_DIR / f"{tgt.database.lower()}_layers_reconcile_{src.name}_to_{tgt.name}_{get_timestamp()}.xlsx"
     generate_excel_report(report, {
         "Summary": [{"Metric": "From", "Value": src.name}, {"Metric": "To", "Value": tgt.name},
-                    {"Metric": "Comparison", "Value": ("superset check, " if tgt.name == "gold" else "") + ("exact" if exact else f"sampled 1/{SAMPLE_MOD}")},
+                    {"Metric": "Comparison", "Value": ("superset check, " if tgt.name == "app" else "") + ("exact" if exact else f"sampled 1/{SAMPLE_MOD}")},
                     {"Metric": "Tables compared", "Value": len(rows)}, {"Metric": "Partitions compared", "Value": len(prow)}, *totals,
                     {"Metric": "Mismatches (enforced)", "Value": len(bad)},
                     {"Metric": "Mismatches (informational)", "Value": len(info)},
@@ -483,7 +483,7 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
             components.append({"component": f"partitions vs {up.name}", "verdict": "PASS" if not pbad else "FAIL",
                                "detail": f"{len(prow)} partition row(s), {len(pbad)} enforced difference(s), {len(pinfo)} informational, "
                                          f"{sum(1 for p in prow if p['status'] == PART_DEFAULT_ROWS)} default-partition warning(s)"})
-            components.append({"component": f"reconcile with {up.name} ({'superset' if lay.name == 'gold' else 'equal'})",
+            components.append({"component": f"reconcile with {up.name} ({'superset' if lay.name == 'app' else 'equal'})",
                                "verdict": "PASS" if not bad else "FAIL",
                                "detail": f"{len(rec)} table(s), {len(bad)} enforced difference(s), {len(info)} informational"})
             sch = schema_comparison(up, lay, tables, FeLog(fe))

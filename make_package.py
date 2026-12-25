@@ -5,7 +5,7 @@ base64-encoded into a Word document together with one-liner extract commands (Po
 
     python3 make_package.py [--out package] [--ref HEAD]
 
-The version is read from engine/core/sweep_common.py. Real env files, outputs, logs and reports are not tracked by git, so they are never
+The version is read from engine/core/sweep_common.py. The real settings file, outputs, logs and reports are not tracked by git, so they are never
 included. The result is checked before the script finishes: the python3 one-liner is run on a copy and the extracted files must
 equal `git ls-files` minus EXCLUDE_DIRS / EXCLUDE_NAMES. The folders in EXCLUDE_DIRS (the test suite `tests/`) and every `inputs/` folder are left out of the package.
 Needs python-docx (requirements-dev.txt).

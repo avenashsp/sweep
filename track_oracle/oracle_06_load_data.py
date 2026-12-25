@@ -276,8 +276,8 @@ FE_RULES = None
 
 def fe_rules():
     """
-    Step 06 loads BRONZE, the raw mirror of the source: FE files are never applied there (they run in silver and move on to gold_backup and
-    gold), so a bronze load has no loader rules. The FE rules are applied by `promote` (bronze -> silver). Always empty; the file header is
+    Step 06 loads BRONZE, the raw mirror of the source: FE files are never applied there (they run in silver and move on to gold and
+    app), so a bronze load has no loader rules. The FE rules are applied by `promote` (bronze -> silver). Always empty; the file header is
     still checked against the table, and an unknown column fails the file.
     """
     return []
@@ -1043,7 +1043,7 @@ if __name__ == "__main__":
     parser.add_argument("--reload", action="store_true", help="Force reloading/upserting files even if previously loaded")
     parser.add_argument("--full", action="store_true",
                         help="Do not capture the applied delta of this load: the promote hop copies the whole table instead")
-    # defaults of the flags: command line > shell > env file (SWEEP_MAX_REJECTS, SWEEP_CHUNK_ROWS, ...) > built-in; a wrong value is a clear message
+    # defaults of the flags: command line > shell > settings file (SWEEP_MAX_REJECTS, SWEEP_CHUNK_ROWS, ...) > built-in; a wrong value is a clear message
     d_rejects = sweep_common.env_int("SWEEP_MAX_REJECTS", DEFAULT_MAX_REJECTS)
     d_chunk_rows = sweep_common.env_int("SWEEP_CHUNK_ROWS", DEFAULT_CHUNK_ROWS)
     d_chunk_min = sweep_common.env_float("SWEEP_CHUNK_MIN_MB", DEFAULT_CHUNK_MIN_MB)
