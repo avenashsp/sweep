@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.34] - 2026-12-25
+
+### Fixed
+- **`stop --kill-db` ends only the database sessions of the stopped jobs.** Until now it ended every SWEEP session on the database server, also those of other jobs, terminals and servers, even with `--name`. Each background job now labels its sessions (`application_name` = `sweep/<id>`, kept in the job list). Jobs started before 8.34 have no label; a message says so.
+- **Text about the order of files:** the UI, the `inventory` help and log and the docs said the files are ordered small to large, which read like the load order. They now say that the list is sorted by size and that the load runs parent tables first, then the files of a table in filename order. The order itself did not change.
+
+### Added
+- **`stop --all-sessions`**: ends every SWEEP session on the server (what `--kill-db` did before). It lists them and asks you to type `END ALL SESSIONS`. Not available in the UI.
+- **Warning when shell values override an env file**, for example after `source env/sweep.env`: shown by every job, by the UI at its start and by `sweep.py check`. It names the variables, never their values, and only when the two values differ. The precedence did not change.
+
 ## [8.33] - 2026-12-24
 
 ### Changed (web UI)

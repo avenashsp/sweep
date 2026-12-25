@@ -35,7 +35,7 @@ from engine.core.sweep_common import (
     ORACLE_INPUTS_DIR, ORACLE_OUTPUTS_DIR, ORACLE_REPORTS_DIR,
     VSAM_INPUTS_DIR, VSAM_OUTPUTS_DIR, VSAM_COPYBOOK_DIR, VSAM_REPORTS_DIR,
     PGHOST, PGPORT, PGDATABASE, PGUSER, has_db_auth, AWS_REGION, S3_BUCKET, ORACLE_S3_BUCKET, VSAM_S3_BUCKET,
-    DEFAULT_WORKERS, PSQL_BIN, check_postgres_version, get_logger, run_psql
+    DEFAULT_WORKERS, PSQL_BIN, check_postgres_version, get_logger, run_psql, warn_shell_overrides
 )
 import engine.monitor.sweep_bg as sweep_bg
 from engine.core.sweep_targeting import add_targeting_args
@@ -168,9 +168,11 @@ def cmd_check(args):
     print()
 
     # 3b. Every variable of the env file registry (value in force and where it comes from) + the other variables of the file in use
-    from engine.core.sweep_common import env_file_settings, env_registry_values
+    from engine.core.sweep_common import env_file_settings, env_registry_values, env_shell_overrides
     env_path, env_extra = env_file_settings(skip_known=True)
     print(fmt_line("Environment file", str(env_path) if env_path else "NOT FOUND (env/sweep.env; the built-in defaults are in force)"))
+    for p, names in env_shell_overrides():
+        print(fmt_line("Shell overrides", f"WARNING ({', '.join(names)}: the shell value is used, not the different one in {p.name})"))
     section = None
     for sec, name, now, src, _desc in env_registry_values():
         if sec != section:
@@ -826,7 +828,8 @@ def main():
 
     p_stop = subparsers.add_parser("stop", help="Stop running migration jobs")
     p_stop.add_argument("--name", help="Specific job name to stop")
-    p_stop.add_argument("--kill-db", action="store_true", help="Also terminate in-flight PostgreSQL sessions opened by SWEEP (application_name 'sweep')")
+    p_stop.add_argument("--kill-db", action="store_true", help="Also end the database sessions of the stopped jobs (all jobs of this installation, or the one given with --name)")
+    p_stop.add_argument("--all-sessions", action="store_true", help="Also end EVERY SWEEP session on the database server (terminals and other servers too); lists them and asks for a typed confirmation")
 
     # -------------------------------------------------------------------------
     # Layers: promote / chain / migrate / layers
@@ -958,7 +961,7 @@ def main():
     add_targeting_args(o_ext, schemas="--owners")
     o_ext.add_argument("--bg", action="store_true", help="Run in background")
 
-    o_inv = o_sub.add_parser("inventory", help="Step 02: S3 Discovery & Small-to-Large Ordering")
+    o_inv = o_sub.add_parser("inventory", help="Step 02: S3 discovery and file-to-table map (file list sorted by size; the load runs parent tables first)")
     o_inv.add_argument("--s3", help="Target S3 prefix")
     o_inv.add_argument("--owners", help="Comma-separated owners")
     o_inv.add_argument("--tables", help="Comma-separated tables")
@@ -1142,6 +1145,9 @@ def main():
         parser.print_help()
         sys.exit(0)
 
+    if args.command not in ("check", "status", "logs", "log", "monitor", "stop"):      # check lists them itself, the others only show or stop jobs
+        warn_shell_overrides(connection=args.command not in ("promote", "models"))
+
     if args.command == "check":
         sys.exit(0 if cmd_check(args) else 1)
     elif args.command in ("fe-ddl", "fwd-ddl"):
@@ -1184,7 +1190,9 @@ def main():
     elif args.command in ("logs", "log"):
         sweep_bg.tail_logs(lines=args.lines, follow=args.follow, log_file=args.file, track=getattr(args, "track", None))
     elif args.command == "stop":
-        sweep_bg.stop_jobs(job_name=args.name, kill_pg_backends=args.kill_db)
+        if args.all_sessions and not sweep_bg.confirm_all_sessions():
+            sys.exit(1)
+        sweep_bg.stop_jobs(job_name=args.name, kill_pg_backends=args.kill_db, all_sessions=args.all_sessions)
     else:
         parser.print_help()
 

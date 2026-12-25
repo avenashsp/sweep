@@ -73,9 +73,12 @@ python3 sweep.py stop
 # Stop a specific job by name
 python3 sweep.py stop --name oracle_06_load_data
 
-# Stop background processes AND end in-flight PostgreSQL sessions opened by SWEEP
-# (only sessions with application_name = 'sweep'; other users' sessions are left alone)
+# Stop the background jobs AND end their database sessions (add --name JOB for one job).
+# Loads started in a terminal or on another server are left alone.
 python3 sweep.py stop --kill-db
+
+# Emergency: end EVERY SWEEP session on the database server. Lists them and asks for a typed confirmation.
+python3 sweep.py stop --all-sessions
 ```
 
 ### Automated Full Pipeline (`run-all`)
@@ -126,7 +129,7 @@ python3 -m track_oracle.oracle_01_extract_mtd --owners BSS01001 --bg
 ### Step 02: S3 Inventory & Load Order (`inventory`)
 
 The Excel report has the sheet **`Load_Order_By_Level`** (8.21): per table its level (0 = no parent table), parent and child tables, number of files, size and a note on circular references.
-Scans `ORACLE_S3_BUCKET`, maps S3 CSV files to Oracle tables, matches column headers, and sorts files from smallest to largest:
+Scans `ORACLE_S3_BUCKET`, maps S3 CSV files to Oracle tables, matches column headers, and lists the files by size. This is not the load order: Step 06 loads parent tables first, level by level, and the files of a table in filename order:
 
 ```bash
 # Standard inventory discovery
@@ -146,7 +149,7 @@ python3 -m track_oracle.oracle_02_inventory --owners BSS01001
 ```
 
 * **Inputs**: `ORACLE_S3_BUCKET`, Step 01 metadata extracts
-* **Outputs**: `track_oracle/outputs/oracle_02_s3_file_map.csv` (file-to-table map, ordered smallest to largest; a legacy copy `s3_file_map.csv` is also written)
+* **Outputs**: `track_oracle/outputs/oracle_02_s3_file_map.csv` (file-to-table map, sorted by size; a legacy copy `s3_file_map.csv` is also written)
 * **Report**: `track_oracle/reports/<db>_oracle_02_inventory_report_<timestamp>.xlsx`
 * **Log**: `track_oracle/logs/<db>_oracle_02_inventory_<timestamp>.log`
 
@@ -409,7 +412,7 @@ python3 sweep.py stop --kill-db
 python3 sweep.py oracle load-data --workers 4 --bg
 ```
 
-### Recipe 2: Progressive Small-to-Large Ingestion
+### Recipe 2: Load in Stages by File Size
 ```bash
 # Stage 1: Load all small reference files (<= 100 MB)
 python3 sweep.py oracle load-data --max-size-mb 100 --workers 4

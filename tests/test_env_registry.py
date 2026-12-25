@@ -153,3 +153,43 @@ def test_the_oracle_steps_use_the_one_finder():
     for rel in ("track_oracle/oracle_01_extract_mtd.py", "track_oracle/oracle_04_generate_ddl.py", "sweep.py"):
         text = (ROOT / rel).read_text()
         assert "find_oracle_dump" in text and 'glob("*.ddl")' not in text, rel
+
+
+def _override_run(tmp_path, args=(), code="c.warn_shell_overrides(); c.warn_shell_overrides()", **shell):
+    (tmp_path / "env").mkdir(exist_ok=True)
+    (tmp_path / "env" / "sweep.env").write_text("export PGHOST=h1\nexport ORACLE_WORKERS=4\nexport PGPASSWORD=\n")
+    (tmp_path / "env" / "sweep.bronze.env").write_text("export PGHOST=h1\nexport ORACLE_WORKERS=9\nexport PGPASSWORD=topsecret\n")
+    prog = f"import sys, os, pathlib, subprocess; sys.path.insert(0, {str(ROOT)!r}); import engine.core.sweep_common as c; "
+    prog += "[os.environ.pop(k) for k in list(os.environ) if k.startswith(('PG', 'SWEEP_', 'ORACLE_'))]; "
+    prog += f"os.environ.update({shell!r}); c.BASE_DIR = pathlib.Path({str(tmp_path)!r}); c.load_env_file(); {code}"
+    r = subprocess.run([sys.executable, "-c", prog, *args], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    return r
+
+
+def test_a_sourced_general_file_that_beats_the_layer_file_gives_one_warning_without_values(tmp_path):
+    r = _override_run(tmp_path, ("--layer", "bronze"), PGHOST="h1", ORACLE_WORKERS="4", PGPASSWORD="shellpw")
+    assert r.stderr.count("WARNING") == 1 and r.stdout == ""                       # the second call does not repeat it
+    assert "2 settings from your shell override env/sweep.bronze.env: ORACLE_WORKERS, PGPASSWORD" in r.stderr
+    assert "topsecret" not in r.stderr and "shellpw" not in r.stderr
+
+
+def test_no_override_warning_without_a_different_shell_value(tmp_path):
+    assert _override_run(tmp_path, ("--layer", "bronze")).stderr == ""              # nothing set in the shell
+    assert _override_run(tmp_path, ("--layer", "bronze"), ORACLE_WORKERS="9").stderr == ""
+    assert _override_run(tmp_path).stderr == ""                                     # sweep.env read by SWEEP itself is not a shell value
+
+
+def test_without_a_layer_every_layer_file_is_compared(tmp_path):
+    shell = dict(ORACLE_WORKERS="4", PGPASSWORD="x")
+    r = _override_run(tmp_path, **shell)                                           # an empty PGPASSWORD in sweep.env is not a setting
+    assert "override env/sweep.bronze.env: ORACLE_WORKERS, PGPASSWORD" in r.stderr and "env/sweep.env:" not in r.stderr
+    r = _override_run(tmp_path, code="c.warn_shell_overrides(connection=False)", **shell)      # promote connects with the layer's file
+    assert "1 setting from your shell overrides env/sweep.bronze.env: ORACLE_WORKERS\n" in r.stderr
+
+
+def test_the_ui_shows_the_override_line_of_check_as_a_warning():
+    import sweep_ui
+    rep = sweep_ui.parse_check("[+] Environment file ------ /x/env/sweep.env\n[+] Shell overrides ------- WARNING (ORACLE_WORKERS: the shell value is used, not the different one in sweep.bronze.env)\n")
+    item = [i for g in rep["groups"] if g["title"] == "Environment" for i in g["items"] if i["label"] == "Shell overrides"][0]
+    assert item["state"] == "warn" and "ORACLE_WORKERS" in item["detail"] and rep["counts"]["warn"] == 1

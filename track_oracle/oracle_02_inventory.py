@@ -2,7 +2,8 @@
 """
 02_s3Inventory.py - S3 Migration Discovery and File-to-Table Mapping
 Scans the S3 bucket, pairs objects with Oracle tables, enforces GZIP priority over CSV,
-and orders files strictly from SMALLEST to LARGEST file size.
+and lists the files by size (small to large). This is NOT the load order: Step 06 loads parent tables first,
+level by level, and the files of a table in filename order.
 
 Generates:
   - outputs/s3_file_map.csv
@@ -558,7 +559,7 @@ def build_inventory(s3_uri=None, mock_files=None, owners_filter=None, tables_fil
             f["file_format"] = chosen_format
             final_selected_files.append(f)
 
-    # Rule 3: Load the s3 files in that order (small to large file size)
+    # Rule 3: list the s3 files by size (small to large); Step 06 decides the load order
     # Calculate total volume per table
     table_vols = defaultdict(int)
     for f in final_selected_files:
@@ -613,7 +614,7 @@ def build_inventory(s3_uri=None, mock_files=None, owners_filter=None, tables_fil
     for out_path in (map_csv_path, legacy_map_path):
         merge_csv(out_path, file_map_rows, scope=None if full else scope, full=full, fieldnames=map_header, post=rerank)
 
-    logger.info(f"Generated {map_csv_path} and {legacy_map_path} with {len(file_map_rows)} file(s) ordered small to large.")
+    logger.info(f"Generated {map_csv_path} and {legacy_map_path} with {len(file_map_rows)} file(s) sorted by size (the load runs parent tables first, files of a table in filename order).")
 
     # Summary Stats
     total_files = len(file_map_rows)
@@ -661,7 +662,7 @@ def build_inventory(s3_uri=None, mock_files=None, owners_filter=None, tables_fil
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="02_s3Inventory.py - S3 Inventory and Small-to-Large Load Ordering")
+    parser = argparse.ArgumentParser(description="02_s3Inventory.py - S3 inventory and file-to-table map (sorted by size; Step 06 decides the load order)")
     parser.add_argument("--s3", help="S3 URI prefix (e.g. s3://bucket/path/)")
     add_targeting_args(parser, schemas="--owners", file=True)
     args = parser.parse_args()

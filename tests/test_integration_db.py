@@ -112,34 +112,118 @@ def test_vsam_failed_log_write_raises(pg_db):
         v6.write_load_log("s3://b/f.csv", "bcs", "t", 1, 1, 0.1, 1)
 
 
-def test_kill_db_only_terminates_sweep_sessions(pg_db):
+def _sleeper(pg_db, label):
     import subprocess
+    return subprocess.Popen(
+        [c.PSQL_BIN, "-X", "-w", "-h", c.PGHOST, "-p", str(c.PGPORT), "-U", c.PGUSER, "-d", pg_db, "-c", "SELECT pg_sleep(30)"],
+        env=dict(c.psql_env(), PGAPPNAME=label), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _wait_sessions(labels):
+    import time
+    cond = ", ".join(c.lit(x) for x in labels)
+    for _ in range(100):
+        if c.run_psql(f"SELECT count(*) FROM pg_stat_activity WHERE application_name IN ({cond}) AND query LIKE 'SELECT pg_sleep(30)%'", tuples_only=True) == str(len(labels)):
+            return
+        time.sleep(0.1)
+    raise AssertionError("the test sessions did not start")
+
+
+@pytest.fixture
+def sessions(pg_db, tmp_path, monkeypatch):
+    """Sessions of job a, job b, a terminal load and a foreign application + a registry with a, b and a job of an older version."""
+    import json
     import engine.monitor.sweep_jobs as sweep_jobs
-    import os
-    other = subprocess.Popen(
-        [c.PSQL_BIN, "-X", "-w", "-h", c.PGHOST, "-p", str(c.PGPORT), "-U", c.PGUSER, "-d", pg_db, "-c",
-         "SELECT pg_sleep(30)"],
-        env=dict(c.psql_env(), PGAPPNAME="someone_elses_app"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    sweep_psql = subprocess.Popen(
-        [c.PSQL_BIN, "-X", "-w", "-h", c.PGHOST, "-p", str(c.PGPORT), "-U", c.PGUSER, "-d", pg_db, "-c",
-         "SELECT pg_sleep(30)"],
-        env=c.psql_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    reg = tmp_path / "jobs.json"
+    monkeypatch.setattr(sweep_jobs, "JOBS_METADATA_FILE", reg)
+    job = lambda **k: {"pid": 0, "status": "RUNNING", "started_at": "2026-01-01T00:00:00", **k}      # noqa: E731
+    reg.write_text(json.dumps({"a": job(db_label="sweep/0000000a"), "b": job(db_label="sweep/0000000b"), "old": job()}))
+    procs = {k: _sleeper(pg_db, v) for k, v in {"a": "sweep/0000000a", "b": "sweep/0000000b", "terminal": "sweep", "foreign": "sweeper_app"}.items()}
     try:
-        import time
-        for _ in range(50):
-            n = c.run_psql("SELECT count(*) FROM pg_stat_activity WHERE query LIKE 'SELECT pg_sleep(30)%' "
-                           "AND pid <> pg_backend_pid()", tuples_only=True)
-            if n == "2":
-                break
-            time.sleep(0.1)
-        sweep_jobs.stop_jobs(kill_pg_backends=True)
-        sweep_psql.wait(10)
-        assert sweep_psql.returncode != 0               # SWEEP's own session was terminated
-        time.sleep(0.5)
-        assert other.poll() is None                     # a foreign application's session was left alone
+        _wait_sessions(["sweep/0000000a", "sweep/0000000b", "sweep", "sweeper_app"])
+        yield procs
     finally:
-        for p in (other, sweep_psql):
+        for p in procs.values():
             if p.poll() is None:
                 p.kill()
                 p.wait()
-        del os
+
+
+def _alive(procs):
+    import time
+    time.sleep(0.7)
+    return sorted(k for k, p in procs.items() if p.poll() is None)
+
+
+def test_kill_db_with_a_name_ends_only_the_sessions_of_that_job(sessions, capsys):
+    from engine.monitor.sweep_jobs import stop_jobs
+    stop_jobs("a", kill_pg_backends=True)
+    assert _alive(sessions) == ["b", "foreign", "terminal"]
+    out = capsys.readouterr().out
+    assert "Ended 1 database session(s)." in out and "--all-sessions" in out and "'old'" not in out
+
+
+def test_kill_db_leaves_terminal_sessions_alone_and_names_jobs_without_a_label(sessions, capsys):
+    from engine.monitor.sweep_jobs import stop_jobs
+    stop_jobs(kill_pg_backends=True)
+    assert _alive(sessions) == ["foreign", "terminal"]
+    out = capsys.readouterr().out
+    assert "Ended 2 database session(s)." in out and "Job 'old' was started by a version before 8.34" in out
+
+
+def test_all_sessions_needs_the_typed_confirmation(sessions, capsys, monkeypatch):
+    import builtins
+    import json
+    import sys
+    import sweep
+    import engine.monitor.sweep_jobs as sweep_jobs
+
+    def no_tty(_):
+        raise EOFError
+    monkeypatch.setattr(sys, "argv", ["sweep.py", "stop", "--all-sessions"])
+    for answer in (no_tty, lambda _: "yes"):
+        monkeypatch.setattr(builtins, "input", answer)
+        with pytest.raises(SystemExit) as e:
+            sweep.main()
+        assert e.value.code == 1
+    assert _alive(sessions) == ["a", "b", "foreign", "terminal"]
+    assert json.loads(sweep_jobs.JOBS_METADATA_FILE.read_text())["a"]["status"] == "RUNNING"      # the jobs were not stopped either
+    out = capsys.readouterr().out
+    assert "sweep/0000000a" in out and "sweeper_app" not in out
+    monkeypatch.setattr(builtins, "input", lambda _: "END ALL SESSIONS")
+    sweep.main()
+    assert _alive(sessions) == ["foreign"]
+
+
+def test_a_background_job_and_its_child_processes_carry_the_label_of_the_registry(pg_db, tmp_path, monkeypatch):
+    import json
+    import sys
+    import time
+    import engine.monitor.sweep_jobs as sweep_jobs
+    name = "label_test_job"
+    child = ("import sys; sys.path.insert(0, %r); import engine.core.sweep_common as c; c.PGDATABASE = %r; "
+             "print('LABEL=' + c.run_psql('SHOW application_name', tuples_only=True))") % (str(c.BASE_DIR), pg_db)
+    # the job starts a second process, as chain and run-all do
+    cmd = [sys.executable, "-c", f"import subprocess, sys; sys.exit(subprocess.call([sys.executable, '-c', {child!r}]))"]
+    for d in ("ORACLE_LOGS_DIR", "VSAM_LOGS_DIR"):
+        monkeypatch.setattr(sweep_jobs, d, tmp_path)
+    monkeypatch.setattr(sweep_jobs, "make_symlink", lambda *a: None)
+    sweep_jobs.start_background_job(name, cmd)
+    try:
+        info = json.loads(sweep_jobs.JOBS_METADATA_FILE.read_text())[name]
+        for _ in range(150):
+            text = c.Path(info["log_file"]).read_text() if c.Path(info["log_file"]).exists() else ""
+            if "END JOB" in text:
+                break
+            time.sleep(0.1)
+        time.sleep(0.5)
+        assert f"LABEL={info['db_label']}" in text and info["db_label"].startswith("sweep/")
+        assert json.loads(sweep_jobs.JOBS_METADATA_FILE.read_text())[name]["db_label"] == info["db_label"]      # kept when the job ends
+    finally:
+        with sweep_jobs.registry_transaction() as reg:
+            reg.pop(name, None)
+
+
+def test_the_stall_report_also_shows_the_sessions_of_background_jobs(sessions):
+    assert sum("pg_sleep(30)" in ln for ln in c.stall_report()) == 3                  # a, b and the terminal; not the foreign one
+

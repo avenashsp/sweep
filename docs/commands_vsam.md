@@ -71,9 +71,12 @@ python3 sweep.py stop
 # Stop a specific job by name
 python3 sweep.py stop --name vsam_07_load_data
 
-# Stop background processes AND end in-flight PostgreSQL sessions opened by SWEEP
-# (only sessions with application_name = 'sweep'; other users' sessions are left alone)
+# Stop the background jobs AND end their database sessions (add --name JOB for one job).
+# Loads started in a terminal or on another server are left alone.
 python3 sweep.py stop --kill-db
+
+# Emergency: end EVERY SWEEP session on the database server. Lists them and asks for a typed confirmation.
+python3 sweep.py stop --all-sessions
 ```
 
 ### Automated Full Pipeline (`run-all`)

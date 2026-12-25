@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.33)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.34)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -166,7 +166,7 @@ the next one run. `python3 sweep.py oracle run-all` / `vsam run-all` run the who
 | Step | Command | What it does |
 |---|---|---|
 | 01 | `extract` | reads the DDL dump: tables, columns, keys, indexes, partitions (writes CSV metadata) |
-| 02 | `inventory` | lists the S3 files, maps each file to a table, orders them small to large (the "file map") |
+| 02 | `inventory` | lists the S3 files, maps each file to a table, lists them by size (the "file map"; the load runs parent tables first) |
 | 03 | `gate` | samples rows of every file and compares to the expected column types (a pre-flight quality gate) |
 | 04 | `gen-ddl` | writes the PostgreSQL DDL: bare tables first (`pre_load`), keys/indexes/foreign keys later (`post_load`) |
 | 05 | `apply-ddl` | runs the table DDL in a layer's database (creates schemas, control tables, bare tables) |
@@ -693,7 +693,7 @@ All Excel reports are in `track_oracle/reports/`, `track_vsam/reports/` and the 
 | A command stopped with an error | Read the last lines of its log (`python3 sweep.py logs -n 100`) and the Excel report. Fix the cause, run the **same command again**: loads skip finished files, promote resumes. |
 | A file failed to load | The file was rolled back completely. Retry by re-running the load; transient stream/connection errors are retried automatically (2 times). Data problems are rejects (see `sweep_ctl.load_rejects`), not failures. |
 | "No space left on device" during a big load or promote | Use cluster staging: `--staging cluster` (or leave `auto`). Remove leftovers with `python3 sweep.py layers cleanup-stage --layer X`. |
-| A background job runs too long / must stop | `python3 sweep.py stop` (add `--kill-db` to also end the database sessions the tool opened). |
+| A background job runs too long / must stop | `python3 sweep.py stop` (add `--kill-db` to also end the database sessions of the stopped jobs; `--all-sessions` ends every SWEEP session on the server and asks first). |
 | `promote` says a table failed with schema drift | A column differs. If an FE change is meant, add the missing pragma in a **new** FE file (`ignore-column`, `rename-column`, `default-column`) and apply it; otherwise fix the source/DDL. |
 | `promote` refuses because of pending FE files | `python3 sweep.py fe-ddl status`; apply them (`fe-ddl apply` in silver, `fe-ddl promote ... --allow-ddl` for the next layer). |
 | `promote` refuses a model output | The model has no SUCCESS newer than its inputs: `python3 sweep.py models run`, or look at `models status` for the failure. |

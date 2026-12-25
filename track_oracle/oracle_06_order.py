@@ -175,7 +175,7 @@ def compute_levels(nodes, edges, cycles_out=None):
 def plan_levels(jobs):
     """
     Groups jobs into dependency levels. Returns [(level, [jobs...]), ...] ordered by level; inside a level the
-    files are ordered small to large.
+    jobs keep the order they came in (small to large); the loader then runs one worker per table, files in filename order.
     """
     nodes = [key_of(j["target_schema"], j["target_table"]) for j in jobs]
     edges = defaultdict(set)

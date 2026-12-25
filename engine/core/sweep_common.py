@@ -22,7 +22,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.33"
+__version__ = "8.34"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -279,9 +279,11 @@ ENV_FILE_ADVANCED = ("SWEEP_AGILE_MODE", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "SWEEP_C
                      "SWEEP_FILE_RETRY_PAUSE", "SWEEP_LOAD_TIMEOUT", "SWEEP_MAX_REJECTS", "SWEEP_MERGE_LOCK_TIMEOUT", "SWEEP_MODEL_TIMEOUT",
                      "SWEEP_PLAIN_INSERT", "SWEEP_PROMOTE_TRANSPORT", "SWEEP_PSQL_TIMEOUT", "SWEEP_STAGING", "SWEEP_STAGING_MIN_MB",
                      "SWEEP_STALL_WARN_MIN", "SWEEP_TRIGGER_MODE")
+ENV_LAYER_NAMES = ("bronze", "silver", "gold_backup", "gold")
 ENV_MARK = "SWEEP_ENV_FROM_FILE"      # names (and value fingerprints) that load_env_file put into the environment; child processes inherit it
+ENV_WARNED = "SWEEP_ENV_WARNED"       # override warnings already shown by a parent process, so that the steps it starts do not repeat them
 # names in the code that are not settings of the env file (set by SWEEP itself, aliases, internal markers, removed settings, or the PG / AWS / bucket ones)
-ENV_INTERNAL = {ENV_MARK, "SWEEP_DAEMON", "SWEEP_JOB_NAME", "SWEEP_LOG_FILE", "SWEEP_LOADER_TAG", "SWEEP_RUN_ID", "SWEEP_WORKERS", "SWEEP_S3_BUCKET",
+ENV_INTERNAL = {ENV_MARK, ENV_WARNED, "SWEEP_DAEMON", "SWEEP_JOB_NAME", "SWEEP_LOG_FILE", "SWEEP_LOADER_TAG", "SWEEP_RUN_ID", "SWEEP_WORKERS", "SWEEP_S3_BUCKET",
                 "ORACLE_S3_BUCKET", "VSAM_S3_BUCKET", "VSAM_ANALYZE_MAX_ROWS", "SWEEP_TEST_ONLY_FILE", "SWEEP_TEST_VAR",
                 # set by SWEEP for the data model scripts it starts (see sweep_models.py) and names of other constants
                 "SWEEP_MODEL", "SWEEP_MODE", "SWEEP_MODEL_RESULT", "SWEEP_MODEL_WORKDIR", "SWEEP_MODEL_CONFIG", "SWEEP_INPUT_DELTAS", "SWEEP_",
@@ -433,6 +435,50 @@ def load_env_file(filepath=None):
             set_env_from_file(new)
             break
     refresh_db_settings()
+
+
+def env_shell_overrides(connection=True):
+    """
+    [(env file, [names])]: variables whose value from the shell beats a DIFFERENT value of the env file. With a layer selected: the env file in use;
+    without one: the general file and the env file of every layer. Names only, never values. An empty value in the file is not a setting.
+    connection=False leaves out PG* of the layer files (promote and models connect with the layer's file, the shell does not override it there).
+    """
+    general = env_file_in_use()
+    files = [general] if general else []
+    if not LAYER:
+        for name in ENV_LAYER_NAMES:
+            files += [p for p in env_candidates(f"sweep.{name}.env") if p.exists()][:1]
+    marks, out = _env_marks(), []
+    for p in files:
+        names, seen = [], set()
+        with open(p, "r", encoding="utf-8") as f:
+            for raw in f:
+                kv = parse_env_line(raw)
+                if not kv or kv[0] in seen:
+                    continue
+                seen.add(kv[0])
+                name, val = kv
+                now = os.environ.get(name)
+                if not val or now is None or now == val or marks.get(name) == _env_print(now):       # marked: read from an env file by SWEEP itself
+                    continue
+                if connection or p == general or not name.startswith("PG"):
+                    names.append(name)
+        if names:
+            out.append((p, sorted(names)))
+    return out
+
+
+def warn_shell_overrides(connection=True):
+    """Prints the overrides of env_shell_overrides() once to stderr; processes started from here do not repeat the same warning."""
+    found = env_shell_overrides(connection)
+    lines = [f"WARNING: {len(names)} setting{'s' if len(names) > 1 else ''} from your shell override{'' if len(names) > 1 else 's'} "
+             f"{p.relative_to(BASE_DIR).as_posix() if BASE_DIR in p.parents else p}: {', '.join(names)}" for p, names in found]
+    shown = set(filter(None, os.environ.get(ENV_WARNED, "").split("|")))
+    new = [ln for ln in lines if _env_print(ln) not in shown]
+    if new:
+        print("\n".join(new) + '\nIf you ran "source env/sweep.env", open a new terminal and start again. If you set them on purpose, ignore this.', file=sys.stderr, flush=True)
+        os.environ[ENV_WARNED] = "|".join(sorted(shown | {_env_print(ln) for ln in new}))
+    return new
 
 
 def refresh_db_settings():
@@ -751,7 +797,8 @@ def clip_error(message, limit=ERROR_CELL_LIMIT):
     return text[:limit - len(marker)] + marker
 
 
-PSQL_APP_NAME = "sweep"
+PSQL_APP_NAME = "sweep"           # application_name of every session; a background job uses 'sweep/<id>' (PGAPPNAME, set by sweep_jobs)
+SWEEP_SESSIONS = f"(application_name = '{PSQL_APP_NAME}' OR application_name LIKE '{PSQL_APP_NAME}/%')"      # condition on pg_stat_activity
 # Applied to every psql session: literals are escaped the standard way (backslash is a plain
 # character), which the hand-built SQL in the loaders relies on.
 BASE_PGOPTIONS = "-c standard_conforming_strings=on"
@@ -861,7 +908,7 @@ def stall_report():
         "coalesce(date_trunc('second', now() - query_start)::text, '-') || ' | ' || state || ' | wait ' || "
         "coalesce(wait_event_type || ':' || wait_event, 'none (running on the CPU)') || ' | blocked by ' || "
         "coalesce(nullif(pg_blocking_pids(pid)::text, '{}'), '-') || ' | ' || left(regexp_replace(query, '\\s+', ' ', 'g'), 160) "
-        f"FROM pg_stat_activity WHERE application_name = {lit(PSQL_APP_NAME)} AND pid <> pg_backend_pid() AND state <> 'idle' "
+        f"FROM pg_stat_activity WHERE {SWEEP_SESSIONS} AND pid <> pg_backend_pid() AND state <> 'idle' "
         "ORDER BY xact_start")
 
 

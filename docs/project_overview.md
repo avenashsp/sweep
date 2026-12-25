@@ -93,7 +93,7 @@ VSAM files always have a header row, but its names and column order differ from 
 - **Stream errors are visible:** S3 / gzip failures surface as errors (not as "empty file"); header and sample peeks check the pipeline's exit status and stderr.
 - **Timeouts and retries:** every `psql` call has a timeout (`SWEEP_PSQL_TIMEOUT`, default 2 h); file loads have NO time limit by default (`SWEEP_LOAD_TIMEOUT=0`, 7.4.3; set seconds in `env/sweep.env` to bound one) and, when a limit is set, are killed together with their S3/gzip child processes. Connection-establishment failures (statement never ran) are retried with backoff (`SWEEP_CONNECT_RETRIES`, default 3).
 - **Credentials:** a password is no longer mandatory - `~/.pgpass`, `PGPASSFILE`, `PGSERVICE` or `SWEEP_ALLOW_NO_PASSWORD=1` (trust/peer auth) also work. Values exported in the real environment override `sweep.env`. `python3 sweep.py check` lists every registered setting with its value and source (default / env file / shell) - 8.01.
-- **Safe job control:** background jobs run in their own process group; `stop` verifies the PID still belongs to a SWEEP supervisor (no killing of re-used PIDs), terminates the whole group, and `--kill-db` only ends sessions tagged `application_name = 'sweep'`. The job registry is updated under a file lock with atomic writes.
+- **Safe job control:** background jobs run in their own process group; `stop` verifies the PID still belongs to a SWEEP supervisor (no killing of re-used PIDs), terminates the whole group, and `--kill-db` only ends the database sessions of those jobs (each job has its own `application_name`, `sweep/<id>`); `--all-sessions` ends every SWEEP session after a typed confirmation. The job registry is updated under a file lock with atomic writes.
 - **Lookup failures never guess:** a failed "is the table empty?" or "does it have a PK?" query fails the file instead of falling back to a bulk append that could create duplicates.
 
 - **Audit trail on every row (6.3.0):** six canonical audit columns on every table of every layer (`createdby` / `modifiedby` = `SESSION_USER`, `createddate` / `modifieddate`, and the nullable `createdby_m` / `createddate_m` that tell tool-written rows - `dcc_migration` loaders, `fe_migration` models - from application rows). Updates change only `modifiedby` / `modifieddate`. See [audit_columns.md](audit_columns.md).
@@ -155,7 +155,7 @@ sweep/
 │
 ├── track_oracle/                      # ORACLE MIGRATION TRACK (Steps 01-08)
 │   ├── oracle_01_extract_mtd.py # Step 01: Extract metadata from Oracle dump SQL
-│   ├── oracle_02_inventory.py   # Step 02: Scan S3, match tables, build small-to-large queue
+│   ├── oracle_02_inventory.py   # Step 02: Scan S3, match tables, list the files by size
 │   ├── oracle_03_type_gate.py   # Step 03: Profile S3 CSVs against Oracle DDL types
 │   ├── oracle_04_generate_ddl.py# Step 04: Generate PostgreSQL DDL
 │   ├── oracle_05_apply_ddl.py   # Step 05: Provision target schemas and bare tables
@@ -213,7 +213,7 @@ sweep/
 │   ├── fe_ddl.md               # FE SQL files: fe-ddl, pragmas, compatibility check
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.33.md                 # Release changelog and version history (newest first)
+└── CHANGELOG_v8.34.md                 # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

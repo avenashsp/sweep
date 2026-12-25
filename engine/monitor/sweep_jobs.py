@@ -6,17 +6,23 @@ import contextlib
 import os
 import sys
 import json
+import re
 import time
+import uuid
 import subprocess
 from pathlib import Path
 from datetime import datetime
 from engine.core.sweep_common import (
     PSQL_APP_NAME,
+    SWEEP_SESSIONS,
+    ENV_WARNED,
     BASE_DIR,
     get_db_name,
     get_timestamp,
+    lit,
     LOGS_DIR,
     ORACLE_LOGS_DIR,
+    query_db_rows,
     run_psql,
     VSAM_LOGS_DIR,
     PARSE_ERRORS,
@@ -199,6 +205,10 @@ def start_background_job(job_name, cmd_args, custom_log_name=None, track=None):
     env["SWEEP_DAEMON"] = "1"
     env["SWEEP_LOG_FILE"] = str(log_path)
     env["SWEEP_JOB_NAME"] = str(job_name)
+    # Every database session of this job (psql, its child steps and models) carries this label, so `stop --kill-db` can end exactly these sessions
+    db_label = f"{PSQL_APP_NAME}/{uuid.uuid4().hex[:8]}"
+    env["PGAPPNAME"] = db_label
+    env.pop(ENV_WARNED, None)                  # the job shows the shell override warning in its own log
 
     # Wrap target command with internal runner to monitor exit status and freeze runtime
     runner_cmd = [
@@ -226,7 +236,8 @@ def start_background_job(job_name, cmd_args, custom_log_name=None, track=None):
             "command": " ".join(cmd_args),
             "status": "RUNNING",
             "started_at": datetime.now().isoformat(),
-            "log_file": str(log_path)
+            "log_file": str(log_path),
+            "db_label": db_label
         }
 
     # Maintain latest log pointer
@@ -445,23 +456,65 @@ def tail_logs(lines=40, follow=False, log_file=None, track=None):
         print("\nLog tail stopped.")
 
 
-def stop_jobs(job_name=None, kill_pg_backends=False):
+_DB_LABEL = re.compile(rf"^{PSQL_APP_NAME}/[0-9a-f]{{8}}$")
+ALL_SESSIONS_PHRASE = "END ALL SESSIONS"
+
+
+def _count_sessions(condition):
+    return int(run_psql(f"SELECT count(*) FROM pg_stat_activity WHERE {condition} AND pid <> pg_backend_pid();", tuples_only=True, unaligned=True).strip() or 0)
+
+
+def _end_sessions(condition):
+    """Ends the sessions that match `condition`; returns how many."""
+    out = run_psql(f"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE {condition} AND pid <> pg_backend_pid();", tuples_only=True, unaligned=True)
+    return int(out.strip() or 0)
+
+
+def confirm_all_sessions():
+    """Lists every SWEEP session of the database server and asks for the typed confirmation. False: nothing may be ended."""
+    try:
+        rows = query_db_rows("SELECT pid || ' | ' || application_name || ' | ' || coalesce(datname, '-') || ' | ' || coalesce(client_addr::text, 'local') || ' | ' || "
+                             "coalesce(state, '-') || ' | since ' || date_trunc('second', backend_start)::text "
+                             f"FROM pg_stat_activity WHERE {SWEEP_SESSIONS} AND pid <> pg_backend_pid() ORDER BY backend_start")
+    except RuntimeError as e:
+        print(f"Cannot list the database sessions, nothing was stopped: {e}")
+        return False
+    print(f"{len(rows)} SWEEP session(s) on this database server, also those of terminals, other servers and other users of SWEEP:")
+    print("  pid | label | database | client | state | since")
+    for r in rows:
+        print(f"  {r}")
+    try:
+        answer = input(f"Type {ALL_SESSIONS_PHRASE} to end all of them: ")
+    except EOFError:
+        answer = ""
+    if answer.strip() != ALL_SESSIONS_PHRASE:
+        print("\nNot confirmed, nothing was stopped.")
+        return False
+    return True
+
+
+def stop_jobs(job_name=None, kill_pg_backends=False, all_sessions=False):
     """
     Stops one or all running background migration jobs and freezes their runtime.
 
     * Only PIDs whose command line still identifies the SWEEP supervisor are signalled, so a stale
       registry entry whose PID was re-used by an unrelated process is never killed.
     * The whole process group is terminated (supervisor + psql/aws/gzip children).
-    * `kill_pg_backends` ends only database sessions opened by SWEEP (application_name 'sweep'),
-      never other users' or applications' sessions.
+    * `kill_pg_backends` ends only the database sessions of these jobs (their label 'sweep/<id>' from the registry).
+    * `all_sessions` ends every SWEEP session of the database server instead (the caller asks first: confirm_all_sessions).
     """
     stopped = 0
+    labels, unlabeled = set(), []
     now_iso = datetime.now().isoformat()
 
     with registry_transaction() as registry:
         for name, info in list(registry.items()):
             if job_name and name.lower() != job_name.lower():
                 continue
+            if _DB_LABEL.match(str(info.get("db_label") or "")):
+                labels.add(info["db_label"])
+            elif info.get("status") in (None, "RUNNING"):
+                unlabeled.append(name)
             pid = info.get("pid", 0)
             try:
                 st = datetime.fromisoformat(info.get("started_at"))
@@ -488,14 +541,23 @@ def stop_jobs(job_name=None, kill_pg_backends=False):
                 info["ended_at"] = now_iso
                 info["runtime"] = delta
 
-    if kill_pg_backends:
-        print("\nTerminating in-flight PostgreSQL sessions opened by SWEEP...")
+    if all_sessions:
+        print("\nEnding every SWEEP database session...")
         try:
-            sql = ("SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity "
-                   f"WHERE application_name = '{PSQL_APP_NAME}' AND pid <> pg_backend_pid();")
-            out = run_psql(sql, tuples_only=True, unaligned=True)
-            print(f"Terminated {out.strip() or 0} SWEEP database session(s).")
+            print(f"Ended {_end_sessions(SWEEP_SESSIONS)} SWEEP database session(s).")
         except RuntimeError as e:
-            print(f"Error terminating database backends: {e}")
+            print(f"Error ending the database sessions: {e}")
+    elif kill_pg_backends:
+        print("\nEnding the database sessions of the stopped job(s)...")
+        try:
+            n = _end_sessions(f"application_name IN ({', '.join(lit(x) for x in sorted(labels))})") if labels else 0
+            print(f"Ended {n} database session(s).")
+            for name in unlabeled:
+                print(f"Job '{name}' was started by a version before 8.34: its database sessions carry no label and were not ended.")
+            left = _count_sessions(SWEEP_SESSIONS)
+            if left:
+                print(f"{left} other SWEEP session(s) on this server were left alone. To see them and end them too: python3 sweep.py stop --all-sessions")
+        except RuntimeError as e:
+            print(f"Error ending the database sessions: {e}")
 
     return stopped

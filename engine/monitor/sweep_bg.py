@@ -27,7 +27,7 @@ from engine.monitor.sweep_format import (
 )
 from engine.monitor.sweep_jobs import (
     JOBS_METADATA_FILE, _runner_main, is_pid_alive, list_jobs, print_status, registry_transaction,
-    start_background_job, stop_jobs, tail_logs,
+    start_background_job, stop_jobs, confirm_all_sessions, tail_logs,
 )
 from engine.monitor.sweep_metrics import get_active_workers, get_top_completed, get_track_metrics
 
@@ -35,7 +35,7 @@ __all__ = [
     "JOBS_METADATA_FILE", "_runner_main", "format_approx_number", "format_runtime_display", "format_size_actual",
     "format_time_duration", "format_word_number", "get_active_workers", "get_top_completed", "get_track_metrics",
     "is_pid_alive", "list_jobs", "monitor_live", "parse_duration_to_seconds", "print_status", "registry_transaction",
-    "render_dashboard", "start_background_job", "stop_jobs", "tail_logs",
+    "render_dashboard", "start_background_job", "stop_jobs", "confirm_all_sessions", "tail_logs",
 ]
 
 if __name__ == "__main__":

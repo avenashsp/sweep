@@ -53,7 +53,7 @@ Every step exits with **status 0 on success and non-zero on failure**, so shell 
 | `python3 sweep.py status` | `'-h, --help'` |
 | `python3 sweep.py monitor` | `'-w, --watch'`, `'--interval INTERVAL'`, `'--track {all,oracle,vsam}'`, `'--no-color'`, `'-h, --help'` |
 | `python3 sweep.py logs` | `'-f, --follow'`, `'-n, --lines LINES'`, `'--track {oracle,vsam}'`, `'--file FILE'`, `'-h, --help'` |
-| `python3 sweep.py stop` | `'--name NAME'`, `'--kill-db'`, `'-h, --help'` |
+| `python3 sweep.py stop` | `'--name NAME'`, `'--kill-db'`, `'--all-sessions'`, `'-h, --help'` |
 | `python3 sweep.py run-all` | `'-h, --help'`, `'--track {oracle,vsam,all}'`, `'--workers WORKERS'`, `'--force-truncate'`, `'--tbl-col {headers,copybook}'`, `'--agile-mode {cpy,infer}'`, `'--bg'`, `'--tables TABLES'`, `'--schemas, --owners SCHEMAS'`, `'--exclude-tables EXCLUDE_TABLES'`, `'--company COMPANY'`, `'--dry-run'`, `'--layer LAYER'`, `'--allow-ddl'` |
 
 ---
@@ -357,7 +357,8 @@ Terminate running background migration jobs cleanly: each registered PID is veri
 | :--- | :--- | :--- | :--- | :--- |
 | `-h, --help` | flag | - | Show help message and exit | `python3 sweep.py stop -h` |
 | `--name NAME` | string | all jobs | Specific background job name to terminate | `python3 sweep.py stop --name vsam_07_load_data` |
-| `--kill-db` | flag | false | Also terminate in-flight PostgreSQL sessions opened by SWEEP (`application_name = 'sweep'`); other users' sessions are never touched | `python3 sweep.py stop --kill-db` |
+| `--kill-db` | flag | false | Also end the database sessions of the stopped jobs (each background job labels its sessions `sweep/<id>`). Loads started in a terminal or on another server are left alone. Jobs started before 8.34 have no label: a message says so | `python3 sweep.py stop --kill-db` |
+| `--all-sessions` | flag | false | Also end **every** SWEEP session on the database server. Lists them first and asks you to type `END ALL SESSIONS`; without that nothing is stopped. Not available in the UI | `python3 sweep.py stop --all-sessions` |
 
 ---
 
@@ -448,7 +449,7 @@ Details: [layers_and_promote.md](layers_and_promote.md).
 ## 5. Environment Variables (`env/sweep.env`)
 
 All parameters can be pre-configured via `env/sweep.env` in the `env/` folder at the project root (copy `env/sweep.env.sample`; since 7.3.1; a `sweep.env` in the project root is still read when `env/` has none).
-**Variables already exported in your shell win over `env/sweep.env`**, so `VAR=value python3 sweep.py ...` always works.
+**Variables already exported in your shell win over `env/sweep.env`**, so `VAR=value python3 sweep.py ...` always works. Since 8.34 a job, the UI at its start and `sweep.py check` name the variables whose shell value overrides a different value in an env file (names only). Do not run `source env/sweep.env` before a job: its values then count as shell values and beat the layer's env file.
 `env/sweep.env` is git-ignored; never commit it.
 
 | Variable | Description | Example / Default |

@@ -108,7 +108,7 @@ Four tabs, for Admins only.
 - Passwords are never sent to the browser; leave the field empty to keep the stored one.
 - Values are validated (numbers, choices, `s3://` buckets, port range); a value mixing quote characters is refused.
 - A backup `<file>.bak.<time>` is made before every save (newest 30). The file is replaced atomically and keeps its permissions (new files: 600). A file changed since you opened it is refused (409).
-- Steps that already run keep their old values. In a job for a layer, the layer's file wins over `sweep.env`; a variable exported in the shell that started the UI wins over both.
+- Steps that already run keep their old values. In a job for a layer, the layer's file wins over `sweep.env`; a variable exported in the shell that started the UI wins over both; the UI names such variables in a warning when it starts.
 - The audit log records the file and the variable **names**, never the values.
 
 **USERS** manages the accounts and **SECURITY** shows the HTTPS certificate, see *Login: Admin and Viewer*.

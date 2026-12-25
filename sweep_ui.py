@@ -1711,7 +1711,7 @@ def _opt(argv, p, key, flag, kind="flag"):
 # One-line description of each step, shown below the step cards on the Pipelines page.
 FLAG_SPEC["help"] = {
     "oracle extract": "Reads the master Oracle SQL dump and extracts the table metadata (columns, types, keys).",
-    "oracle inventory": "Finds the data files in S3, maps them to tables and orders them from small to large.",
+    "oracle inventory": "Finds the data files in S3, maps them to tables and lists them by size. The load itself runs parent tables first, then the files of a table in filename order.",
     "oracle gate": "Pre-flight check: samples rows from the files to confirm they fit the column types.",
     "oracle gen-ddl": "Generates the table and partition DDL for the layer.",
     "oracle apply-ddl": "Creates the tables in PostgreSQL from that DDL.",
@@ -4127,7 +4127,7 @@ def parse_check(text):
             else:
                 if cur != "Environment":
                     cur = "Input files & folders"
-            st, word = _ck_state(value) if cur != "Environment" or label == "Environment file" else ("info", "")
+            st, word = _ck_state(value) if cur != "Environment" or label in ("Environment file", "Shell overrides") else ("info", "")
             item = {"label": label, "state": st, "detail": _ck_detail(value[len(word):]) if word else value, "section": section if cur == "Environment" else None}
             if cur not in groups:
                 groups[cur] = []
@@ -4219,7 +4219,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.33
+    txt = """[+] Framework Version ------- SWEEP v8.34
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -5965,6 +5965,9 @@ def _ready(a):
     problem = None if a.http else cert_problem()
     if problem:
         print(_cert_error(problem), file=sys.stderr)
+    else:
+        from engine.core.sweep_common import warn_shell_overrides
+        warn_shell_overrides()
     return not problem
 
 
