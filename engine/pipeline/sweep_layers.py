@@ -370,6 +370,20 @@ def _truthy(v):
     return str(v).strip().lower() in ("1", "true", "t", "yes", "y")
 
 
+def _manifest_row(r, conflict_policy):
+    """One line of a tables manifest with its defaults."""
+    return {
+        "track": (r.get("track") or "oracle").strip().lower(),
+        "schema": r["schema"].strip().lower(),
+        "table": r["table"].strip().lower(),
+        "promote_mode": (r.get("promote_mode") or "upsert").strip().lower(),
+        "conflict_policy": (r.get("conflict_policy") or conflict_policy).strip().lower(),
+        "enabled": _truthy(r.get("enabled", "true")),
+        "kind": (r.get("kind") or "table").strip().lower(),
+        "parent": (r.get("parent") or "").strip().lower(),
+    }
+
+
 def read_manifest(layer, include_disabled=False, kinds=DATA_KINDS):
     """
     Rows of layers/<layer>_tables.csv (schema / table lower-cased). [] when the manifest does not exist.
@@ -385,16 +399,7 @@ def read_manifest(layer, include_disabled=False, kinds=DATA_KINDS):
         for r in csv.DictReader(fh):
             if not (r.get("schema") or "").strip() or not (r.get("table") or "").strip():
                 continue
-            row = {
-                "track": (r.get("track") or "oracle").strip().lower(),
-                "schema": r["schema"].strip().lower(),
-                "table": r["table"].strip().lower(),
-                "promote_mode": (r.get("promote_mode") or "upsert").strip().lower(),
-                "conflict_policy": (r.get("conflict_policy") or layer.conflict_policy).strip().lower(),
-                "enabled": _truthy(r.get("enabled", "true")),
-                "kind": (r.get("kind") or "table").strip().lower(),
-                "parent": (r.get("parent") or "").strip().lower(),
-            }
+            row = _manifest_row(r, layer.conflict_policy)
             if (include_disabled or row["enabled"]) and (row["kind"] in kinds or row["kind"] not in KINDS):     # an unknown kind is never hidden: validation reports it
                 rows.append(row)
     return rows
@@ -406,31 +411,37 @@ def manifest_rows(layer, kinds=DATA_KINDS, include_disabled=False):
 
 
 def validate_manifest_rows(rows, name="manifest"):
+    problems = [text for _, text in manifest_row_problems(rows)]
+    if problems:
+        raise LayerError(f"{name}: " + "; ".join(problems))
+
+
+def manifest_row_problems(rows):
+    """[(position of the row, what is wrong)]"""
     problems = []
     seen = set()
     listed = {(r["schema"], r["table"]) for r in rows}
-    for r in rows:
+    for i, r in enumerate(rows):
         key = (r["track"], r["schema"], r["table"])
         if key in seen:
-            problems.append(f"{r['schema']}.{r['table']}: duplicate row (track {r['track']})")
+            problems.append((i, f"{r['schema']}.{r['table']}: duplicate row (track {r['track']})"))
         seen.add(key)
         kind = r.get("kind", "table")
         if kind not in KINDS:
-            problems.append(f"{r['schema']}.{r['table']}: unknown kind {kind!r} (one of {', '.join(KINDS)})")
+            problems.append((i, f"{r['schema']}.{r['table']}: unknown kind {kind!r} (one of {', '.join(KINDS)})"))
         elif kind == "partition":
             parent = r.get("parent", "")
             if not parent or "." not in parent:
-                problems.append(f"{r['schema']}.{r['table']}: a partition row needs parent = schema.table of its parent")
+                problems.append((i, f"{r['schema']}.{r['table']}: a partition row needs parent = schema.table of its parent"))
             elif tuple(parent.split(".", 1)) not in listed:
-                problems.append(f"{r['schema']}.{r['table']}: parent {parent} is not in the same manifest")
+                problems.append((i, f"{r['schema']}.{r['table']}: parent {parent} is not in the same manifest"))
         if r["track"] not in TRACKS:
-            problems.append(f"{r['schema']}.{r['table']}: unknown track {r['track']!r}")
+            problems.append((i, f"{r['schema']}.{r['table']}: unknown track {r['track']!r}"))
         if r["promote_mode"] not in PROMOTE_MODES:
-            problems.append(f"{r['schema']}.{r['table']}: unknown promote_mode {r['promote_mode']!r}")
+            problems.append((i, f"{r['schema']}.{r['table']}: unknown promote_mode {r['promote_mode']!r}"))
         if r["conflict_policy"] not in CONFLICT_POLICIES:
-            problems.append(f"{r['schema']}.{r['table']}: unknown conflict_policy {r['conflict_policy']!r}")
-    if problems:
-        raise LayerError(f"{name}: " + "; ".join(problems))
+            problems.append((i, f"{r['schema']}.{r['table']}: unknown conflict_policy {r['conflict_policy']!r}"))
+    return problems
 
 
 def manifest_tables(layer):
@@ -477,6 +488,13 @@ def restrict_to_manifest(layer, pairs, log=None, what="DDL"):
 # -----------------------------------------------------------------------------
 # objects manifest (7.0.0): layers/<layer>_objects.csv - views and other schema-level objects
 # -----------------------------------------------------------------------------
+def _object_row(r):
+    """One line of an objects manifest with its defaults."""
+    return {"object_type": (r.get("object_type") or "").strip().lower(), "schema": r["schema"].strip().lower(), "name": r["name"].strip().lower(),
+            "reads": [x.strip().lower() for x in (r.get("reads") or "").split(";") if x.strip()],
+            "source": (r.get("source") or "manual").strip().lower(), "enabled": _truthy(r.get("enabled", "true")), "note": (r.get("note") or "").strip()}
+
+
 def read_objects(layer, include_disabled=False):
     """Rows of layers/<layer>_objects.csv: {object_type, schema, name, reads [schema.name], source, enabled, note}. [] when the file does not exist."""
     layer = layer if isinstance(layer, Layer) else get_layer(layer)
@@ -488,27 +506,46 @@ def read_objects(layer, include_disabled=False):
         for r in csv.DictReader(fh):
             if not (r.get("name") or "").strip() or not (r.get("schema") or "").strip():
                 continue
-            row = {"object_type": (r.get("object_type") or "").strip().lower(), "schema": r["schema"].strip().lower(), "name": r["name"].strip().lower(),
-                   "reads": [x.strip().lower() for x in (r.get("reads") or "").split(";") if x.strip()],
-                   "source": (r.get("source") or "manual").strip().lower(), "enabled": _truthy(r.get("enabled", "true")), "note": (r.get("note") or "").strip()}
+            row = _object_row(r)
             if include_disabled or row["enabled"]:
                 rows.append(row)
     return rows
 
 
 def validate_object_rows(rows, name="objects manifest"):
-    problems, seen = [], set()
-    for r in rows:
-        key = (r["object_type"], r["schema"], r["name"])
-        if key in seen:
-            problems.append(f"{r['schema']}.{r['name']}: duplicate {r['object_type']} row")
-        seen.add(key)
-        if r["object_type"] not in OBJECT_TYPES:
-            problems.append(f"{r['schema']}.{r['name']}: unknown object_type {r['object_type']!r} (one of {', '.join(OBJECT_TYPES)})")
-        if r["source"] not in OBJECT_SOURCES:
-            problems.append(f"{r['schema']}.{r['name']}: unknown source {r['source']!r} (one of {', '.join(OBJECT_SOURCES)})")
+    problems = [text for _, text in object_row_problems(rows)]
     if problems:
         raise LayerError(f"{name}: " + "; ".join(problems))
+
+
+def object_row_problems(rows):
+    """[(position of the row, what is wrong)]"""
+    problems, seen = [], set()
+    for i, r in enumerate(rows):
+        key = (r["object_type"], r["schema"], r["name"])
+        if key in seen:
+            problems.append((i, f"{r['schema']}.{r['name']}: duplicate {r['object_type']} row"))
+        seen.add(key)
+        if r["object_type"] not in OBJECT_TYPES:
+            problems.append((i, f"{r['schema']}.{r['name']}: unknown object_type {r['object_type']!r} (one of {', '.join(OBJECT_TYPES)})"))
+        if r["source"] not in OBJECT_SOURCES:
+            problems.append((i, f"{r['schema']}.{r['name']}: unknown source {r['source']!r} (one of {', '.join(OBJECT_SOURCES)})"))
+    return problems
+
+
+def list_problems(kind, lines):
+    """What is wrong in the lines (dicts of text) of a tables or objects manifest, for the editor of the UI: [(position, text)]. kind: tables | objects."""
+    name = "table" if kind == "tables" else "name"
+    out, good = [], []
+    for i, r in enumerate(lines):
+        if not (r.get("schema") or "").strip() or not (r.get(name) or "").strip():
+            out.append((i, f"schema and {name} must be filled in"))
+            continue
+        if "enabled" in r and r["enabled"].strip().lower() not in ("1", "0", "true", "false", "t", "f", "yes", "no", "y", "n"):
+            out.append((i, f"enabled must be true or false (it is {r['enabled']!r})"))
+        good.append((i, _manifest_row(r, "source_wins") if kind == "tables" else _object_row(r)))
+    found = (manifest_row_problems if kind == "tables" else object_row_problems)([row for _, row in good])
+    return sorted(out + [(good[k][0], text) for k, text in found])
 
 
 def write_objects(layer, rows, *, path=None, force=False):

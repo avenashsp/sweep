@@ -61,7 +61,7 @@ def trash(s):
 
 def test_tree_list_view(srv):
     t = req(srv, "GET", "/api/explorer/tree")[1]
-    assert [g["title"] for g in t["groups"]] == ["ORACLE", "VSAM", "FE DDL", "DATA MODELS"] and t["groups"][1]["roots"][0]["files"] == 2
+    assert [g["title"] for g in t["groups"]] == ["ORACLE", "VSAM", "LAYERS", "FE DDL", "DATA MODELS", "DOCS"] and t["groups"][1]["roots"][0]["files"] == 2
     assert ls(srv, "x-fe:") == ["FE1_a.sql"] and ls(srv, "x-vsam-in:") == ["copybooks/"] and ls(srv, "x-vsam-in:", "acct") == ["copybooks/ACCT.cpy"]
     assert req(srv, "GET", "/api/file?id=x-models:DM01.py")[1]["text"] == "print(1)" and req(srv, "GET", "/api/file?id=x-oracle-out:other/x.bin")[1]["error"]
     assert req(srv, "GET", "/api/files/download?id=x-fe:FE1_a.sql") == (200, b"select 1;")

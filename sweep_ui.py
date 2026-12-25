@@ -57,10 +57,10 @@ try:
     from engine.core.sweep_common import (BASE_DIR, CTL_SCHEMA, psql_base_args, psql_env, run_subprocess_checked,
                                           has_db_auth, AUTH_HELP, ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, UPGRADE_LEFT, load_env_file, parse_env_line, settings_file, settings_label,
                                           DB_NAME_RE as DB_NAME, ENV_LAYER_VAR, layer_line_problems, layer_numbers)
-    from engine.pipeline.sweep_layers import LAYERS_FILE, OBJECTS_MODES, LayerError, load_layers, use_layer, manifest_rows
+    from engine.pipeline.sweep_layers import LAYERS_FILE, OBJECTS_MODES, LayerError, list_problems, load_layers, use_layer, manifest_rows
 except ImportError:                      # --demo works even when only this file is present
     BASE_DIR, CTL_SCHEMA = ROOT, "sweep_ctl"
-    load_layers = use_layer = manifest_rows = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = load_env_file = settings_file = settings_label = parse_env_line = layer_line_problems = layer_numbers = None
+    load_layers = use_layer = manifest_rows = list_problems = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = load_env_file = settings_file = settings_label = parse_env_line = layer_line_problems = layer_numbers = None
     DB_NAME, ENV_LAYER_VAR = re.compile(r"^[A-Za-z_][A-Za-z0-9_$-]{0,62}$"), re.compile(r"^(?:PGDATABASE|LAYER)_\d+$")
     ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, UPGRADE_LEFT = [], (), "sweep_settings.env", []
     LAYERS_FILE, OBJECTS_MODES, LayerError = ROOT / "sweep_layers.json", ("apply", "report"), ValueError
@@ -196,6 +196,16 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .toast{position:fixed;right:20px;bottom:20px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--run);padding:12px 16px;border-radius:8px;z-index:30;max-width:480px}
 .toast.err{border-left-color:var(--err)}svg text{fill:var(--fg);font-family:inherit}
 @media(max-width:900px){aside{display:none}}
+.ctw{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:8px}.ct{border-collapse:separate;border-spacing:0;font-size:12.5px}.ct th{text-transform:none;letter-spacing:0;position:sticky;top:0;z-index:2;background:var(--card2);cursor:pointer;white-space:nowrap;border-bottom:1px solid var(--line)}
+.ct td{white-space:pre;max-width:420px;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,Menlo,Consolas,monospace;border-right:1px solid var(--line)}.ct .no{position:sticky;left:0;z-index:1;background:var(--card2);color:var(--mut);text-align:right;max-width:none;width:1px;cursor:default}.ct th.no{z-index:3}
+.ct td.no:last-child{position:static}.ct.cte td:not(.no){cursor:text}.ct.cte td:not(.no):hover{outline:1px solid var(--run);outline-offset:-1px}.ct td.chg,.ct tr.add td:not(.no){background:color-mix(in srgb,var(--warn) 18%,transparent)}.ct tr.del td:not(.no){text-decoration:line-through;opacity:.55}
+.ct td.in{padding:0;overflow:visible}.ct textarea{display:block;font:inherit;padding:6px 8px;border:2px solid var(--run);border-radius:0;background:var(--inp);color:var(--fg);resize:both;box-sizing:border-box}.fv-s{margin-right:8px}
+.mdw{display:flex;gap:20px;height:70vh}.mdn{flex:0 0 230px;overflow:auto;font-size:12.5px;border-right:1px solid var(--line);padding-right:10px}.mdn a{display:block;padding:3px 6px;color:var(--mut);text-decoration:none;border-radius:5px;overflow-wrap:anywhere}.mdn a:hover{background:var(--hov);color:var(--fg)}.mdn .l3{padding-left:20px}
+.md{flex:1;min-width:0;overflow:auto;line-height:1.6;font-size:14px;padding-right:12px;outline:none}.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{display:block;text-transform:none;letter-spacing:0;color:var(--fg);font-weight:600;line-height:1.3;margin:22px 0 10px}.md h1{font-size:24px;margin-top:0}.md h2{font-size:19px;border-bottom:1px solid var(--line);padding-bottom:6px}.md h3{font-size:16px}.md h4,.md h5,.md h6{font-size:14px}
+.md p,.md ul,.md ol,.md blockquote{margin:0 0 12px}.md ul,.md ol{padding-left:24px}.md li{margin:3px 0}.md li>ul,.md li>ol{margin:3px 0}.md li.tk{list-style:none;margin-left:-18px}.md a{color:var(--run)}.md hr{border:0;border-top:1px solid var(--line);margin:20px 0}.md blockquote{border-left:3px solid var(--line);padding-left:12px;color:var(--mut)}
+.md code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:var(--card2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}.mdc{position:relative;margin:0 0 14px}.mdc pre{margin:0;overflow:auto;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px 14px}.mdc pre code{background:none;border:0;padding:0;font-size:12.5px;white-space:pre;overflow-wrap:normal}
+.mdc [data-cp]{position:absolute;top:6px;right:6px;padding:2px 9px;font-size:11px;opacity:0}.mdc:hover [data-cp],.mdc [data-cp]:focus-visible{opacity:1}.mdt{overflow:auto;margin:0 0 14px}.mdt table{width:auto;font-size:13px}.mdt th,.mdt td{border:1px solid var(--line);padding:6px 10px;white-space:normal;vertical-align:top;text-align:left}
+@media(max-width:900px){.mdn{display:none}}
 '''
 
 APP_JS = r'''
@@ -526,12 +536,20 @@ V.reports = () => filesPane(RS, "Reports", "validation and reconciliation result
 async function openFile(FS) {
   const f = FS.sel; if (!f) return;
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="card wide" style="width:min(1150px,95vw)"><h3><span>${esc(f.name)} <span class="mut" style="text-transform:none">${esc(f.track)} · ${bytes(f.size)}</span></span><span class="acts"><button class="btn g" id="fv-x">✕ Close</button></span></h3><div id="fs-body"></div></div>`;
+  const nice = f.kind === "sheet" ? "" : /\.(csv|tsv)$/i.test(f.name) ? "Table" : /\.md$/i.test(f.name) ? "Preview" : "";
+  m.innerHTML = `<div class="card wide" style="width:min(${nice ? 1500 : 1150}px,95vw)"><h3><span>${esc(f.name)} <span class="mut" style="text-transform:none">${esc(f.track)}${f.size === undefined ? "" : ` · ${bytes(f.size)}`}</span></span><span class="acts">${nice ? '<span class="fv-s"></span>' : ""}<button class="btn g" id="fv-x">✕ Close</button></span></h3><div id="fs-body"></div></div>`;
   document.body.appendChild(m);
-  const close = () => { m.remove(); document.removeEventListener("keydown", k); }, k = e => { if (e.key === "Escape" && !CP) close(); };
-  document.addEventListener("keydown", k); $("#fv-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
-  const body = $("#fs-body", m);
-  if (f.kind !== "sheet") { mountViewer(body, { api: "/api/file", dl: "/api/files/download", q: { id: f.id }, follow: false, tall: "62vh" }); return; }
+  const G = { dirty: null }, unsaved = () => !!G.dirty && G.dirty(), top = () => !(m.nextElementSibling && m.nextElementSibling.classList.contains("modal"));
+  const leave = async () => !unsaved() || await xpBox("Your changes are not saved", "<p>Close this view and lose them?</p>", [["", "Keep editing", "g"], ["go", "Discard changes", "d"]]) === "go";
+  const close = async () => { if (!await leave()) return; m.remove(); document.removeEventListener("keydown", k); window.removeEventListener("beforeunload", bu); }, k = e => { if (e.key === "Escape" && !CP && top()) close(); }, bu = e => { if (unsaved()) { e.preventDefault(); e.returnValue = ""; } };
+  document.addEventListener("keydown", k); window.addEventListener("beforeunload", bu); $("#fv-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
+  const body = $("#fs-body", m), text = () => mountViewer(body, { api: "/api/file", dl: "/api/files/download", q: { id: f.id }, follow: false, tall: "62vh" });
+  if (nice) {
+    const show = v => { G.dirty = null; body.innerHTML = ""; $(".fv-s", m).innerHTML = segBtn([["nice", nice], ["text", "Text"]], v, "data-v"); m.querySelectorAll("[data-v]").forEach(b => b.onclick = async () => { if (b.dataset.v !== v && await leave()) show(b.dataset.v); });
+      if (v === "text") text(); else (nice === "Table" ? mountCsv(body, f, G) : mountMd(body, f, FS.anchor)).catch(e => { body.innerHTML = err({ error: e.message }); }); };
+    show("nice"); return;
+  }
+  if (f.kind !== "sheet") { text(); return; }
   const load = async () => {
     const r = await api("/api/sheet?" + new URLSearchParams({ id: f.id, sheet: FS.sheet, offset: FS.off, limit: 500 }));
     if (r.error) { body.innerHTML = `<div class="err">⚠ ${esc(r.error)}</div>`; return; }
@@ -544,6 +562,199 @@ async function openFile(FS) {
     $("#sh-p", body).onclick = () => { FS.off = Math.max(0, FS.off - 500); load(); }; $("#sh-n", body).onclick = () => { if (FS.off + 500 < r.total) { FS.off += 500; load(); } };
   };
   load();
+}
+
+/* ---- Markdown preview. Own small renderer: all text is escaped first, HTML inside a file is shown as text and never run ---- */
+function mdInline(src) {
+  const keep = [], put = h => `\u0000${keep.push(h) - 1}\u0000`, un = s => s.replace(/\u0000(\d+)\u0000/g, (m, i) => un(keep[i]));
+  const link = (text, url) => /^(https?:\/\/|mailto:)/i.test(url) ? put(`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`)
+    : /^[a-z][a-z0-9+.-]*:/i.test(url) ? text : put(`<a href="#files" data-md="${esc(url)}">${text}</a>`);
+  const marks = s => s.replace(/\*\*(\S(?:[\s\S]*?\S)??)\*\*/g, "<strong>$1</strong>").replace(/(^|[^\w])__(\S(?:[\s\S]*?\S)??)__(?!\w)/g, "$1<strong>$2</strong>")
+    .replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, "<em>$1</em>").replace(/(^|[^\w])_([^\s_](?:[^_]*[^\s_])?)_(?!\w)/g, "$1<em>$2</em>").replace(/~~(\S(?:[\s\S]*?\S)??)~~/g, "<del>$1</del>");
+  let s = src.replace(/\u0000/g, "").replace(/\\([\\`*_{}[\]()#+\-.!|<>~])|(`+)([\s\S]*?[^`])\2(?!`)/g, (m, c, t, code) => put(c ? esc(c) : `<code>${esc(code.replace(/\n/g, " ").replace(/^ (.*\S.*) $/, "$1"))}</code>`));
+  s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, (m, a) => put(`<span class="mut">[image${a ? ": " + esc(a) : ""}]</span>`))
+    .replace(/\[((?:[^[\]]|\[[^[\]]*\])+)\]\(\s*<?([^\s()<>]*(?:\([^\s()]*\)[^\s()<>]*)*)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g, (m, t, u) => link(marks(esc(t)), u.replace(/\u0000\d+\u0000/g, "")))
+    .replace(/<(https?:\/\/[^\s<>]+)>/gi, (m, u) => link(esc(u), u)).replace(/https?:\/\/[^\s<>()\u0000]*[^\s<>()\u0000.,;:!?'"*_]/gi, u => link(esc(u), u))
+    .replace(/<br\s*\/?>/gi, () => put("<br>")).replace(/( {2,}|\\)\n/g, () => put("<br>") + "\n");
+  return un(marks(esc(s)));
+}
+const MDL = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(.*)$/, MDF = /^ {0,3}(`{3,}|~{3,})([^`]*)$/, MDHR = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/, MDH = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
+const mdSep = l => l !== undefined && l.includes("|") && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(l), mdInd = l => l.replace(/\t/g, "    ").search(/\S/);
+const mdCells = l => { const c = l.trim().replace(/^\|/, "").replace(/\\\|/g, "\u0001").replace(/\|$/, "").split("|"); return c.map(x => x.replace(/\u0001/g, "|").trim()); };
+function mdBlocks(L, heads, tight) {
+  const out = [], code = t => out.push(`<div class="mdc"><button class="btn g" data-cp title="Copy" aria-label="Copy">⧉ Copy</button><pre><code>${esc(t)}</code></pre></div>`);
+  const head = (n, t) => { const h = mdInline(t); heads.push({ n, h }); out.push(`<h${n} data-h="${heads.length - 1}">${h}</h${n}>`); };
+  let i = 0;
+  const starts = k => MDF.test(L[k]) || MDH.test(L[k]) || MDHR.test(L[k]) || /^ {0,3}>/.test(L[k]) || (MDL.test(L[k]) && !/^\s*\d+[.)]/.test(L[k]) || /^\s*1[.)]\s/.test(L[k])) || (L[k].includes("|") && mdSep(L[k + 1]));
+  while (i < L.length) {
+    const l = L[i]; let m;
+    if (!l.trim()) { i++; continue; }
+    if ((m = l.match(MDF))) {
+      const ind = mdInd(l), end = new RegExp(`^ {0,3}\\${m[1][0]}{${m[1].length},}\\s*$`), t = []; i++;
+      while (i < L.length && !end.test(L[i])) t.push(L[i++].replace(new RegExp(`^ {0,${ind}}`), ""));
+      i++; code(t.join("\n")); continue;
+    }
+    if (/^( {4}|\t)/.test(l)) { const t = []; while (i < L.length && (/^( {4}|\t)/.test(L[i]) || !L[i].trim())) t.push(L[i++].replace(/^( {4}|\t)/, "")); code(t.join("\n").replace(/\s+$/, "")); continue; }
+    if ((m = l.match(MDH))) { head(m[1].length, m[2] || ""); i++; continue; }
+    if (MDHR.test(l)) { out.push("<hr>"); i++; continue; }
+    if (/^ {0,3}>/.test(l)) { const t = []; while (i < L.length && L[i].trim() && (/^ {0,3}>/.test(L[i]) || !starts(i))) t.push(L[i++].replace(/^ {0,3}> ?/, "")); out.push(`<blockquote>${mdBlocks(t, heads)}</blockquote>`); continue; }
+    if (l.includes("|") && mdSep(L[i + 1])) {
+      const H = mdCells(l), al = mdCells(L[i + 1]).map(c => /^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : ""), row = (c, t) => `<tr>${H.map((_, k) => `<${t}${al[k] ? ` style="text-align:${al[k]}"` : ""}>${mdInline(c[k] || "")}</${t}>`).join("")}</tr>`, b = []; i += 2;
+      while (i < L.length && L[i].includes("|")) b.push(row(mdCells(L[i++]), "td"));
+      out.push(`<div class="mdt"><table>${row(H, "th")}${b.join("")}</table></div>`); continue;
+    }
+    if ((m = l.match(MDL))) {
+      const base = mdInd(l), num = /\d/.test(m[2]), same = x => { const y = x.match(MDL); return y && mdInd(x) < base + 2 && /\d/.test(y[2]) === num && (num || y[2] === m[2]) && !MDHR.test(x) ? y : null; }, items = []; let loose = false, y;
+      while (i < L.length && (y = same(L[i]))) {
+        const w = y[1].length + y[2].length + Math.min(y[3].length, 4), t = [y[4]]; i++;
+        while (i < L.length) {
+          if (!L[i].trim()) { let k = i; while (k < L.length && !L[k].trim()) k++; if (k < L.length && mdInd(L[k]) >= base + 2) { t.push(""); if (!MDL.test(L[k])) loose = true; i = k; continue; } if (k < L.length && same(L[k])) { loose = true; i = k; } break; }
+          const ind = mdInd(L[i]);
+          if (ind >= base + 2) t.push(L[i].replace(/\t/g, "    ").slice(Math.min(ind, w)));
+          else if (!starts(i) && t[t.length - 1] !== "" && !MDL.test(L[i])) t.push(L[i].trim());
+          else break;
+          i++;
+        }
+        items.push(t);
+      }
+      out.push(`<${num ? `ol start="${parseInt(m[2], 10)}"` : "ul"}>${items.map(t => { const x = t[0].match(/^\[([ xX])\]\s+/); if (x) t[0] = t[0].slice(x[0].length); return `<li${x ? ' class="tk"' : ""}>${x ? (x[1] === " " ? "☐ " : "☑ ") : ""}${mdBlocks(t, heads, !loose)}</li>`; }).join("")}</${num ? "ol" : "ul"}>`); continue;
+    }
+    const t = [l.trimStart()]; i++; let hd = 0;
+    while (i < L.length && L[i].trim()) { if (/^ {0,3}=+\s*$/.test(L[i])) hd = 1; else if (/^ {0,3}-+\s*$/.test(L[i])) hd = 2; if (hd) { i++; break; } if (starts(i)) break; t.push(L[i++].trimStart()); }
+    if (hd) head(hd, t.join(" ")); else out.push(tight ? mdInline(t.join("\n")) : `<p>${mdInline(t.join("\n"))}</p>`);
+  }
+  return out.join("\n");
+}
+const mdSlug = t => t.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+const MD_MAX = 3000000;
+async function mountMd(el, f, anchor) {
+  el.innerHTML = '<span class="mut">Loading…</span>';
+  let text = "", at = 0, size = 1;
+  while (at < size) { const r = await api("/api/file?" + new URLSearchParams({ id: f.id, start: at, exact: 1 })); if (r.error) { el.innerHTML = err(r); return; } size = r.size; if (size > MD_MAX) { el.innerHTML = `<div class="mut">This file is too large for the preview (${bytes(size)}). Use Text.</div>`; return; } if (r.end <= at) break; text += r.text; at = r.end; }
+  const heads = [], html = mdBlocks(text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n").split("\n"), heads), seen = {};
+  el.innerHTML = `<div class="mdw"><nav class="mdn" aria-label="Contents"></nav><div class="md" tabindex="0">${html || '<span class="mut">This file is empty.</span>'}</div></div>`;
+  const box = $(".md", el), nav = $(".mdn", el), at2 = {};
+  box.querySelectorAll("[data-h]").forEach(h => { let s = mdSlug(h.textContent); const k = seen[s] = (seen[s] ?? -1) + 1; if (k) s += "-" + k; at2[s] = h; h.dataset.s = s; });
+  const show = s => { const h = at2[s] || at2[mdSlug(s)]; if (h) box.scrollTop += h.getBoundingClientRect().top - box.getBoundingClientRect().top - 8; return !!h; };
+  const toc = [...box.querySelectorAll("h1,h2,h3")].filter(h => h.dataset.s !== undefined);
+  if (toc.length > 3) { nav.innerHTML = `<div class="fh">Contents</div>` + toc.map(h => `<a href="#files" data-s="${esc(h.dataset.s)}" class="l${h.tagName[1]}">${esc(h.textContent)}</a>`).join(""); nav.querySelectorAll("a").forEach(a => a.onclick = e => { e.preventDefault(); show(a.dataset.s); }); } else nav.remove();
+  box.querySelectorAll("[data-cp]").forEach(b => b.onclick = () => copyText($("code", b.parentElement).textContent).then(() => toast("Copied")));
+  box.addEventListener("click", e => {
+    const a = e.target.closest("[data-md]"); if (!a) return; e.preventDefault();
+    let u = a.dataset.md, h = ""; const i = u.indexOf("#"); if (i >= 0) { h = u.slice(i + 1); u = u.slice(0, i); }
+    try { u = decodeURIComponent(u); h = decodeURIComponent(h); } catch (x) { /* a % that is not an escape */ }
+    if (!u) { if (!show(h)) toast("This heading was not found"); return; }
+    const p = []; for (const x of (u.startsWith("/") ? u : `${f.track}/${f.name}`.split("/").slice(0, -1).join("/") + "/" + u).split("/")) { if (x === "..") p.pop(); else if (x && x !== ".") p.push(x); }
+    const path = p.join("/"), root = Object.entries(XP.roots || {}).find(([, r]) => path.startsWith(r + "/"));
+    if (!root) { toast(`${path || u} is not in the File Explorer`, true); return; }
+    const rel = path.slice(root[1].length + 1), n = rel.split("/").pop();
+    if (!/\.\w+$/.test(n)) { toast(`${path} is a folder`, true); return; }
+    openFile({ sel: { id: `${root[0]}:${rel}`, name: n, track: path.split("/").slice(0, -1).join("/"), kind: /\.xlsx$/i.test(n) ? "sheet" : "text" }, sheet: "", off: 0, anchor: h });
+  });
+  if (anchor) show(anchor);
+}
+
+/* ---- CSV files as a table; Edit and Save in the File Explorer. The server writes only the changed rows new, all others stay byte for byte ---- */
+const CTN = 100;
+const ctCell = v => `<td${v.length > 60 || v.includes("\n") ? ` title="${esc(v.slice(0, 2000))}"` : ""}>${esc(v)}</td>`;
+async function mountCsv(el, f, G, keep) {
+  if (!keep) el.innerHTML = '<span class="mut">Loading…</span>';
+  const d = await api("/api/csv?" + new URLSearchParams({ id: f.id }));
+  if (d.error) { el.innerHTML = `${err(d)}<div class="mut" style="margin-top:8px">Use Text to see the file as it is.</div>`; return; }
+  if (d.big) { bigCsv(el, f, d); return; }
+  const W = Math.max(d.header.length, ...d.rows.slice(0, 5000).map(r => r.length - 1)), cols = Array.from({ length: W }, (_, i) => d.header[i] ?? "");
+  const T = { rows: d.rows.map(r => ({ n: r[0], c: r.slice(1) })), q: "", col: -1, dir: 1, page: 1, ...(keep || {}), edit: false, undo: [] };
+  let view = [];
+  const changed = r => r.o && !r.add && !r.del && r.c.some((v, i) => v !== (r.o[i] ?? "")), cell = (r, i) => r.c[i] ?? "";
+  const count = () => ({ ch: T.rows.filter(changed).length, ad: T.rows.filter(r => r.add && !r.del).length, de: T.rows.filter(r => r.del && !r.add).length });
+  const sum = c => [c.ch && `${xpN(c.ch, "row")} changed`, c.ad && `${xpN(c.ad, "row")} added`, c.de && `${xpN(c.de, "row")} deleted`].filter(Boolean).join(" · ");
+  G.dirty = () => { const c = count(); return c.ch + c.ad + c.de > 0; };
+  const pick = () => {
+    const q = T.q.toLowerCase(); view = T.rows.filter(r => !(r.add && r.del) && (!q || r.add || r.c.some(v => v.toLowerCase().includes(q))));
+    if (T.col >= 0) { const num = v => v.trim() !== "" && isFinite(v); view = view.map((r, i) => [r, i]).sort(([a, i], [b, j]) => { if (a.add !== b.add) return a.add ? 1 : -1; const x = cell(a, T.col), y = cell(b, T.col); return ((num(x) && num(y) ? x - y : x.localeCompare(y)) || 0) * T.dir || i - j; }).map(x => x[0]); }
+  };
+  el.innerHTML = `<div class="toolbar"><input class="ts ct-q" placeholder="🔍 search in all columns…" aria-label="Search in the table"><span class="tr"><span class="mut ct-i" style="white-space:nowrap"></span><button class="btn g ct-p" aria-label="Previous page">‹</button><button class="btn g ct-n" aria-label="Next page">›</button></span></div>
+    <div class="toolbar ct-e"></div><div class="ctw"><table class="ct"></table></div><div style="text-align:center;margin-top:14px"><button class="btn ct-dl">⬇ Download</button></div>`;
+  const tb = $(".ct", el), bar = $(".ct-e", el), info = $(".ct-i", el), qb = $(".ct-q", el); qb.value = T.q;
+  const rowHtml = r => `<tr data-r="${T.rows.indexOf(r)}" class="${r.del ? "del" : r.add ? "add" : ""}"><td class="no">${r.n ?? `new ${T.rows.filter(x => x.add && !x.del).indexOf(r) + 1}`}</td>${cols.map((_, i) => { const v = cell(r, i), h = ctCell(v); return r.o && !r.add && v !== (r.o[i] ?? "") ? h.replace("<td", '<td class="chg"') : h; }).join("")}${T.edit ? `<td class="no"><button class="btn g xi" data-x title="${r.del ? "Keep this row" : "Delete this row"}" aria-label="${r.del ? "Keep this row" : "Delete this row"}">${r.del ? "↩" : BIN}</button></td>` : ""}</tr>`;
+  const drawBar = () => {
+    const c = count(), dirty = c.ch + c.ad + c.de > 0;
+    bar.innerHTML = !d.editable ? (d.why ? `<span class="mut">ⓘ ${esc(d.why)}</span>` : "") : !T.edit ? `<button class="btn" data-a="edit">✎ Edit</button>${d.note ? `<span class="mut">ⓘ ${esc(d.note)}</span>` : ""}`
+      : `<button class="btn" data-a="save" ${dirty ? "" : "disabled"}>Save</button><button class="btn g" data-a="add">+ Add row</button><button class="btn g" data-a="undo" ${T.undo.length ? "" : "disabled"}>↶ Undo</button><button class="btn g" data-a="stop">${dirty ? "Discard changes" : "Stop editing"}</button><span class="${dirty ? "warn" : "mut"}">${dirty ? sum(c) + " · not saved yet" : "Click a cell to change it. Enter = next row, Tab = next cell, Esc = cancel."}</span>`;
+    bar.hidden = !bar.innerHTML;
+  };
+  const draw = again => {
+    if (!again) pick();
+    const pages = Math.max(1, Math.ceil(view.length / CTN)); T.page = Math.min(Math.max(1, T.page), pages);
+    const part = view.slice((T.page - 1) * CTN, T.page * CTN);
+    tb.classList.toggle("cte", T.edit);
+    tb.innerHTML = `<thead><tr><th class="no">Row</th>${cols.map((h, i) => `<th data-s="${i}" title="Sort (only here, the file keeps its order)">${esc(h)}${T.col === i ? (T.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}${T.edit ? "<th></th>" : ""}</tr></thead><tbody>${part.map(rowHtml).join("")}</tbody>`;
+    info.textContent = `${xpN(view.length, "row")}${T.q ? ` of ${fmt(T.rows.length)}` : ""} · page ${fmt(T.page)} of ${fmt(pages)}`; $(".ct-p", el).disabled = T.page <= 1; $(".ct-n", el).disabled = T.page >= pages;
+    drawBar();
+  };
+  const redraw = r => { const tr = tb.querySelector(`tr[data-r="${T.rows.indexOf(r)}"]`); if (tr) tr.outerHTML = rowHtml(r); drawBar(); };
+  const set = (r, i, v) => {
+    if (cell(r, i).replace(/\r\n?/g, "\n") === v) return;
+    if (cell(r, i).includes("\r\n")) v = v.replace(/\n/g, "\r\n");
+    T.undo.push({ r, c: r.c.slice(), del: r.del }); r.o = r.o || r.c.slice();
+    while (r.c.length < Math.max(d.header.length, i + 1)) r.c.push(""); r.c[i] = v;
+  };
+  const editCell = td => {
+    const tr = td.parentElement, r = T.rows[+tr.dataset.r], i = [...tr.children].indexOf(td) - 1; if (!r || r.del || i < 0 || i >= Math.max(d.header.length, r.c.length)) return;
+    const a = document.createElement("textarea"); a.value = cell(r, i); a.rows = Math.min(8, a.value.split("\n").length); a.style.width = Math.max(140, td.clientWidth) + "px"; a.setAttribute("aria-label", cols[i] || `Column ${i + 1}`);
+    td.classList.add("in"); td.textContent = ""; td.appendChild(a); a.focus(); a.select();
+    let over = false;
+    const end = (ok, dr, dc) => {
+      if (over) return; over = true; if (ok) set(r, i, a.value); const k = T.rows.indexOf(r); redraw(r);
+      if (dr || dc) { let t = tb.querySelector(`tr[data-r="${k}"]`), c = i + 1 + (dc || 0); if (c < 1 || c > cols.length) { t = dc > 0 ? t.nextElementSibling : t.previousElementSibling; c = dc > 0 ? 1 : cols.length; } else if (dr) t = t.nextElementSibling; if (t && t.children[c]) editCell(t.children[c]); }
+    };
+    a.onblur = () => end(true);
+    a.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); end(false); } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); end(true, 1, 0); } else if (e.key === "Tab") { e.preventDefault(); end(true, 0, e.shiftKey ? -1 : 1); } };
+  };
+  tb.onclick = e => {
+    const th = e.target.closest("th[data-s]"); if (th) { const i = +th.dataset.s; if (T.col !== i) { T.col = i; T.dir = 1; } else if (T.dir > 0) T.dir = -1; else T.col = -1; draw(); return; }
+    if (!T.edit) return; const x = e.target.closest("[data-x]"), td = e.target.closest("td");
+    if (x) { const r = T.rows[+x.closest("tr").dataset.r]; T.undo.push({ r, c: r.c.slice(), del: r.del }); r.del = !r.del; if (r.add) draw(); else redraw(r); return; }
+    if (td && !td.classList.contains("in") && !td.classList.contains("no")) editCell(td);
+  };
+  const save = async () => {
+    const c = count();
+    if (await xpBox(`Save ${f.name}?`, `<p>${sum(c)}. All other rows stay exactly as they are.</p>${d.note ? `<p class="warn" style="margin-top:10px">${esc(d.note)}</p>` : ""}<p class="mut" style="margin-top:10px">The version before goes to the Trash of the File Explorer, where you can restore it.</p>`, [["go", "Save"], ["", "Cancel", "g"]]) !== "go") return;
+    const b = bar.querySelector('[data-a="save"]'); if (b) b.disabled = true;
+    try {
+      await post("/api/explorer/csv", { id: f.id, sha: d.sha, changed: T.rows.filter(changed).map(r => [r.n, r.c]), deleted: T.rows.filter(r => r.del && !r.add).map(r => r.n), added: T.rows.filter(r => r.add && !r.del).map(r => r.c) });
+      toast(`${f.name} was saved. The version before is in the Trash.`); if ((location.hash || "").startsWith("#files")) render(); await mountCsv(el, f, G, { q: T.q, col: T.col, dir: T.dir, page: T.page });
+    } catch (e) { drawBar(); xpBox("Not saved", `<div style="white-space:pre-wrap;max-height:50vh;overflow:auto;overflow-wrap:anywhere">${esc(e.message)}</div><p class="mut" style="margin-top:10px">Your changes are still here.</p>`, [["", "OK"]]); }
+  };
+  bar.onclick = async e => {
+    const a = (e.target.closest("[data-a]") || {}).dataset; if (!a) return;
+    if (a.a === "edit") { T.edit = true; draw(true); }
+    if (a.a === "add") { const r = { add: true, c: d.header.map(() => ""), o: d.header.map(() => "") }; T.rows.push(r); T.undo.push({ r, gone: true }); pick(); T.page = Math.ceil(view.length / CTN); draw(true); const td = tb.querySelector(`tr[data-r="${T.rows.length - 1}"] td:nth-child(2)`); if (td) { td.scrollIntoView({ block: "nearest" }); editCell(td); } }
+    if (a.a === "undo") { const u = T.undo.pop(); if (u.gone) T.rows.splice(T.rows.indexOf(u.r), 1); else Object.assign(u.r, { c: u.c, del: u.del }); draw(); }
+    if (a.a === "stop") { if (G.dirty() && await xpBox("Discard your changes?", `<p>${sum(count())}.</p>`, [["", "Keep editing", "g"], ["go", "Discard changes", "d"]]) !== "go") return; mountCsv(el, f, G, { q: T.q, col: T.col, dir: T.dir, page: T.page }); }
+    if (a.a === "save") save();
+  };
+  let tm; qb.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { T.q = qb.value.trim(); T.page = 1; draw(); }, 250); };
+  $(".ct-p", el).onclick = () => { T.page--; draw(true); $(".ctw", el).scrollTop = 0; }; $(".ct-n", el).onclick = () => { T.page++; draw(true); $(".ctw", el).scrollTop = 0; };
+  $(".ct-dl", el).onclick = () => { location.href = "/api/files/download?id=" + encodeURIComponent(f.id); };
+  draw();
+}
+function bigCsv(el, f, first) {                             // a large file: one piece at a time, read-only
+  const S = { q: "", at: [[0, 0]] };
+  el.innerHTML = `<div class="toolbar"><input class="ts ct-q" placeholder="🔍 search, then Enter…" aria-label="Search in the table"><span class="tr"><span class="mut ct-i"></span><button class="btn g ct-p" aria-label="Previous rows">‹</button><button class="btn g ct-n" aria-label="Next rows">›</button></span></div><div class="mut" style="margin-bottom:8px">ⓘ ${esc(first.why)}</div><div class="ctw"><table class="ct"></table></div><div style="text-align:center;margin-top:14px"><button class="btn ct-dl">⬇ Download</button></div>`;
+  const nx = $(".ct-n", el), pv = $(".ct-p", el), info = $(".ct-i", el);
+  const draw = d => {
+    if (d.error) { info.textContent = d.error; return; }
+    const w = Math.max(d.header.length, ...d.rows.map(r => r.length - 1), 0), cols = Array.from({ length: w }, (_, i) => d.header[i] ?? "");
+    $(".ct", el).innerHTML = `<thead><tr><th class="no">Row</th>${cols.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${d.rows.map(r => `<tr><td class="no">${fmt(r[0])}</td>${cols.map((_, i) => ctCell(r[i + 1] ?? "")).join("")}</tr>`).join("")}</tbody>`;
+    info.textContent = d.rows.length ? `rows ${fmt(d.rows[0][0])}–${fmt(d.rows[d.rows.length - 1][0])}${S.q ? " (found)" : ""} · ${Math.min(100, Math.round(100 * d.at / d.size))}% of the file` : d.next ? "nothing found up to here, › searches on" : "nothing found";
+    S.next = d.next; nx.disabled = !d.next; pv.disabled = S.at.length < 2; $(".ctw", el).scrollTop = 0;
+  };
+  const load = async () => { nx.disabled = pv.disabled = true; info.textContent = "Loading…"; const [at, n] = S.at[S.at.length - 1]; draw(await api("/api/csv?" + new URLSearchParams({ id: f.id, at, n, q: S.q }))); };
+  nx.onclick = () => { S.at.push(S.next); load(); }; pv.onclick = () => { S.at.pop(); load(); };
+  $(".ct-q", el).onkeydown = e => { if (e.key === "Enter") { S.q = e.target.value.trim(); S.at = [[0, 0]]; load(); } };
+  $(".ct-dl", el).onclick = () => { location.href = "/api/files/download?id=" + encodeURIComponent(f.id); };
+  draw(first);
 }
 
 /* ---- File Explorer (Admin): folder tree on the left, the selected folder on the right; delete moves to the trash ---- */
@@ -634,6 +845,7 @@ function xpTree(t) {
 }
 V.files = async () => {
   const trash = XP.dir === "trash", [t, d] = await Promise.all([api("/api/explorer/tree"), trash ? api("/api/explorer/trash") : api("/api/explorer/list?" + new URLSearchParams({ dir: XP.dir, q: XP.q }))]);
+  XP.roots = t.roots; const ro = !!d.readonly;
   const busy = t.busy.length > 0, lock = busy ? `disabled title="Files cannot be changed while a job is running"` : "";
   let all = trash ? d.items.map(x => ({ ...x, isdir: x.dir, mtime: x.time })) : d.dirs.map(x => ({ ...x, isdir: true })).concat(d.files);
   if (trash && XP.q) all = all.filter(x => (x.name + " " + x.from).toLowerCase().includes(XP.q.toLowerCase()));
@@ -644,7 +856,7 @@ V.files = async () => {
     const picked = () => [...XP.sel.values()];
     const bar = () => {
       const l = picked(), s = xpSum(l), b = $("#xp-bar"); b.hidden = !l.length; const a = $("#xp-all"); if (a) { a.checked = !!all.length && l.length === all.length; a.indeterminate = !!l.length && l.length < all.length; }
-      b.innerHTML = l.length ? `<b>${s.txt}</b><span class="mut">${s.d ? xpN(s.all, "file") + " in total · " : ""}${bytes(s.size)}</span><span style="flex:1"></span>` + (trash ? `<button class="btn" data-b="restore" ${lock}>↩ Restore</button><button class="btn d" data-b="purge">Delete for good</button>` : `<button class="btn g" data-b="dl">⬇ Download${l.length > 1 || s.d ? " as zip" : ""}</button><button class="btn d" data-b="del" ${lock}>${BIN} Delete</button>`) + '<button class="btn g" data-b="clear">Clear</button>' : "";
+      b.innerHTML = l.length ? `<b>${s.txt}</b><span class="mut">${s.d ? xpN(s.all, "file") + " in total · " : ""}${bytes(s.size)}</span><span style="flex:1"></span>` + (trash ? `<button class="btn" data-b="restore" ${lock}>↩ Restore</button><button class="btn d" data-b="purge">Delete for good</button>` : `<button class="btn g" data-b="dl">⬇ Download${l.length > 1 || s.d ? " as zip" : ""}</button>${ro ? "" : `<button class="btn d" data-b="del" ${lock}>${BIN} Delete</button>`}`) + '<button class="btn g" data-b="clear">Clear</button>' : "";
       const on = (k, f) => { const e = b.querySelector(`[data-b="${k}"]`); if (e) e.onclick = f; };
       on("dl", () => xpDownload(picked())); on("del", () => xpDelete(picked())); on("restore", () => xpDo("restore", l.map(x => x.id), "Restored")); on("purge", () => purge(picked()));
       on("clear", () => { XP.sel.clear(); marks(); });
@@ -666,7 +878,7 @@ V.files = async () => {
     if ($("#xp-empty")) $("#xp-empty").onclick = () => purge(all);
     let tm; const box = $("#xp-q"); box.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { if (!box.isConnected) return; XP.q = box.value.trim(); XP.page = 1; XP.sel.clear(); await render(); const i = $("#xp-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 400); };
     if ($("#xp-prev")) { $("#xp-prev").onclick = () => { if (XP.page > 1) { XP.page--; render(); } }; $("#xp-next").onclick = () => { if (XP.page < pages) { XP.page++; render(); } }; }
-    if (trash) return;
+    if (trash || ro) return;
     const um = on => { const x = $("#xp-um"); if (!x) return; x.hidden = !on; $("#xp-ub").setAttribute("aria-expanded", on); if (on) $("#xp-up").focus(); };
     $("#xp-ub").onclick = e => { e.stopPropagation(); um($("#xp-um").hidden); }; card.addEventListener("click", e => { if (!e.target.closest(".xum")) um(false); }); $("#xp-um").onkeydown = e => { if (e.key === "Escape") { um(false); $("#xp-ub").focus(); } };
     [["#xp-up", "#xp-f"], ["#xp-upd", "#xp-fd"]].forEach(([b, i]) => { $(b).onclick = () => { um(false); $(i).click(); }; $(i).onchange = e => { const l = [...e.target.files].map(f => ({ file: f, path: f.webkitRelativePath || f.name })); e.target.value = ""; xpUpload(l, XP.dir, d); }; });
@@ -679,15 +891,15 @@ V.files = async () => {
   if (trash) crumbs = "<b>Trash</b>";
   else { const root = XP.dir.split(":")[0] + ":", parts = XP.dir.slice(root.length).split("/").filter(Boolean), top = d.path.split("/").slice(0, d.path.split("/").length - parts.length).join(" / "), last = parts.length - 1;
     crumbs = (parts.length ? `<a href="#files" data-dir="${esc(root)}">${esc(top)}</a>` : `<b>${esc(top)}</b>`) + parts.map((p, i) => " / " + (i === last ? `<b>${esc(p)}</b>` : `<a href="#files" data-dir="${esc(root + parts.slice(0, i + 1).join("/"))}">${esc(p)}</a>`)).join(""); }
-  const where = x => x.from.replace(":", "/").replace(/^x-oracle-in/, "track_oracle/inputs").replace(/^x-oracle-out/, "track_oracle/outputs").replace(/^x-vsam-in/, "track_vsam/inputs").replace(/^x-vsam-out/, "track_vsam/outputs").replace(/^x-fe/, "fe_ddl").replace(/^x-models/, "data_models");
-  const table = !all.length ? `<div class="mut" style="padding:18px 4px">${XP.q ? "Nothing found." : trash ? "The Trash is empty." : "This folder is empty. Drop files here or use Upload."}</div>`
+  const where = x => x.from.replace(/^([\w-]+):/, (m, k) => (t.roots[k] || k) + "/");
+  const table = !all.length ? `<div class="mut" style="padding:18px 4px">${XP.q ? "Nothing found." : trash ? "The Trash is empty." : ro ? "This folder is empty." : "This folder is empty. Drop files here or use Upload."}</div>`
     : `<table><tr><th class="xc"><input type="checkbox" class="tick" id="xp-all" title="Select all" aria-label="Select all"></th><th>Name</th>${trash ? "<th>Folder</th><th>Deleted by</th>" : ""}<th class="n">Files</th><th class="n">Size</th><th>${trash ? "Deleted" : "Modified"}</th><th></th></tr>`
-    + rows.map(x => `<tr>${ck(x)}<td class="mono">${trash ? `${x.isdir ? "📁" : "📄"} ${esc(x.name)}${x.why === "replaced" ? ' <span class="pill">replaced</span>' : ""}` : x.isdir ? `<a class="xa" href="#files" data-dir="${esc(x.id)}">📁 ${esc(x.name)}</a>` : `<a class="xa" href="#files" data-open="${esc(x.id)}">📄 ${esc(x.name)}</a>`}</td>${trash ? `<td class="mono">${esc(where(x).split("/").slice(0, -1).join("/"))}</td><td>${esc(x.user || "—")}</td>` : ""}<td class="n">${x.isdir ? fmt(x.files) : ""}</td><td class="n">${bytes(x.size)}</td><td class="mono">${xpWhen(x.mtime)}</td><td class="xr">${trash ? ic("back", x.id, "↩", x.why === "replaced" ? "Restore: this version and the current one change places" : "Restore", lock) : ic("dl", x.id, "⬇", x.isdir ? "Download as zip" : "Download") + ic("del", x.id, BIN, "Delete", lock)}</td></tr>`).join("") + "</table>";
+    + rows.map(x => `<tr>${ck(x)}<td class="mono">${trash ? `${x.isdir ? "📁" : "📄"} ${esc(x.name)}${x.why === "replaced" ? ' <span class="pill">replaced</span>' : ""}` : x.isdir ? `<a class="xa" href="#files" data-dir="${esc(x.id)}">📁 ${esc(x.name)}</a>` : `<a class="xa" href="#files" data-open="${esc(x.id)}">📄 ${esc(x.name)}</a>`}</td>${trash ? `<td class="mono">${esc(where(x).split("/").slice(0, -1).join("/"))}</td><td>${esc(x.user || "—")}</td>` : ""}<td class="n">${x.isdir ? fmt(x.files) : ""}</td><td class="n">${bytes(x.size)}</td><td class="mono">${xpWhen(x.mtime)}</td><td class="xr">${trash ? ic("back", x.id, "↩", x.why === "replaced" ? "Restore: this version and the current one change places" : "Restore", lock) : ic("dl", x.id, "⬇", x.isdir ? "Download as zip" : "Download") + (ro ? "" : ic("del", x.id, BIN, "Delete", lock))}</td></tr>`).join("") + "</table>";
   return `<div class="xp"><div class="card" data-rc="tree"><h3>Folders</h3>${xpTree(t)}</div><div class="card" id="xp-card" data-rc="files"><h3 style="text-transform:none;letter-spacing:0;font-size:14px"><span class="mono" style="font-size:13px">${crumbs}</span></h3>
-  <div class="toolbar"><input id="xp-q" class="ts" placeholder="🔍 search files ${trash ? "in the Trash" : "in this folder and its subfolders"}…" value="${esc(XP.q)}"><span class="tr">${trash ? `<button class="btn d" id="xp-empty" ${all.length ? "" : "disabled"}>Empty trash</button>` : `<span class="xum"><button class="btn" id="xp-ub" aria-haspopup="true" aria-expanded="false" ${lock}>⬆ Upload ▾</button><div id="xp-um" hidden><button id="xp-up">📄 Files…</button><button id="xp-upd">📁 Folder…</button><small>or drop them on this page</small></div></span><input type="file" id="xp-f" multiple hidden><input type="file" id="xp-fd" webkitdirectory hidden>`}${pages > 1 ? `<span class="dr"><button class="btn g" id="xp-prev">‹ Prev</button><span class="mut" style="white-space:nowrap"${d.more ? ' title="Only the first items are shown; use the search"' : ""}>page ${XP.page} of ${pages} · ${fmt(all.length)}${d.more ? "+" : ""}</span><button class="btn g" id="xp-next">Next ›</button></span>` : ""}</span></div>
+  <div class="toolbar"><input id="xp-q" class="ts" placeholder="🔍 search files ${trash ? "in the Trash" : "in this folder and its subfolders"}…" value="${esc(XP.q)}"><span class="tr">${trash ? `<button class="btn d" id="xp-empty" ${all.length ? "" : "disabled"}>Empty trash</button>` : ro ? "" : `<span class="xum"><button class="btn" id="xp-ub" aria-haspopup="true" aria-expanded="false" ${lock}>⬆ Upload ▾</button><div id="xp-um" hidden><button id="xp-up">📄 Files…</button><button id="xp-upd">📁 Folder…</button><small>or drop them on this page</small></div></span><input type="file" id="xp-f" multiple hidden><input type="file" id="xp-fd" webkitdirectory hidden>`}${pages > 1 ? `<span class="dr"><button class="btn g" id="xp-prev">‹ Prev</button><span class="mut" style="white-space:nowrap"${d.more ? ' title="Only the first items are shown; use the search"' : ""}>page ${XP.page} of ${pages} · ${fmt(all.length)}${d.more ? "+" : ""}</span><button class="btn g" id="xp-next">Next ›</button></span>` : ""}</span></div>
   ${busy ? `<div class="xw warn">⚠ ${esc(t.busy.slice(0, 3).join(", "))} running: files can be viewed and downloaded, but not changed until the job has finished.</div>` : ""}${!trash && d.note ? `<div class="xw mut">ⓘ ${esc(d.note)}</div>` : ""}
   <div id="xp-bar" class="toolbar" hidden></div>${table}
-  ${trash ? '<div class="mut" style="margin-top:12px;font-size:12px">Files stay here, and use disk space, until you delete them for good.</div>' : `<div class="mut" style="margin-top:12px;font-size:12px">Drop files or folders here to upload · types: ${esc(d.types.join(" "))} · up to ${fmt(t.max_files)} files, ${bytes(t.max_file)} each</div>`}</div></div>`;
+  ${trash ? '<div class="mut" style="margin-top:12px;font-size:12px">Files stay here, and use disk space, until you delete them for good.</div>' : ro ? "" : `<div class="mut" style="margin-top:12px;font-size:12px">Drop files or folders here to upload · types: ${esc(d.types.join(" "))} · up to ${fmt(t.max_files)} files, ${bytes(t.max_file)} each</div>`}</div></div>`;
 };
 
 let PL = { track: "oracle", step: "", vals: {}, spec: null, steps: (() => { try { return JSON.parse(localStorage.getItem("sweep.plsteps") || "{}"); } catch (e) { return {}; } })() };
@@ -2749,20 +2961,279 @@ def demo_sheet_view(q):
     return {"sheets": ["counts", "key_hash"], "sheet": q.get("sheet") or "counts", "total": len(rows), "offset": off, "rows": rows[off:off + lim]}
 
 
+# ---------------------------------------------------------------- CSV files as a table (8.41): read, and in the File Explorer edit and save
+CSV_EXT = {".csv", ".tsv"}
+CSV_EDIT_MAX, CSV_ROWS, CSV_LINE_MAX, CSV_SCAN_S = 10 * 10 ** 6, 500, 4 << 20, 2.0
+
+
+class _Csv:
+    """A CSV text as records [(raw text, fields)]. The raw text of a record that nobody changed is written back as it was."""
+
+    def __init__(self, data, name):
+        if b"\0" in data:
+            raise ValueError("this file cannot be shown as a table (it is not UTF-8 text)")
+        self.enc = _csv_encoding(data)
+        text = data.decode(self.enc)
+        self.bom = text.startswith("\ufeff")
+        self.text = text[1:] if self.bom else text
+        self.delim = _csv_delim(name, self.text.partition("\n")[0])
+        try:
+            self.recs = _csv_records(self.text, self.delim)
+        except csv.Error as e:
+            raise ValueError(f"this file cannot be shown as a table: {e}")
+        self.head = next((i for i, (_, f) in enumerate(self.recs) if f), None)
+        self.header = self.recs[self.head][1] if self.head is not None else []
+        self.eol = _csv_eol(self.recs[0][0]) or "\n" if self.recs else "\n"
+
+    def rows(self):
+        """{number: fields} of the data rows. The number is the row of the file as a spreadsheet shows it (the header is usually row 1)."""
+        return {i + 1: f for i, (_, f) in enumerate(self.recs) if f and i != self.head}
+
+
+def _csv_encoding(data):
+    try:
+        data.decode("utf-8")
+        return "utf-8"
+    except UnicodeDecodeError:
+        return "latin-1"                                       # every byte can be read and written back
+
+
+def _csv_delim(name, line):
+    if name.lower().endswith(".tsv"):
+        return "\t"
+    line = re.sub(r'"[^"]*"', "", line)
+    return max(",;|\t", key=line.count)                       # a tie, or none at all: the comma
+
+
+def _csv_eol(raw):
+    return "\r\n" if raw.endswith("\r\n") else raw[-1:] if raw[-1:] in ("\n", "\r") else ""
+
+
+def _csv_records(text, delim):
+    lines, out, at = list(io.StringIO(text, newline="")), [], 0
+    rd = csv.reader(lines, delimiter=delim)
+    for row in rd:
+        out.append(("".join(lines[at:rd.line_num]), row))
+        at = rd.line_num
+    return out
+
+
+_CSV_QUOTED = re.compile(r'"(?:[^"]|"")*"')
+
+
+def _csv_quotes(raw, delim, n):
+    """Which of the n fields of a record are written in quotes."""
+    out, i = [], 0
+    while len(out) < n:
+        m = _CSV_QUOTED.match(raw, i)
+        out.append(bool(m))
+        j = raw.find(delim, m.end() if m else i)
+        if j < 0:
+            break
+        i = j + 1
+    return out + [False] * (n - len(out))
+
+
+def _csv_line(fields, quotes, delim, eol):
+    def cell(v, q):
+        return '"' + v.replace('"', '""') + '"' if q or any(x in v for x in (delim, '"', "\n", "\r")) else v
+    if fields == [""]:
+        return '""' + eol                                      # an empty line would not be a row
+    return delim.join(cell(v, q) for v, q in zip(fields, quotes)) + eol
+
+
+def _csv_edit(t, changed, deleted, added):
+    """The new text. changed: {number: fields}, deleted: {numbers}, added: [fields]; only these records are written new."""
+    rows, first = t.rows(), None
+    out = []
+    for i, (raw, fields) in enumerate(t.recs):
+        n = i + 1
+        if n in rows and first is None:
+            first = _csv_quotes(raw, t.delim, len(fields))
+        if n in deleted:
+            continue
+        if n in changed:
+            new = changed[n]
+            q = _csv_quotes(raw, t.delim, len(fields))
+            raw = _csv_line(new, q + [bool(first) and all(first)] * (len(new) - len(q)), t.delim, _csv_eol(raw))
+        out.append(raw)
+    if added and out and not _csv_eol(out[-1]):
+        out[-1] += t.eol
+    quotes = [bool(first) and i < len(first) and first[i] for i in range(len(t.header))]
+    out += [_csv_line(f, quotes, t.delim, t.eol) for f in added]
+    text = "".join(out)
+    if t.text and not _csv_eol(t.text) and _csv_eol(text):     # the file had no line end after its last row
+        text = text[:-len(_csv_eol(text))]
+    return text
+
+
+def _csv_page(p, at, n, q):
+    """CSV_ROWS records of a large file from byte `at` on (n = records before it); q: only records that contain the text, searched for CSV_SCAN_S at a time."""
+    size = p.stat().st_size
+    with open(p, "rb") as fh:
+        enc = "utf-8"
+        try:
+            fh.read(1 << 20).decode("utf-8")
+        except UnicodeDecodeError as e:
+            enc = "utf-8" if e.start > (1 << 20) - 5 else "latin-1"
+        pos = 0
+
+        def lines():
+            nonlocal pos
+            while True:
+                b = fh.readline(CSV_LINE_MAX)
+                if not b:
+                    return
+                if len(b) >= CSV_LINE_MAX:
+                    raise ValueError("this file cannot be shown as a table (a line is longer than 4 MB)")
+                pos += len(b)
+                yield b.decode(enc, "replace")
+        fh.seek(0)
+        first = fh.readline(CSV_LINE_MAX).decode(enc, "replace").lstrip("\ufeff")
+        delim = _csv_delim(p.name, first)
+        fh.seek(0)
+        rows, more, end = [], False, time.time() + CSV_SCAN_S
+        try:
+            header = [x.lstrip("\ufeff") for x in next((r for r in csv.reader(lines(), delimiter=delim) if r), [])]
+            if at:
+                fh.seek(at)
+                pos = at
+            else:
+                n = 1
+            for r in csv.reader(lines(), delimiter=delim):
+                n += 1
+                if r and (not q or any(q in v.lower() for v in r)):
+                    rows.append([n, *r])
+                if len(rows) >= CSV_ROWS or time.time() > end:
+                    more = pos < size
+                    break
+        except csv.Error as e:
+            raise ValueError(f"this file cannot be shown as a table: {e}")
+    return {"big": True, "header": header, "rows": rows, "next": [pos, n] if more else None, "at": pos, "size": size, "editable": False,
+            "why": f"Files over {CSV_EDIT_MAX // 10 ** 6} MB are shown in parts and cannot be edited here. Download the file to change it."}
+
+
+def csv_view(q):
+    fid = str(q.get("id", ""))
+    p = file_path(fid)
+    if p is None or p.suffix.lower() not in CSV_EXT:
+        raise ValueError("file not found")
+    if p.stat().st_size > CSV_EDIT_MAX:
+        return _csv_page(p, _qint(q.get("at")) or 0, _qint(q.get("n")) or 0, (q.get("q") or "").strip().lower())
+    data = p.read_bytes()
+    t = _Csv(data, p.name)
+    key = fid.partition(":")[0]
+    why = "" if key.startswith("x-") and key not in X_READONLY else X_NOTE.get(key, "") if key in X_READONLY else "Read-only here."
+    return {"header": t.header, "rows": [[n, *f] for n, f in t.rows().items()], "sha": hashlib.sha256(data).hexdigest(), "editable": not why and bool(t.header), "why": why,
+            "note": "SWEEP writes this file: the next run of the step can overwrite your changes." if key in X_GENERATED else ""}
+
+
+def demo_csv_view(q):
+    rows = [[i + 2, f"bss01{104 + i % 9:03d}", f"table_{i:04d}", str(1000 + i * 7), "OK" if i % 11 else "DIFF"] for i in range(350)]
+    return {"header": ["schema", "table", "rows", "status"], "rows": rows, "sha": "", "editable": False, "why": "Read-only here.", "note": ""}
+
+
+def _csv_changes(body, t):
+    """The checked input of a save: ({number: fields}, {numbers}, [fields])."""
+    rows, width = t.rows(), len(t.header)
+
+    def fields(f, low, high):
+        if not isinstance(f, list) or not low <= len(f) <= high or not all(isinstance(v, str) and "\0" not in v for v in f):
+            raise HttpError(400, "a changed row does not fit the columns of the file")
+        return f
+    try:
+        changed = {int(n): f for n, f in body.get("changed") or []}
+        deleted = {int(n) for n in body.get("deleted") or []}
+        added = list(body.get("added") or [])
+    except (TypeError, ValueError):
+        raise HttpError(400, "invalid changes")
+    if not (set(changed) | deleted) <= set(rows) or set(changed) & deleted:
+        raise HttpError(400, "invalid changes")
+    changed = {n: fields(f, len(rows[n]), max(width, len(rows[n]))) for n, f in changed.items()}
+    changed = {n: f for n, f in changed.items() if f != rows[n]}
+    added = [fields(f, width, width) for f in added]
+    if not (changed or deleted or added):
+        raise HttpError(400, "nothing was changed")
+    return changed, deleted, added
+
+
+def csv_save(body, who):
+    """Saves the changes of the table editor. The version before goes to the trash. Refused: a job is running, the file changed meanwhile, a wrong table list."""
+    key, _, parts, p = _x_path(body.get("id"))
+    if key in X_READONLY:
+        raise HttpError(403, "this folder is read-only")
+    if p.suffix.lower() not in CSV_EXT or not p.is_file():
+        raise HttpError(404, "file not found")
+    with X_LOCK:
+        _x_check_busy()
+        try:
+            data = p.read_bytes() if p.stat().st_size <= CSV_EDIT_MAX else b""
+            if hashlib.sha256(data).hexdigest() != body.get("sha"):
+                raise HttpError(409, "the file was changed on the server after you opened it. Note your changes, close the file and open it again.")
+            t = _Csv(data, p.name)
+            changed, deleted, added = _csv_changes(body, t)
+            text = _csv_edit(t, changed, deleted, added)
+            want = [changed.get(n, f) for n, f in t.rows().items() if n not in deleted] + added
+            labels = list(zip([f"Row {n}" for n in t.rows() if n not in deleted] + [f"New row {i + 1}" for i in range(len(added))], want))        # as the page numbers them
+            recs = _csv_records(text, t.delim)
+            if [f for _, f in recs if f] != ([t.header] + want):          # must read back exactly as it was typed
+                raise HttpError(500, "the file would not read back as you see it; nothing was saved")
+            problems = _list_problems(p.name, t.header, labels) if key == "x-layers" else []
+            if problems:
+                raise HttpError(400, "\n".join(problems[:20]) + (f"\n… and {len(problems) - 20} more" if len(problems) > 20 else ""))
+            try:
+                new = (("\ufeff" if t.bom else "") + text).encode(t.enc)
+            except UnicodeEncodeError as e:
+                raise HttpError(400, f"the character {e.object[e.start]!r} cannot be saved: this file is not UTF-8")
+            if len(new) + X_SPARE > shutil.disk_usage(_x_base()).free:
+                raise HttpError(507, "not enough disk space")
+            tmp = p.with_name(f".upload-{secrets.token_hex(8)}.part")
+            try:
+                with open(tmp, "xb") as f:
+                    f.write(new)
+                    f.flush()
+                    os.fsync(f.fileno())
+                shutil.copymode(p, tmp)
+                _x_to_trash(key, parts, p, who, "replaced")
+                os.replace(tmp, p)
+            finally:
+                tmp.unlink(missing_ok=True)
+        except ValueError as e:
+            raise HttpError(400, str(e))
+        except OSError as e:
+            raise HttpError(500, f"not saved: {_x_why(e)}")
+    if key == "x-layers":
+        _layers_changed()
+    audit(who, "file edited", target=_x_id(key, parts), changed=len(changed), added=len(added), deleted=len(deleted))
+    return {"ok": True}
+
+
+def _list_problems(name, header, rows):
+    """What is wrong in a table or object list of a layer. rows: [(label, fields)]; gives ['Row 5: ...']."""
+    kind = next((k for k in ("tables", "objects") if name.endswith(f"_{k}.csv")), None)
+    if kind is None or list_problems is None:
+        return []
+    return [f"{rows[i][0]}: {text}" for i, text in list_problems(kind, [dict(zip(header, f)) for _, f in rows])]
+
+
 # ---------------------------------------------------------------- File Explorer: view, upload, download, delete and restore (Admin only)
 # Ids are "<root>:<path in it>". Links are not listed and never followed. Deleted and replaced files go to X_TRASH and stay there until it is emptied.
 X_ROOTS = (("x-oracle-in", "ORACLE", "inputs", "track_oracle/inputs"), ("x-oracle-out", "ORACLE", "outputs", "track_oracle/outputs"),
-           ("x-vsam-in", "VSAM", "inputs", "track_vsam/inputs"), ("x-vsam-out", "VSAM", "outputs", "track_vsam/outputs"),
-           ("x-fe", "FE DDL", "fe_ddl", "fe_ddl"), ("x-models", "DATA MODELS", "data_models", "data_models"))
+           ("x-vsam-in", "VSAM", "inputs", "track_vsam/inputs"), ("x-vsam-out", "VSAM", "outputs", "track_vsam/outputs"), ("x-layers", "LAYERS", "layers", "layers"),
+           ("x-fe", "FE DDL", "fe_ddl", "fe_ddl"), ("x-models", "DATA MODELS", "data_models", "data_models"), ("x-docs", "DOCS", "docs", "docs"))
+X_READONLY = {"x-docs"}           # view and download only: the files come with every release
+X_GENERATED = {"x-oracle-out", "x-vsam-out"}
 X_KEEP = {"x-oracle-out": {"pre_load", "post_load", "oracle_metadata", "objects"}, "x-vsam-in": {"copybooks"}, "x-vsam-out": {"gen_ddl", "approvals"},
           "x-models": {"analysis", "config", "lineage"}}           # deleting one of these empties it: the steps expect the folder
 _X_IN = TEXT_EXT | COPYBOOK_EXT | {".xlsx", ".gz", ".dat"}
-X_UPLOAD = {"x-oracle-in": _X_IN, "x-vsam-in": _X_IN | {""}, "x-oracle-out": TEXT_EXT | {".xlsx"}, "x-vsam-out": TEXT_EXT | {".xlsx"}, "x-fe": {".sql"},
+X_UPLOAD = {"x-oracle-in": _X_IN, "x-vsam-in": _X_IN | {""}, "x-oracle-out": TEXT_EXT | {".xlsx"}, "x-vsam-out": TEXT_EXT | {".xlsx"}, "x-fe": {".sql"}, "x-layers": {".csv", ".bak", ".md", ".txt"}, "x-docs": set(),
             "x-models": {".py", ".sql", ".json", ".csv", ".md", ".txt", ".xlsx"}}
 X_NOTE = {"x-oracle-out": "SWEEP writes this folder: a step can overwrite uploaded files, and later steps can need the files you delete.",
           "x-fe": "Names must be FE<number>_<description>.sql. Deleting a file does not undo it in a database. This folder is in git: commit the changes you want to keep.",
           "x-models": "Python files here run as programs on this server. This folder is in git: commit the changes you want to keep."}
 X_NOTE["x-vsam-out"] = X_NOTE["x-oracle-out"]
+X_NOTE["x-layers"] = "The steps read these lists: the tables and objects of each layer. Changes count from the next run on. Commit the lists you want to keep."
+X_NOTE["x-docs"] = "Read-only: the documentation comes with every release."
 X_ENV = {"x-fe": ("SWEEP_FE_DDL_DIR", "SWEEP_FWD_DDL_DIR"), "x-models": ("SWEEP_MODELS_DIR",)}
 X_MAX_FILE, X_MAX_FILES, X_MAX_LIST, X_SPARE = 2 * 10 ** 9, 500, 5000, 200 * 10 ** 6
 X_LOCK = threading.RLock()
@@ -2792,6 +3263,15 @@ def _x_demo_files(d):
     names += [f"track_vsam/inputs/copybooks/{n}.cpy" for n in ("ACCTMAST", "BANKMAST", "CUSTXREF", "TRANHIST")]
     names += [f"track_oracle/outputs/pre_load/{ly}/{s}_ddl.sql" for ly in ("silver", "diamond") for s in ("bcs", "bss01104", "bss01105")] + ["track_oracle/outputs/post_load/silver/bcs_post_load.sql"]
     names += [f"track_vsam/outputs/gen_ddl/silver/{s}_ddl.sql" for s in ("fintec", "bcs")]
+    for f in (ROOT / "docs").glob("*.md"):
+        (d / "docs").mkdir(exist_ok=True)
+        shutil.copyfile(f, d / "docs" / f.name)
+    (d / "docs").mkdir(exist_ok=True)
+    (d / "layers").mkdir()
+    for ly in LAYERS:
+        rows = [f"oracle,{s},{t},upsert,source_wins,true,table,\n" for s in ("bcs", "bss01104", "bss01105") for t in ("account", "bank", "broker", "cusip", "customer", "position", "program", "trade")]
+        (d / "layers" / f"{ly}_tables.csv").write_text("track,schema,table,promote_mode,conflict_policy,enabled,kind,parent\n" + "".join(rows), encoding="utf-8")
+        (d / "layers" / f"{ly}_objects.csv").write_text("object_type,schema,name,reads,source,enabled,note\nview,bcs,v_active_account,bcs.account;bcs.customer,oracle_dump,true,\n", encoding="utf-8")
     for i, n in enumerate(names):
         p = d / n
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -2872,7 +3352,7 @@ def _x_count(p):
 
 
 def _x_kind(name):
-    ext = Path(name).suffix.lower()
+    ext = Path(name[:-4] if name.lower().endswith(".bak") else name).suffix.lower()
     return "sheet" if ext == ".xlsx" else "text" if ext in TEXT_EXT | COPYBOOK_EXT | {".py", ""} else ""
 
 
@@ -2928,7 +3408,7 @@ def explorer_tree():
             groups.append({"title": title, "roots": []})
         groups[-1]["roots"].append(node(key, (_x_base() / sub).resolve(), [], label))
     t = _x_trash()
-    return {"groups": groups, "trash": {"items": len(t), "size": sum(m["size"] or 0 for m in t)}, "busy": _x_busy(), "max_file": 5 * 10 ** 6 if STATE["demo"] else X_MAX_FILE, "max_files": X_MAX_FILES}
+    return {"groups": groups, "roots": {r[0]: r[3] for r in X_ROOTS}, "trash": {"items": len(t), "size": sum(m["size"] or 0 for m in t)}, "busy": _x_busy(), "max_file": 5 * 10 ** 6 if STATE["demo"] else X_MAX_FILE, "max_files": X_MAX_FILES}
 
 
 def explorer_list(q):
@@ -2954,9 +3434,11 @@ def explorer_list(q):
                 files.append(row(Path(f.path), f.stat()))
     note = X_NOTE.get(key, "")
     other = next((os.environ[v] for v in X_ENV.get(key, ()) if os.environ.get(v)), "")
+    if key == "x-layers" and not STATE["demo"] and (Path(LAYERS_FILE).parent / "layers").resolve() != base:
+        note = f"SWEEP does not use this folder now: SWEEP_LAYERS_FILE points to {LAYERS_FILE}."
     if other and not STATE["demo"] and Path(other).resolve() != base:
         note = f"SWEEP does not use this folder now: {X_ENV[key][0]} points to {other}."
-    return {"dir": _x_id(key, parts), "path": "/".join([next(r[3] for r in X_ROOTS if r[0] == key)] + parts), "dirs": dirs, "files": files, "more": more, "note": note,
+    return {"dir": _x_id(key, parts), "path": "/".join([next(r[3] for r in X_ROOTS if r[0] == key)] + parts), "dirs": dirs, "files": files, "more": more, "note": note, "readonly": key in X_READONLY,
             "types": sorted(x or "(no extension)" for x in X_UPLOAD[key])}
 
 
@@ -2969,6 +3451,8 @@ def _x_target(dir_id, rel, size):
     if len(names) > 12:
         raise HttpError(400, "too many subfolders")
     key, base, parts, d = _x_path(f"{dir_id}/{rel}" if not str(dir_id).endswith(":") else f"{dir_id}{rel}")
+    if key in X_READONLY:
+        raise HttpError(403, "this folder is read-only")
     ext = d.suffix.lower()
     if ext not in X_UPLOAD[key]:
         raise HttpError(400, f"{ext or 'files without an extension'} is not a file type of this folder" if ext else "files without an extension do not belong in this folder")
@@ -3090,6 +3574,8 @@ def explorer_delete(body, who):
                 key, _, parts, p = _x_path(i)
                 if not parts:
                     raise HttpError(400, "the main folders cannot be deleted")
+                if key in X_READONLY:
+                    raise HttpError(403, "this folder is read-only")
                 if not p.exists():
                     raise HttpError(404, "not found")
                 n = _x_to_trash(key, parts, p, who, "deleted")
@@ -4480,7 +4966,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.40
+    txt = """[+] Framework Version ------- SWEEP v8.41
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -5282,6 +5768,7 @@ def demo_reports():
 # =====================================================================================================================
 STATE = {"demo": False, "auth": True, "port": 8000, "tls": False, "cert": None}
 MAX_BODY = 64 * 1024
+CSV_BODY = 32 << 20               # the changed rows of a table of at most CSV_EDIT_MAX bytes, as JSON
 UI_DIR = ROOT / "settings"                     # certificate, key, users and logs of the UI, and the settings file; not in git
 CERT_FILE, KEY_FILE = UI_DIR / "sweep_certificate.pem", UI_DIR / "sweep_key.pem"
 AUDIT = UI_DIR / "logs" / "ui_audit.jsonl"
@@ -5317,7 +5804,7 @@ def _qlayer(q):
 
 def api_get(path, q, who):
     data = _api_get(path, q, who)
-    if not isinstance(data, (dict, list)) or STATE["demo"] or path.startswith(("/api/explorer/", "/api/objects")) or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/lineage", "/api/columns"):
+    if not isinstance(data, (dict, list)) or STATE["demo"] or path.startswith(("/api/explorer/", "/api/objects")) or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/csv", "/api/lineage", "/api/columns"):
         return data
     return ist_times(data, _server_offset() if path in ("/api/jobs", "/api/monitor", "/api/steps") else _db_offset())
 
@@ -5338,8 +5825,8 @@ def _api_get(path, q, who):
         return explorer_list(q)
     if path == "/api/explorer/trash":
         return {"items": _x_trash()}
-    if path in ("/api/file", "/api/sheet") and q.get("id", "").startswith("x-"):
-        return _safe(file_view if path == "/api/file" else sheet_view, q)
+    if path in ("/api/file", "/api/sheet", "/api/csv") and q.get("id", "").startswith("x-"):
+        return _safe({"/api/file": file_view, "/api/sheet": sheet_view, "/api/csv": csv_view}[path], q)
     simple = {"/api/databases": "databases", "/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix",
               "/api/fe": "fe", "/api/models": "models", "/api/reports": "reports", "/api/settings": "settings"}
     if path in simple:
@@ -5366,6 +5853,8 @@ def _api_get(path, q, who):
         return _read("file_view", q)
     if path == "/api/sheet":
         return _read("sheet_view", q)
+    if path == "/api/csv":
+        return _read("csv_view", q)
     if path == "/api/lineage":
         return _read("lineage")
     if path == "/api/columns":
@@ -5392,7 +5881,7 @@ def api_post(path, body, who):
     if path == "/api/users":
         return users_change(body, who)
     run = {"/api/explorer/check": lambda b, w: explorer_check(b), "/api/explorer/zip": explorer_zip, "/api/explorer/delete": explorer_delete,
-           "/api/explorer/restore": explorer_restore, "/api/explorer/purge": explorer_purge}.get(path)
+           "/api/explorer/restore": explorer_restore, "/api/explorer/purge": explorer_purge, "/api/explorer/csv": csv_save}.get(path)
     if run:
         return run(body, who)
     if path == "/api/counters/reset":
@@ -6206,7 +6695,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, data if isinstance(data, bytes) else data.encode("utf-8"), ctype)
             if method == "POST" and u.path == "/api/explorer/upload":
                 return self._upload(u, q)
-            body = self._body(1 << 20 if u.path.startswith("/api/explorer/") else MAX_BODY) if method == "POST" else None
+            body = self._body(CSV_BODY if u.path == "/api/explorer/csv" else 1 << 20 if u.path.startswith("/api/explorer/") else MAX_BODY) if method == "POST" else None
             if not u.path.startswith("/api/"):
                 raise HttpError(404, "not found")
             who = self._login_state()

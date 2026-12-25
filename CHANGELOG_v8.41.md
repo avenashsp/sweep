@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.41] - 2026-12-25
+
+File Explorer: `layers/` and `docs/`, Markdown preview, CSV files as an editable table. No database change.
+
+### Added
+- **`layers/` and `docs/` are main folders of the File Explorer** (Admin only). `layers/` can be viewed, edited, uploaded, downloaded and deleted. `docs/` is read-only: view and download.
+- **`.md` files open as a formatted page** with a table of contents, a copy button on code blocks and links between documents. *Text* shows the file as it is. HTML inside a file is shown as text and never run. Nothing is loaded from the internet.
+- **`.csv` files open as a table** with search, sort and pages; *Text* shows the file as it is. **Edit** in the File Explorer changes cells, adds and deletes rows.
+  - Values are saved exactly as typed (leading zeros, dates). Rows you did not change stay byte for byte; delimiter, quotes, encoding and line ends are kept.
+  - The version before goes to the Trash. The save is written to the audit log.
+  - Refused: a job is running, the file changed after you opened it, or a table or object list in `layers/` has a mistake (the message names the row).
+  - Files over 10 MB are shown in parts and are read-only. Column names cannot be changed. `.csv.gz` is download only. CSV reports on the Pipelines page are read-only.
+  - A CSV file in an `outputs` folder shows a note: the next run of the step can overwrite your changes.
+
+### After the update
+Restart the web UI. Coming from 8.39 or older: the steps of 8.40 below come first.
+
+---
+
 ## [8.40] - 2026-12-25
 
 The layers are now **bronze - silver - gold - diamond**, and the folder `app/` is `settings/`.
