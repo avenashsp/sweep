@@ -63,6 +63,7 @@ from pathlib import Path
 from collections import defaultdict
 
 from engine.core.sweep_common import (
+    find_oracle_dump,
     log_summary,
     generate_excel_report,
     get_db_name,
@@ -75,7 +76,6 @@ from engine.core.sweep_common import (
     META_SEQUENCES_CSV,
     META_TABLE_STATS_CSV,
     META_TABLES_CSV,
-    ORACLE_INPUTS_DIR,
     ORACLE_OUTPUTS_DIR,
     ORACLE_REPORTS_DIR,
     PGDATABASE,
@@ -117,13 +117,7 @@ def load_or_extract_metadata(dump_file=None, owners_filter=None):
 
     if missing:
         logger.info(f"Metadata CSVs not found or empty ({len(missing)} missing). Checking for Oracle SQL dump...")
-        target_dump = None
-        if dump_file and Path(dump_file).exists():
-            target_dump = Path(dump_file)
-        else:
-            candidates = list(ORACLE_INPUTS_DIR.glob("*.sql"))
-            if candidates:
-                target_dump = candidates[0]
+        target_dump = find_oracle_dump(dump_file)
 
         if target_dump:
             logger.info(f"Auto-extracting metadata from master dump: {target_dump}...")

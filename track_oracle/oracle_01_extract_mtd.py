@@ -547,6 +547,7 @@ def parse_table_ddl(text, default_owner="", source_file=""):
             "ref_owner": cn["ref_owner"],
             "ref_table": cn["ref_table"],
             "ref_columns": cn["ref_columns"],
+            "check_condition": cn.get("check_condition", ""),
             "source_file": source_file
         })
 
@@ -812,7 +813,9 @@ def extract_metadata_from_master(sql_file_path=None, owners_filter=None, selecto
     table_scope = sel.table_scope("owner", "table_name")
 
     def write_csv(filepath, data, default_header, scope):
-        merge_csv(filepath, data, scope=None if full else scope, full=full, fieldnames=list(data[0].keys()) if data else default_header)
+        # the full header always: rows of one file can carry different keys (an inline key has no check_condition, an ALTER TABLE row has one)
+        header = default_header + [k for k in dict.fromkeys(k for r in data for k in r) if k not in default_header]
+        merge_csv(filepath, data, scope=None if full else scope, full=full, fieldnames=header)
         logger.info(f"Saved: {filepath.name} ({len(data)} rows)")
 
     # owner-level files (sequences, objects) are only touched when no --tables selector narrows the run

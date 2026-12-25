@@ -28,6 +28,7 @@ from engine.core.sweep_common import (
     get_timestamp,
     get_db_name,
     generate_excel_report,
+    run_object_sql,
     run_psql,
     query_db_rows,
     query_db_dicts,
@@ -244,7 +245,7 @@ def sync_identity_sequences():
     END $$;
     """
     try:
-        run_psql(sql_sync)
+        run_object_sql(sql_sync, "identity sequences", logger)
         logger.info("Identity sequences synchronized successfully.")
     except DB_ERRORS as e:
         logger.warning(f"Could not synchronize identity sequences: {e}")
@@ -517,12 +518,9 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
                             stmt_sql = "\n".join(clean_headers) + "\n" + stmt_sql
 
                     try:
-                        # Configure connection-level timeouts and index building parallelism
-                        pg_opts = "-c statement_timeout=0"
-                        if stage_code == "indexes":
-                            pg_opts += " -c maintenance_work_mem=2GB -c max_parallel_maintenance_workers=4"
-
-                        run_psql(stmt_sql, extra_env={"PGOPTIONS": pg_opts})
+                        # no time limit (run_object_sql); more memory and workers for index builds
+                        pg_opts = "-c maintenance_work_mem=2GB -c max_parallel_maintenance_workers=4" if stage_code == "indexes" else ""
+                        run_object_sql(stmt_sql, b["raw"], logger, pg_opts)
                         obj_sec = round(time.time() - obj_t0, 2)
                         applied_count += 1
 

@@ -26,17 +26,15 @@ Rejected rows never fail the file unless their number reaches `max_rejects` (def
 Big files are staged in CHUNKS inside the same transaction (staged_prologue, staged_chunk per chunk, staged_epilogue). Chunking bounds memory and
 sort work, NOT the disk use of TEMP staging tables: PostgreSQL deletes the file of a dropped / truncated temp table only at COMMIT, so the staging of
 all chunks is on the instance's local disk at once. The big staging tables (_raw, _stg, _existing) therefore can be UNLOGGED tables in sweep_stage on
-the cluster volume (StageNames in sweep_loadpipe; --staging auto|cluster|temp). The default (temp) script is byte-identical to the old one.
+the cluster volume (StageNames in sweep_loadpipe; --staging auto|cluster|temp). The script is the same for both.
 """
-import os
-
 import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_common import ORACLE_LOAD_LOG_TABLE, lit, q
 from engine.pipeline.sweep_loadpipe import (  # re-exported: the Oracle loader and its tests import these from here
     MAX_DUP_ROWS_PRINTED, MAX_REJECT_ROWS_PRINTED, REJECT_TABLE, REJECT_TABLE_DDL, TEXT_TYPES, _cmp,
     ensure_reject_table, load_table_meta, parse_output, persist_failed_file_rejects, probe_trigger_mode, upsert_statements,
 )
-from engine.pipeline.sweep_loadpipe import StageNames
+from engine.pipeline.sweep_loadpipe import StageNames, probe_guard_begin_sql, probe_guard_end_sql
 from engine.pipeline.sweep_delta import capture_setup_sql, capture_spec, registry_sql
 from engine.pipeline.sweep_s3meta import meta_sql_values
 
@@ -61,16 +59,6 @@ def has_constraints(meta):
 # -----------------------------------------------------------------------------
 def _is_text(type_name):
     return type_name in TEXT_TYPES
-
-
-ALT_KEY_TEMP_LIMIT_GB = int(os.getenv("SWEEP_ALT_KEY_TEMP_LIMIT_GB", "100") or 0)    # temp-file cap (GB) while the alternate-key check runs; 0 = no cap
-
-
-def _temp_limit_sql(gb):
-    """SQL that sets (gb > 0) or removes (gb = 0) the temp_file_limit of the transaction. Changing it needs a privilege some accounts lack on a managed
-    service: the failure is swallowed (set the limit in the parameter group instead), it never fails the load."""
-    val = f"'{int(gb) * 1024 * 1024}'" if gb > 0 else "'-1'"
-    return ("DO $$ BEGIN PERFORM set_config('temp_file_limit', " + val + ", true); EXCEPTION WHEN OTHERS THEN NULL; END $$;\n")
 
 
 def _trigger_off_on(schema, table, meta, mode):
@@ -180,17 +168,6 @@ COUNTS_ECHO = counts_echo()
 def csum(kind):
     """SQL scalar: the counter `kind` summed over all chunks (a single pass has one unsuffixed counter; a chunked load `kind|<n>`)."""
     return f"(SELECT COALESCE(sum(n), 0) FROM _c WHERE split_part(k, '|', 1) = '{kind}')"
-
-
-def probe_guard_begin_sql():
-    """The statements that make the key probes that follow use the target's index: hash / merge joins and sequential scans off (transaction-local;
-    a partition that looks empty or small to the planner must not be read in full for every staged row) and a cap on temporary files."""
-    return "SET LOCAL enable_hashjoin = off;\nSET LOCAL enable_mergejoin = off;\nSET LOCAL enable_seqscan = off;\n" + _temp_limit_sql(ALT_KEY_TEMP_LIMIT_GB)
-
-
-def probe_guard_end_sql():
-    """Restores what probe_guard_begin_sql changed."""
-    return "SET LOCAL enable_hashjoin TO DEFAULT;\nSET LOCAL enable_mergejoin TO DEFAULT;\nSET LOCAL enable_seqscan TO DEFAULT;\n" + _temp_limit_sql(0)
 
 
 # Progress messages of a chunked / batched load: each `RAISE NOTICE '@@SWEEP@@ ...'` reaches the loader's log the moment it is raised
@@ -309,17 +286,23 @@ def staged_validate(schema, table, header_cols, meta, plan, ci=None, *, col_map=
             f"(SELECT s._row_no, to_jsonb(s) - '_row_no' AS js, array_remove(ARRAY[{', '.join(tests)}], NULL) AS reasons "
             f"FROM {STG} s) x CROSS JOIN LATERAL unnest(x.reasons) AS r;\n")
 
-    # 4. foreign keys
+    # 4. foreign keys. The staged rows get statistics once; a parent with a matching unique index is probed through it (probe guard)
+    if plan["fks"]:
+        add(f"ANALYZE {STG};\n")
     for fk in plan["fks"]:
         child = " AND ".join(f"s.{q(c)} IS NOT NULL" for c in fk["cols"])
         match = " AND ".join(f"p.{q(pc)} = s.{q(c)}" for c, pc in zip(fk["cols"], fk["parent_cols"]))
-        extra = ""
-        if fk["self_ref"]:
-            extra = (f" AND NOT EXISTS (SELECT 1 FROM {STG} p WHERE "
-                     + " AND ".join(f"p.{q(pc)} = s.{q(c)}" for c, pc in zip(fk["cols"], fk["parent_cols"])) + ")")
-        add("INSERT INTO _rej SELECT s._row_no, 'FK_MISSING', "
-            f"{lit(fk['name'] + ' -> ' + fk['parent'] + '(' + ','.join(fk['parent_cols']) + ')')}, to_jsonb(s) - '_row_no' "
-            f"FROM {STG} s WHERE {child} AND NOT EXISTS (SELECT 1 FROM {fk['parent']} p WHERE {match}){extra};\n")
+        head = ("INSERT INTO _rej SELECT s._row_no, 'FK_MISSING', "
+                f"{lit(fk['name'] + ' -> ' + fk['parent'] + '(' + ','.join(fk['parent_cols']) + ')')}, to_jsonb(s) - '_row_no' FROM {STG} s ")
+        no_parent = f"{child} AND NOT EXISTS (SELECT 1 FROM {fk['parent']} p WHERE {match})"
+        in_file = f"NOT EXISTS (SELECT 1 FROM {STG} p WHERE {match})"             # a table that references itself: the parent may be in the same file
+        if not fk.get("parent_indexed"):
+            add(f"{head}WHERE {no_parent}{' AND ' + in_file if fk['self_ref'] else ''};\n")
+        elif not fk["self_ref"]:
+            add(probe_guard_begin_sql() + f"{head}WHERE {no_parent};\n" + probe_guard_end_sql())
+        else:                                          # two steps: the staged rows are compared with each other WITHOUT the guard (it would force a nested loop)
+            add(probe_guard_begin_sql() + f"CREATE TEMP TABLE _fkmiss ON COMMIT DROP AS SELECT s._row_no FROM {STG} s WHERE {no_parent};\n" + probe_guard_end_sql() +
+                f"{head}JOIN _fkmiss m ON m._row_no = s._row_no WHERE {in_file};\nDROP TABLE _fkmiss;\n")
     if plan["fks"]:
         mark("foreign key probes")
 
@@ -375,6 +358,8 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
             f"INSERT INTO _rej SELECT _row_no, 'DUP_IN_FILE', {lit('key ' + key['name'] + ' (' + ','.join(key['cols']) + ')')}, js FROM d;\n")
     mark("duplicates inside the file")
 
+    if plan["arbiter"] and not plan["fks"]:            # statistics for the key probes below (with foreign keys the staged rows have them already)
+        add(f"ANALYZE {STG};\n")
     # 6. alternate keys already used by a DIFFERENT row of the table
     if plan["alt_keys"] and plan["arbiter"]:
         a_cols = plan["arbiter"]["cols"]
@@ -382,7 +367,7 @@ def staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci=None, *
         # reads the WHOLE target (billions of rows on a big partitioned table), and the batches of that hash join fill the instance's local disk
         # (pgsql_tmp). So: statistics on the chunk, no hash / merge join for this one statement (the unique key of the constraint is an index; on a
         # partitioned target PostgreSQL prunes to the matching partition at run time), and a cap on temporary files so a bad plan fails fast.
-        add(f"ANALYZE {STG};\n" + probe_guard_begin_sql())
+        add(probe_guard_begin_sql())
         for key in plan["alt_keys"]:
             join = " AND ".join(f"t.{q(c)} = s.{q(c)}" for c in key["cols"])
             diff = (f"({', '.join('t.' + q(c) for c in a_cols)}) IS DISTINCT FROM "

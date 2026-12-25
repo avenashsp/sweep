@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.39] - 2026-12-25
+
+Fixes and checks taken over from fdicsweep 5.94 - 5.96, fitted to the layers.
+
+### Fixed
+- **CHECK rules no longer get lost (Oracle Steps 01 and 04).** When the first constraint of the dump was a key inside `CREATE TABLE`, Step 01 wrote `oracle_01_metadata_constraints.csv` without the column `check_condition`, and Step 04 left out every CHECK constraint (and every default or change made with `ALTER TABLE`) without a message. The file now always has all columns. Step 04 warns and names the rules when a text is missing. **To repair:** run `oracle extract` and `oracle gen-ddl` for all tables, then `oracle load-obj --stage alter`.
+- **`load-obj` has no time limit any more (Oracle and VSAM).** A key or index build was stopped after `SWEEP_PSQL_TIMEOUT` (2 hours). Every `SWEEP_STALL_WARN_MIN` minutes (default 20) the log now says what the database sessions are doing and what blocks them.
+- **Oracle Step 08 uses the same dump as Steps 01 and 04** when it has to read the metadata again; it took any `.sql` file of the inputs folder.
+- The cap on temporary files is set back to the value it had, not to "no limit", after a key check.
+
+### Changed
+- **Key and foreign key checks of a load read the index, not the whole table** (Oracle, VSAM and promote). Up to now only the alternate-key check did. A foreign key is checked this way only when the parent has a matching unique index and the column types fit. The rows that load or are rejected stay the same.
+- **VSAM loads report when they make no progress**, like Oracle loads.
+- **`layers reset-table --reload` looks up the files in S3 before it empties a table.** It stops without a change when a file is missing, empty or cannot be read. The preview lists the files with size and date and warns when a table has more than one file (an old snapshot would be loaded too).
+- **`layers reset-table` warns when SWEEP is working** in the chosen layers or in a background job.
+
 ## [8.38] - 2026-12-25
 
 ### Added

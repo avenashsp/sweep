@@ -437,7 +437,7 @@ Details: [layers_and_promote.md](layers_and_promote.md).
 | `SWEEP_AGILE_MODE` | `cpy` or `infer`: the default of `--agile-mode` (AGILETIC source company only) | `cpy` |
 | `SWEEP_STAGING` | `auto`, `cluster` or `temp`: where big staging tables live (see `--staging`) | `auto` |
 | `SWEEP_STAGING_MIN_MB` | The `auto` staging threshold in MB | `256` |
-| `SWEEP_ALT_KEY_TEMP_LIMIT_GB` | Oracle Step 06: cap (GB) on temporary files while the alternate-key check of a staged chunk runs (`0` = no cap; skipped when the account may not set `temp_file_limit`) | `100` |
+| `SWEEP_ALT_KEY_TEMP_LIMIT_GB` | Oracle Step 06: cap (GB) on temporary files while the key and foreign key checks of a load run (`0` = no cap; skipped when the account may not set `temp_file_limit`) | `100` |
 | `SWEEP_PROMOTE_TRANSPORT` | `program`, `stream` or `auto` | `auto` |
 | `SWEEP_PROMOTE_DEBUG_DIR` | Keep the generated apply script and its output of every promote step in this folder | unset |
 | `SWEEP_MERGE_LOCK_TIMEOUT` | Seconds a merge waits for the lock of an output file | `60` |
@@ -466,7 +466,7 @@ All parameters can be set in `app/sweep_settings.env`, the one settings file of 
 | `PGPASSWORD` | Target database password. Optional if `~/.pgpass`, `PGPASSFILE` or `PGSERVICE` is configured | `secret_password` |
 | `PGSSLMODE` | PostgreSQL SSL connection mode | `prefer` (or `require`) |
 | `SWEEP_ALLOW_NO_PASSWORD` | Set to `1` for trust / peer authentication (no password, no `.pgpass`) | unset |
-| `SWEEP_PSQL_TIMEOUT` | Timeout in seconds for every `psql` call (queries, DDL files) | `7200` |
+| `SWEEP_PSQL_TIMEOUT` | Timeout in seconds for every `psql` call (queries, DDL files); the statements of `load-obj` have no limit (8.39) | `7200` |
 | `SWEEP_FILE_RETRIES` | Automatic file retry (7.4.4), Oracle Step 06 and VSAM Step 07: a file that fails on a stream error or a lost connection (S3 download reset, `connection to server was lost`, `terminating connection`, `unexpected end of file`, ...) is reloaded from the start up to this many times; `0` = no retry. Data errors (rejected rows, constraint violations, row-count mismatches) are never retried. The failed attempt's transaction rolled back, so a retry is safe | `2` |
 | `SWEEP_FILE_RETRY_PAUSE` | Seconds before the first retry; doubled after every try (30, 60, ...) | `30` |
 | `SWEEP_LOAD_TIMEOUT` | Timeout in seconds for one file load (`\copy` pipeline); `0` = NO limit (default since 7.4.3: a single file takes as long as it needs). Set it in `app/sweep_settings.env` to cap a file; the load and its S3/gzip children are killed on expiry. Listed in the `.sample` | `0` |

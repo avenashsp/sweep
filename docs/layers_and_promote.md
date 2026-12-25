@@ -234,7 +234,8 @@ python3 sweep.py layers reset-table --tables bss.account --layers bronze,silver,
 ```
 
 * **Removed per layer, in one transaction:** all rows, the table's delta table, and its rows in `oracle_load_log`, `vsam_load_log`, `load_rejects`, `load_history`, `delta_registry` and `promote_log`. `load_audit` and the DDL history stay.
-* **`--reload`** loads the files of the file map into bronze. Without a file in the map nothing is emptied. Run `inventory` first for a new snapshot.
+* **`--reload`** loads the files of the file map into bronze. Run `inventory` first for a new snapshot. Before anything is emptied (8.39) the files are looked up in S3: no file in the map, or one that is missing, empty or not readable, stops the command. The preview lists every file with size and date; **all** of them are loaded, so move an old snapshot away first.
+* **Running work (8.39):** the preview warns when a SWEEP job or database session is active in the chosen layers. Wait for it if it loads or promotes the same table.
 * **Refused:** a table that another table references (name the child tables too; never `CASCADE`), tables written by a data model, app without `--allow-app`.
 * **Layers you do not reset** keep their rows. Promote brings the reload there, but never deletes: rows missing from the new snapshot stay, and the check at the end of promote reports the gap (exit code 1).
 * **`brokeraccountdetail`** only gets inserts: reset every layer for a complete reload, or its rows are rejected as duplicates further on.

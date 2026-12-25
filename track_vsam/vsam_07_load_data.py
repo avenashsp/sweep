@@ -58,6 +58,8 @@ from engine.core.sweep_common import (
     query_db_rows,
     run_psql,
     run_psql_script,
+    log_stall,
+    stall_seconds,
 )
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer, require_bronze, restrict_to_manifest
@@ -517,7 +519,8 @@ def run_unit(table, specs, worker_id, run, tg_prof):
             for d in info["dests"]:
                 ensure_delta_table(d, table)
         logger.info(f"[Worker {worker_id}] Started: {names} -> {table} ({'upsert on ' + ', '.join(info['arbiter']) if info['arbiter'] else 'snapshot replace, no key'}; {stage_why})")
-        res = run_psql_script(build_unit_script(unit), options=PSQL_LOAD_OPTIONS)
+        res = run_psql_script(build_unit_script(unit), options=PSQL_LOAD_OPTIONS, stall_after=stall_seconds(),
+                              on_stall=lambda idle: log_stall(logger, f"[Worker {worker_id}] {names}", idle))
         sec = round(time.time() - t0, 2)
         counts_raw, summary, rows = parse_output(res.stdout)
         counts = parse_counts(counts_raw) if counts_raw else {}

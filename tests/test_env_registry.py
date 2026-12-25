@@ -55,8 +55,7 @@ def test_every_setting_the_code_reads_is_registered():
 def test_the_registry_defaults_match_the_code():
     from track_oracle import oracle_06_load_data as o6
     from track_oracle import oracle_06_delta as d
-    from track_oracle import oracle_06_pipeline as pl
-    from engine.pipeline.sweep_loadpipe import DEFAULT_STAGING_MIN_MB, file_retry_settings
+    from engine.pipeline.sweep_loadpipe import ALT_KEY_TEMP_LIMIT_GB, DEFAULT_STAGING_MIN_MB, file_retry_settings
     reg = {r[1]: r[2] for r in sc.ENV_REGISTRY}
     assert str(o6.DEFAULT_CHUNK_ROWS) == reg["SWEEP_CHUNK_ROWS"] and str(int(o6.DEFAULT_CHUNK_MIN_MB)) == reg["SWEEP_CHUNK_MIN_MB"]
     assert str(o6.DEFAULT_MAX_REJECTS) == reg["SWEEP_MAX_REJECTS"] and o6.DEFAULT_TRIGGER_MODE == reg["SWEEP_TRIGGER_MODE"]
@@ -66,7 +65,7 @@ def test_the_registry_defaults_match_the_code():
     assert str(sc.DEFAULT_WORKERS) == reg["ORACLE_WORKERS"]
     assert str(int(DEFAULT_STAGING_MIN_MB)) == reg["SWEEP_STAGING_MIN_MB"] and d.DEFAULT_DELTA_WORK_MEM == reg["SWEEP_DELTA_WORK_MEM"]
     assert str(d.delta_batch_rows({})) == reg["SWEEP_DELTA_BATCH_ROWS"]
-    assert str(pl.ALT_KEY_TEMP_LIMIT_GB) == reg["SWEEP_ALT_KEY_TEMP_LIMIT_GB"]
+    assert str(ALT_KEY_TEMP_LIMIT_GB) == reg["SWEEP_ALT_KEY_TEMP_LIMIT_GB"]
     retries, pause = file_retry_settings()
     assert (str(retries), f"{pause:g}") == (reg["SWEEP_FILE_RETRIES"], reg["SWEEP_FILE_RETRY_PAUSE"]) or os.environ.get("SWEEP_FILE_RETRIES")
 

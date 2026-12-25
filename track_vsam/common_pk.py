@@ -8,7 +8,7 @@ is not created: the table stays keyless, the reason is reported, the other table
 """
 import re
 
-from engine.core.sweep_common import clip_error, q, query_db_rows, run_psql
+from engine.core.sweep_common import clip_error, q, get_logger, query_db_rows, run_object_sql
 from track_vsam.vsam_common import OUT, load_csv_safe, read_json
 
 PK_COLS_RE = re.compile(r"PRIMARY\s+KEY\s*\(([^)]*)\)", re.I)
@@ -90,7 +90,7 @@ def apply_primary_keys(store, targets, run_sql=None, dry_run=False):
       TABLE_MISSING  the table does not exist (run Step 05)
     A table with no key fragment (no key planned) is not listed: it is a keyless table. The other tables always continue.
     """
-    run_sql = run_sql or run_psql
+    log = get_logger("vsam_06_load_obj", "vsam_06_load_obj")
     have = existing_primary_keys()
     errors = table_pk_errors()          # Step 03: the S3 data of the table holds duplicates / blank keys, or lacks a key column
     out = []
@@ -116,7 +116,7 @@ def apply_primary_keys(store, targets, run_sql=None, dry_run=False):
                 row["status"] = "APPLIED"
             else:
                 try:
-                    run_sql(fragment)
+                    run_sql(fragment) if run_sql else run_object_sql(fragment, f"primary key of {sc}.{t}", log)
                     row["status"] = "APPLIED"
                 except RuntimeError as e:
                     row.update(status="FAILED", message=clip_error(f"Primary key of {q(sc)}.{q(t)} cannot be created: {e}"))

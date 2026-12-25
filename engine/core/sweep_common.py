@@ -22,7 +22,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.38"
+__version__ = "8.39"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -280,7 +280,7 @@ def parse_env_line(line):
 
 def find_oracle_dump(explicit=None):
     """
-    The Oracle SQL dump (one finder for Oracle Steps 01, 04 and `check`): `explicit` (--file) if it exists, else oracle_master_ddl.sql directly in
+    The Oracle SQL dump (one finder for Oracle Steps 01, 04, 08 and `check`): `explicit` (--file) if it exists, else oracle_master_ddl.sql directly in
     track_oracle/inputs/, else the first *.sql / *.ddl / *.txt file there (sorted by name). Returns a Path or None.
     """
     if explicit and Path(explicit).exists():
@@ -306,7 +306,7 @@ ENV_REGISTRY = [
     ("Workers & tools", "PSQL", "psql", "psql binary used for every database call"),
     ("Workers & tools", "SWEEP_HEAD_THREADS", "16", "Threads that read S3 object metadata (HEAD) in Step 02"),
     ("Workers & tools", "NO_COLOR", "", "Set to any value to turn the colours of the dashboard off"),
-    ("Timeouts, retries & stall watch", "SWEEP_PSQL_TIMEOUT", "7200", "Seconds a single psql call may run (0 = no limit); Oracle load-obj statements are single calls"),
+    ("Timeouts, retries & stall watch", "SWEEP_PSQL_TIMEOUT", "7200", "Seconds a single psql call may run (0 = no limit); load-obj statements have no limit"),
     ("Timeouts, retries & stall watch", "SWEEP_LOAD_TIMEOUT", "0", "Seconds one file load may run (0 = no limit); a timeout kills the load and its S3 / gzip processes"),
     ("Timeouts, retries & stall watch", "SWEEP_CONNECT_RETRIES", "3", "Retries of a psql call that could not connect (the statement never ran)"),
     ("Timeouts, retries & stall watch", "SWEEP_FILE_RETRIES", "2", "Automatic restarts of a file load that fails on a transient network / server error (0 = none)"),
@@ -324,7 +324,7 @@ ENV_REGISTRY = [
     ("Oracle Step 06 - staging & batches", "SWEEP_CHUNK_MIN_MB", "256", "Default of --chunk-min-mb: files of at least this many compressed MB are chunked"),
     ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_BATCH_ROWS", "5000000", "Rows per committed batch of a big keyed file (0 = one transaction per file)"),
     ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_WORK_MEM", "1GB", "work_mem of the batch transactions"),
-    ("Oracle Step 06 - staging & batches", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "100", "Cap in GB on temporary files while the alternate-key probes run (0 = no cap)"),
+    ("Oracle Step 06 - staging & batches", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "100", "Cap in GB on temporary files while the key and foreign key probes run (0 = no cap)"),
     ("Layers, promote & models", "SWEEP_LAYER", "", "Layer the run works on (the --layer flag wins): bronze | silver | gold | app"),
     ("Layers, promote & models", "SWEEP_LAYERS_FILE", "", "Path of the layer definitions (blank = sweep_layers.json in the repository folder)"),
     ("Layers, promote & models", "SWEEP_PROMOTE_TRANSPORT", "auto", "How promote copies rows between layers: auto | stream | program"),
@@ -1046,6 +1046,18 @@ def run_psql_script(script_text, *, options=None, timeout=None, retries=CONNECT_
             attempt += 1
             continue
         return subprocess.CompletedProcess(args, proc.returncode, out, _split_notices(err, on_notice))
+
+
+def run_object_sql(sql, what, log, options=""):
+    """
+    Runs one statement of load-obj (a key, an index, a foreign key check ...) with NO time limit, neither SWEEP_PSQL_TIMEOUT nor the layer's statement_timeout:
+    a build on a table of billions of rows can take hours. Every SWEEP_STALL_WARN_MIN minutes the log says what the database sessions are doing, so a
+    statement that waits on a lock is visible. Raises RuntimeError with the database error.
+    """
+    res = run_psql_script(sql, options=f"-c statement_timeout=0 {options}".strip(), timeout=0, stall_after=stall_seconds(),
+                          on_stall=lambda idle: log_stall(log, what, idle))
+    if res.returncode != 0:
+        raise RuntimeError(f"psql execution failed (code {res.returncode}): {(res.stderr or res.stdout or '').strip()}")
 
 
 def run_psql_script_stream(segments, *, options=None, timeout=None, dbname=None, on_notice=None, stall_after=None, on_stall=None):

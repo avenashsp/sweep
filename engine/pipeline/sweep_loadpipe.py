@@ -211,7 +211,14 @@ def load_table_meta(schema, table):
         f"(SELECT string_agg(a.attname, ',' ORDER BY u.ord) FROM unnest(conkey) WITH ORDINALITY u(attnum, ord) "
         f" JOIN pg_attribute a ON a.attrelid = conrelid AND a.attnum = u.attnum) AS cols, "
         f"(SELECT string_agg(a.attname, ',' ORDER BY u.ord) FROM unnest(confkey) WITH ORDINALITY u(attnum, ord) "
-        f" JOIN pg_attribute a ON a.attrelid = confrelid AND a.attnum = u.attnum) AS parent_cols "
+        f" JOIN pg_attribute a ON a.attrelid = confrelid AND a.attnum = u.attnum) AS parent_cols, "
+        # the parent has a valid, full UNIQUE index on exactly the referenced columns, and the types of both sides can be compared through it
+        f"(EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = confrelid AND i.indisunique AND i.indisvalid AND i.indpred IS NULL AND i.indexprs IS NULL AND "
+        f" (SELECT array_agg(k ORDER BY k) FROM unnest(i.indkey::int2[]) WITH ORDINALITY u(k, o) WHERE o <= i.indnkeyatts) = (SELECT array_agg(k ORDER BY k) FROM unnest(confkey) k)) "
+        f" AND NOT EXISTS (SELECT 1 FROM unnest(conkey, confkey) AS u(ck, pk) JOIN pg_attribute ca ON ca.attrelid = conrelid AND ca.attnum = u.ck "
+        f" JOIN pg_attribute pa ON pa.attrelid = confrelid AND pa.attnum = u.pk WHERE ca.atttypid <> pa.atttypid "
+        f" AND NOT (ca.atttypid IN ('int2'::regtype, 'int4'::regtype, 'int8'::regtype) AND pa.atttypid IN ('int2'::regtype, 'int4'::regtype, 'int8'::regtype)) "
+        f" AND NOT (ca.atttypid IN ('text'::regtype, 'varchar'::regtype) AND pa.atttypid IN ('text'::regtype, 'varchar'::regtype)))) AS parent_indexed "
         f"FROM pg_constraint WHERE conrelid = {reg} AND contype = 'f' ORDER BY conname")
     triggers = query_db_dicts(
         f"SELECT tgname AS name FROM pg_trigger WHERE tgrelid = {reg} AND NOT tgisinternal AND tgenabled = 'O' ORDER BY tgname")
@@ -233,7 +240,8 @@ def load_table_meta(schema, table):
         "keys": [{"name": k["name"], "primary": flag(k["is_primary"]), "cols": k["cols"].split(",")} for k in keys if k["cols"]],
         "checks": [{"name": c["name"], "expr": c["expr"], "cols": (c["cols"] or "").split(",") if c["cols"] else []} for c in checks],
         "fks": [{"name": f["name"], "parent": f["parent"], "self_ref": flag(f["self_ref"]),
-                 "cols": f["cols"].split(","), "parent_cols": f["parent_cols"].split(",")} for f in fks if f["cols"]],
+                 "cols": f["cols"].split(","), "parent_cols": f["parent_cols"].split(","),
+                 "parent_indexed": flag(f["parent_indexed"])} for f in fks if f["cols"]],
         "triggers": [t["name"] for t in triggers],
         "indexes": [{"name": i["name"], "on": i["on_rel"], "unique": flag(i["uniq"]), "partial": flag(i["partial"]), "expr": flag(i["expr"]),
                      "valid": flag(i["valid"])} for i in indexes],
@@ -272,6 +280,31 @@ def probe_trigger_mode():
         return "replica"
     except RuntimeError:
         return "disable"
+
+
+# A staging table is never auto-analysed, and without statistics the planner prefers hash / merge joins that read the WHOLE target (or FK parent) and spill
+# to the instance's local disk. The loaders therefore ANALYZE the staged rows once and run the key and foreign key probes inside this guard.
+ALT_KEY_TEMP_LIMIT_GB = int(os.getenv("SWEEP_ALT_KEY_TEMP_LIMIT_GB", "100") or 0)    # temp-file cap (GB) while the probes run; 0 = no cap
+
+
+def probe_guard_begin_sql():
+    """The statements that make the key probes that follow use the target's index: hash / merge joins and sequential scans off (transaction-local;
+    a partition that looks empty or small to the planner must not be read in full for every staged row) and a cap on temporary files. The cap needs a
+    privilege some accounts lack on a managed service: the failure is swallowed (set it in the parameter group instead), it never fails the load."""
+    sql = "SET LOCAL enable_hashjoin = off;\nSET LOCAL enable_mergejoin = off;\nSET LOCAL enable_seqscan = off;\n"
+    if ALT_KEY_TEMP_LIMIT_GB > 0:
+        sql += ("DO $$ BEGIN PERFORM set_config('sweep.saved_temp_file_limit', current_setting('temp_file_limit'), true); "
+                f"PERFORM set_config('temp_file_limit', '{ALT_KEY_TEMP_LIMIT_GB * 1024 * 1024}', true); EXCEPTION WHEN OTHERS THEN NULL; END $$;\n")
+    return sql
+
+
+def probe_guard_end_sql():
+    """Restores what probe_guard_begin_sql changed (the cap to the value that was in force)."""
+    sql = "SET LOCAL enable_hashjoin TO DEFAULT;\nSET LOCAL enable_mergejoin TO DEFAULT;\nSET LOCAL enable_seqscan TO DEFAULT;\n"
+    if ALT_KEY_TEMP_LIMIT_GB > 0:
+        sql += ("DO $$ BEGIN PERFORM set_config('temp_file_limit', coalesce(nullif(current_setting('sweep.saved_temp_file_limit', true), ''), '-1'), true); "
+                "EXCEPTION WHEN OTHERS THEN NULL; END $$;\n")
+    return sql
 
 
 def _cmp(expr, type_name):
@@ -374,8 +407,10 @@ def upsert_statements(tgt, header_cols, cols, arbiter, present, identity, stg="_
             on_conflict = (f" ON CONFLICT ({arb_list}) DO UPDATE SET {', '.join(sets)} "
                            f"WHERE ({old}) IS DISTINCT FROM ({new})")
         key_join = " AND ".join(f"t.{q(c)} = s.{q(c)}" for c in arbiter["cols"])
-        out.append(f"{existing_head or f'CREATE TEMP TABLE {existing} ON COMMIT DROP AS'} SELECT {', '.join('s.' + q(c) for c in arbiter['cols'])} "
-                   f"FROM {stg} s {where} {'AND' if where else 'WHERE'} EXISTS (SELECT 1 FROM {tgt} t WHERE {key_join});\n")
+        # through the key's index of the target; the INSERT ... ON CONFLICT below uses it anyway
+        out.append(probe_guard_begin_sql() +
+                   f"{existing_head or f'CREATE TEMP TABLE {existing} ON COMMIT DROP AS'} SELECT {', '.join('s.' + q(c) for c in arbiter['cols'])} "
+                   f"FROM {stg} s {where} {'AND' if where else 'WHERE'} EXISTS (SELECT 1 FROM {tgt} t WHERE {key_join});\n" + probe_guard_end_sql())
         ret = cap_cols if capture else ", ".join(q(c) for c in arbiter["cols"])
         e_join = " AND ".join(f"i.{q(c)} = e.{q(c)}" for c in arbiter["cols"])
         e_first = q(arbiter["cols"][0])

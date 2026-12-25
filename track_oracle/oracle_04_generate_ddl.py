@@ -106,6 +106,19 @@ def load_constraints():
     return cons
 
 
+def warn_lost_expressions(constraints):
+    """
+    Warns about CHECK / DEFAULT / ALTER rows without their text: Step 04 cannot write them, so they would be missing from the database unnoticed.
+    (Step 01 before 8.39 dropped the text of all of them when the first constraint of the dump was a key inside CREATE TABLE.) Returns their names.
+    """
+    lost = [f"{o}.{t}.{r.get('constraint_name') or r.get('columns') or '?'} ({r['ctype']})" for (o, t), rows in sorted(constraints.items()) for r in rows
+            if r.get("ctype") in ("C", "DEFAULT", "RAW_ALTER") and not (r.get("check_condition") or "").strip()]
+    if lost:
+        logger.warning(f"{len(lost)} CHECK / DEFAULT / ALTER rule(s) have no text in {META_CONSTRAINTS_CSV.name} and are NOT generated: {', '.join(lost[:10])}"
+                       + (" ..." if len(lost) > 10 else "") + ". Run Step 01 (python3 sweep.py oracle extract) for all tables, then Step 04 again")
+    return lost
+
+
 def load_indexes():
     """Reads oracle_metadata_indexes.csv into grouped dict: {(owner, table): [index_dicts]}."""
     i_file = META_INDEXES_CSV
@@ -589,6 +602,7 @@ def generate_ddl(owners_filter=None, tables_filter=None, selector=None):
 
     partitions = load_partitions()
     constraints = load_constraints()
+    warn_lost_expressions(constraints)
     indexes = load_indexes()
     sequences = load_sequences()
 

@@ -322,10 +322,11 @@ def batch_sql(schema, table, header_cols, meta, plan, trigger_mode, names, bound
             add(stmt)
         mark("plain insert")
 
+    add(f"ANALYZE {stg};\n")                            # statistics for the key probes below
     # alternate keys already used by a DIFFERENT row of the table
     if plan["alt_keys"]:
         a_cols = arb["cols"]
-        add(f"ANALYZE {stg};\n" + probe_guard_begin_sql())
+        add(probe_guard_begin_sql())
         for key in plan["alt_keys"]:
             join = " AND ".join(f"t.{q(c)} = s.{q(c)}" for c in key["cols"])
             diff = (f"({', '.join('t.' + q(c) for c in a_cols)}) IS DISTINCT FROM ({', '.join('s.' + q(c) for c in a_cols)})")
