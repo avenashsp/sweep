@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.37)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.38)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -620,7 +620,7 @@ Models write the six audit columns themselves (`createdby_m = 'fe_migration'`); 
 ```bash
 python3 sweep.py promote --from <layer> --to <next layer> [--tables a,b] [--schemas S1,S2] [--full] [--dry-run] [--workers N]
 python3 sweep.py promote --status            # the delta x layer matrix
-python3 sweep.py promote --purge             # delete delta copies that every layer applied (+ retention days)
+python3 sweep.py promote --purge             # delete delta copies that every layer applied (+ retention days); one layer: --layer bronze
 ```
 
 * **One hop at a time**: `--from silver --to app` is refused.
@@ -675,7 +675,7 @@ python3 sweep.py layers copy --from app --to app_1 --bg         # the copy
 python3 sweep.py promote --from gold --to app_1                 # later deliveries (chain does not fill extra layers)
 ```
 
-In the UI: Settings > Databases, then Promote & Chain > Extra layers. Rules and details: `docs/layers_and_promote.md`, section 1a.
+In the UI: Settings > Databases, then Promote & Purge > Extra layers. Rules and details: `docs/layers_and_promote.md`, section 1a.
 
 ---
 
@@ -750,7 +750,7 @@ load with `--reload`, and let promote carry the result forward (`promote --full`
 | `--force-truncate` (VSAM) | allow replacing a populated keyless table in a partial run |
 
 **`promote`:** `--from`, `--to`, `--tables`, `--schemas`, `--full`, `--dry-run`, `--workers`, `--transport auto|program|stream`, `--staging`,
-`--status`, `--purge`, `--ignore-pending-fe`, `--allow-ddl`, `--ignore-model-status`
+`--status`, `--purge` (`--layer`), `--ignore-pending-fe`, `--allow-ddl`, `--ignore-model-status`
 
 **`chain`:** see section 6.3.
 
@@ -844,7 +844,7 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Objects Explorer | see which keys, indexes, views, triggers and other objects each layer has, and what is missing |
 | Pipelines | run Oracle / VSAM steps (forms show only the flags each step accepts, the command is shown and can be edited), the MANIFESTS tab, JOBS & LOGS with live logs |
 | Live Monitor | progress, speed, estimated time left, workers |
-| Promote & Chain | the delta x layer matrix; dry-run buttons on the left, buttons that write on the right |
+| Promote & Purge | the delta x layer matrix; dry-run buttons on the left, buttons that write on the right; the PURGE DELTAS tab deletes stored deltas nobody needs any more |
 | Table Explorer / Data Overview | tables in all four layers side by side, row estimates, exact counts |
 | FE Files, Data Models | FE status per layer; model dependency graph and column lineage |
 | Validate & Reconcile | verdicts, Excel reports |

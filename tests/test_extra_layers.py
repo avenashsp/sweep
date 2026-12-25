@@ -233,7 +233,13 @@ def test_promote_from_gold_goes_on_after_a_copy(env, monkeypatch, capsys):
     env.bronze_load("id,name,qty\n6,f,60\n")
     for a, b in (("bronze", "silver"), ("silver", "gold"), ("gold", "app")):
         assert env.promote(a, b)[1] == 0
+    import sweep_ui as ui
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    monkeypatch.setenv("SWEEP_DELTA_RETENTION_DAYS", "0")
+    d = ui._purge_read()
+    assert d["behind"] == ["app_1"] and d["unchecked"] == [] and [x["name"] for x in d["layers"]] == ["bronze", "silver", "gold"]      # the confirmation names it
     assert sp.purge_deltas(retention_days=0)
+    assert ui._purge_read()["behind"] == []
     results, code = env.promote("gold", "app_1")
     assert code == 1 and "layers copy --from gold --to app_1 --replace" in results[0]["message"]
     with pytest.raises(sl.LayerError, match="filled from 'gold'"):

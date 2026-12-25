@@ -73,9 +73,9 @@ except ImportError:                      # --demo works even when only this file
 # =====================================================================================================================
 STYLE_CSS = r'''
 :root{--bg:#0d1117;--side:#010409;--card:#161b22;--card2:#12171e;--line:#262d36;--fg:#e6edf3;--mut:#8b949e;--ok:#3fb950;--warn:#d29922;--err:#f85149;--run:#58a6ff;--inp:#0d1117;--code:#010409;--btn:#238636;--hov:#1f2937;
---b:#cd7f32;--s:#9aa4b2;--g:#e6b800;--a:#ffd24d;--x1:#56d4dd;--x2:#bc8cff;--x3:#ff9bce;--okbg:#12301c;--errbg:#3b1517;--warnbg:#3a2d0c;--runbg:#0f2744}
+--b:#cd7f32;--s:#9aa4b2;--g:#e6b800;--a:#ffd24d;--x1:#56d4dd;--x2:#bc8cff;--x3:#ff9bce;--okbg:#12301c;--errbg:#3b1517;--warnbg:#3a2d0c;--runbg:#0f2744;--p1:#2ea043;--p2:#388bfd;--p3:#bb8009}
 [data-theme=light]{--bg:#f6f8fa;--side:#fff;--card:#fff;--card2:#f6f8fa;--line:#d0d7de;--fg:#1f2328;--mut:#656d76;--ok:#1a7f37;--warn:#9a6700;--err:#cf222e;--run:#0969da;--inp:#fff;--code:#f6f8fa;--btn:#1f883d;--hov:#eaeef2;
---b:#a15c1a;--s:#6e7781;--g:#9a7400;--a:#b58900;--x1:#1b7c83;--x2:#8250df;--x3:#bf3989;--okbg:#dafbe1;--errbg:#ffebe9;--warnbg:#fff8c5;--runbg:#ddf4ff}
+--b:#a15c1a;--s:#6e7781;--g:#9a7400;--a:#b58900;--x1:#1b7c83;--x2:#8250df;--x3:#bf3989;--okbg:#dafbe1;--errbg:#ffebe9;--warnbg:#fff8c5;--runbg:#ddf4ff;--p1:#1a7f37;--p2:#0969da;--p3:#9a6700}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:14px/1.45 Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;min-height:100vh}
 aside{width:220px;background:var(--side);border-right:1px solid var(--line);padding:16px 10px;flex:none;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
@@ -90,6 +90,13 @@ header h1{font-size:18px}.sp{flex:1}.content{padding:20px 24px;display:flex;flex
 .pill.ok{background:var(--okbg)}.pill.err{background:var(--errbg)}.pill.warn{background:var(--warnbg)}.pill.run{background:var(--runbg)}
 .btn{padding:7px 14px;border-radius:7px;background:var(--btn);color:#fff;font-weight:600;border:0;cursor:pointer;font-size:13px}.btn.g{background:var(--card);color:var(--fg);border:1px solid var(--line)}.btn.d{background:#b62324}.btn:disabled{opacity:.45;cursor:not-allowed}
 .fgrid{display:grid;gap:10px}
+.pgo{display:grid;grid-template-columns:220px 1fr;gap:32px;align-items:center}.pgo b.v{display:block;font-size:34px;line-height:1.15;font-weight:700}
+.pgl{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin-bottom:10px}.pgl i,.pgt i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.pgr{display:grid;grid-template-columns:64px 1fr 76px;gap:12px;align-items:center;padding:5px 0}.pgr>:last-child{text-align:right}.pgb{display:flex;gap:2px;height:22px}
+.pgb span{min-width:3px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:var(--card);overflow:hidden}.pgb span:last-child{border-radius:0 4px 4px 0}.pgb span:hover{filter:brightness(1.12)}
+.pgt{position:fixed;z-index:60;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px;box-shadow:0 6px 20px #0004}
+.pgx{display:inline-flex;flex-direction:column;gap:8px;width:120px;margin:4px 0}.pgh{text-transform:none;letter-spacing:0;font-weight:400;font-size:12px;margin-top:2px;white-space:normal}#pg-b{overflow-x:auto}
+@media(max-width:800px){.pgo{grid-template-columns:1fr;gap:16px}}
 .row{display:flex;gap:16px;flex-wrap:wrap}.row>*{flex:1;min-width:260px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
 .card h3{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin-bottom:12px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
 .kpi .v{font-size:28px;font-weight:700}.kpi .s{color:var(--mut);font-size:12px}
@@ -210,7 +217,7 @@ function setLayers(l) {
 }
 let ME = { role: "viewer" }, timer = null;
 
-let NAV = [["overview", "◈", "Dashboard"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Chain"], ["tables", "▤", "Table Explorer"],
+let NAV = [["overview", "◈", "Dashboard"], ["pipeline", "▶", "Pipelines"], ["monitor", "≋", "Live Monitor"], ["promote", "⇶", "Promote & Purge"], ["tables", "▤", "Table Explorer"],
   ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "File Explorer"], ["settings", "⚙", "Settings"]];
 NAV.splice(4, 0, ["loads", "⏱", "Loads & Deltas"], ["data", "▦", "Data Overview"], ["objects", "◫", "Objects Explorer"]);
 /* Viewers: read-only pages. The server decides what they may read (VIEWER_GET); this list only builds their menu. */
@@ -367,7 +374,8 @@ const GO = {
   rejects: () => { Object.assign(LD, { tab: "rejects", rej: "rejects", layer: "bronze", sel: null }); TS["ld-rejects"] = fresh(); return "loads"; },
   failed: t => { if (!isAdmin()) return GO.time(); const [s, n] = (t || "").split("."); Object.assign(LD, { tab: "log", src: "attempts", layer: "bronze", sel: null }); TS["ld-attempts"] = fresh(Object.assign({ status: "FAILED" }, n ? { schema: s, table: n } : {})); return "loads"; },
   jobs: () => { if (!isAdmin()) return "monitor"; PL.track = "jobs"; JP.only = null; JP.q = ""; JP.page = 1; return "pipeline"; },
-  layer: l => isAdmin() && l !== "bronze" ? "promote" : GO.data(), fe: () => "fe", models: () => "models",
+  purge: () => { PT.tab = "purge"; return "promote"; },
+  layer: l => { if (!isAdmin() || l === "bronze") return GO.data(); PT.tab = "promote"; return "promote"; }, fe: () => "fe", models: () => "models",
   objects: k => { if (k) Object.assign(OB, { type: k, schema: "", table: "", track: "", missing: "", q: "", page: 1, sort: "schema", dir: "asc" }); return "objects"; } };
 const goA = (k, v, what) => `data-go="${k}" data-v="${esc(v || "")}" role="link" tabindex="0" title="Open ${esc(what)}"`;
 const goRun = e => { const n = e.target.closest ? e.target.closest("[data-go]") : null; if (!n || e.target.closest("button,a,input,select")) return; e.preventDefault(); location.hash = GO[n.dataset.go](n.dataset.v); };
@@ -383,7 +391,7 @@ const dashFe = () => { const f = (DASH.scr || {}).fe; if (!f) return '<div class
   const a = Object.entries(f.applied), l = a.find(x => x[0] === LAYERS[3]) || a[a.length - 1]; return `<div class="v">${fmt(f.total)}</div><div class="s" title="applied: ${esc(a.map(([k, n]) => k + " " + (n === null ? "?" : n)).join(" · "))}">${l ? `${l[1] === null ? "?" : fmt(l[1])} applied in ${esc(l[0])}` : ""}</div>`; };
 const dashModels = () => { const m = (DASH.scr || {}).models; if (!m) return '<div class="v">…</div>'; if (m.error) return `<div class="err" style="font-size:12px">⚠ ${esc(m.error)}</div>`;
   return `<div class="v">${fmt(m.total)}</div><div class="s" title="last run: ${m.ok} success · ${m.failed} failed · ${m.never} never run">${m.unknown ? "last runs unknown" : (m.failed ? `<span class="err">${m.failed} failed</span> · ` : "") + `${m.ok} success`}</div>`; };
-const dashPaint = () => [["obj", dashObjects], ["fe", dashFe], ["dm", dashModels]].forEach(([k, f]) => { const e = $("#dash-" + k); if (e) { e.innerHTML = f(); } });
+const dashPaint = () => [["obj", dashObjects], ["fe", dashFe], ["dm", dashModels], ["purge", dashPurge]].forEach(([k, f]) => { const e = $("#dash-" + k); if (e) { e.innerHTML = f(); } });
 async function dashLoad(what, url, strict) {
   let d; try { d = await api(url); } catch (e) { d = { error: e.message }; }
   if (d.error && strict) throw new Error(d.error);
@@ -391,15 +399,15 @@ async function dashLoad(what, url, strict) {
 }
 V.overview = async () => {
   const d = await api("/api/overview"), k = d.kpi || {}, ad = isAdmin();
-  const layerBox = (l, i) => `${i ? '<div class="arrow">➜</div>' : ""}<div class="layer go" ${goA("layer", l.name, ad && l.name !== "bronze" ? "Promote & Chain" : "Data Overview")} style="border-top-color:var(${LCOL[l.name]})"><div class="nm" style="color:var(${LCOL[l.name]})">${esc(l.name.toUpperCase())}</div>
+  const layerBox = (l, i) => `${i ? '<div class="arrow">➜</div>' : ""}<div class="layer go" ${goA("layer", l.name, ad && l.name !== "bronze" ? "Promote & Purge" : "Data Overview")} style="border-top-color:var(${LCOL[l.name]})"><div class="nm" style="color:var(${LCOL[l.name]})">${esc(l.name.toUpperCase())}</div>
     ${ad ? `<div class="mut" style="font-size:11px">${esc(l.database)}${l.allow_ddl ? "" : " · DDL refused"}</div>` : ""}
     ${l.error ? `<div class="err" style="margin-top:10px;font-size:12px">${esc(l.error)}</div>` : `<div style="font-size:24px;font-weight:700;margin:10px 0 2px">${big(l.rows)}</div><div class="mut" style="font-size:12px">rows</div>
     <div class="lc"><div><b>${fmt(l.tables)}</b>tables</div><div><b>${fmt(l.schemas)}</b>schemas</div></div>
     <div style="margin-top:8px;font-size:12px"><span class="dot ${l.last_promote ? sc(l.last_promote.status) : ""}"></span>${l.last_promote ? "last promote " + esc(l.last_promote.at) : "no promote yet"}</div>`}</div>`;
   const extraTable = L => `<table class="xlt"><tr><th>Layer</th>${ad ? "<th>Database</th>" : ""}<th>Status</th><th class="n">Rows</th><th class="n">Tables</th><th class="n">Schemas</th><th>Last promote</th></tr>${L.map(l => { const nf = l.error && l.error.startsWith("not filled yet"), v = x => l.error ? "—" : x;
-    return `<tr class="go" ${goA("layer", l.name, ad ? "Promote & Chain" : "Data Overview")} style="--lc:var(${LCOL[l.name]})"><td><b style="color:var(--lc)">${esc(l.name)}</b></td>${ad ? `<td class="mono">${esc(l.database)}</td>` : ""}<td>${l.error ? nf ? pill("not filled yet", "") : `<span class="err" style="font-size:12px">${esc(l.error)}</span>` : pill("ready", "ok")}</td><td class="n"><b>${v(big(l.rows))}</b></td><td class="n">${v(fmt(l.tables))}</td><td class="n">${v(fmt(l.schemas))}</td><td>${l.last_promote ? `<span class="dot ${sc(l.last_promote.status)}"></span>${esc(l.last_promote.at)}` : "—"}</td></tr>`; }).join("")}</table>`;
-  const obj = s => dashLoad("obj", "/api/objects/summary" + (s ? "?refresh=1" : ""), s), scr = s => dashLoad("scr", "/api/scripts", s);
-  after(() => { if (!$("#dash-obj")) return; RFN.obj = () => obj(true); RFN.fe = RFN.dm = scrS; const s = RF === "*"; obj(s).catch(() => { /* shown in the card */ }); scr(false); });
+    return `<tr class="go" ${goA("layer", l.name, ad ? "Promote & Purge" : "Data Overview")} style="--lc:var(${LCOL[l.name]})"><td><b style="color:var(--lc)">${esc(l.name)}</b></td>${ad ? `<td class="mono">${esc(l.database)}</td>` : ""}<td>${l.error ? nf ? pill("not filled yet", "") : `<span class="err" style="font-size:12px">${esc(l.error)}</span>` : pill("ready", "ok")}</td><td class="n"><b>${v(big(l.rows))}</b></td><td class="n">${v(fmt(l.tables))}</td><td class="n">${v(fmt(l.schemas))}</td><td>${l.last_promote ? `<span class="dot ${sc(l.last_promote.status)}"></span>${esc(l.last_promote.at)}` : "—"}</td></tr>`; }).join("")}</table>`;
+  const obj = s => dashLoad("obj", "/api/objects/summary" + (s ? "?refresh=1" : ""), s), scr = s => dashLoad("scr", "/api/scripts", s), pur = s => dashLoad("purge", "/api/purge" + (s ? "?refresh=1" : ""), s);
+  after(() => { if (!$("#dash-obj")) return; RFN.obj = () => obj(true); RFN.fe = RFN.dm = scrS; const s = RF === "*"; obj(s).catch(() => { /* shown in the card */ }); scr(false); if (ad) { RFN.purge = () => pur(true); pur(s).catch(() => { /* shown in the card */ }); } });
   const scrS = () => scr(true);
   return `<div class="row">
    <div class="card kpi go" data-rc="k1" ${goA("data", "", "Data Overview")}><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables)} failed</div></div>
@@ -411,7 +419,8 @@ V.overview = async () => {
    <div class="dg"><div class="card go obc" data-rc="obj" ${goA("objects", "", "Objects Explorer")}><h3>Database objects</h3><div id="dash-obj">${dashObjects()}</div></div>
    <div class="dc"><div class="fm"><div class="card kpi ${ad ? "go" : ""}" data-rc="fe" ${ad ? goA("fe", "", "FE Files") : ""}><h3>FE scripts</h3><div id="dash-fe">${dashFe()}</div></div><div class="card kpi go" data-rc="dm" ${goA("models", "", "Data Models")}><h3>Data model scripts</h3><div id="dash-dm">${dashModels()}</div></div></div>
    <div class="card go" data-rc="jobs" ${goA("jobs", "", ad ? "the jobs" : "Live Monitor")}><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
-   <div class="card go" data-rc="att" style="flex:1" ${goA("failed", "", ad ? "the failed loads" : "Load Times")}><h3>Needs attention</h3>${(d.failed || []).length ? d.failed.map(f => `<div style="margin-bottom:8px" ${ad ? goA("failed", f.t, "the failed loads of this table") : ""}><span class="dot err"></span><b>${esc(f.t)}</b> failed<div class="mut mono" style="overflow-wrap:anywhere">${esc(f.m)}</div></div>`).join("") : '<span class="dot ok"></span>No failed loads'}</div></div></div>`;
+   <div class="card go" data-rc="att" style="flex:1" ${goA("failed", "", ad ? "the failed loads" : "Load Times")}><h3>Needs attention</h3>${(d.failed || []).length ? d.failed.map(f => `<div style="margin-bottom:8px" ${ad ? goA("failed", f.t, "the failed loads of this table") : ""}><span class="dot err"></span><b>${esc(f.t)}</b> failed<div class="mut mono" style="overflow-wrap:anywhere">${esc(f.m)}</div></div>`).join("") : '<span class="dot ok"></span>No failed loads'}</div></div></div>
+   ${ad ? `<div class="card go" data-rc="purge" ${goA("purge", "", "Purge deltas")}><h3>Purge overview <span class="mut" style="text-transform:none">deltas kept per layer</span></h3><div id="dash-purge">${dashPurge()}</div></div>` : ""}`;
 };
 function jobsTable(js, stop) {
   if (!js || !js.length) return '<span class="mut">No jobs.</span>';
@@ -806,14 +815,14 @@ V.monitor = async () => {
   ${!isAdmin() ? "" : `<div class="card" data-rc="workers"><h3>Active workers <span class="mut" style="text-transform:none">${W.length} running</span></h3>${W.length ? `<table><tr><th>Track</th><th>PID</th><th>Table / file</th><th class="n">Volume</th><th class="n">Rows</th><th class="n">Seconds</th><th class="n">Rows / s</th><th>Progress</th></tr>${W.map(w => `<tr><td>${esc(w.track || w.id || "")}</td><td class="mono">${esc(w.pid ?? "")}</td><td class="mono">${esc(w.table)}</td><td class="n">${esc(w.unit || "")}</td><td class="n">${fmt(w.rows)}</td><td class="n">${fmt(w.seconds)}</td><td class="n">${fmt(w.rate)}</td><td style="width:110px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div>`}`;
 };
 
-/* ---- databases of the layers: the Extra layers card of Promote & Chain, and Settings > Databases ---- */
+/* ---- databases of the layers: the Extra layers card of Promote & Purge, and Settings > Databases ---- */
 const XL = { from: "app", to: "", go: false };
 const DBS = { ready: ["ready", "ok"], empty: ["empty", ""], copying: ["copying…", "run"], unfinished: ["copy not finished", "warn"], other: ["other layer", "err"], migrate: ["needs migrate", "warn"], unreachable: ["not reachable", "err"], unnamed: ["no database name", "err"] };
 const dbPill = r => pill(...(DBS[r.state] || [r.state, ""])) + (r.note ? `<div class="mut" style="font-size:12px;margin-top:4px;overflow-wrap:anywhere">${esc(r.note)}</div>` : "");
 const dbName = r => `<b style="color:var(${LCOL[r.name] || "--fg"})">${esc(r.name)}</b>`;
 const dbCopied = r => r.copied_from ? `${esc(r.copied_from)} <span class="mut">${esc(r.copied_at)}</span>` : '<span class="mut">—</span>';
 const dbLast = r => r.last_promote ? `<span class="dot ${sc(r.last_promote.status)}"></span>${esc(r.last_promote.at)}` : '<span class="mut">—</span>';
-function goCopy(name) { XL.to = name; XL.go = true; if (pageKey() === "promote") render(); else location.hash = "#promote"; }
+function goCopy(name) { XL.to = name; XL.go = true; PT.tab = "promote"; if (pageKey() === "promote") render(); else location.hash = "#promote"; }
 function boxDialog(title, body, buttons) {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="card"><h3>${esc(title)}</h3><div data-body>${body}</div><div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end">${buttons}</div></div>`;
@@ -877,7 +886,64 @@ async function databasesTab() {
     <p class="mut" style="font-size:12px;margin-top:10px">Database names of existing layers are changed under Environment. Remove only takes the layer out of the settings; the database is never deleted.</p>`}</div>`;
 }
 
+/* ---- purge of the stored deltas: the Purge deltas tab, and the Purge overview card of the dashboard (dashPurge) ---- */
+const PT = { tab: "promote" };
+const PGK = [["ready", "Ready to purge", "--p1"], ["needed", "Still needed", "--p2"], ["new", "Too new", "--p3"]];
+const pgSum = (d, k) => d.layers.reduce((a, l) => a + l[k], 0), pgDays = n => `${fmt(n)} day${n === 1 ? "" : "s"}`, pgAnd = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a.join("");
+const pgName = n => `<b style="color:var(${LCOL[n] || "--fg"})">${esc(n)}</b>`;
+function dashPurge() {
+  const d = DASH.purge; if (!d) return '<span class="mut">Counting…</span>'; if (d.error) return `<span class="err">⚠ ${esc(d.error)}</span>`;
+  const all = pgSum(d, "saved"), max = Math.max(1, ...d.layers.map(l => l.saved)), ready = pgSum(d, "ready");
+  if (!all) return '<span class="dot ok"></span>Nothing to purge: no deltas are kept.';
+  return `<div class="pgo"><div><b class="v">${fmt(ready)}</b><div>delta${ready === 1 ? "" : "s"} ready to purge</div><div class="mut" style="font-size:12px;margin-top:4px">of ${fmt(all)} kept · your tables are not affected</div></div>
+    <div><div class="pgl">${PGK.map(k => `<span><i style="background:var(${k[2]})"></i>${k[1]}</span>`).join("")}</div>
+    ${d.layers.map(l => `<div class="pgr">${pgName(l.name)}<div class="pgb" style="width:${100 * l.saved / max}%" role="img" aria-label="${esc(l.name + ": " + PGK.map(k => l[k[0]] + " " + k[1].toLowerCase()).join(", "))}">${PGK.map(k => l[k[0]] ? `<span style="flex:${l[k[0]]} 0 0;background:var(${k[2]})" data-pgt="${esc([l.name, k[1], k[2], l[k[0]], l.saved].join("|"))}">${l[k[0]] / max > .02 + .012 * fmt(l[k[0]]).length ? fmt(l[k[0]]) : ""}</span>` : "").join("")}</div><b>${fmt(l.saved)}</b></div>`).join("")}</div></div>`;
+}
+document.addEventListener("mousemove", e => {
+  const s = e.target.closest ? e.target.closest("[data-pgt]") : null; let b = document.querySelector(".pgt"); if (!s) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement("div"); b.className = "pgt"; document.body.appendChild(b); }
+  const [l, n, c, v, all] = s.dataset.pgt.split("|");
+  b.innerHTML = `<i style="background:var(${esc(c)})"></i><b>${fmt(+v)}</b> ${esc(n.toLowerCase())}<div class="mut">${esc(l)} · ${Math.round(100 * v / all)}% of ${fmt(+all)} delta${+all === 1 ? "" : "s"}</div>`;
+  b.style.left = Math.min(e.clientX + 14, innerWidth - 220) + "px"; b.style.top = Math.min(e.clientY + 16, innerHeight - 70) + "px";
+});
+function purgeTable(d) {
+  const sub = (s, c) => `<div class="mut ${c || ""}" style="font-size:12px">${s}</div>`, dy = pgDays(d.days), L = d.layers;
+  const R = [["saved", "Saved", "all deltas kept now"], ["ready", "Ready to purge", `every later layer has it, ${dy} or more`], ["needed", "Still needed", "a later layer does not have it yet"], ["new", "Too new", `every later layer has it, less than ${dy}`]];
+  const btn = (l, n) => `<td class="n"><div class="pgx"><button class="btn g" data-pgd="${esc(l)}">Dry-run</button><button class="btn" data-pgg="${esc(l)}" ${n ? "" : 'disabled title="Nothing is ready to purge"'}>${l ? "Purge…" : "Purge all…"}</button></div></td>`;
+  return `<table><tr><th></th>${L.map(l => `<th class="n"><span style="color:var(${LCOL[l.name] || "--fg"})">${esc(l.name)}</span>${sub("must reach " + esc(pgAnd(l.later)), "pgh")}</th>`).join("")}<th class="n">All layers</th></tr>
+    ${R.map(([k, t, x]) => { const v = n => k === "ready" && n ? `<b class="ok">${fmt(n)}</b>` : fmt(n); return `<tr><td><b>${t}</b>${sub(x)}</td>${L.map(l => `<td class="n">${v(l[k])}${k === "saved" ? sub(`in ${fmt(l.tables)} table${l.tables === 1 ? "" : "s"}`) : ""}</td>`).join("")}<td class="n"><b>${v(pgSum(d, k))}</b></td></tr>`; }).join("")}
+    <tr><td></td>${L.map(l => btn(l.name, l.ready)).join("")}${btn("", pgSum(d, "ready"))}</tr></table>
+    <p class="mut" style="font-size:12px;margin-top:12px">Nothing is purged automatically. The ${dy} start${d.days === 1 ? "s" : ""} when the last layer gets the delta (SWEEP_DELTA_RETENTION_DAYS, Settings → ENVIRONMENT). App has nothing to purge: no main layer comes after it.</p>`;
+}
+async function drawPurge(strict) {
+  let d; try { d = await api("/api/purge?refresh=1"); } catch (e) { d = { error: e.message }; }
+  const box = $("#pg-b"); if (!box) return;
+  if (d.error && strict) throw new Error(d.error);
+  box.innerHTML = d.error ? `<div class="err">⚠ ${esc(d.error)}</div>` : purgeTable(d); if (d.error) return;
+  DASH.purge = d;
+  box.querySelectorAll("[data-pgd]").forEach(b => b.onclick = () => runAction("purge", { layer: b.dataset.pgd || undefined, dry_run: true }, `Dry run: purge ${b.dataset.pgd || "all layers"}`));
+  box.querySelectorAll("[data-pgg]").forEach(b => b.onclick = () => purgeDialog(d, b.dataset.pgg));
+}
+function purgeDialog(d, layer) {
+  const L = d.layers.filter(l => (!layer || l.name === layer) && l.ready), n = L.reduce((a, l) => a + l.ready, 0), gold = L.some(l => l.name === "gold"), one = n === 1 ? "delta" : "deltas";
+  const m = boxDialog(`Purge ${fmt(n)} ${one} from ${layer || "all layers"}?`, `<table><tr><th>Layer</th><th class="n">Deltas to delete</th></tr>${L.map(l => `<tr><td>${pgName(l.name)}</td><td class="n">${fmt(l.ready)}</td></tr>`).join("")}</table>
+    <p style="margin-top:14px"><b class="err">This cannot be undone.</b> Your tables and their rows stay as they are.${layer ? " The other layers are not changed." : ""}</p>
+    ${gold && d.behind.length ? `<p class="warn" style="margin-top:10px">⚠ <b>${esc(pgAnd(d.behind))}</b> ${d.behind.length > 1 ? "have" : "has"} not applied all of these deltas. Promote gold into ${d.behind.length > 1 ? "them" : "it"} first, or make a new copy afterwards.</p>` : ""}
+    ${gold && d.unchecked.length ? `<p class="mut" style="margin-top:10px">Not checked, because the database could not be read: ${esc(pgAnd(d.unchecked))}.</p>` : ""}`,
+    '<button class="btn g" data-x>Cancel</button><button class="btn d" data-go>Purge</button>'), go = m.querySelector("[data-go]");
+  go.onclick = async () => { go.disabled = true;
+    try { const r = await post("/api/action", { kind: "purge", params: { layer: layer || undefined } }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); m.remove(); document.dispatchEvent(new Event("jobstarted"));
+      if (!r.demo) [4000, 12000].forEach(t => setTimeout(() => drawPurge().catch(() => {}), t)); }
+    catch (e) { toast(e.message, true); go.disabled = false; } };
+}
+const purgeTab = () => `<div class="card"><h3>What is purged?</h3><p><b>One delta = the rows that one load changed in one table.</b> SWEEP keeps these rows so that promote can send them to the next layer. When every later layer has them, they only take up space.</p>
+    <p style="margin-top:8px">Purge deletes the deltas that are <b class="ok">ready to purge</b>. <b>Your tables and their rows are never touched.</b></p></div>
+  <div class="card" data-rc="purge"><h3>Deltas per layer</h3><div id="pg-b"><span class="mut">Counting…</span></div></div>`;
+
 V.promote = async () => {
+  const tabs = `<div class="tabs">${[["promote", "Promote & Chain"], ["purge", "Purge deltas"]].map(([k, t]) => `<div class="${k === PT.tab ? "on" : ""}" data-pt="${k}">${esc(t)}</div>`).join("")}</div>`;
+  after(() => document.querySelectorAll("[data-pt]").forEach(b => b.onclick = () => { PT.tab = b.dataset.pt; render(); }));
+  if (PT.tab === "purge") { after(() => { RFN.purge = () => drawPurge(true); drawPurge(); }); return tabs + purgeTab(); }
   const m = await api("/api/promote/matrix");
   after(() => {
     RFN.extra = drawExtra; drawExtra();
@@ -890,7 +956,7 @@ V.promote = async () => {
   const cell = c => c ? `<div class="cell ${c.status === "ok" ? "ok" : c.status === "failed" ? "err" : "run"}" title="${esc(c.error || c.at)}">${c.status === "ok" ? "applied" : c.status}</div>` : '<div class="cell">—</div>';
   const fails = [];
   (m.seqs || []).forEach(s => (m.layers || []).forEach(l => { const c = (m.cells[l] || {})[s]; if (c && c.status === "failed") fails.push(`#${s} → ${l}: ${c.error || ""}`); }));
-  return `<div class="card"><h3>Chain <span class="mut" style="text-transform:none">strict sequence order · never deletes rows · app only on an explicit hop</span></h3>
+  return tabs + `<div class="card"><h3>Chain <span class="mut" style="text-transform:none">strict sequence order · never deletes rows · app only on an explicit hop</span></h3>
    <div class="toolbar"><span class="mut">Chain until</span><select id="ch-until">${["bronze", "silver", "models", "gold", "app"].map(x => `<option ${x === "gold" ? "selected" : ""}>${x}</option>`).join("")}</select>
     <label class="f" style="margin-left:14px"><input type="checkbox" id="ch-sm" aria-label="Skip models"><span><b>Skip models</b><div class="mono mut" style="font-size:11px">--skip-models</div></span></label></div>
    <div class="row"><div class="pcol"><h4>Dry-run <span class="mut" style="text-transform:none">· writes nothing</span></h4>${prow(true)}</div><div class="pcol"><h4>Promote <span class="mut" style="text-transform:none">· writes data</span></h4>${prow(false)}</div></div></div>
@@ -1950,7 +2016,7 @@ def check_reset(vals):
         raise ActionError(f"{', '.join(final)} can only be reset from the command line (python3 sweep.py layers reset-table ... --allow-app)")
 
 
-_DATA_JOB = re.compile(r"load|promote|chain|run.?all|models|reset|copy", re.I)
+_DATA_JOB = re.compile(r"load|promote|chain|run.?all|models|reset|copy|purge", re.I)
 
 
 def busy_jobs():
@@ -2009,6 +2075,15 @@ def build(kind, p):
             _opt(a, p, k, f, t)
         mut = not p.get("dry_run")
         label = f"promote {frm}->{to}"
+    elif kind == "purge":                           # stored deltas only, never a table: no typed confirmation
+        a = ["promote", "--purge"]
+        layer = p.get("layer") or ""
+        if layer:
+            if layer not in LAYERS[:-1]:
+                raise ActionError(f"layer: {', '.join(LAYERS[:-1])}")
+            a += ["--layer", layer]
+        _opt(a, p, "dry_run", "--dry-run", "flag")
+        mut, label = not p.get("dry_run"), f"purge deltas {layer or 'all layers'}"
     elif kind == "chain":
         until = p.get("until", "gold")
         if until not in ("bronze", "silver", "models", "gold", "app"):
@@ -2061,7 +2136,7 @@ def build(kind, p):
         mut, label = False, f"reconcile {frm}->{to}"
     elif kind == "check":
         a, mut, label = ["check"], False, "check"
-    elif kind == "copy":                            # Promote & Chain > Extra layers
+    elif kind == "copy":                            # Promote & Purge > Extra layers
         frm, to = _copy_pair(p)
         a = ["layers", "copy", "--from", frm, "--to", to]
         _opt(a, p, "workers", "--workers", "workers")
@@ -2118,6 +2193,8 @@ def job_name(kind, p, after, now=None):
         parts = [str(p.get("track")).upper(), "RunAll"] + ([_cap(layer)] if layer else [])
     elif kind == "promote":
         parts = ["PROMOTE", _cap(p.get("from")), _cap(p.get("to"))]
+    elif kind == "purge":
+        parts = ["PURGE", _cap(p.get("layer") or "all")]
     elif kind == "copy":
         parts = ["COPY", _cap(p.get("from")), _cap(p.get("to"))]
     elif kind == "chain":
@@ -2157,7 +2234,7 @@ def _find_layer(name):
     raise ValueError(f"unknown layer {name!r}")
 
 
-NOT_FILLED = "not filled yet: Promote & Chain > Extra layers > Copy layer"
+NOT_FILLED = "not filled yet: Promote & Purge > Extra layers > Copy layer"
 
 
 def _query(layer_name, sql, options=None, timeout=None):
@@ -3264,6 +3341,54 @@ def promote_matrix(limit=12):
     return {"layers": [ly.name for ly in _layers()[1:]], "seqs": seqs, "cells": cells}
 
 
+# ---------------------------------------------------------------- stored deltas (Purge deltas tab, Purge overview card)
+PURGE_CACHE, PURGE_LOCK, PURGE_TTL = {}, threading.Lock(), 60
+
+
+def purge_overview(refresh=False):
+    """How many deltas each main layer keeps, sorted the way `promote --purge` does it (purge_state), and the extra layers that still need one of them."""
+    with PURGE_LOCK:                                           # one reader at a time; the others get its result
+        age = time.time() - PURGE_CACHE.get("at", 0)
+        if "data" in PURGE_CACHE and age < PURGE_TTL and not (refresh and age > 2):
+            return PURGE_CACHE["data"]
+        d = _purge_read()
+        PURGE_CACHE.update(data=d, at=time.time())
+        return d
+
+
+def _purge_read():
+    from engine.pipeline.sweep_promote import PURGE_COLS, purge_state, registry_map
+    days = int(os.getenv("SWEEP_DELTA_RETENTION_DAYS") or 14)
+    lay = _layers()
+    main = [ly for ly in lay if not ly.extra]
+    got = dict(zip([ly.name for ly in lay], _par(*[lambda ly=ly: _safe(q, ly.name, f"SELECT {PURGE_COLS} FROM {CTL_SCHEMA}.delta_registry") for ly in lay])))
+    for ly in main:
+        if isinstance(got[ly.name], dict):
+            raise RuntimeError(f"{ly.name}: {got[ly.name]['error']}")
+    regs = {n: registry_map(rows) for n, rows in got.items() if not isinstance(rows, dict)}
+    out, ready = [], []
+    for i, ly in enumerate(main[:-1]):
+        s = purge_state(regs[ly.name], [regs[x.name] for x in main[i + 1:]], days)
+        ready = [k for k, _ in s["ready"]]                      # after the loop: gold, the layer the extra layers are filled from
+        keys = ready + s["needed"] + s["new"]
+        out.append({"name": ly.name, "later": [x.name for x in main[i + 1:]], "saved": len(keys), "tables": len({k[:2] for k in keys}), **{k: len(v) for k, v in s.items()}})
+    behind, unchecked = [], []
+    for ly in lay:
+        if not ly.extra:
+            continue
+        if ly.name not in regs:
+            if not got[ly.name]["error"].startswith("not filled yet"):
+                unchecked.append(ly.name)
+            continue
+        last = {}
+        for (s, t, seq), r in regs[ly.name].items():
+            if r["status"] in ("SUCCESS", "RESET"):
+                last[(s, t)] = max(seq, last.get((s, t), 0))
+        if any(k[2] > last.get(k[:2], 0) for k in ready):
+            behind.append(ly.name)
+    return {"days": days, "layers": out, "behind": behind, "unchecked": unchecked}
+
+
 # ---------------------------------------------------------------- tables
 def tables(layer="bronze", search="", status="", limit=200):
     limit = max(1, min(int(limit), 1000))
@@ -4355,7 +4480,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.37
+    txt = """[+] Framework Version ------- SWEEP v8.38
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -4617,7 +4742,7 @@ def env_save(mtime, changes, who):
     return {"saved": sorted(changes), "backup": backup, "mtime": token}
 
 
-# ---------------------------------------------------------------- databases: Settings > Databases and Promote & Chain > Extra layers
+# ---------------------------------------------------------------- databases: Settings > Databases and Promote & Purge > Extra layers
 _DB_STATE_SQL = ("SELECT to_regclass('sweep_ctl.layer_identity') IS NOT NULL AS stamped, to_regclass('sweep_ctl.promote_log') IS NOT NULL AS log, EXISTS (SELECT 1 FROM pg_class r "
                  "JOIN pg_namespace n ON n.oid = r.relnamespace WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema') AS filled")
 
@@ -5101,6 +5226,11 @@ def demo_promote_matrix():
     return {"layers": list(layer_names()[1:]), "seqs": seqs, "cells": cells}
 
 
+def demo_purge_overview(refresh=False):
+    rows = (("bronze", ["silver", "gold", "app"], 38, 96, 74, 44), ("silver", ["gold", "app"], 35, 91, 53, 44), ("gold", ["app"], 31, 87, 12, 44))
+    return {"days": 14, "behind": [], "unchecked": [], "layers": [{"name": n, "later": later, "tables": t, "saved": a + b + c, "ready": a, "needed": b, "new": c} for n, later, t, a, b, c in rows]}
+
+
 def demo_tables():
     R = [("bss01001", "customer", "oracle", "SUCCESS", 12402118, 0), ("bss01001", "account", "oracle", "SUCCESS", 412803992, 1204), ("bss01104", "ledger_entry", "oracle", "FAILED", 88402771, 0),
          ("bss01112", "txn", "vsam", "SUCCESS", 301220004, 310), ("bcs", "bank", "vsam", "SUCCESS", 4812, 0), ("bss00098", "stg_genledger", "vsam", "SUCCESS", 9884201, 17011)]
@@ -5214,6 +5344,8 @@ def _api_get(path, q, who):
               "/api/fe": "fe", "/api/models": "models", "/api/reports": "reports", "/api/settings": "settings"}
     if path in simple:
         return _read(simple[path])
+    if path == "/api/purge":
+        return _read("purge_overview", one("refresh") == "1")
     if path == "/api/steps":
         return _read("steps_status", one("track"), one("layer"))
     if path == "/api/tables":

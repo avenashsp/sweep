@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.38] - 2026-12-25
+
+### Added
+- **Web UI: PURGE DELTAS tab.** It shows for bronze, silver and gold how many deltas are kept, ready to purge, still needed or too new. Each layer has a Dry-run and a Purge button, and there is one for all layers. Admins only. The confirmation names extra layers that have not applied the deltas yet.
+- **Web UI: Purge overview card** at the bottom of the Dashboard (Admins only): the same numbers as a bar per layer. Click it to open the tab.
+- **`promote --purge --layer bronze`** (or silver, gold) purges one layer; without `--layer` all three, as before. A dry run now lists the deltas of every table.
+
+### Changed
+- **Web UI: the page Promote & Chain is now called Promote & Purge**, with the tabs PROMOTE & CHAIN and PURGE DELTAS.
+- The rules of the purge are the same as before: every later main layer applied the delta at least `SWEEP_DELTA_RETENTION_DAYS` days ago. Tables are never touched.
+
 ## [8.37] - 2026-12-25
 
 ### Changed (web UI)

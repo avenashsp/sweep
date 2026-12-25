@@ -157,7 +157,7 @@ def test_promote_cli_status_and_errors(chain_env, capsys):
     day1(env)
     env.bronze_load("id,name,qty\n2,b2,20\n")
     ns = dict(from_layer="bronze", to_layer="silver", tables=None, schemas=None, full=False, dry_run=False, workers=2, transport="program", status=False,
-              purge=False, limit=10)
+              purge=False, layer=None, limit=10)
     assert sweep.cmd_promote(argparse.Namespace(**ns)) == 0
     assert "SUCCESS" in capsys.readouterr().out
     assert sweep.cmd_promote(argparse.Namespace(**{**ns, "status": True})) == 0
@@ -165,6 +165,12 @@ def test_promote_cli_status_and_errors(chain_env, capsys):
     assert "app.customer" in out and "SUCCESS" in out and "PENDING" in out
     assert sweep.cmd_promote(argparse.Namespace(**{**ns, "from_layer": None})) == 2                # --from / --to are required
     assert sweep.cmd_promote(argparse.Namespace(**{**ns, "from_layer": "bronze", "to_layer": "app"})) == 2
+    capsys.readouterr()
+    assert sweep.cmd_promote(argparse.Namespace(**{**ns, "layer": "bronze"})) == 2                 # --layer only with --purge
+    assert sweep.cmd_promote(argparse.Namespace(**{**ns, "purge": True, "layer": "app"})) == 2
+    assert "no deltas to purge" in capsys.readouterr().err
+    assert sweep.cmd_promote(argparse.Namespace(**{**ns, "purge": True, "layer": "bronze", "dry_run": True})) == 0
+    assert "0 delta(s) would be purged" in capsys.readouterr().out
 
 
 def test_chain_stops_at_the_first_failure_and_until_stops_early(chain_env):

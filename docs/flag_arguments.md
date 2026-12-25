@@ -404,7 +404,7 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 
 | Command | Flags |
 | :--- | :--- |
-| `promote` | `--from L`, `--to L`, `--tables`, `--schemas` (alias `--owners`, `--schema`; 8.02), `--full`, `--dry-run`, `--workers N`, `--transport {auto,program,stream}`, `--status`, `--purge`, `--limit N`, `--ignore-pending-fe`, `--ignore-model-status`, `--allow-ddl` (replay the DDL a data model ran in silver on gold / app) |
+| `promote` | `--from L`, `--to L`, `--tables`, `--schemas` (alias `--owners`, `--schema`; 8.02), `--full`, `--dry-run`, `--workers N`, `--transport {auto,program,stream}`, `--status`, `--purge` (with `--layer L`: one layer; 8.38), `--limit N`, `--ignore-pending-fe`, `--ignore-model-status`, `--allow-ddl` (replay the DDL a data model ran in silver on gold / app) |
 | `chain` | `--schemas` (8.02: one schema through every layer; limits the bronze loads too), `--until {bronze,silver,models,gold,app}`, `--skip-models`, `--models a,b`, `--force-models`, `--allow-ddl`, `--tracks oracle,vsam`, `--skip-load`, `--workers N`, `--transport`, `--tables`, `--dry-run` |
 | `fe-ddl status` / `check` | `--layer L` (optional: all layers), `--allow-ddl` (check on app / gold) |
 | `fe-ddl apply` | `--layer L` (required; silver, gold or app - bronze is refused), `--file F`, `--dry-run`, `--allow-data`, `--force`, `--allow-ddl` (required on app / gold) |

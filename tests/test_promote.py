@@ -247,6 +247,33 @@ def test_purge_removes_deltas_only_after_every_layer_applied_them(chain_env):
     assert rows(env, "app") == "1:a:10,2:b2:20,3:c:30,4:d:40"                    # data never touched by a purge
 
 
+def test_purge_of_one_layer_and_the_numbers_of_the_ui(chain_env, monkeypatch):
+    import sweep_ui as ui
+    env = chain_env
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    monkeypatch.setattr(ui, "PURGE_CACHE", {})
+    counts = lambda: {x["name"]: (x["saved"], x["tables"], x["ready"], x["needed"], x["new"]) for x in ui._purge_read()["layers"]}  # noqa: E731
+    day1(env)
+    env.bronze_load(DELTA1)
+    assert counts() == {"bronze": (1, 1, 0, 1, 0), "silver": (0, 0, 0, 0, 0), "gold": (0, 0, 0, 0, 0)}
+    for a, b in zip(LAYERS, LAYERS[1:]):
+        assert env.promote(a, b)[1] == 0
+    assert counts() == dict.fromkeys(LAYERS[:-1], (1, 1, 0, 0, 1))                 # everywhere, but for less than 14 days
+    monkeypatch.setenv("SWEEP_DELTA_RETENTION_DAYS", "0")
+    assert counts() == dict.fromkeys(LAYERS[:-1], (1, 1, 1, 0, 0))
+    assert len(sp.purge_deltas(dry_run=True, retention_days=0)) == 3 and counts()["silver"][0] == 1
+    assert sp.purge_deltas(retention_days=0, layer="silver") == [("silver", "app", "customer", 1)]
+    assert counts() == {"bronze": (1, 1, 1, 0, 0), "silver": (0, 0, 0, 0, 0), "gold": (1, 1, 1, 0, 0)}
+    assert psql(env.dbs["bronze"], "SELECT count(*) FROM sweep_delta.app__customer") == "2" and psql(env.dbs["silver"], "SELECT count(*) FROM sweep_delta.app__customer") == "0"
+    assert all(rows(env, name) == "1:a:10,2:b2:20,3:c:30,4:d:40" for name in LAYERS)
+    with pytest.raises(sl.LayerError, match="no deltas to purge"):
+        sp.purge_deltas(layer="app")
+    env.bronze_load("id,name,qty\n5,e,50\n")                                       # the next delta still goes through
+    for a, b in zip(LAYERS, LAYERS[1:]):
+        assert env.promote(a, b)[1] == 0
+    assert rows(env, "app").endswith("5:e:50")
+
+
 def test_wrong_database_for_a_layer_is_refused_by_promote(chain_env, tmp_path, monkeypatch):
     env = chain_env
     day1(env)

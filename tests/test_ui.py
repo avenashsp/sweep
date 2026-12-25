@@ -548,6 +548,7 @@ def test_migrate_step_and_job_names():
     assert jn("step", {"track": "oracle", "step": "extract", "values": {}}) == "ORACLE_01_Extract_1797860301"
     assert jn("step", {"track": "layers", "step": "migrate", "values": {"--all-layers": True}}) == "LAYERS_Migrate_AllLayers_1797860301"
     assert jn("promote", {"from": "bronze", "to": "silver"}) == "PROMOTE_Bronze_Silver_1797860301"
+    assert jn("purge", {"layer": "bronze"}) == "PURGE_Bronze_1797860301" and jn("purge", {}) == "PURGE_All_1797860301"
     assert jn("run_all", {"track": "oracle", "values": {"--layer": "silver"}}) == "ORACLE_RunAll_Silver_1797860301"
     assert ui._NAME.match(jn("chain", {"until": "gold"}))
 
@@ -632,7 +633,7 @@ def test_reset_counters(tmp_path, monkeypatch):
 def test_every_data_card_has_its_own_refresh_key():
     js = ui.APP_JS
     assert 'id="rb-page"' in ui.INDEX_HTML and "↻ Refresh<" not in js
-    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "gaps", "prof", "env", "users", "cert"):
+    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "gaps", "prof", "env", "users", "cert", "purge"):
         assert f'data-rc="{key}"' in js, key
 
 
@@ -753,3 +754,30 @@ def test_layers_check_that_stops_half_way_is_not_shown_as_passed(monkeypatch):
     monkeypatch.setattr(ui.subprocess, "run", lambda *a, **k: R)
     p = ui.run_layers_check()
     assert p["counts"]["err"] == 1 and "boom" in p["groups"][-1]["items"][0]["detail"]
+
+
+def test_purge_action_and_overview(base):
+    assert ui.build("purge", {"layer": "bronze", "dry_run": True})[:3] == (["promote", "--purge", "--layer", "bronze", "--dry-run"], False, False)
+    assert ui.build("purge", {})[:3] == (["promote", "--purge"], False, True)
+    for bad in ("app", "bronze;x", "--all", ["bronze"]):
+        with pytest.raises(ui.ActionError):
+            ui.build("purge", {"layer": bad})
+    assert post(base, "purge", {"layer": "gold"}).json()["command"] == "python3 sweep.py promote --purge --layer gold"      # nothing to type
+    d = call(base, "/api/purge").json()
+    assert [x["name"] for x in d["layers"]] == ["bronze", "silver", "gold"] and all(x["saved"] == x["ready"] + x["needed"] + x["new"] for x in d["layers"])
+    assert '["promote", "⇶", "Promote & Purge"]' in ui.APP_JS
+
+
+def test_purge_state_sorts_the_deltas():
+    from datetime import datetime, timezone
+    from engine.pipeline.sweep_promote import format_purge, purge_state
+    row = lambda at="", st="SUCCESS", table="x", purged="": {"delta_table": table, "purged_at": purged, "status": st, "applied_at": at}  # noqa: E731
+    now = datetime(2026, 1, 20, 12, tzinfo=timezone.utc)
+    src = {("s", "t", n): row() for n in range(1, 6)} | {("s", "t", 6): row(purged="2026-01-01"), ("s", "t", 7): row(table="")}
+    a = {("s", "t", n): row("2026-01-01 00:00:00+00") for n in range(1, 8)}
+    b = {**a, ("s", "t", 2): row("2026-01-06 12:00:01+00"), ("s", "t", 3): row("2026-01-06 12:00:00+00"), ("s", "t", 4): row("2026-01-01 00:00:00+00", st="RESET")}
+    del b[("s", "t", 5)]
+    r = purge_state(src, [a, b], 14, now)
+    assert [k[2] for k, _ in r["ready"]] == [1, 3] and [k[2] for k in r["new"]] == [2] and [k[2] for k in r["needed"]] == [4, 5]
+    text = format_purge([("bronze", "s", "t", 3), ("bronze", "s", "t", 1), ("gold", "s", "u", 1)], dry_run=True)
+    assert "bronze: 2 delta(s) in 1 table(s)\n  s.t: delta 1, 3\ngold: 1 delta(s)" in text and text.endswith("3 delta(s) would be purged (dry run: nothing was deleted)")

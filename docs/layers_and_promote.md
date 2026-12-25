@@ -75,7 +75,7 @@ python3 sweep.py promote --from gold --to app_1                   # later: apply
 python3 sweep.py layers remove --name app_1                       # takes it out of the settings; the database is never deleted
 ```
 
-In the UI: *Settings > Databases* and *Promote & Chain > Extra layers*.
+In the UI: *Settings > Databases* and *Promote & Purge > Extra layers*.
 
 * **What is copied:** schemas, extensions, types, tables with partitions, rows, sequence values, keys, indexes, foreign keys, views, functions, triggers, permissions and the SWEEP history (`sweep_ctl`). Not copied: stored deltas (`sweep_delta`), staging, publications, subscriptions and large objects.
 * **One point in time:** the whole copy reads one snapshot of the source, which stays in use. The rows are streamed from database to database; they never touch the disk of this machine. A long copy of a busy source keeps old row versions there until it ends, so prefer a quiet time.
@@ -125,7 +125,7 @@ If the target table was **empty** before the load (a Day-1 style load) or `--ful
 ```
 python3 sweep.py promote --from <layer> --to <layer> [--tables a,b] [--schemas s1,s2] [--full] [--dry-run] [--workers N] [--transport auto|program|stream]
 python3 sweep.py promote --status [--tables ...] [--schemas ...] [--limit N]
-python3 sweep.py promote --purge [--dry-run]
+python3 sweep.py promote --purge [--layer bronze|silver|gold] [--dry-run]
 ```
 
 * **One hop only** (`--from silver --to app` is refused). Tables are processed **parent-first, level by level** (FK metadata of Step 01 + live FKs), workers in parallel inside a level.
@@ -136,7 +136,7 @@ python3 sweep.py promote --purge [--dry-run]
 * **Oracle tables without a key (8.20):** each delivery is the full table, so a full copy **replaces** it (`TRUNCATE` + `INSERT` in one transaction) in silver, **gold and app**. Only when neither layer has a unique index on the table; an empty source never empties the target.
 * **Insert-only table `brokeraccountdetail` (8.20):** plain inserts, no upsert; a row whose key is taken goes to `load_rejects` (`DUPLICATE_KEY`). A Day 2 delta (one batch of the load) is one transaction. The Day 1 full copy is committed in pieces of about `SWEEP_DELTA_BATCH_ROWS` rows and needs an empty target; run promote again after an interruption and it goes on after the last committed piece.
 * **Model outputs** (`track=model_output`): the data models of `data_models/` run in silver (`python3 sweep.py models run`, see [data_models.md](data_models.md)); then `promote --from silver --to gold`, then `--to app`. Upsert on the primary key of the **changed rows only** (`IS DISTINCT FROM`); never a replace or truncate. **`promote --from silver` refuses a model output** whose model has no SUCCESS newer than its latest silver input delta (`--ignore-model-status` overrides).
-* **`--status`** prints the delta x layer matrix (`SUCCESS` / `FAILED` / `PENDING` / `BLOCKED`). **`--purge`** removes delta tables once **every** later layer applied them plus `SWEEP_DELTA_RETENTION_DAYS` (default 14); the registry rows stay.
+* **`--status`** prints the delta x layer matrix (`SUCCESS` / `FAILED` / `PENDING` / `BLOCKED`). **`--purge`** removes delta tables once **every** later layer applied them plus `SWEEP_DELTA_RETENTION_DAYS` (default 14); the registry rows stay. `--layer` limits it to one layer; a dry run lists the deltas of every table.
 * **`--full`** copies the whole source table (baseline or resynchronization) instead of the deltas.
 * **FE files and promote:** FE files run in silver (never in bronze) and move on with `fe-ddl promote`. A hop silver -> gold / gold -> app is refused while the target layer has pending FE files that the source layer already applied (`python3 sweep.py fe-ddl promote --from L --to L` first; `--ignore-pending-fe` overrides). **bronze -> silver applies the FE rules of silver** (`ignore-column`, `rename-column`, `default-column`, `skip-table`) while it stages the bronze delta; a bronze column that is missing in silver and has no rule is still schema drift. See [fe_ddl.md](fe_ddl.md).
 * **`sweep_ctl.load_history`:** every load attempt - an S3 file (Oracle / VSAM Step 07) or a promote hop - is one append-only row (run id, track, layer, source, uri, table, SUCCESS / FAILED, rows read / inserted / updated / unchanged / rejected / duplicates, `rows_before` on the first row of a table = its ledger baseline, S3 metadata), written **inside the load transaction**; a failed attempt gets a FAILED row of its own.

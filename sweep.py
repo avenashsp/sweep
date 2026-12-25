@@ -622,9 +622,10 @@ def cmd_promote(args):
             rows, layers = sp.promote_status(tables=tables or None, limit=args.limit, schemas=args.schemas)
             print(sp.format_status(rows, layers))
             return 0
+        if args.layer and not args.purge:
+            return _layer_error(LayerError("--layer belongs to --purge; a promote takes --from and --to"))
         if args.purge:
-            purged = sp.purge_deltas(dry_run=args.dry_run)
-            print(f"{len(purged)} delta(s) " + ("would be purged" if args.dry_run else "purged"))
+            print(sp.format_purge(sp.purge_deltas(dry_run=args.dry_run, layer=args.layer), args.dry_run))
             return 0
         if not args.from_layer or not args.to_layer:
             return _layer_error(LayerError("--from and --to are required (promote moves data one hop, e.g. --from bronze --to silver)"))
@@ -885,7 +886,8 @@ def main():
                         help="Cross-database transport: psql copy FROM PROGRAM (program), a pipe made by Python (stream), or auto (default)")
     add_staging_args(p_prom)
     p_prom.add_argument("--status", action="store_true", help="Print the delta x layer status matrix and exit")
-    p_prom.add_argument("--purge", action="store_true", help="Remove delta tables every layer applied (plus SWEEP_DELTA_RETENTION_DAYS) and exit")
+    p_prom.add_argument("--purge", action="store_true", help="Delete the stored deltas that every later main layer applied at least SWEEP_DELTA_RETENTION_DAYS ago, and exit (tables are never touched)")
+    p_prom.add_argument("--layer", help="With --purge: only the deltas of this layer (bronze, silver or gold; default: all three)")
     p_prom.add_argument("--ignore-pending-fe", "--ignore-pending-fwd", action="store_true", help="Promote data even when the target layer has pending FE (fe-ddl) files")
     p_prom.add_argument("--allow-ddl", action="store_true",
                         help="Replay the DDL a data model ran in silver (new table / column / index) on a layer with allow_ddl=false (gold, app) before the rows are copied")

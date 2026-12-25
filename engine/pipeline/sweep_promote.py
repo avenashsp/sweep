@@ -1092,33 +1092,55 @@ def format_status(rows, layers):
     return "\n".join(lines)
 
 
-def purge_deltas(dry_run=False, retention_days=None):
+PURGE_COLS = "target_schema, target_table, seq, delta_table, purged_at, status, applied_at"
+
+
+def registry_map(rows):
+    """{(schema, table, seq): row} of delta_registry rows read with PURGE_COLS."""
+    return {(r["target_schema"], r["target_table"], int(r["seq"])): r for r in rows}
+
+
+def purge_state(source, later, days, now=None):
+    """
+    Sorts the stored deltas of one layer: `source` is its registry_map, `later` the registry_map of every main layer after it.
+    {"ready": [(key, delta_table)], "needed": [key], "new": [key]}: ready = every later layer applied it at least `days` days ago,
+    needed = a later layer has not applied it, new = every later layer applied it, but not long enough ago. The UI shows the same three groups.
+    """
+    now = now or datetime.now(timezone.utc)
+    out = {"ready": [], "needed": [], "new": []}
+    for key, r in source.items():
+        if not r["delta_table"] or r["purged_at"]:
+            continue
+        applied = [m.get(key) for m in later]
+        if any(a is None or a["status"] != "SUCCESS" for a in applied):
+            out["needed"].append(key)
+            continue
+        last = max((datetime.strptime(canon_time(a["applied_at"]), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) if a["applied_at"] else now for a in applied), default=now)
+        if (now - last).days >= days:
+            out["ready"].append((key, r["delta_table"]))
+        else:
+            out["new"].append(key)
+    return out
+
+
+def purge_deltas(dry_run=False, retention_days=None, layer=None):
     """
     Removes delta rows once EVERY later layer applied them and SWEEP_DELTA_RETENTION_DAYS have passed since the last
-    application. The registry row stays (purged_at is set); the data tables themselves are never touched.
+    application, in every layer or only in `layer`. The registry row stays (purged_at is set); the data tables themselves are never touched.
     """
     days = RETENTION_DAYS if retention_days is None else int(retention_days)
     layers = chain()
-    regs = {}
-    for lay in layers:
-        regs[lay.name] = {(r["target_schema"], r["target_table"], int(r["seq"])): r for r in query_db_dicts(
-            f"SELECT target_schema, target_table, seq, delta_table, purged_at, status, applied_at FROM {REGISTRY}", dbname=lay.database)}
+    if layer is not None:
+        layer = get_layer(layer).name
+        if layer not in [l.name for l in layers[:-1]]:
+            raise LayerError(f"--purge --layer: choose {', '.join(l.name for l in layers[:-1])} ({layer} has no deltas to purge: no main layer comes after it)")
+    regs = {lay.name: registry_map(query_db_dicts(f"SELECT {PURGE_COLS} FROM {REGISTRY}", dbname=lay.database)) for lay in layers}
     now = datetime.now(timezone.utc)
     purged = []
     for i, lay in enumerate(layers[:-1]):
-        later = layers[i + 1:]
-        todo = []
-        for key, r in regs[lay.name].items():
-            if not r["delta_table"] or r["purged_at"]:
-                continue
-            applied = [regs[l.name].get(key) for l in later]
-            if any(a is None or a["status"] != "SUCCESS" for a in applied):
-                continue
-            last = max(datetime.strptime(canon_time(a["applied_at"]), "%Y-%m-%dT%H:%M:%SZ") if a["applied_at"] else now for a in applied)
-            if last.tzinfo is None:
-                last = last.replace(tzinfo=timezone.utc)
-            if (now - last).days >= days:
-                todo.append((key, r["delta_table"]))
+        if layer not in (None, lay.name):
+            continue
+        todo = purge_state(regs[lay.name], [regs[l.name] for l in layers[i + 1:]], days, now)["ready"]
         if not todo:
             continue
         logger.info(f"layer {lay.name}: {len(todo)} delta(s) can be purged" + (" [dry run]" if dry_run else ""))
@@ -1130,6 +1152,19 @@ def purge_deltas(dry_run=False, retention_days=None):
                 run_psql(f"DELETE FROM {table} WHERE _seq = {sq};\n"
                          f"UPDATE {REGISTRY} SET purged_at = now() WHERE target_schema = {lit(s)} AND target_table = {lit(t)} AND seq = {sq};")
     return purged
+
+
+def format_purge(purged, dry_run=False):
+    """The result of purge_deltas for the screen / job log; a dry run lists the deltas of every table."""
+    lines = []
+    for name in dict.fromkeys(p[0] for p in purged):
+        per = defaultdict(list)
+        for _, s, t, sq in (p for p in purged if p[0] == name):
+            per[f"{s}.{t}"].append(sq)
+        lines.append(f"{name}: {sum(map(len, per.values()))} delta(s) in {len(per)} table(s)")
+        if dry_run:
+            lines += [f"  {t}: delta {', '.join(map(str, sorted(sq)))}" for t, sq in sorted(per.items())]
+    return "\n".join(lines + [f"{len(purged)} delta(s) " + ("would be purged (dry run: nothing was deleted)" if dry_run else "purged")])
 
 
 CHAIN_STAGES = ("bronze", "silver", "models", "gold", "app")
