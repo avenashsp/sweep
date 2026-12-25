@@ -27,7 +27,7 @@ def _setup(pg_db, tmp_path, monkeypatch, with_children=True):
     rows = [("oracle", "bss1", "bad", "upsert", "source_wins", "true", "partitioned", "")]
     if with_children:
         rows += [("oracle", "bss1", c, "upsert", "source_wins", "true", "partition", "bss1.bad") for c in ("bad_p1", "bad_p2")]
-    mp = tmp_path / "layers" / "bronze_tables.csv"
+    mp = tmp_path / "manifest" / "bronze_tables.csv"
     mp.parent.mkdir(exist_ok=True)
     with open(mp, "w", newline="") as fh:
         w = csv.writer(fh)

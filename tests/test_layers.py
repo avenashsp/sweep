@@ -19,14 +19,14 @@ def layers_file(tmp_path, monkeypatch):
 
 
 def test_shipped_profile_lists_the_four_layers_in_chain_order(layers_file):
-    layers = sl.load_layers(sl.BASE_DIR / "sweep_layers.json")
+    layers = sl.load_layers(sl.BASE_DIR / "settings" / "sweep_layers.json")
     assert [l.name for l in layers] == ["bronze", "silver", "gold", "diamond"]
     assert [l.database for l in layers] == ["db_bronze", "db_silver", "db_gold", "db_app"]
     assert [l.upstream for l in layers] == [None, "bronze", "silver", "gold"]
     assert [l.downstream for l in layers] == ["silver", "gold", "diamond", None]
     assert [l.allow_ddl for l in layers] == [True, True, False, False]
     assert layers[3].lock_timeout == "5s" and [l.number for l in layers] == [1, 2, 3, 4]
-    raw = json.loads((sl.BASE_DIR / "sweep_layers.json").read_text())
+    raw = json.loads((sl.BASE_DIR / "settings" / "sweep_layers.json").read_text())
     assert not any(k.lower() in ("password", "pgpassword", "secret", "user", "database", "env_file") for l in raw["layers"] for k in l)      # no secrets and no database names in the profile
 
 
@@ -220,7 +220,7 @@ def test_scan_models_drafts_vsam_reads_and_outputs_for_review(layers_file, tmp_p
     assert "recent" not in {r["table"] for r in out_rows}                                         # CTE names are not tables
     assert report["unparsed"][0]["script"] == "broken.py"
     assert report["scripts"]["m1.py"]["reads"] == ["bcs.stg_xref_v", "bss01001.customer", "bss01104.stg_ach_v", "x.skip"]
-    layers_dir = tmp_path / "layers"
+    layers_dir = tmp_path / "manifest"
     assert (layers_dir / "silver_vsam_tables.draft.csv").exists() and (layers_dir / "model_output_tables.draft.csv").exists()
     assert not (layers_dir / "silver_tables.csv").exists()                                         # nothing was applied to a manifest
 
@@ -376,22 +376,31 @@ def test_accept_drafts_enables_appends_and_turns_a_colliding_oracle_row_into_mod
     row = lambda t, s, tb, m="upsert", e=True: {"track": t, "schema": s, "table": tb, "promote_mode": m, "conflict_policy": "source_wins", "enabled": e, "kind": "table", "parent": ""}
     sl.write_manifest("silver", [row("oracle", "bcs", "bank"), row("oracle", "bcs", "account")], force=False)
     sl.write_manifest("gold", [row("oracle", "bcs", "account")], force=False)
-    (tmp_path / "layers").mkdir(exist_ok=True)
+    (tmp_path / "manifest").mkdir(exist_ok=True)
     fields = sl.MANIFEST_FIELDS
     for name, rows in (("silver_vsam_tables.draft.csv", [{"track": "vsam", "schema": "bss01104", "table": "stg_x_v", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": "false"}]),
                        ("model_output_tables.draft.csv", [{"track": "model_output", "schema": "bcs", "table": "bank", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": "false"},
                                                          {"track": "model_output", "schema": "bcs", "table": "rate_out", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": "false"}])):
-        with open(tmp_path / "layers" / name, "w", newline="") as fh:
+        with open(tmp_path / "manifest" / name, "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=fields)
             w.writeheader()
             w.writerows(rows)
     dry = lc.accept_drafts(["silver"], dry_run=True)
-    assert [a for a, _ in dry["silver"]].count("added") == 2 and not (tmp_path / "layers" / "silver_tables.csv.bak").exists()
+    assert [a for a, _ in dry["silver"]].count("added") == 2 and not (tmp_path / "manifest" / "silver_tables.csv.bak").exists()
     got = lc.accept_drafts(["silver", "gold"])
     silver = {(r["track"], r["schema"], r["table"]) for r in sl.read_manifest("silver", include_disabled=True)}
     assert silver == {("model_output", "bcs", "bank"), ("oracle", "bcs", "account"), ("vsam", "bss01104", "stg_x_v"), ("model_output", "bcs", "rate_out")}
-    assert any(a == "changed to model_output" for a, _ in got["silver"]) and (tmp_path / "layers" / "silver_tables.csv.bak").exists()
+    assert any(a == "changed to model_output" for a, _ in got["silver"]) and (tmp_path / "manifest" / "silver_tables.csv.bak").exists()
     gb = {(r["track"], r["schema"], r["table"]) for r in sl.read_manifest("gold", include_disabled=True)}
     assert ("vsam", "bss01104", "stg_x_v") not in gb and ("model_output", "bcs", "rate_out") in gb          # the VSAM draft is silver only
     with pytest.raises(sl.LayerError, match="unknown or non-draft"):
         lc.accept_drafts(["bronze"])
+
+
+def test_the_lists_are_in_manifest_and_the_rules_in_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr(sl, "LAYERS_FILE", sl.DEFAULT_LAYERS_FILE)
+    lay = sl.load_layers()[2]
+    assert sl.DEFAULT_LAYERS_FILE == c.BASE_DIR / "settings" / "sweep_layers.json" and sl.manifest_dir() == c.BASE_DIR / "manifest"
+    assert (lay.manifest_path, lay.objects_path) == (c.BASE_DIR / "manifest/gold_tables.csv", c.BASE_DIR / "manifest/gold_objects.csv")
+    monkeypatch.setattr(sl, "LAYERS_FILE", tmp_path / "rules.json")               # SWEEP_LAYERS_FILE: the lists are next to that file
+    assert lay.manifest_path == tmp_path / "manifest/gold_tables.csv" and sl.manifest_dir() == tmp_path / "manifest"

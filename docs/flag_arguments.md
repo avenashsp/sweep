@@ -421,7 +421,7 @@ All settings are in `settings/sweep_settings.env`, the one settings file of all 
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `SWEEP_PSQL_TIMEOUT` | Seconds a single psql call may run (0 = no limit); load-obj statements have no limit | `7200` |
+| `SWEEP_PSQL_TIMEOUT` | Seconds a single psql call may run (0 = no limit); load-obj statements never have one | `0` |
 | `SWEEP_LOAD_TIMEOUT` | Seconds one file load may run (0 = no limit); a timeout kills the load and its S3 / gzip processes | `0` |
 | `SWEEP_CONNECT_RETRIES` | Retries of a psql call that could not connect (the statement never ran) | `3` |
 | `SWEEP_FILE_RETRIES` | Automatic restarts of a file load that fails on a transient network / server error (0 = none) (stream error, lost connection). The file starts again from the beginning. Data errors are never retried | `2` |
@@ -456,7 +456,7 @@ All settings are in `settings/sweep_settings.env`, the one settings file of all 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
 | `SWEEP_LAYER` | Layer the run works on (the --layer flag wins): bronze / silver / gold / diamond; never selects diamond | not set |
-| `SWEEP_LAYERS_FILE` | Path of the layer definitions (blank = sweep_layers.json in the repository folder) | not set |
+| `SWEEP_LAYERS_FILE` | Path of the layer definitions (blank = settings/sweep_layers.json) | not set |
 | `SWEEP_PROMOTE_TRANSPORT` | How promote copies rows between layers: auto / stream / program | `auto` |
 | `SWEEP_DELTA_RETENTION_DAYS` | Days a captured delta is kept before `promote --purge` may remove it (counted after every later main layer has it) | `14` |
 | `SWEEP_PROMOTE_DEBUG_DIR` | Folder where promote keeps every generated script and its output (troubleshooting) | not set |

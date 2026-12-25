@@ -73,16 +73,6 @@ mkdir -p settings && openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "
 python3 sweep_ui.py --bg
 ```
 
-- **Upgrade from 8.35 to 8.39 (folder `app/`):** let running jobs finish, stop the UI, get the new code, run `python3 sweep.py check`, then `python3 sweep.py migrate --all-layers`, start the UI. The first command moves the settings file, certificate, key, users and logs from `app/` to `settings/` and overwrites nothing; `check` names a file that could not be moved.
-- **Upgrade from 8.34 or older:** stop the UI, get the new code, create the settings file, start. The first start moves the certificate, the users and the UI logs from `ui/` (8.33, 8.34) or `env/` and `logs/` (older) to `settings/`; the old users file is kept as `ui_users.json.old`. From 8.32 or older copy your certificate and key to `settings/sweep_certificate.pem` and `settings/sweep_key.pem`. In a new folder, copy the old folders into it first. The old env files are not read any more: enter their values in the new file.
-
-```bash
-python3 sweep_ui.py --stop
-git pull
-cp settings/sweep_settings.env.sample settings/sweep_settings.env && chmod 600 settings/sweep_settings.env      # then fill it in (or in the UI: Settings > ENVIRONMENT)
-python3 sweep_ui.py --bg
-```
-
 - **Settings → SECURITY** (Admins, read-only) shows the days left, expiry date, covered names, issuer, file paths, whether the key matches and has safe permissions, and whether a replaced certificate needs a restart. Admins get a notice at the top of every page from 30 days before expiry (red from 7 days). Certificates are created and replaced in the terminal; the key is never shown.
 - The login protects the UI only: whoever has SSH access to the host can run `sweep.py` directly.
 - `--demo` has no login; *Preview as Viewer* in the user menu shows the Viewer pages.
@@ -113,7 +103,7 @@ Five tabs, for Admins only.
 
 **DATABASES** lists the four main layers and the extra layers with their state. **+ Add database** asks for a layer name and the name of an existing, empty database, tests the connection and offers to copy data into it. *Copy into…* opens Promote & Purge with that layer selected. *Remove* only takes the layer out of the settings; the database is never deleted. New layers appear on all pages without a restart.
 
-**LAYER PROFILES** shows `sweep_layers.json`. **✎ Edit** unlocks DDL, lock timeout, statement timeout and objects (`apply` = `schema-obj` creates the views and other objects of the layer, `report` = it only reports them). Layer names, their order and the manifest are not editable here; the database name is shown, it is set in ENVIRONMENT.
+**LAYER PROFILES** shows `settings/sweep_layers.json`. **✎ Edit** unlocks DDL, lock timeout, statement timeout and objects (`apply` = `schema-obj` creates the views and other objects of the layer, `report` = it only reports them). Layer names, their order and the manifest are not editable here; the database name is shown, it is set in ENVIRONMENT.
 
 - A save validates the values and keeps a backup `sweep_layers.json.bak.<time>` (newest 30). A file changed since you opened it is refused (409).
 - Allowing DDL on diamond or gold asks once more.
@@ -160,11 +150,11 @@ Five tabs, for Admins only.
 | Step | What it does |
 |---|---|
 | `migrate` | creates or updates the control tables of one or all layers |
-| `init-manifests` | drafts the table and object lists in `layers/` |
+| `init-manifests` | drafts the table and object lists in `manifest/` |
 | `scan-models` | drafts the tables the data models read and write |
 | `accept-drafts` | adds the reviewed drafts to the lists |
 | `sync-manifests` | lists what is in a database but not in its list |
-| `schema-obj` | creates the views, sequences, functions and other objects of `layers/<layer>_objects.csv` |
+| `schema-obj` | creates the views, sequences, functions and other objects of `manifest/<layer>_objects.csv` |
 | `cleanup-stage` | drops leftover staging tables after a failed or killed load or promote |
 | `reset-table` | empties a table and its log entries, see the end of this page |
 
@@ -209,7 +199,7 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 
 ## File Explorer
 
-- **Admin only.** The tree shows `track_oracle` and `track_vsam` inputs and outputs, `layers`, `fe_ddl`, `data_models` and `docs` in the repository folder. `docs` is read-only (view and download). Other folders cannot be reached. Hidden files and links are not listed and never followed. Reports are in the REPORTS tab of Pipelines.
+- **Admin only.** The tree shows `track_oracle` and `track_vsam` inputs and outputs, `manifest`, `fe_ddl`, `data_models` and `docs` in the repository folder. `docs` is read-only (view and download). Other folders cannot be reached. Hidden files and links are not listed and never followed. Reports are in the REPORTS tab of Pipelines.
 - **Select** files and folders with the tick boxes (Shift + click selects a range). **Download**: one file as it is, several files or a folder as one zip. **Delete** (red) moves everything to the Trash.
 - **Upload** opens a small menu: *Files…* or *Folder…*. Both can also be dropped on the list, together if you like: up to 500 files at a time, 2 GB each, 200 MB of the disk stay free. Only the types listed under the table are accepted. A file appears in the folder only when it has arrived completely.
 - **Main folders** cannot be deleted. Folders that the steps expect (`copybooks`, `pre_load`, `post_load`, `oracle_metadata`, `objects`, `gen_ddl`, `approvals`, and `analysis`, `config`, `lineage` of the data models) are emptied, not removed.
@@ -217,10 +207,10 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 - **CSV files** open as a table: search in all columns, a click on a column name sorts (only on the page, the file keeps its order), 100 rows per page. *Text* shows the file as it is.
   - **Edit:** click a cell; Enter = next row, Tab = next cell, Shift + Enter = new line in the cell, Esc = cancel. Changed cells are marked. *Undo* takes back one change after the other. Closing with unsaved changes asks first.
   - **Save** writes only the changed rows new, all others stay byte for byte. Values stay as typed. The version before goes to the Trash (*replaced*).
-  - A save is refused while a job is running, when the file was changed after you opened it, or when a table or object list in `layers` has a mistake (unknown mode, duplicate table, missing name); the message names the row.
+  - A save is refused while a job is running, when the file was changed after you opened it, or when a table or object list in `manifest` has a mistake (unknown mode, duplicate table, missing name); the message names the row.
   - Over 10 MB a file is shown in parts and cannot be edited. Column names cannot be changed. `.csv.gz` is download only.
   - The next run of a step can overwrite a file in an `outputs` folder.
-- **`layers`:** the steps read these lists from the next run on. They are your own files: commit the ones you want to keep.
+- **`manifest`:** the steps read these lists from the next run on. They are your own files: commit the ones you want to keep.
 - **Trash:** `.sweep_trash/` in the repository folder (not in git). It uses disk space until it is emptied. Restoring a *replaced* file swaps it with the current one; restoring a deleted file never overwrites a newer file.
 - **Running jobs:** uploads, deletes and restores are refused while a job of the job list is running. Steps started by hand in a terminal are not seen.
 - **Data model scripts are programs.** A Python file uploaded to `data_models` runs on the server when the model is run, so an Admin login is as powerful as a login on the host. Use HTTPS and keep the number of Admins small.

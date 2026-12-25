@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.42] - 2026-12-25
+
+Clearer folders and no time limit by default. No database change.
+
+### Changed
+- **`SWEEP_PSQL_TIMEOUT` is 0 by default** (no limit; it was 7200 seconds) in the code, the sample and the web UI. A value in your settings file still counts. The statement limit of gold and diamond (30 min) in `sweep_layers.json` is unchanged.
+- **The folder `layers/` is called `manifest/`**: the table and object lists of the layers and their drafts. The file names, the command `sweep.py layers ...` and the LAYERS tab keep their names. The File Explorer shows the folder as `manifest`.
+- **`sweep_layers.json` is in `settings/`**, with its backups. It stays in git. With `SWEEP_LAYERS_FILE` the lists are still searched next to that file.
+- The live dashboard is titled SWEEP. Help texts and descriptions of the steps say what the steps do today (VSAM has 8 steps, report names, sheets).
+
+### Removed
+- The code that took over files of older versions (`app/`, `ui/`, `env/`, old env files) at the first command and at the start of the web UI. This release does not look in the old places. FE files with old layer names (`gold_backup`, `app`) still work, and so do the database migrations.
+
+---
+
 ## [8.41] - 2026-12-25
 
 File Explorer: `layers/` and `docs/`, Markdown preview, CSV files as an editable table. No database change.

@@ -33,9 +33,9 @@ def test_the_sample_holds_exactly_the_offered_variables_in_order():
 def test_no_database_name_is_built_in():
     """The names change from one installation to the next: only the settings file has them."""
     old = re.compile("SWEEP" + r"(B|S|GB|G)\b")
-    for f in [*ROOT.glob("*.py"), *ROOT.glob("*.json"), *ROOT.glob("*.sql"), *ROOT.glob("engine/**/*.py"), *ROOT.glob("track_*/*.py"), *ROOT.glob("docs/*.md"), ROOT / "README.md"]:
+    for f in [*ROOT.glob("*.py"), *ROOT.glob("settings/*.json"), *ROOT.glob("*.sql"), *ROOT.glob("engine/**/*.py"), *ROOT.glob("track_*/*.py"), *ROOT.glob("docs/*.md"), ROOT / "README.md"]:
         assert not old.search(f.read_text(encoding="utf-8")), f
-    assert "database" not in (ROOT / "sweep_layers.json").read_text().replace("database per layer", "").replace("database names", "")
+    assert "database" not in (ROOT / "settings" / "sweep_layers.json").read_text().replace("database per layer", "").replace("database names", "")
 
 
 def test_every_setting_the_code_reads_is_registered():
@@ -104,7 +104,7 @@ def test_the_source_of_a_value_is_default_settings_file_or_shell(tmp_path, monke
     got = {n: (now, src) for _s, n, now, src, _d in sc.env_registry_values(f)}
     assert got["SWEEP_STALL_WARN_MIN"] == ("5", "settings file")
     assert got["SWEEP_FILE_RETRIES"] == ("9", "shell")
-    assert got["SWEEP_PSQL_TIMEOUT"] == ("7200", "default")
+    assert got["SWEEP_PSQL_TIMEOUT"] == ("0", "default")
     assert got["SWEEP_MODEL_PGPASSWORD"] == ("****", "settings file")  # a secret is never shown
     assert len(got) == len(sc.ENV_REGISTRY)
     for n in ("SWEEP_STALL_WARN_MIN", "SWEEP_MODEL_PGPASSWORD"):
@@ -116,7 +116,7 @@ def test_check_lists_every_variable_in_the_format_of_its_other_lines():
     for _sec, name, *_ in sc.ENV_REGISTRY:
         assert re.search(rf"^\[\+\] {name} -+ ", out, re.M), name
     assert re.search(r"^\[\+\] SWEEP_FILE_RETRIES -+ 9  \(shell\)", out, re.M)
-    assert re.search(r"^\[\+\] SWEEP_PSQL_TIMEOUT -+ 7200  \(default\)", out, re.M)
+    assert re.search(r"^\[\+\] SWEEP_PSQL_TIMEOUT -+ 0  \(default\)", out, re.M)
     assert not re.search(r"^\[\+\] (PG(?!DATABASE_)\w*|AWS_\w+|ORACLE_S3_BUCKET|VSAM_S3_BUCKET) -", out, re.M)
 
 
@@ -190,19 +190,6 @@ def test_shell_values_that_beat_the_file_give_one_warning_without_values(tmp_pat
     inner = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import engine.core.sweep_common as c; c.warn_shell_overrides()"
     child = f"{twice}; subprocess.run([sys.executable, '-c', {inner!r}])"
     assert _settings_run(tmp_path, code=child, ORACLE_WORKERS="4").stderr.count("WARNING") == 1            # a process started from here does not repeat it
-
-
-def test_old_env_files_alone_stop_a_job(tmp_path, monkeypatch):
-    monkeypatch.setattr(sc, "BASE_DIR", tmp_path)
-    monkeypatch.delenv("SWEEP_SETTINGS_FILE")
-    assert sc.settings_problem() is None                                                                    # nothing at all: the shell may hold the settings
-    (tmp_path / "env").mkdir()
-    (tmp_path / "env" / "sweep.silver.env").write_text("export PGDATABASE=x\n")
-    text = sc.settings_problem()
-    assert "settings/sweep_settings.env does not exist" in text and "env/sweep.silver.env" in text and "sweep_settings.env.sample" in text
-    (tmp_path / "settings").mkdir()
-    (tmp_path / "settings" / "sweep_settings.env").write_text("")
-    assert sc.settings_problem() is None
 
 
 def test_check_lists_the_database_of_every_layer(tmp_path):

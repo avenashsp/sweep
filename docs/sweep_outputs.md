@@ -14,9 +14,9 @@ Executes comprehensive diagnostics verifying local prerequisites, database conne
 Pre-flight environment and connectivity diagnostics:
 
 ===========================================================================
-SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v8.41)
+SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v8.42)
 ===========================================================================
-[+] Framework Version ----------- SWEEP v8.41
+[+] Framework Version ----------- SWEEP v8.42
 
 [+] Python Version -------------- 3.12.4 on linux
 [+] Module openpyxl ------------- AVAILABLE
@@ -96,7 +96,7 @@ Dynamic terminal dashboard providing real-time streaming throughput, volume, fil
 #### Unified Dual-Track View:
 ```text
 =============================================================================================
-                              FDICSWEEP LIVE DATALOAD DASHBOARD
+                                SWEEP LIVE DATALOAD DASHBOARD
 =============================================================================================
 -- ORACLE TRACK -----------------------------------------------------------------------------
 Active Daemon : oracle_06_load_data             Status         : RUNNING (4 workers)
@@ -336,7 +336,7 @@ Every step ends its log with one compact summary block (a single log record, ali
 | `sweep_ctl.object_log` | one row per object (key, index, view, ...) a run looked at, with the outcome |
 | `sweep_ctl.layer_identity` | which layer this database is |
 | `sweep_ctl.schema_version` | applied migrations (version, name, applied_at, applied_by) |
-| `layers/<layer>_tables.csv`, `layers/*.draft.csv`, `layers/models_scan.json` | manifests and the human-review drafts of `layers scan-models` |
+| `manifest/<layer>_tables.csv`, `manifest/*.draft.csv`, `manifest/models_scan.json` | manifests and the human-review drafts of `layers scan-models` |
 | `<outputs>/ddl_fragments/<layer>/fragments/<schema>/<table>.<kind>.sql` + `manifest.json` | per-table generated DDL; the per-schema scripts are assembled from them |
 | `outputs/.../<file>.csv.bak`, `*.lock` | the one backup kept before every merge and the lock files (git-ignored) |
 | `track_oracle/reports/<db>_promote_<from>_to_<to>_<ts>.xlsx`, `track_oracle/reports/<db>_layers_reconcile_<from>_to_<to>_<ts>.xlsx` | per-run Excel reports of `promote` and `layers reconcile` |

@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-06_loadData.py - High-Throughput Multi-Worker S3 Streaming Ingestion Engine
+oracle_06_load_data.py - High-Throughput Multi-Worker S3 Streaming Ingestion Engine
 Streams data directly from S3 through Unix pipes into PostgreSQL with zero local disk buffering
 and zero Python memory deserialization.
 
 Features:
   - Takes GZIP files (*.gz) with priority; falls back to CSV (*.csv) if no gzip exists.
   - Parent tables first; inside a level small tables first. One worker per table, the files of a table in filename order.
-  - Per-file transactional atomicity: atomic COPY and sweep_ctl.load_log insert.
+  - Per-file transactional atomicity: atomic COPY and sweep_ctl.oracle_load_log insert (big keyed files: committed batches).
   - Skips already completed files on re-runs or retries.
   - Multi-threaded worker pool (default: 4 workers, tuned for 2 vCPU Aurora db.t4g.large).
   - Supports --gate-pass to load ONLY tables that passed the pre-flight type gateway.
 
-Generates: reports/06_loadData_report_<timestamp>.xlsx
+Generates: track_oracle/reports/<db>_oracle_06_load_data_report_<timestamp>.xlsx
 """
 import os
 import re

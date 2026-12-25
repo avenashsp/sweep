@@ -18,12 +18,11 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from engine.core import sweep_upgrade
 from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL      # the six audit columns (single source: sweep_audit), re-exported
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.41"
+__version__ = "8.42"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -161,8 +160,8 @@ EXCLUDED_SCHEMAS_SQL = "(" + ", ".join(f"'{_s}'" for _s in EXCLUDED_SCHEMAS) + "
 
 
 # -----------------------------------------------------------------------------
-# The settings file: ONE file for all layers (8.35). settings/ also holds the web UI's certificate, key, users and logs; nothing of it is in git
-# except its README and the sample.
+# The settings file: ONE file for all layers (8.35). settings/ also holds the web UI's certificate, key, users and logs; only its README, the sample
+# and sweep_layers.json (the rules of the layers, no secrets) are in git.
 # -----------------------------------------------------------------------------
 SETTINGS_NAME = "sweep_settings.env"
 MAIN_LAYERS = ("bronze", "silver", "gold", "diamond")          # in chain order; the number of a layer (PGDATABASE_<n>) is its position
@@ -242,26 +241,6 @@ def layer_database(name, values=None):
     return (values.get(f"PGDATABASE_{n}") or os.environ.get(f"PGDATABASE_{n}") or "").strip() if n else ""
 
 
-def old_env_files():
-    """The env files of 8.34 and older that still exist (they are not read any more)."""
-    names = ["sweep.env", "sweep.env.txt", "sweep_env.sh", "qa.env"] + [f"sweep.{n}.env" for n in ("bronze", "silver", "gold_backup", "gold")]
-    return [d / n for d in (BASE_DIR / "env", BASE_DIR) for n in names if (d / n).is_file()]
-
-
-def settings_problem():
-    """Text when only env files of an older version exist (a job must not start with half of its settings), else None."""
-    if os.environ.get("SWEEP_SETTINGS_FILE") or settings_file().exists():
-        return None
-    if (BASE_DIR / sweep_upgrade.OLD_DIR / SETTINGS_NAME).exists():         # 8.35 to 8.39; normally moved at the start
-        return "; ".join(UPGRADE_LEFT) or f"{settings_label()} does not exist; move {sweep_upgrade.OLD_DIR}/{SETTINGS_NAME} there"
-    old = old_env_files()
-    if not old:
-        return None
-    return (f"{settings_label()} does not exist. Since 8.35 all settings are in this ONE file; the old files are not read any more: "
-            f"{', '.join(p.relative_to(BASE_DIR).as_posix() for p in old)}. Create it (cp settings/{SETTINGS_NAME}.sample settings/{SETTINGS_NAME} && chmod 600 settings/{SETTINGS_NAME}), "
-            f"fill in the connection, the database names and the S3 locations, and start again")
-
-
 def parse_env_line(line):
     """
     Parses one `[export ]KEY=VALUE` line. Returns (key, value) or None for blanks, comments
@@ -309,7 +288,7 @@ ENV_REGISTRY = [
     ("Workers & tools", "PSQL", "psql", "psql binary used for every database call"),
     ("Workers & tools", "SWEEP_HEAD_THREADS", "16", "Threads that read S3 object metadata (HEAD) in Step 02"),
     ("Workers & tools", "NO_COLOR", "", "Set to any value to turn the colours of the dashboard off"),
-    ("Timeouts, retries & stall watch", "SWEEP_PSQL_TIMEOUT", "7200", "Seconds a single psql call may run (0 = no limit); load-obj statements have no limit"),
+    ("Timeouts, retries & stall watch", "SWEEP_PSQL_TIMEOUT", "0", "Seconds a single psql call may run (0 = no limit); load-obj statements never have one"),
     ("Timeouts, retries & stall watch", "SWEEP_LOAD_TIMEOUT", "0", "Seconds one file load may run (0 = no limit); a timeout kills the load and its S3 / gzip processes"),
     ("Timeouts, retries & stall watch", "SWEEP_CONNECT_RETRIES", "3", "Retries of a psql call that could not connect (the statement never ran)"),
     ("Timeouts, retries & stall watch", "SWEEP_FILE_RETRIES", "2", "Automatic restarts of a file load that fails on a transient network / server error (0 = none)"),
@@ -329,9 +308,9 @@ ENV_REGISTRY = [
     ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_WORK_MEM", "1GB", "work_mem of the batch transactions"),
     ("Oracle Step 06 - staging & batches", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "100", "Cap in GB on temporary files while the key and foreign key probes run (0 = no cap)"),
     ("Layers, promote & models", "SWEEP_LAYER", "", "Layer the run works on (the --layer flag wins): bronze | silver | gold | diamond"),
-    ("Layers, promote & models", "SWEEP_LAYERS_FILE", "", "Path of the layer definitions (blank = sweep_layers.json in the repository folder)"),
+    ("Layers, promote & models", "SWEEP_LAYERS_FILE", "", "Path of the layer definitions (blank = settings/sweep_layers.json)"),
     ("Layers, promote & models", "SWEEP_PROMOTE_TRANSPORT", "auto", "How promote copies rows between layers: auto | stream | program"),
-    ("Layers, promote & models", "SWEEP_DELTA_RETENTION_DAYS", "14", "Days a captured delta is kept before `layers purge-deltas` may remove it"),
+    ("Layers, promote & models", "SWEEP_DELTA_RETENTION_DAYS", "14", "Days a captured delta is kept before `promote --purge` may remove it"),
     ("Layers, promote & models", "SWEEP_PROMOTE_DEBUG_DIR", "", "Folder where promote keeps every generated script and its output (troubleshooting)"),
     ("Layers, promote & models", "SWEEP_MODELS_DIR", "", "Folder of the data model scripts (blank = data_models in the repository folder)"),
     ("Layers, promote & models", "SWEEP_MODEL_PGUSER", "", "Database user of the data model scripts (blank = the connection user)"),
@@ -549,11 +528,6 @@ def refresh_db_settings():
     if PGPASSWORD:
         os.environ["PGPASSWORD"] = PGPASSWORD
 
-
-# Local files of an older version get their new names before the settings are read; UPGRADE_LEFT: what could not be moved
-UPGRADED, UPGRADE_LEFT = sweep_upgrade.take_over(BASE_DIR)
-for _line in sweep_upgrade.report(UPGRADED):
-    print(_line, file=sys.stderr, flush=True)
 
 # Initial load (also defines the PG* module globals)
 PGHOST = PGPORT = PGDATABASE = PGUSER = PGPASSWORD = PGSSLMODE = None
@@ -865,7 +839,7 @@ SWEEP_SESSIONS = f"(application_name = '{PSQL_APP_NAME}' OR application_name LIK
 BASE_PGOPTIONS = "-c standard_conforming_strings=on"
 LOADER_TAG = os.getenv("SWEEP_LOADER_TAG", "")            # set by a loader / promote / model process: every psql session then runs with `-c sweep.loader=<tag>` (sweep_audit)
 EXTRA_PGOPTIONS = ""        # set by sweep_layers.use_layer: the layer's lock_timeout / statement_timeout for every psql session
-DEFAULT_PSQL_TIMEOUT = env_int("SWEEP_PSQL_TIMEOUT", 7200)
+DEFAULT_PSQL_TIMEOUT = env_int("SWEEP_PSQL_TIMEOUT", 0)
 CONNECT_RETRIES = env_int("SWEEP_CONNECT_RETRIES", 3)
 
 # psql failures where the statement provably never ran, so retrying is always safe.

@@ -59,7 +59,7 @@ def test_the_repository_layout_engine_tracks_and_root_files():
         assert (root / "engine" / cat / "__init__.py").exists()
         for m in mods:
             assert (root / "engine" / cat / f"{m}.py").exists() and not (root / f"{m}.py").exists()        # moved, not copied
-    for p in ("sweep.py", "make_package.py", "sweep_stream.sh", "sweep_layers.json", "README.md", "pyproject.toml", "engine/__init__.py",
+    for p in ("sweep.py", "make_package.py", "sweep_stream.sh", "settings/sweep_layers.json", "manifest/README.md", "README.md", "pyproject.toml", "engine/__init__.py",
               "track_oracle/__init__.py", "track_vsam/__init__.py"):
         assert (root / p).exists(), p
     for gone in ("oracle", "vsam", "tools"):

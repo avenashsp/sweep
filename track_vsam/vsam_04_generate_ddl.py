@@ -8,19 +8,16 @@ Generates valid PostgreSQL DDL for all VSAM target tables using:
   - Table/schema mapping from Step 02 (load_matrix.csv)
   - Profile (including schema_col & key columns) from Step 03 (type_gate.json)
 
-For AGILETIC source company:
-  - Column names and datatypes are directly inferred from S3 CSV headers & data.
-  - Key columns are taken from mapped copybook or auto-detected in positional order.
-For other source companies:
-  - Copybook column specs with dynamic date regex and varchar length auto-widening.
+Columns and types come from the copybook, with the type decisions of Step 03 and the type_overrides sheet on top. The key of a table is the
+korg_overrides row, else the `pkey` column of the mapping sheet. Only `--agile-mode infer` (AGILETIC) takes columns, types and keys from the data.
 
-Generates inside outputs/vsam/gen_ddl/:
-  - outputs/vsam/gen_ddl/<schema>.sql      (CREATE SCHEMA + CREATE TABLE)
-  - outputs/vsam/gen_ddl/all_tables.sql    (all tables combined)
-  - outputs/vsam/gen_ddl/<schema>_pk.sql  (ALTER TABLE ADD PRIMARY KEY)
-  - outputs/vsam/gen_ddl/all_pk.sql       (all pk constraints combined)
-  - outputs/vsam/gen_ddl/pk_plan.csv      (schema, table, key columns of every planned key; 8.01)
-  - reports/vsam/<db>_vsam_04_generate_ddl_report_<ts>.xlsx
+Generates (with --layer in a folder per layer, gen_ddl/<layer>/):
+  - track_vsam/outputs/gen_ddl/<schema>.sql      (CREATE SCHEMA + CREATE TABLE)
+  - track_vsam/outputs/gen_ddl/all_tables.sql    (all tables combined)
+  - track_vsam/outputs/gen_ddl/<schema>_pk.sql  (ALTER TABLE ADD PRIMARY KEY)
+  - track_vsam/outputs/gen_ddl/all_pk.sql       (all pk constraints combined)
+  - track_vsam/outputs/gen_ddl/pk_plan.csv      (schema, table, key columns of every planned key)
+  - track_vsam/reports/<db>_vsam_04_generate_ddl_report_<ts>.xlsx
 =============================================================================
 """
 import engine.core.sweep_audit as sweep_audit

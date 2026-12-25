@@ -18,7 +18,7 @@ python3 sweep.py layers sync-manifests --layer X  # writes *.additions.csv; neve
 python3 sweep.py layers check                     # checks the lists against the databases
 ```
 
-You can also edit the lists as a table in the web UI: **File Explorer > layers**. A list with a mistake is not saved; the message names the row. To leave a table out, set
+You can also edit the lists as a table in the web UI: **File Explorer > manifest**. A list with a mistake is not saved; the message names the row. To leave a table out, set
 `enabled` to `false`; do not delete the row.
 
 ## Tables
@@ -48,7 +48,7 @@ Example: `view,bss01001,v_active,bss01001.customer;bss01001.v_base,oracle_dump,t
   layer and exists in its database.
 * The translated SQL of an object is in `track_oracle/outputs/objects/<schema>/<name>.<type>.sql`.
 * Objects that cannot be translated (Oracle PL/SQL) are drafted with `enabled=false` and a note. Packages and synonyms are listed in `objects_untranslated.draft.csv`.
-* `"objects": "apply"` or `"report"` of a layer in `sweep_layers.json` decides whether `schema-obj` creates the objects or only reports missing ones. Default: `apply`; for diamond `report`,
+* `"objects": "apply"` or `"report"` of a layer in `settings/sweep_layers.json` decides whether `schema-obj` creates the objects or only reports missing ones. Default: `apply`; for diamond `report`,
   because the Database team owns it.
 
 More: [docs/layers_and_promote.md](../docs/layers_and_promote.md).

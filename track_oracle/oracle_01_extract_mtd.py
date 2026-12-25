@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
-01_extractMetadata.py - Stream Extract Metadata from Master Oracle SQL Dump
+oracle_01_extract_mtd.py - Stream Extract Metadata from Master Oracle SQL Dump
 Parses an Oracle SQL dump file (Data Pump SQLFILE or DBMS_METADATA export) placed in:
-  inputs/
+  track_oracle/inputs/
 
-Extracts and saves the 7 required metadata CSV files into outputs/oracle_metadata/:
-  1. oracle_metadata_tables.csv
-  2. oracle_metadata_constraints.csv
-  3. oracle_metadata_indexes.csv
-  4. oracle_metadata_partitions.csv
-  5. oracle_metadata_table_stats.csv
-  6. oracle_metadata_sequences.csv
-  7. oracle_metadata_objects.csv
+Extracts and saves the 7 required metadata CSV files into track_oracle/outputs/oracle_metadata/:
+  1. oracle_01_metadata_tables.csv
+  2. oracle_01_metadata_constraints.csv
+  3. oracle_01_metadata_indexes.csv
+  4. oracle_01_metadata_partitions.csv
+  5. oracle_01_metadata_table_stats.csv
+  6. oracle_01_metadata_sequences.csv
+  7. oracle_01_metadata_objects.csv
 
-Generates: reports/01_extractMetadata_report_<timestamp>.xlsx
+Generates: track_oracle/reports/<db>_oracle_01_extract_mtd_report_<timestamp>.xlsx
 """
 import re
 import sys

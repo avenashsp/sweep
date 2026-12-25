@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-sweep_validate.py - the checks shared by Oracle Step 08, VSAM Step 07, `layers reconcile` / `layers check` and `sweep.py validate`.
+sweep_validate.py - the checks shared by Oracle Step 08, VSAM Step 08, `layers reconcile` / `layers check` and `sweep.py validate`.
 
   * ledger check (I2): count(table) == rows_before + sum(rows_inserted) of sweep_ctl.load_history, so a row that was deleted or
     added outside the loaders shows up. A keyless VSAM table is replaced by every run: its ledger is the rows of the latest run.

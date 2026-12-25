@@ -2,7 +2,7 @@
 """
 sweep_layer_cmds.py - `sweep.py layers ...`: init-manifests, scan-models (F2); reconcile and check live in sweep_reconcile.py.
 
-Manifests (layers/<layer>_tables.csv) say which tables a layer owns. They are DRAFTED from the inventory and the data-model
+Manifests (manifest/<layer>_tables.csv) say which tables a layer owns. They are DRAFTED from the inventory and the data-model
 scripts and then reviewed by people; nothing here applies a draft on its own.
 """
 import ast
@@ -13,7 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from engine.core.sweep_common import META_CONSTRAINTS_CSV, META_PARTITIONS_CSV, META_TABLES_CSV, VSAM_OUTPUTS_DIR, get_logger, norm_col, partition_child_names
-from engine.pipeline.sweep_layers import LayerError, MANIFEST_FIELDS, _root, chain, every_layer, get_layer, manifest_rows, read_manifest, write_manifest
+from engine.pipeline.sweep_layers import LayerError, MANIFEST_FIELDS, manifest_dir, chain, every_layer, get_layer, manifest_rows, read_manifest, write_manifest
 from engine.core.sweep_merge import atomic_write_csv, atomic_write_text
 
 logger = get_logger("sweep_layers_cmds", to_file=False)
@@ -142,7 +142,7 @@ def init_manifests(force=False):
         path = write_manifest(layer, rows, force=True)
         logger.info(f"Drafted {path}: {len(rows)} table(s)")
         result[name] = (path, rows)
-    try:                                           # views and other schema-level objects (layers/<layer>_objects.csv)
+    try:                                           # views and other schema-level objects (manifest/<layer>_objects.csv)
         from engine.pipeline.sweep_objects import draft_objects
         for name, (opath, n) in draft_objects(chain(), force=force).items():
             if opath:
@@ -156,7 +156,7 @@ def init_manifests(force=False):
     except LayerError as e:
         logger.warning(f"data models not scanned: {e}")
     logger.info("Review the drafts: silver also needs the VSAM tables the data models read and the model output tables "
-                "(layers/silver_vsam_tables.draft.csv, layers/model_output_tables.draft.csv from the data_models/ headers); "
+                "(manifest/silver_vsam_tables.draft.csv, manifest/model_output_tables.draft.csv from the data_models/ headers); "
                 "gold / diamond need the model output tables. Accept them with: python3 sweep.py layers accept-drafts [--layers silver,gold,diamond] [--dry-run]")
     return result
 
@@ -239,9 +239,9 @@ def scan_models(models_dir=None, write=True):
     """
     Reads the data-model Python scripts (default: data_models/) and drafts, for HUMAN review. A script with a SWEEP_MODEL header is
     described by its header (inputs / outputs); only a script without one falls back to scanning the SQL inside its strings:
-      layers/models_scan.json                  what every script reads and writes
-      layers/silver_vsam_tables.draft.csv      VSAM tables the models read (candidates for the silver manifest)
-      layers/model_output_tables.draft.csv     tables the models write (candidates for the model_output rows)
+      manifest/models_scan.json                  what every script reads and writes
+      manifest/silver_vsam_tables.draft.csv      VSAM tables the models read (candidates for the silver manifest)
+      manifest/model_output_tables.draft.csv     tables the models write (candidates for the model_output rows)
     Nothing is applied to a manifest. The scripts are never run or changed.
     """
     from engine.evolution.sweep_models import ModelError, models_dir as default_models_dir, parse_header
@@ -307,7 +307,7 @@ def scan_models(models_dir=None, write=True):
             if len(vsam_by_name[t]) > 1:
                 ambiguous.append(f"{t}: read without a schema, exists in {', '.join(sorted(vsam_by_name[t]))} (all drafted)")
 
-    root = _root() / "layers"
+    root = manifest_dir()
     report = {"models_dir": str(models_dir), "scripts": detail, "unparsed": unparsed, "ambiguous": ambiguous, "outputs_colliding_with_loaded_tables": colliding,
               "vsam_read": {f"{s}.{t}": sorted(v) for (s, t), v in sorted(vsam_hits.items())},
               "outputs_written": {f"{s}.{t}" if s else t: sorted(v) for (s, t), v in sorted(writes_by.items()) if (s, t) in outputs},
@@ -346,7 +346,7 @@ def accept_drafts(layers=None, dry_run=False):
     Returns {layer: [(action, "schema.table")]}.
     """
     from engine.pipeline.sweep_layers import KINDS
-    root = _root() / "layers"
+    root = manifest_dir()
     known = [l.name for l in chain() if l.upstream is not None]            # bronze has no model drafts
     names = [n.strip() for n in (layers or known) if n.strip()]
     bad = [n for n in names if n not in known]

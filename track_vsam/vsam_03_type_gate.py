@@ -5,19 +5,19 @@ track_vsam/vsam_03_type_gate.py - Step 03: Type Gate, PK Verification & Schema C
 =============================================================================
 Reads the latest file version for each table from S3/local data and performs:
   1. PK Uniqueness Verification: confirms key columns (single or composite) are
-     truly unique across all rows in the actual data.
+     unique in the rows it reads (1000 per file; --rows all reads every row).
   2. Schema Column Detection: for tables mapped to multiple schemas, finds the
      single column where the data values match the schema number (last 3 digits).
-  3. Datatype Validation: checks that actual data matches the SQL types from
-     Step 01 copybook extraction.
+  3. Datatype Validation: checks that the data fits the copybook types and
+     decides wider types where it does not.
   4. Multi-Version Propagation: applies the analysis from the latest version
      across all historical versions of each table, generating a file-level
      report for every file in S3.
 
 Generates:
-  - outputs/vsam/vsam_03_type_gate.json        (full profile per source)
-  - outputs/vsam/vsam_03_type_gate_status.csv  (file-level pass/fail)
-  - reports/vsam/<db>_vsam_03_type_gate_report_<ts>.xlsx
+  - track_vsam/outputs/vsam_03_type_gate.json        (full profile per source)
+  - track_vsam/outputs/vsam_03_type_gate_status.csv  (file-level pass/fail)
+  - track_vsam/reports/<db>_vsam_03_type_gate_report_<ts>.xlsx
 =============================================================================
 """
 import sys

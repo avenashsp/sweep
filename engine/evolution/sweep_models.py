@@ -555,7 +555,7 @@ def verify_outputs(model, layer):
         pk = query_db_dicts(f"SELECT 1 AS x FROM pg_index WHERE indrelid = to_regclass({lit(q(schema) + '.' + q(table))}) AND indisprimary", dbname=_db(layer))
         mode = (manifest.get((schema, table)) or {}).get("promote_mode")
         if not pk and mode != "insert_only":
-            problems.append(f"output table {out} has no primary key and is not promote_mode=insert_only in layers/{layer.name}_tables.csv: "
+            problems.append(f"output table {out} has no primary key and is not promote_mode=insert_only in manifest/{layer.name}_tables.csv: "
                             f"it cannot be promoted safely")
     return problems
 

@@ -1,10 +1,10 @@
 {
-  "_comment": "The layers of the SWEEP migration in chain order, with their rules. One Aurora cluster, one database per layer. The database names, host, user and password are in settings/sweep_settings.env (git-ignored), never here.",
+  "_comment": "The layers of the SWEEP migration in chain order, with their rules. One Aurora cluster, one database per layer. The database names, host, user and password are in sweep_settings.env next to this file (git-ignored), never here.",
   "layers": [
     {
       "name": "bronze",
       "upstream": null,
-      "manifest": "layers/bronze_tables.csv",
+      "manifest": "manifest/bronze_tables.csv",
       "allow_ddl": true,
       "trigger_mode": "auto",
       "lock_timeout": "30s",
@@ -14,7 +14,7 @@
     {
       "name": "silver",
       "upstream": "bronze",
-      "manifest": "layers/silver_tables.csv",
+      "manifest": "manifest/silver_tables.csv",
       "allow_ddl": true,
       "trigger_mode": "auto",
       "lock_timeout": "30s",
@@ -24,7 +24,7 @@
     {
       "name": "gold",
       "upstream": "silver",
-      "manifest": "layers/gold_tables.csv",
+      "manifest": "manifest/gold_tables.csv",
       "allow_ddl": false,
       "trigger_mode": "auto",
       "lock_timeout": "5s",
@@ -34,7 +34,7 @@
     {
       "name": "diamond",
       "upstream": "gold",
-      "manifest": "layers/diamond_tables.csv",
+      "manifest": "manifest/diamond_tables.csv",
       "allow_ddl": false,
       "trigger_mode": "auto",
       "lock_timeout": "5s",

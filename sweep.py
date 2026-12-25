@@ -12,7 +12,7 @@ Usage:
 
 Tracks:
   oracle       Oracle to PostgreSQL migration pipeline (Steps 01 to 08)
-  vsam         VSAM to PostgreSQL migration pipeline (Steps 01 to 07/08)
+  vsam         VSAM to PostgreSQL migration pipeline (Steps 01 to 08)
 
 Universal Operations:
   check        Pre-flight host environment, AWS S3, and RDS Aurora check
@@ -35,7 +35,7 @@ from engine.core.sweep_common import (
     ORACLE_INPUTS_DIR, ORACLE_OUTPUTS_DIR, ORACLE_REPORTS_DIR,
     VSAM_INPUTS_DIR, VSAM_OUTPUTS_DIR, VSAM_COPYBOOK_DIR, VSAM_REPORTS_DIR,
     PGHOST, PGPORT, PGDATABASE, PGUSER, has_db_auth, AWS_REGION, S3_BUCKET, ORACLE_S3_BUCKET, VSAM_S3_BUCKET,
-    DEFAULT_WORKERS, PSQL_BIN, check_postgres_version, get_logger, run_psql, settings_problem, warn_shell_overrides
+    DEFAULT_WORKERS, PSQL_BIN, check_postgres_version, get_logger, run_psql, warn_shell_overrides
 )
 import engine.monitor.sweep_bg as sweep_bg
 from engine.core.sweep_targeting import add_targeting_args
@@ -173,12 +173,9 @@ def cmd_check(args):
     print()
 
     # 3b. The settings file, the database of every layer, then every registered variable (value in force and where it comes from) + the others of the file
-    from engine.core.sweep_common import UPGRADE_LEFT, env_file_settings, env_registry_values, env_shell_overrides, layer_database, layer_line_problems, layer_numbers, settings_label
+    from engine.core.sweep_common import env_file_settings, env_registry_values, env_shell_overrides, layer_database, layer_line_problems, layer_numbers, settings_label
     env_path, env_extra = env_file_settings(skip_known=True)
-    problem = settings_problem()
-    print(fmt_line("Settings file", str(env_path) if env_path else f"FAILED ({problem})" if problem else f"NOT FOUND ({settings_label()}; copy settings/sweep_settings.env.sample)"))
-    for text in UPGRADE_LEFT:
-        print(fmt_line("Old files", f"WARNING ({text})"))
+    print(fmt_line("Settings file", str(env_path) if env_path else f"NOT FOUND ({settings_label()}; copy settings/sweep_settings.env.sample)"))
     for name, n in layer_numbers().items():
         db = layer_database(name)
         print(fmt_line(f"PGDATABASE_{n} ({name})", f"SUCCESS ({db})" if db else f"NOT CONFIGURED (database of layer {name} not set in {settings_label()})"))
@@ -935,7 +932,7 @@ def main():
     f_ck = f_sub.add_parser("check", help="Dry-run every pending file with the compatibility check; nothing is written (read-only)")
     _fe_common(f_ck)
 
-    p_val = subparsers.add_parser("validate", help="Validate one layer: one Excel report and a verdict (bronze: Oracle 08 + VSAM 07 + ledger; others: reconcile + schema)")
+    p_val = subparsers.add_parser("validate", help="Validate one layer: one Excel report and a verdict (bronze: Oracle 08 + VSAM 08 + ledger; others: reconcile + schema)")
     add_layer_arg(p_val)
     p_val.add_argument("--tables", help="Comma-separated tables (schema.table)")
     p_val.add_argument("--exact", action="store_true", help="Exact counts / hash every row (default: a 1 percent sample of the keys)")
@@ -956,7 +953,7 @@ def main():
 
     p_lay = subparsers.add_parser("layers", help="Layer manifests, model scan, reconcile and checks")
     l_sub = p_lay.add_subparsers(dest="layers_cmd", help="layers subcommands")
-    l_init = l_sub.add_parser("init-manifests", help="Draft layers/<layer>_tables.csv from the inventory (existing manifests are kept)")
+    l_init = l_sub.add_parser("init-manifests", help="Draft manifest/<layer>_tables.csv from the inventory (existing manifests are kept)")
     l_init.add_argument("--force", action="store_true", help="Replace existing manifests (a .bak is kept)")
     l_scan = l_sub.add_parser("scan-models", help="Read the data models (SWEEP_MODEL headers) and DRAFT the silver VSAM list and the output tables for review")
     l_scan.add_argument("--models-dir", default=None, help="Folder with the data-model Python scripts (default data_models/; they are only read)")
@@ -965,10 +962,10 @@ def main():
     l_acc.add_argument("--layers", default=None, help="Comma-separated layers (default: silver, gold, diamond)")
     l_acc.add_argument("--dry-run", action="store_true", help="Print what would be added / changed; write nothing")
     l_syn = l_sub.add_parser("sync-manifests", help="Write the partition children and objects that exist in a layer's database but not in its manifests to "
-                                                    "layers/<layer>_tables.additions.csv / <layer>_objects.additions.csv for review (never edits a manifest)")
+                                                    "manifest/<layer>_tables.additions.csv / <layer>_objects.additions.csv for review (never edits a manifest)")
     l_syn.add_argument("--layer", help="One layer")
     l_syn.add_argument("--all-layers", action="store_true", help="Every layer")
-    l_obj = l_sub.add_parser("schema-obj", help="Create the schema-level objects (types, sequences, functions, procedures, views, materialized views) of layers/<layer>_objects.csv in a layer (eligible ones only; views are never promoted)")
+    l_obj = l_sub.add_parser("schema-obj", help="Create the schema-level objects (types, sequences, functions, procedures, views, materialized views) of manifest/<layer>_objects.csv in a layer (eligible ones only; views are never promoted)")
     add_layer_arg(l_obj)
     l_obj.add_argument("--objects", help="Comma-separated schema.name list (default: all)")
     l_obj.add_argument("--dry-run", action="store_true", help="Eligibility analysis + a trial creation in a transaction that is rolled back")
@@ -1103,7 +1100,7 @@ def main():
     add_layer_arg(o_run_all)
 
     # -------------------------------------------------------------------------
-    # Track: VSAM (7-Step Pipeline)
+    # Track: VSAM (8-Step Pipeline)
     # -------------------------------------------------------------------------
     p_vsam = subparsers.add_parser("vsam", help="VSAM to PostgreSQL migration pipeline")
     v_sub = p_vsam.add_subparsers(dest="vsam_cmd", help="VSAM subcommands")
@@ -1170,7 +1167,7 @@ def main():
     add_layer_arg(v_rej)
     v_rej.add_argument("--bg", action="store_true", help="Run in background")
 
-    v_lobj = v_sub.add_parser("load-objects", aliases=["post-load"], help="Legacy alias: Merged into Step 06 (load-data)")
+    v_lobj = v_sub.add_parser("load-objects", aliases=["post-load"], help="Old name of load-data (Step 07)")
     v_lobj.add_argument("--schema", help="Apply PK only for this schema")
     add_targeting_args(v_lobj, company=True, file=True)
     add_layer_arg(v_lobj)
@@ -1202,10 +1199,6 @@ def main():
         sys.exit(0)
 
     if args.command not in ("check", "status", "logs", "log", "monitor", "stop"):      # check lists them itself, the others only show or stop jobs
-        problem = settings_problem()
-        if problem:
-            print(f"ERROR: {problem}.", file=sys.stderr)
-            sys.exit(3)
         warn_shell_overrides()
 
     if args.command == "check":

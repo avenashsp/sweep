@@ -7,9 +7,9 @@ Maps all S3 VSAM files with tables/schema/copybook using the mapping excels
 (vsam_master_mapping.xlsx) and the copybook extracts from Step 01.
 
 Generates:
-  - outputs/vsam/vsam_02_inventory.csv
-  - outputs/vsam/vsam_02_load_matrix.csv
-  - reports/vsam/<db>_vsam_02_inventory_report_<ts>.xlsx
+  - track_vsam/outputs/vsam_02_inventory.csv
+  - track_vsam/outputs/vsam_02_load_matrix.csv
+  - track_vsam/reports/<db>_vsam_02_inventory_report_<ts>.xlsx
 =============================================================================
 """
 import sys

@@ -97,7 +97,7 @@ VSAM files always have a header row, but its names and column order differ from 
 - **Exit codes:** every step exits non-zero when it cannot do its job (missing inputs, failed loads, failed DDL, failed validation), so `run-all` and CI stop at the first failing step.
 - **No shell injection:** S3 keys and file names are never interpolated into shell command lines. Python callers use argument lists; the one `\copy ... FROM PROGRAM '...'` command string is built with `shlex.quote`. Keys containing spaces, quotes, `;` or `$()` load correctly.
 - **Stream errors are visible:** S3 / gzip failures surface as errors (not as "empty file"); header and sample peeks check the pipeline's exit status and stderr.
-- **Timeouts and retries:** every `psql` call has a timeout (`SWEEP_PSQL_TIMEOUT`, default 2 h) except the statements of `load-obj`, which have none (a key or index build can take hours); file loads have NO time limit by default (`SWEEP_LOAD_TIMEOUT=0`; set seconds in `settings/sweep_settings.env` to bound one) and, when a limit is set, are killed together with their S3/gzip child processes. Connection-establishment failures (statement never ran) are retried with backoff (`SWEEP_CONNECT_RETRIES`, default 3); a file that fails on a stream error or a lost connection is loaded again from the start (`SWEEP_FILE_RETRIES`, default 2).
+- **Timeouts and retries:** `psql` calls and file loads have NO time limit by default (`SWEEP_PSQL_TIMEOUT=0`, `SWEEP_LOAD_TIMEOUT=0`; set seconds in `settings/sweep_settings.env` to bound them; the statements of `load-obj` never have a limit) and, when a limit is set, are killed together with their S3/gzip child processes. Connection-establishment failures (statement never ran) are retried with backoff (`SWEEP_CONNECT_RETRIES`, default 3); a file that fails on a stream error or a lost connection is loaded again from the start (`SWEEP_FILE_RETRIES`, default 2).
 - **Credentials:** a password in the settings file is not mandatory - `~/.pgpass`, `PGPASSFILE`, `PGSERVICE` or `SWEEP_ALLOW_NO_PASSWORD=1` (trust/peer auth) also work. The connection comes from the settings file; other values exported in the shell override it. `python3 sweep.py check` lists every registered setting with its value and source (default / settings file / shell).
 - **Safe job control:** background jobs run in their own process group; `stop` verifies the PID still belongs to a SWEEP supervisor (no killing of re-used PIDs), terminates the whole group, and `--kill-db` only ends the database sessions of those jobs (each job has its own `application_name`, `sweep/<id>`); `--all-sessions` ends every SWEEP session after a typed confirmation. The job registry is updated under a file lock with atomic writes.
 - **Lookup failures never guess:** a failed "is the table empty?" or "does it have a PK?" query fails the file instead of falling back to a bulk append that could create duplicates.
@@ -122,9 +122,8 @@ sweep/
 ├── sweep_ui.py                  # Web UI (one file, standard library only)
 ├── make_package.py              # builds the encoded docx package of the codebase (without tests/, inputs/ and fe_ddl/*.sql)
 ├── sweep_stream.sh              # Zero-disk S3-to-PostgreSQL streaming Unix pipe
-├── sweep_layers.json            # layer profiles (rules and guards; the database names are in the settings file)
 ├── sweep_meta.sql               # the control tables (sweep_ctl, sweep_delta, sweep_stage) for a new database
-├── settings/                    # sweep_settings.env (the one settings file) + certificate, key, users and logs of the web UI (only the README and the sample are in git)
+├── settings/                    # sweep_layers.json (rules of the layers, in git), sweep_settings.env (the one settings file) + certificate, key, users and logs of the web UI (only the README and the sample are in git)
 ├── .gitattributes               # LF line endings for every text file (a Windows copy must not add CR characters)
 ├── pyproject.toml               # Packaging (`pip install -e .`), pytest config
 ├── requirements.txt             # Runtime dependencies (requirements-dev.txt adds pytest, pyflakes)
@@ -137,10 +136,9 @@ sweep/
 │   │   ├── sweep_targeting.py   #   uniform selectors
 │   │   ├── sweep_merge.py / sweep_ddlfrag.py   # merge-safe outputs, per-table DDL fragments
 │   │   ├── sweep_streaming.py   #   safe S3 -> stdout helpers (argument lists, shlex quoting, stderr/exit checks)
-│   │   ├── sweep_csvfix.py      #   doubles the unescaped inner quotes of an XML field in the CSV stream
-│   │   └── sweep_upgrade.py     #   takes over local files of older versions (folder app/ -> settings/, layer app -> diamond)
+│   │   └── sweep_csvfix.py      #   doubles the unescaped inner quotes of an XML field in the CSV stream
 │   ├── pipeline/                # layers and loading
-│   │   ├── sweep_layers.py      #   layer profiles, --layer guard, manifests (sweep_layers.json stays in the root)
+│   │   ├── sweep_layers.py      #   layer profiles, --layer guard, manifests (settings/sweep_layers.json)
 │   │   ├── sweep_layer_cmds.py  #   layers init-manifests / scan-models / accept-drafts / sync-manifests / cleanup-stage
 │   │   ├── sweep_objects.py     #   object manifests and schema-obj
 │   │   ├── sweep_objlog.py      #   sweep_ctl.object_log: the outcome of every object
@@ -214,7 +212,7 @@ sweep/
 │
 ├── fe_ddl/                      # FE SQL files FE<n>_<description>.sql (applied by `sweep.py fe-ddl`)
 ├── data_models/                 # data models (DM01-DM11 + _dm_support.py), analysis/, lineage/, config/ (edited by people), work/ + logs/ (git-ignored)
-├── layers/                      # layer manifests <layer>_tables.csv and <layer>_objects.csv, drafts
+├── manifest/                    # layer manifests <layer>_tables.csv and <layer>_objects.csv, drafts
 ├── tests/                       # pytest suite (unit + PostgreSQL integration tests)
 ├── .github/workflows/ci.yml     # CI: compile, pyflakes, pytest against PostgreSQL 16
 ├── docs/                        # DOCUMENTATION
@@ -230,7 +228,7 @@ sweep/
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   ├── web_ui.md                # The web UI: pages, login, https
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.41.md           # Release changelog and version history (newest first)
+└── CHANGELOG_v8.42.md           # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

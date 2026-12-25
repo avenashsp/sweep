@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.41)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.42)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -80,7 +80,7 @@ Two phases of work:
 | **Chain** | one command that loads bronze and promotes through all layers (and applies FE files and runs models on the way). |
 | **FE file** | "forward engineering": a `.sql` file in `fe_ddl/` that changes table structure (add/drop/rename column, new table...). Applied in silver, then moved on. |
 | **Data model** | a Python script in `data_models/` that builds a table from other tables (for example `bcs.waterfall`). Runs in silver. |
-| **Manifest** | a CSV in `layers/` listing which tables each layer is allowed to touch. |
+| **Manifest** | a CSV in `manifest/` listing which tables each layer is allowed to touch. |
 | **Reject** | a row that could not be loaded (bad value, missing mandatory value...). It is stored in `sweep_ctl.load_rejects`, the rest of the file still loads. |
 | **Audit columns** | six columns every table carries (`createdby`, `createddate`, `modifiedby`, `modifieddate`, `createddate_m`, `createdby_m`). See `docs/audit_columns.md`. |
 | **Schema** | a folder inside a database, e.g. `bss01104`, `bcs`. |
@@ -137,9 +137,7 @@ python3 sweep.py migrate --all-layers  # creates/updates the control tables (swe
 python3 sweep.py layers check          # per layer: reachable? PostgreSQL >= 16? privileges? migrated? (read-only)
 ```
 
-> **After every update of the code** run `python3 sweep.py migrate --all-layers` once (it does nothing when a database is up to date). Coming from 8.39 or older, let running
-> jobs finish first: the folder `app/` became `settings/` and the layer `app` became `diamond`; the first command moves your local files. The old command names `fwd-ddl` and
-> `vsam apply-obj` still work.
+> **After every update of the code** run `python3 sweep.py migrate --all-layers` once (it does nothing when a database is up to date).
 
 If `check` reports a problem, fix it before going on. `--dry-run` exists on almost every command and writes nothing: use it whenever you are
 unsure.
@@ -291,14 +289,14 @@ Notes:
 ### Phase C - Create and review the manifests (once)
 
 ```bash
-python3 sweep.py layers init-manifests           # drafts layers/<layer>_tables.csv for all four layers from the inventory
+python3 sweep.py layers init-manifests           # drafts manifest/<layer>_tables.csv for all four layers from the inventory
 python3 sweep.py layers scan-models              # reads data_models/ headers and drafts which VSAM tables silver needs + model output tables
 python3 sweep.py layers accept-drafts --dry-run  # shows what would be added to the manifests
 python3 sweep.py layers accept-drafts            # accepts the drafts (a .bak of each manifest is kept)
 python3 sweep.py layers check
 ```
 
-Open the CSV files in `layers/`, look at them (section 7 explains the columns) and change `enabled` to `false` for anything that must be left out.
+Open the CSV files in `manifest/`, look at them (section 7 explains the columns) and change `enabled` to `false` for anything that must be left out.
 Never delete a row to exclude a table; set `enabled=false`.
 
 ### Phase D - Build SILVER
@@ -392,7 +390,7 @@ python3 sweep.py vsam   type-gate               # only if the VSAM keys/columns 
 ```
 
 If an Oracle table or a VSAM copybook is **new** (not just new data), also run Step 01 and, per layer, Step 04 and `apply-ddl`, and update the manifests
-(`init-manifests` keeps an existing list as it is, so add the new row in `layers/<layer>_tables.csv`, for example in the UI: File Explorer).
+(`init-manifests` keeps an existing list as it is, so add the new row in `manifest/<layer>_tables.csv`, for example in the UI: File Explorer).
 
 ### 6.2 Put new FE files in place (if any)
 
@@ -467,7 +465,7 @@ python3 sweep.py promote --purge                  # remove delta copies every la
 
 ### 7.1 What they are
 
-A manifest is a CSV file in `layers/`, one per layer: `layers/bronze_tables.csv`, `silver_tables.csv`, `gold_tables.csv`,
+A manifest is a CSV file in `manifest/`, one per layer: `manifest/bronze_tables.csv`, `silver_tables.csv`, `gold_tables.csv`,
 `diamond_tables.csv` (plus `<layer>_objects.csv`, see below). Each row names a table the layer **owns**.
 
 | Column | Values | Meaning |
@@ -496,7 +494,7 @@ A manifest is a CSV file in `layers/`, one per layer: `layers/bronze_tables.csv`
 ```bash
 python3 sweep.py layers init-manifests [--force]   # drafts all four from the inventory (Oracle Steps 01-02, VSAM Steps 01-04)
 python3 sweep.py layers scan-models                # reads the SWEEP_MODEL headers of data_models/*.py; writes DRAFT files
-                                                   #   layers/silver_vsam_tables.draft.csv, layers/model_output_tables.draft.csv, layers/models_scan.json
+                                                   #   manifest/silver_vsam_tables.draft.csv, manifest/model_output_tables.draft.csv, manifest/models_scan.json
 python3 sweep.py layers accept-drafts [--layers silver,gold,diamond] [--dry-run]   # copies accepted draft rows into the manifests
 python3 sweep.py layers sync-manifests             # lists tables/partitions/objects that exist in a database but not in its manifest (writes *.additions.csv for review)
 ```
@@ -506,7 +504,7 @@ python3 sweep.py layers sync-manifests             # lists tables/partitions/obj
 * `scan-models` and `init-manifests` never apply a draft by themselves: a person reviews and runs `accept-drafts`.
 * A model output table that is also an Oracle table of silver (for example `bcs.bank`, written by DM02) turns that silver row into
   `track=model_output` when accepted.
-* The **objects manifest** (`layers/<layer>_objects.csv`) lists views, sequences, functions and other schema-level objects. They are never
+* The **objects manifest** (`manifest/<layer>_objects.csv`) lists views, sequences, functions and other schema-level objects. They are never
   promoted: each layer creates its own with `layers schema-obj --layer X`, and only when every table the object reads is in that layer's manifest
   and exists there. Diamond only reports missing objects (the Database team owns diamond).
 
@@ -802,7 +800,7 @@ Every flag of every command: [flag_arguments.md](flag_arguments.md).
 2. Inputs in place: DDL dump, copybooks, mapping/overrides sheets, FE files
 3. Oracle `extract`, `inventory`, `gate`, `gen-ddl`; VSAM `extract`, `inventory`, `type-gate`, `gen-ddl` (Step 04 with `--layer bronze`); review the reports
 4. Bronze: `apply-ddl --layer bronze` (both tracks), VSAM `load-obj`, `load-data --layer bronze` (both tracks; Oracle with `--fast-bulk`), Oracle `load-obj --stage all`, `validate`
-5. Manifests: `layers init-manifests`, `scan-models`, `accept-drafts`, review `layers/*.csv`, `layers check`
+5. Manifests: `layers init-manifests`, `scan-models`, `accept-drafts`, review `manifest/*.csv`, `layers check`
 6. Silver: `gen-ddl --layer silver`, `apply-ddl`, `load-obj` (Oracle `--stage pk`), `promote --from bronze --to silver`, `load-obj --stage all`, `schema-obj`, `reconcile`
 7. `fe-ddl apply --layer silver`, `models run`, `models status`
 8. gold (structure with `--allow-ddl`): `gen-ddl --layer gold`, `apply-ddl`, `load-obj --stage pk`, `fe-ddl promote`, `promote`, `load-obj --stage all`, `schema-obj`, `reconcile`, `validate`
@@ -826,9 +824,9 @@ Every flag of every command: [flag_arguments.md](flag_arguments.md).
 | Path | Content |
 |---|---|
 | `sweep.py` | the one command line entry point |
-| `sweep_layers.json` | the rules of the layers: names, upstream, manifest file, `allow_ddl`, lock/timeout settings (no secrets) |
+| `settings/sweep_layers.json` | the rules of the layers: names, upstream, manifest file, `allow_ddl`, lock/timeout settings (no secrets) |
 | `settings/sweep_settings.env` | the one settings file: connection, database names, S3, global settings (git-ignored; copy the `.sample`) |
-| `layers/*.csv` | manifests (tables and objects) |
+| `manifest/*.csv` | manifests (tables and objects) |
 | `fe_ddl/` | FE SQL files |
 | `data_models/` | the models, `analysis/` notes, `config/` (files people edit), `work/` and `logs/` (generated) |
 | `track_oracle/` | Oracle steps, `inputs/`, `outputs/`, `reports/`, `logs/` |
@@ -876,7 +874,7 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Table Explorer / Data Overview | tables in all four layers side by side, row estimates, exact counts; Reset table |
 | FE Files, Data Models | FE status per layer; model dependency graph and column lineage |
 | Validate & Reconcile | verdicts, Excel reports |
-| File Explorer | view, upload, download and delete files in the inputs, outputs, `layers`, `fe_ddl` and `data_models` folders; edit CSV files as a table; read `docs` as formatted pages |
+| File Explorer | view, upload, download and delete files in the inputs, outputs, `manifest`, `fe_ddl` and `data_models` folders; edit CSV files as a table; read `docs` as formatted pages |
 | Settings | layer profiles, databases (extra layers), settings file, users and the HTTPS certificate |
 
 Rules: every button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job (so `status` and `monitor` see it); dry run is on by

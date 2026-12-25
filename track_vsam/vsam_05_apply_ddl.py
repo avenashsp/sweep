@@ -7,7 +7,7 @@ Applies the control schema (sweep_ctl, sweep_meta) and creates the target tables
 (load-obj), which is optional - skip it and every table stays keyless.
 
 Generates:
-  - reports/vsam/<db>_vsam_05_apply_ddl_report_<ts>.xlsx
+  - track_vsam/reports/<db>_vsam_05_apply_ddl_report_<ts>.xlsx
 =============================================================================
 """
 import sys

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-03_typeGateway.py - Pre-Flight Structure & Data Type Quality Gate
+oracle_03_type_gate.py - Pre-Flight Structure & Data Type Quality Gate
 Reads sampled records directly from S3 files and validates them against the target
 PostgreSQL data types and Oracle DDL before any database tables are provisioned.
 
 Enforces:
   - Tables with column mismatches (missing/extra columns) fall under FAIL / BLOCK status.
-  - Generates outputs/gate_results.csv and outputs/gate_pass_tables.txt for downstream ingestion.
+  - Generates outputs/oracle_03_gate_results.csv and outputs/oracle_03_gate_pass_tables.txt for downstream ingestion.
 
 Generates:
-  - outputs/gate_results.csv
-  - outputs/gate_pass_tables.txt
-  - reports/03_typeGateway_report_<timestamp>.xlsx
+  - track_oracle/outputs/oracle_03_gate_results.csv
+  - track_oracle/outputs/oracle_03_gate_pass_tables.txt
+  - track_oracle/reports/<db>_oracle_03_type_gate_report_<timestamp>.xlsx
 """
 import re
 import sys

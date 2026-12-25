@@ -9,7 +9,7 @@ sweep_layers.py - the four medallion layers (bronze -> silver -> gold -> diamond
   * `--layer` is REQUIRED on every step that touches a database. `ensure_layer` selects the layer and REFUSES to
     run when the connected database is not the one configured for the layer or was set up as another layer (sweep_ctl.layer_identity; so a bronze command can
     never touch diamond by accident).
-  * layers/<layer>_tables.csv is the manifest of a layer: a layer only ever touches the tables listed in its own manifest
+  * manifest/<layer>_tables.csv is the manifest of a layer: a layer only ever touches the tables listed in its own manifest
     (tables created by the application or the FE team are never touched).
 """
 import csv
@@ -23,11 +23,13 @@ from pathlib import Path
 import engine.core.sweep_common as c
 from engine.core.sweep_common import BASE_DIR, get_logger, lit, norm_col
 from engine.core.sweep_merge import atomic_write_csv
-from engine.core.sweep_upgrade import NEW_LAYER, OLD_LAYER
 
 logger = get_logger("sweep_layers", to_file=False)
 
-LAYERS_FILE = Path(os.environ.get("SWEEP_LAYERS_FILE") or (BASE_DIR / "sweep_layers.json"))
+DEFAULT_LAYERS_FILE = BASE_DIR / "settings" / "sweep_layers.json"
+LAYERS_FILE = Path(os.environ.get("SWEEP_LAYERS_FILE") or DEFAULT_LAYERS_FILE)
+MANIFEST_DIR = "manifest"                          # folder of the table and object lists
+OLD_LAYER, NEW_LAYER = "app", "diamond"            # the last main layer was called app up to 8.39 (migration 10)
 MANIFEST_FIELDS = ["track", "schema", "table", "promote_mode", "conflict_policy", "enabled", "kind", "parent"]
 KINDS = ("table", "partitioned", "partition")           # kind of a manifest row (7.0.0); an old manifest without the column = table
 DATA_KINDS = ("table", "partitioned")                   # what every consumer sees by default: tables and partitioned parents, never the children
@@ -79,14 +81,13 @@ class Layer:
 
     @property
     def manifest_path(self):
-        p = Path(self.manifest or f"layers/{self.profile}_tables.csv")
+        p = Path(self.manifest or f"{MANIFEST_DIR}/{self.profile}_tables.csv")
         return p if p.is_absolute() else _root() / p
 
     @property
     def objects_path(self):
-        """layers/<layer>_objects.csv: the schema-level objects (views, sequences, functions ...) of the layer (7.0.0)."""
-        p = Path(f"layers/{self.profile}_objects.csv")
-        return p if p.is_absolute() else _root() / p
+        """manifest/<layer>_objects.csv: the schema-level objects (views, sequences, functions ...) of the layer (7.0.0)."""
+        return manifest_dir() / f"{self.profile}_objects.csv"
 
     @property
     def number(self):
@@ -95,8 +96,13 @@ class Layer:
 
 
 def _root():
-    """Folder of sweep_layers.json (manifests are resolved against it; the repository root by default)."""
-    return LAYERS_FILE.parent
+    """The manifests are resolved against the repository root, or against the folder of the file SWEEP_LAYERS_FILE names."""
+    return BASE_DIR if LAYERS_FILE.resolve() == DEFAULT_LAYERS_FILE.resolve() else LAYERS_FILE.parent
+
+
+def manifest_dir():
+    """The folder of the manifests and their drafts."""
+    return _root() / MANIFEST_DIR
 
 
 def load_layers(path=None):
@@ -122,7 +128,7 @@ def load_layers(path=None):
     names = [l.name for l in layers]
     if OLD_LAYER in names:
         raise LayerError(f"{path} still has the layer \"{OLD_LAYER}\", which is called \"{NEW_LAYER}\" since 8.40: change its \"name\" to \"{NEW_LAYER}\" and "
-                         f"its \"manifest\" to \"layers/{NEW_LAYER}_tables.csv\"")
+                         f"its \"manifest\" to \"{MANIFEST_DIR}/{NEW_LAYER}_tables.csv\"")
     if len(set(names)) != len(names):
         raise LayerError(f"duplicate layer names in {path}")
     for i, l in enumerate(layers):
@@ -296,9 +302,8 @@ def ensure_layer(args, log=None, *, required=True, db=True, ddl_what=None):
               f"SWEEP_LAYER alone is not enough", EXIT_NO_LAYER, log)
     if c.LAYER and c.LAYER != layer.name:
         _fail(f"internal error: environment was loaded for layer {c.LAYER!r} but --layer is {layer.name!r}", EXIT_GUARD, log)
-    problem = c.settings_problem() or (no_database(layer) if db and not layer.database else None)
-    if problem:
-        _fail(problem, EXIT_GUARD, log)
+    if db and not layer.database:
+        _fail(no_database(layer), EXIT_GUARD, log)
     if ddl_what:
         require_ddl(layer, args, log, ddl_what)
     if db:
@@ -386,7 +391,7 @@ def _manifest_row(r, conflict_policy):
 
 def read_manifest(layer, include_disabled=False, kinds=DATA_KINDS):
     """
-    Rows of layers/<layer>_tables.csv (schema / table lower-cased). [] when the manifest does not exist.
+    Rows of manifest/<layer>_tables.csv (schema / table lower-cased). [] when the manifest does not exist.
     `kinds` (default: tables and partitioned parents) says which rows the caller wants; the partition children (kind=partition) are only
     returned to a caller that asks for them (`manifest_rows`). An old manifest without the kind / parent columns means kind=table.
     """
@@ -450,7 +455,7 @@ def manifest_tables(layer):
 
 
 def write_manifest(layer, rows, *, force=False):
-    """Writes layers/<layer>_tables.csv; an existing manifest is only replaced with force (a .bak is kept)."""
+    """Writes manifest/<layer>_tables.csv; an existing manifest is only replaced with force (a .bak is kept)."""
     layer = layer if isinstance(layer, Layer) else get_layer(layer)
     path = layer.manifest_path
     if path.exists() and not force:
@@ -486,7 +491,7 @@ def restrict_to_manifest(layer, pairs, log=None, what="DDL"):
 
 
 # -----------------------------------------------------------------------------
-# objects manifest (7.0.0): layers/<layer>_objects.csv - views and other schema-level objects
+# objects manifest (7.0.0): manifest/<layer>_objects.csv - views and other schema-level objects
 # -----------------------------------------------------------------------------
 def _object_row(r):
     """One line of an objects manifest with its defaults."""
@@ -496,7 +501,7 @@ def _object_row(r):
 
 
 def read_objects(layer, include_disabled=False):
-    """Rows of layers/<layer>_objects.csv: {object_type, schema, name, reads [schema.name], source, enabled, note}. [] when the file does not exist."""
+    """Rows of manifest/<layer>_objects.csv: {object_type, schema, name, reads [schema.name], source, enabled, note}. [] when the file does not exist."""
     layer = layer if isinstance(layer, Layer) else get_layer(layer)
     path = layer.objects_path
     if not path.exists():
@@ -549,7 +554,7 @@ def list_problems(kind, lines):
 
 
 def write_objects(layer, rows, *, path=None, force=False):
-    """Writes layers/<layer>_objects.csv (or `path`); an existing file is only replaced with force (a .bak is kept)."""
+    """Writes manifest/<layer>_objects.csv (or `path`); an existing file is only replaced with force (a .bak is kept)."""
     layer = layer if isinstance(layer, Layer) else get_layer(layer)
     path = Path(path) if path else layer.objects_path
     if path.exists() and not force:

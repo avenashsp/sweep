@@ -39,7 +39,7 @@ def chain_env(pg_available, tmp_path, monkeypatch):
         c.run_psql(meta, is_file=True, dbname=dbs[l])
         with sl.use_layer(l):
             sweep_migrate.migrate_current_database()
-    (tmp_path / "layers").mkdir()
+    (tmp_path / "manifest").mkdir()
     (tmp_path / "reports").mkdir()
     monkeypatch.setattr(c, "ORACLE_REPORTS_DIR", tmp_path / "reports")
     monkeypatch.setattr(o6, "ORACLE_REPORTS_DIR", tmp_path / "reports")
@@ -51,7 +51,7 @@ def chain_env(pg_available, tmp_path, monkeypatch):
     env.dbs, env.tmp = dbs, tmp_path
 
     def manifest(layer, rows):
-        path = tmp_path / "layers" / f"{layer}_tables.csv"
+        path = tmp_path / "manifest" / f"{layer}_tables.csv"
         with open(path, "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=MANIFEST_HEADER)
             w.writeheader()

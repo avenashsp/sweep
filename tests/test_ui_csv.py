@@ -1,4 +1,4 @@
-"""sweep_ui.py: docs/ and layers/ in the File Explorer, CSV files as a table with edit and save. Real files and HTTP requests, no database."""
+"""sweep_ui.py: docs/ and manifest/ in the File Explorer, CSV files as a table with edit and save. Real files and HTTP requests, no database."""
 import hashlib
 import json
 import random
@@ -23,7 +23,7 @@ def save(s, fid, changed=(), deleted=(), added=(), sha=None):
 
 @pytest.fixture
 def files(repo):  # noqa: F811
-    for n, text in {"docs/web_ui.md": "# UI", "layers/silver_tables.csv": LIST, "track_oracle/outputs/meta/c.csv": 'a,b,c\n"001",x,"say ""hi"""\n002,,"two\nlines"\n\n003,"","é"'}.items():
+    for n, text in {"docs/web_ui.md": "# UI", "manifest/silver_tables.csv": LIST, "track_oracle/outputs/meta/c.csv": 'a,b,c\n"001",x,"say ""hi"""\n002,,"two\nlines"\n\n003,"","é"'}.items():
         p = repo / n
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(text.encode("utf-8"))
@@ -35,7 +35,7 @@ C = "x-oracle-out:meta/c.csv"
 
 def test_docs_are_read_only_and_layers_can_be_changed(srv, files):  # noqa: F811
     t = req(srv, "GET", "/api/explorer/tree")[1]
-    assert {"LAYERS", "DOCS"} <= {g["title"] for g in t["groups"]} and t["roots"]["x-docs"] == "docs" and ls(srv, "x-docs:") == ["web_ui.md"]
+    assert {"MANIFEST", "DOCS"} <= {g["title"] for g in t["groups"]} and t["roots"]["x-docs"] == "docs" and ls(srv, "x-docs:") == ["web_ui.md"]
     assert req(srv, "GET", "/api/explorer/list?dir=x-docs%3A")[1]["readonly"] is True and req(srv, "GET", "/api/explorer/list?dir=x-layers%3A")[1]["readonly"] is False
     assert req(srv, "GET", "/api/file?id=x-docs:web_ui.md")[1]["text"] == "# UI"
     assert up(srv, "x-docs:", "new.md")[0] == 403 and up(srv, "x-docs:", "web_ui.md", replace=1)[0] == 403
@@ -101,7 +101,7 @@ def test_a_save_is_refused(srv, files, monkeypatch):  # noqa: F811
 
 
 def test_a_wrong_table_list_is_not_saved(srv, files):  # noqa: F811
-    p, f = files / "layers/silver_tables.csv", "x-layers:silver_tables.csv"
+    p, f = files / "manifest/silver_tables.csv", "x-layers:silver_tables.csv"
     row = lambda *a: ["oracle", "bcs", "bank", "upsert", "source_wins", "true", "table", "", *a][:8]  # noqa: E731
     bad = [row(), ["oracle", "bcs", "", "upsert", "source_wins", "true", "table", ""], ["orcl", "bcs", "x", "upsrt", "source_wins", "yess", "table", ""], ["oracle", "bcs", "p1", "upsert", "source_wins", "true", "partition", "bcs.p"]]
     code, r = save(srv, f, added=bad)
@@ -113,10 +113,10 @@ def test_a_wrong_table_list_is_not_saved(srv, files):  # noqa: F811
     good = ["oracle", "bcs", "p", "upsert", "source_wins", "true", "partitioned", ""]
     assert save(srv, f, changed=[[2, ["oracle", "bcs", "bank", "insert_only", "source_wins", "false", "table", ""]]], added=[good, bad[3]])[0] == 200
     assert p.read_bytes().decode() == LIST.replace("bank,upsert,source_wins,true", "bank,insert_only,source_wins,false") + ",".join(good) + "\r\n" + ",".join(bad[3]) + "\r\n"
-    o = files / "layers/silver_objects.csv"
+    o = files / "manifest/silver_objects.csv"
     o.write_text("object_type,schema,name,reads,source,enabled,note\nview,bcs,v,bcs.bank,oracle_dump,true,\n")
     assert "unknown object_type 'vieww'" in save(srv, "x-layers:silver_objects.csv", changed=[[2, ["vieww", "bcs", "v", "", "fe", "true", ""]]])[1]["detail"]
-    (files / "layers/x.draft.csv").write_text("a\n1\n")
+    (files / "manifest/x.draft.csv").write_text("a\n1\n")
     assert save(srv, "x-layers:x.draft.csv", changed=[[2, ["2"]]])[0] == 200     # only the two lists have rules
 
 

@@ -11,8 +11,8 @@ Key columns: the `pkey` column of the `copybook_mapping` sheet (vsam_master_mapp
 or + separated; single or composite). A blank `pkey` means the copybook has no key. Nothing is detected from the copybook text (KEY / KEM groups).
 
 Generates:
-  - outputs/vsam/vsam_01_copybook_extracts.csv    (all fields)
-  - reports/vsam/<db>_vsam_01_extract_report_<ts>.xlsx
+  - track_vsam/outputs/vsam_01_copybook_extracts.csv    (all fields)
+  - track_vsam/reports/<db>_vsam_01_extract_report_<ts>.xlsx
 =============================================================================
 """
 import sys

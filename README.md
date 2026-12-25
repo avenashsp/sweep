@@ -73,7 +73,7 @@ The same work can be started from a browser with the [web UI](docs/web_ui.md): `
 
 ```bash
 python3 sweep.py migrate --all-layers                          # versioned sweep_ctl migrations (first thing on every database)
-python3 sweep.py layers init-manifests                         # draft layers/<layer>_tables.csv for review
+python3 sweep.py layers init-manifests                         # draft manifest/<layer>_tables.csv for review
 python3 sweep.py layers scan-models                             # draft the silver VSAM list and the model outputs from the data_models/ headers
 python3 sweep.py layers accept-drafts                          # take the reviewed drafts over into the manifests
 python3 sweep.py layers check                                  # reachable, PostgreSQL >= 16, migrated, drift, sequences
@@ -140,17 +140,16 @@ valid records are loaded and upserted; without a key everything is loaded except
 ```
 sweep.py                master CLI (run from the repository root)
 sweep_ui.py             the web UI (one file)
-sweep_layers.json       the layers and their rules (order, manifest, allow_ddl, timeouts); no database names, no secrets
 sweep_meta.sql          the control tables (sweep_ctl, sweep_delta, sweep_stage) for a new database
 sweep_stream.sh         S3 -> stdout streaming pipe
 make_package.py         builds the Word package of the git-tracked files (without tests/, inputs/ and fe_ddl/*.sql)
-settings/               settings file, certificate, key, users and logs of the UI (only the README and the sample are in git)
+settings/               the rules of the layers (sweep_layers.json), the settings file, and the certificate, key, users and logs of the UI
+                        (only the README, the sample and sweep_layers.json are in git)
 pyproject.toml, requirements*.txt, CHANGELOG_*.md, README.md
 
 engine/                 the shared engine used by both tracks
   core/                 settings + psql helpers (sweep_common), OS-specific code (sweep_platform), audit columns (sweep_audit), selectors (sweep_targeting),
-                        merge-safe outputs (sweep_merge), DDL fragments (sweep_ddlfrag), S3 streaming (sweep_streaming), CSV repair (sweep_csvfix),
-                        takeover of files of older versions (sweep_upgrade)
+                        merge-safe outputs (sweep_merge), DDL fragments (sweep_ddlfrag), S3 streaming (sweep_streaming), CSV repair (sweep_csvfix)
   pipeline/             layers, manifests and objects (sweep_layers, sweep_layer_cmds, sweep_objects, sweep_objlog), shared load pipeline (sweep_loadpipe),
                         delta capture (sweep_delta), promote / chain (sweep_promote), extra layers and copies (sweep_copy), rejected rows (sweep_rejects),
                         table reset (sweep_reset), S3 metadata (sweep_s3meta)
@@ -161,7 +160,7 @@ track_oracle/           Oracle track (steps 01-08)
 track_vsam/             VSAM track (steps 01-08)
 data_models/            the data models (Python scripts), analysis/, lineage/ and config/
 fe_ddl/                 FE SQL files (FE<number>_<description>.sql)
-layers/                 table and object manifests per layer
+manifest/               table and object manifests per layer
 tests/                  pytest suite (integration tests need a reachable PostgreSQL)
 docs/                   overview, end-to-end guide, command and flag references, output descriptions
 ```
@@ -193,5 +192,5 @@ python3 make_package.py               # fdicsweep_package_v<version>.docx in pac
 - [Flag and environment reference](docs/flag_arguments.md)
 - [Sample outputs](docs/sweep_outputs.md)
 - [Web UI](docs/web_ui.md) (`python3 sweep_ui.py`, one file, no install)
-- Folder notes: [settings/](settings/README.md), [layers/](layers/README.md), [fe_ddl/](fe_ddl/README.md)
-- [Changelog](CHANGELOG_v8.41.md)
+- Folder notes: [settings/](settings/README.md), [manifest/](manifest/README.md), [fe_ddl/](fe_ddl/README.md)
+- [Changelog](CHANGELOG_v8.42.md)

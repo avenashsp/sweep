@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-07_loadObjects.py - Post-Ingestion table-level objects: Keys, Constraints, Indexes, and Triggers (views and other schema-level objects: `layers schema-obj`)
+oracle_07_load_objects.py - Post-Ingestion table-level objects: Keys, Constraints, Indexes, and Triggers (views and other schema-level objects: `layers schema-obj`)
 Enforces intelligent, idempotent object creation:
   1. Loads objects for ALL tables defined in post-load scripts (regardless of whether tables currently contain data).
   2. If the objects already exist in the PostgreSQL catalog, LEAVES THEM ALONE (skips execution).
@@ -11,7 +11,7 @@ Enforces intelligent, idempotent object creation:
      - Stage 4: Foreign Key Validation (Safe off-peak constraint validation) (fk_validate.sql)
      - Stage 5: Triggers and Trigger Functions (triggers.sql)
 
-Generates: reports/07_loadObjects_report_<timestamp>.xlsx
+Generates: track_oracle/reports/<db>_oracle_07_load_objects_report_<timestamp>.xlsx
 """
 import re
 import sys

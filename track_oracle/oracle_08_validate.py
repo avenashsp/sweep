@@ -17,8 +17,7 @@ dump and the target AWS RDS Aurora PostgreSQL database:
 3. Column & Data Type-Level Comparison:
    - Compares all column definitions, ordinal positions, and nullability.
    - Performs intelligent type mapping verification (Oracle type -> expected PG type vs actual PG type).
-   - Identifies and verifies native FDICSweep application audit columns
-     (createdby_m, createddate_m, modifiedby, modifieddate).
+   - Identifies and verifies the six audit columns.
 
 4. Constraints Comparison:
    - Validates Primary Keys (PK), Unique Constraints (UK/AK), Foreign Keys (FK), and Check Constraints.
@@ -37,12 +36,12 @@ dump and the target AWS RDS Aurora PostgreSQL database:
 8. Row Count Reconciliation (PostgreSQL vs S3 Mapped Files vs Oracle Stats):
    - Fast approximate row counts (pg_class.reltuples / pg_stat_user_tables.n_live_tup).
    - Aggregates child partitions into parent partitioned table counts.
-   - Reconciles live PG counts against loaded rows in sweep_ctl.load_log from S3.
+   - Reconciles live PG counts against loaded rows in sweep_ctl.oracle_load_log from S3.
    - Compares against Oracle source statistics (num_rows).
    - Optional --exact-counts flag for 100% exact SELECT COUNT(*) audit.
 
 9. Comprehensive Multi-Tab Excel Report:
-   - Generates reports/oracle/08_validate_report_<timestamp>.xlsx with 10 dedicated tabs:
+   - Generates track_oracle/reports/<db>_oracle_08_validate_report_<timestamp>.xlsx with 12 sheets:
      1. Executive_Summary
      2. Schema_Comparison
      3. Table_Comparison
@@ -52,7 +51,9 @@ dump and the target AWS RDS Aurora PostgreSQL database:
      7. Sequence_Comparison
      8. Views_and_Triggers
      9. Row_Count_Audit
-     10. Discrepancies (actionable punch list)
+     10. Partitions
+     11. FE_Changes
+     12. Discrepancies (what to look at)
 =============================================================================
 """
 import sys

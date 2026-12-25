@@ -55,15 +55,15 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
     from engine.core.sweep_common import (BASE_DIR, CTL_SCHEMA, psql_base_args, psql_env, run_subprocess_checked,
-                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, UPGRADE_LEFT, load_env_file, parse_env_line, settings_file, settings_label,
+                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, load_env_file, parse_env_line, settings_file, settings_label,
                                           DB_NAME_RE as DB_NAME, ENV_LAYER_VAR, layer_line_problems, layer_numbers)
-    from engine.pipeline.sweep_layers import LAYERS_FILE, OBJECTS_MODES, LayerError, list_problems, load_layers, use_layer, manifest_rows
+    from engine.pipeline.sweep_layers import LAYERS_FILE, OBJECTS_MODES, LayerError, list_problems, load_layers, manifest_dir, manifest_rows, use_layer
 except ImportError:                      # --demo works even when only this file is present
     BASE_DIR, CTL_SCHEMA = ROOT, "sweep_ctl"
-    load_layers = use_layer = manifest_rows = list_problems = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = load_env_file = settings_file = settings_label = parse_env_line = layer_line_problems = layer_numbers = None
+    load_layers = use_layer = manifest_dir = manifest_rows = list_problems = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = load_env_file = settings_file = settings_label = parse_env_line = layer_line_problems = layer_numbers = None
     DB_NAME, ENV_LAYER_VAR = re.compile(r"^[A-Za-z_][A-Za-z0-9_$-]{0,62}$"), re.compile(r"^(?:PGDATABASE|LAYER)_\d+$")
-    ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, UPGRADE_LEFT = [], (), "sweep_settings.env", []
-    LAYERS_FILE, OBJECTS_MODES, LayerError = ROOT / "sweep_layers.json", ("apply", "report"), ValueError
+    ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME = [], (), "sweep_settings.env"
+    LAYERS_FILE, OBJECTS_MODES, LayerError = ROOT / "settings" / "sweep_layers.json", ("apply", "report"), ValueError
     AUTH_HELP = "engine not found"
 
 
@@ -998,7 +998,7 @@ V.pipeline = async () => {
   });
   const lay = PL.track === "layers";
   return plTabs(running) + `
-  <div class="card" data-rc="steps"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (layers/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">status for layer</span> <select id="pl-layer">${LAYERS.map(l => `<option ${l === (PL.layer || vals["--layer"]) ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}">${lay ? "" : `<div class="c">${i + 1}</div>`}<b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div>
+  <div class="card" data-rc="steps"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (manifest/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">status for layer</span> <select id="pl-layer">${LAYERS.map(l => `<option ${l === (PL.layer || vals["--layer"]) ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}">${lay ? "" : `<div class="c">${i + 1}</div>`}<b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div>
   <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts">${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}<button class="btn" id="pl-run">▶ Run step</button></span></h3>
   <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
     <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
@@ -2038,7 +2038,7 @@ FLAG_SPEC = json.loads(r'''
 "layers scan-models":[{"flag":"--models-dir","kind":"text","label":"Models folder","hint":"Folder with the data-model Python scripts (default data_models/; they are only read)","adv":false}],
 "layers accept-drafts":[{"flag":"--layers","kind":"text","label":"Layers","hint":"Comma-separated layers (default: silver, gold, diamond)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (write nothing)","hint":"Print what would be added / changed; write nothing","adv":false}],
 "layers sync-manifests":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"One layer","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Check every layer","adv":false}],
-"layers schema-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--objects","kind":"text","label":"Objects","hint":"Comma-separated schema.name list (default: all of layers/<layer>_objects.csv)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (trial creation)","hint":"Eligibility analysis + a trial creation in a transaction that is rolled back","adv":false}],
+"layers schema-obj":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--objects","kind":"text","label":"Objects","hint":"Comma-separated schema.name list (default: all of manifest/<layer>_objects.csv)","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (trial creation)","hint":"Eligibility analysis + a trial creation in a transaction that is rolled back","adv":false}],
 "layers cleanup-stage":[{"flag":"--layer","kind":"choice","choices":["bronze","silver","gold","diamond"],"label":"Layer","hint":"Medallion layer to work on: bronze, silver, gold or diamond (required for steps that touch a database)","adv":false},{"flag":"--all-layers","kind":"flag","label":"Every layer","hint":"Clean the staging tables of every layer","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (list only)","hint":"List the tables and their sizes; drop nothing","adv":false},{"flag":"--lock-timeout","kind":"text","label":"Lock timeout","hint":"Per table: give up on a table that cannot be locked in this time (reported, skipped). Default 2s","adv":false}],
 "layers reset-table":[{"flag":"--tables","kind":"text","label":"Table","hint":"ONE table as schema.table (several at once: command line)","adv":false},{"flag":"--layers","kind":"text","label":"Layers to reset","hint":"bronze, silver, gold (comma-separated; default bronze). Diamond can only be reset from the command line","adv":false},{"flag":"--reload","kind":"flag","label":"Reload after the reset","hint":"Load the files of the file map into bronze; run inventory first to pick up a new snapshot","adv":false},{"flag":"--dry-run","kind":"flag","label":"Dry run (show what would go)","hint":"Show the rows and control entries that would be removed; change nothing","adv":false}]}}
 ''')
@@ -2118,7 +2118,7 @@ FLAG_SPEC["help"] = {
     "vsam load-data": "Streams the S3 files into the tables, updating rows by key. A table with no key is replaced by the new snapshot.",
     "vsam validate": "Checks row counts, columns, types and keys against the source and writes the audit report.",
     "layers migrate": "Creates or updates the control tables (sweep_ctl) in a layer's database. Safe to run again.",
-    "layers init-manifests": "Drafts the table list of each layer (layers/<layer>_tables.csv) from the inventory. Existing lists are kept unless you choose to replace them.",
+    "layers init-manifests": "Drafts the table list of each layer (manifest/<layer>_tables.csv) from the inventory. Existing lists are kept unless you choose to replace them.",
     "layers scan-models": "Reads the data model scripts and drafts the silver VSAM table list and the model output tables for your review.",
     "layers accept-drafts": "Adds the reviewed drafts from scan-models to the table lists, keeping a .bak copy.",
     "layers sync-manifests": "Finds partitions and objects that exist in the database but are missing from the lists, and writes them to separate files for review. It does not edit the lists.",
@@ -3219,7 +3219,7 @@ def _list_problems(name, header, rows):
 # ---------------------------------------------------------------- File Explorer: view, upload, download, delete and restore (Admin only)
 # Ids are "<root>:<path in it>". Links are not listed and never followed. Deleted and replaced files go to X_TRASH and stay there until it is emptied.
 X_ROOTS = (("x-oracle-in", "ORACLE", "inputs", "track_oracle/inputs"), ("x-oracle-out", "ORACLE", "outputs", "track_oracle/outputs"),
-           ("x-vsam-in", "VSAM", "inputs", "track_vsam/inputs"), ("x-vsam-out", "VSAM", "outputs", "track_vsam/outputs"), ("x-layers", "LAYERS", "layers", "layers"),
+           ("x-vsam-in", "VSAM", "inputs", "track_vsam/inputs"), ("x-vsam-out", "VSAM", "outputs", "track_vsam/outputs"), ("x-layers", "MANIFEST", "manifest", "manifest"),
            ("x-fe", "FE DDL", "fe_ddl", "fe_ddl"), ("x-models", "DATA MODELS", "data_models", "data_models"), ("x-docs", "DOCS", "docs", "docs"))
 X_READONLY = {"x-docs"}           # view and download only: the files come with every release
 X_GENERATED = {"x-oracle-out", "x-vsam-out"}
@@ -3267,11 +3267,11 @@ def _x_demo_files(d):
         (d / "docs").mkdir(exist_ok=True)
         shutil.copyfile(f, d / "docs" / f.name)
     (d / "docs").mkdir(exist_ok=True)
-    (d / "layers").mkdir()
+    (d / "manifest").mkdir()
     for ly in LAYERS:
         rows = [f"oracle,{s},{t},upsert,source_wins,true,table,\n" for s in ("bcs", "bss01104", "bss01105") for t in ("account", "bank", "broker", "cusip", "customer", "position", "program", "trade")]
-        (d / "layers" / f"{ly}_tables.csv").write_text("track,schema,table,promote_mode,conflict_policy,enabled,kind,parent\n" + "".join(rows), encoding="utf-8")
-        (d / "layers" / f"{ly}_objects.csv").write_text("object_type,schema,name,reads,source,enabled,note\nview,bcs,v_active_account,bcs.account;bcs.customer,oracle_dump,true,\n", encoding="utf-8")
+        (d / "manifest" / f"{ly}_tables.csv").write_text("track,schema,table,promote_mode,conflict_policy,enabled,kind,parent\n" + "".join(rows), encoding="utf-8")
+        (d / "manifest" / f"{ly}_objects.csv").write_text("object_type,schema,name,reads,source,enabled,note\nview,bcs,v_active_account,bcs.account;bcs.customer,oracle_dump,true,\n", encoding="utf-8")
     for i, n in enumerate(names):
         p = d / n
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -3434,7 +3434,7 @@ def explorer_list(q):
                 files.append(row(Path(f.path), f.stat()))
     note = X_NOTE.get(key, "")
     other = next((os.environ[v] for v in X_ENV.get(key, ()) if os.environ.get(v)), "")
-    if key == "x-layers" and not STATE["demo"] and (Path(LAYERS_FILE).parent / "layers").resolve() != base:
+    if key == "x-layers" and not STATE["demo"] and manifest_dir().resolve() != base:
         note = f"SWEEP does not use this folder now: SWEEP_LAYERS_FILE points to {LAYERS_FILE}."
     if other and not STATE["demo"] and Path(other).resolve() != base:
         note = f"SWEEP does not use this folder now: {X_ENV[key][0]} points to {other}."
@@ -4214,7 +4214,7 @@ def report_path(name):
 def settings():
     prof = [{"name": ly.name, "database": ly.database, "allow_ddl": ly.allow_ddl, "lock_timeout": ly.lock_timeout,
              "statement_timeout": ly.statement_timeout, "objects": ly.objects, "upstream": ly.upstream, "extra": ly.extra} for ly in _layers()]
-    return {"layers": prof, "file": LAYERS_FILE.name, "mtime": str(LAYERS_FILE.stat().st_mtime_ns)}
+    return {"layers": prof, "file": "settings/" + LAYERS_FILE.name if LAYERS_FILE.parent == BASE_DIR / "settings" else str(LAYERS_FILE), "mtime": str(LAYERS_FILE.stat().st_mtime_ns)}
 
 
 # ---- layer profiles editor: only these fields of sweep_layers.json can be changed; name, order and manifest stay as they are, database names are in the settings file
@@ -4966,7 +4966,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.41
+    txt = """[+] Framework Version ------- SWEEP v8.42
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -5756,7 +5756,7 @@ def demo_settings():
     main = next(ly for ly in base if ly["name"] == "diamond")
     base = [ly for ly in base if not ly.get("extra")] + [{**main, "name": n, "database": d, "upstream": "gold", **{k: v for k, v in next((x for x in base if x["name"] == n), {}).items() if k not in ("name", "database", "upstream")},
                                                           "extra": True} for n, _, d, _ in _demo_extra()]
-    return {"layers": [dict(ly) for ly in base], "file": "sweep_layers.json", "mtime": str(STATE.get("demo_layers_mtime", 1))}
+    return {"layers": [dict(ly) for ly in base], "file": "settings/sweep_layers.json", "mtime": str(STATE.get("demo_layers_mtime", 1))}
 
 
 def demo_reports():
@@ -6792,90 +6792,12 @@ def _cert_error(problem):
             f"or copy your own files to {_rel(CERT_FILE)} and {_rel(KEY_FILE)},\nor start without https: python3 sweep_ui.py --http\nThe UI was not started.")
 
 
-# ---- 8.35 to 8.39 used app/ (moved by engine/core/sweep_upgrade.py); 8.33 and 8.34 kept these files in ui/; up to 8.32 the users were in env/ and the UI logs in logs/. Moved once, nothing in settings/ is overwritten
-OLD_UI, OLD_APP = ROOT / "ui", ROOT / "app"
-OLD_USERS, OLD_LOGS = ROOT / "env" / "ui_users.json", ROOT / "logs"
-
-
 def _ui_dir():
     (UI_DIR / "logs").mkdir(parents=True, exist_ok=True)
     try:
         UI_DIR.chmod(0o700)
     except OSError:                        # the folder belongs to somebody else
         pass
-
-
-def _move_users(old):
-    """Takes the users of an older version over. The old file is kept as <name>.old."""
-    try:
-        data = json.loads(old.read_text(encoding="utf-8"))
-        _check_users(data["users"])
-    except (ValueError, KeyError, TypeError, AttributeError):
-        raise ValueError(f"{_rel(old)} is damaged; restore it from a backup (nothing was changed)") from None
-    tmp = USERS_FILE.with_name(f"{USERS_FILE.name}.{os.getpid()}.tmp")
-    try:
-        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=1)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, USERS_FILE)
-    finally:
-        tmp.unlink(missing_ok=True)
-    kept, n = old.with_name(old.name + ".old"), 0
-    while kept.exists():
-        n += 1
-        kept = old.with_name(f"{old.name}.old{n}")
-    try:
-        old.rename(kept)
-        old.with_suffix(".lock").unlink(missing_ok=True)
-    except OSError as e:
-        print(f"note: {_rel(old)} is not used any more, but could not be renamed: {e.strerror}")
-    print(f"Moved {len(data['users'])} user(s) to {_rel(USERS_FILE)}; the old file is kept as {_rel(kept if kept.exists() else old)}")
-
-
-def _move_logs(old_dir):
-    for name in ("ui_audit.jsonl", "sweep_ui.out"):
-        old, new = old_dir / name, UI_DIR / "logs" / name
-        if not old.is_file():
-            continue
-        if new.exists():                   # for example written by --demo: the old lines go first
-            tmp = new.with_name(f"{name}.{os.getpid()}.tmp")
-            with open(tmp, "wb") as out:
-                for src in (old, new):
-                    with open(src, "rb") as f:
-                        shutil.copyfileobj(f, out)
-            os.replace(tmp, new)
-            old.unlink()
-        else:
-            shutil.move(str(old), str(new))
-        print(f"Moved {_rel(old)} to {_rel(new)}")
-    (old_dir / "sweep_ui.pid").unlink(missing_ok=True)
-    if old_dir.is_dir() and not any(old_dir.iterdir()):
-        old_dir.rmdir()
-
-
-def move_old_files():
-    """Raises OSError / ValueError when the old users cannot be taken over (then the UI must not start: nobody could log in)."""
-    for d in (OLD_APP / "logs", OLD_UI / "logs", OLD_LOGS):
-        pid = _ui_pid(d / "sweep_ui.pid")
-        if pid:
-            raise ValueError(f"the UI of the previous version is still running (pid {pid}); stop it first: python3 sweep_ui.py --stop")
-    _ui_dir()
-    for old in (OLD_UI / "ui_users.json", OLD_USERS):             # the newer one first
-        if old.is_file() and not USERS_FILE.exists():
-            _move_users(old)
-    if not CERT_FILE.exists() and not KEY_FILE.exists() and (OLD_UI / CERT_FILE.name).is_file() and (OLD_UI / KEY_FILE.name).is_file():
-        for new in (KEY_FILE, CERT_FILE):                         # both or none: they belong together
-            shutil.move(str(OLD_UI / new.name), str(new))
-        print(f"Moved the certificate and its key to {_rel(UI_DIR)}/")
-    try:
-        for d in (OLD_APP / "logs", OLD_UI / "logs", OLD_LOGS):
-            _move_logs(d)
-        for d in (OLD_APP, OLD_UI):
-            if d.is_dir() and not any(d.iterdir()):
-                d.rmdir()
-    except OSError as e:
-        print(f"note: the old UI logs could not be moved to {_rel(UI_DIR / 'logs')}: {e}")
 
 
 def _pid_files():
@@ -6917,24 +6839,19 @@ def _expiry_note():
 
 
 def _ready(a):
-    """Before a start: take over the files of older versions and check the certificate. Prints why the UI cannot start."""
+    """Before a start: create the folder of the UI and check the certificate. Prints why the UI cannot start."""
     if a.demo:
         return True
-    for text in UPGRADE_LEFT:
-        print(f"WARNING: {text}", file=sys.stderr)
     try:
-        move_old_files()
-    except (OSError, ValueError) as e:
+        _ui_dir()
+    except OSError as e:
         print(f"ERROR: {e}\nThe UI was not started.", file=sys.stderr)
         return False
     problem = None if a.http else cert_problem()
     if problem:
         print(_cert_error(problem), file=sys.stderr)
     else:
-        from engine.core.sweep_common import settings_problem, warn_shell_overrides
-        note = settings_problem()
-        if note:
-            print(f"WARNING: {note}. You can also fill it in under Settings > Environment.", file=sys.stderr)
+        from engine.core.sweep_common import warn_shell_overrides
         warn_shell_overrides()
     return not problem
 
@@ -6943,10 +6860,6 @@ def background(a):
     """--bg / --stop / --status."""
     pid_file, out = _pid_files()
     pid = _ui_pid(pid_file)
-    for d in (OLD_APP / "logs", OLD_UI / "logs", OLD_LOGS):                         # started by an older version and still running
-        if not pid and _ui_pid(d / "sweep_ui.pid"):
-            pid_file, out = d / "sweep_ui.pid", d / "sweep_ui.out"
-            pid = _ui_pid(pid_file)
     if a.status:
         print(f"SWEEP UI is running in the background (pid {pid}); output: {out}" if pid else "SWEEP UI is not running in the background")
         return 0 if pid else 1
@@ -6993,7 +6906,7 @@ def main(argv_=None):
     os.chdir(ROOT)
     if a.add_admin is not None:
         try:
-            move_old_files()
+            _ui_dir()
         except (OSError, ValueError) as e:
             sys.exit(f"ERROR: {e}")
         sys.exit(add_admin(a.add_admin))

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-02_s3Inventory.py - S3 Migration Discovery and File-to-Table Mapping
+oracle_02_inventory.py - S3 Migration Discovery and File-to-Table Mapping
 Scans the S3 bucket, pairs objects with Oracle tables, enforces GZIP priority over CSV,
 and lists the files by size (small to large). This is NOT the load order: Step 06 loads parent tables first,
 level by level, and the files of a table in filename order.
 
 Generates:
-  - outputs/s3_file_map.csv
-  - reports/02_s3Inventory_report_<timestamp>.xlsx
+  - track_oracle/outputs/oracle_02_s3_file_map.csv
+  - track_oracle/reports/<db>_oracle_02_inventory_report_<timestamp>.xlsx
 """
 import os
 import re

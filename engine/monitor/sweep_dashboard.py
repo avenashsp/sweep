@@ -89,11 +89,11 @@ def render_dashboard(use_color=True, track="all", layer=None):
     # Main Header
     b_main = "=" * W
     if track == "vsam":
-        t_main = "FDICSWEEP LIVE DATALOAD DASHBOARD (VSAM TRACK)"
+        t_main = "SWEEP LIVE DATALOAD DASHBOARD (VSAM TRACK)"
     elif track == "oracle":
-        t_main = "FDICSWEEP LIVE DATALOAD DASHBOARD (ORACLE TRACK)"
+        t_main = "SWEEP LIVE DATALOAD DASHBOARD (ORACLE TRACK)"
     else:
-        t_main = "FDICSWEEP LIVE DATALOAD DASHBOARD"
+        t_main = "SWEEP LIVE DATALOAD DASHBOARD"
 
     t_pad = " " * ((W - len(t_main)) // 2)
 

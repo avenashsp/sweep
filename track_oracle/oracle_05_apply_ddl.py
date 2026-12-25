@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-05_applyDDL.py - Target DDL Deployment & Partition Verification
+oracle_05_apply_ddl.py - Target DDL Deployment & Partition Verification
 Applies sweep_meta.sql control schemas and executes outputs/pre_load/*_tables.sql
 to provision clean bare tables and child partitions in AWS RDS PostgreSQL.
 
-Generates: reports/05_applyDDL_report_<timestamp>.xlsx
+Generates: track_oracle/reports/<db>_oracle_05_apply_ddl_report_<timestamp>.xlsx
 """
 import sys
 import argparse

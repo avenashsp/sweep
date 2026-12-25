@@ -156,7 +156,7 @@ def tracks(tables, layers):
         if known.get((s, t)) == "model_output":
             raise LayerError(f"{s}.{t} is written by a data model, not by a load: run the model again (python3 sweep.py models run --full)")
         if (s, t) not in known:
-            raise LayerError(f"{s}.{t} is not in the manifest of {', '.join(l.name for l in layers)} (layers/<layer>_tables.csv)")
+            raise LayerError(f"{s}.{t} is not in the manifest of {', '.join(l.name for l in layers)} (manifest/<layer>_tables.csv)")
     return {k: known[k] for k in tables}
 
 

@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
 """
-04_generateDDL.py - Target DDL Generator (Bare Tables & Partitions) + View/Trigger Translation
+oracle_04_generate_ddl.py - Target DDL Generator (Bare Tables & Partitions) + View/Trigger Translation
 Enforces migration rules:
   1. Base tables created BARE (NO PK, NO FK, NO AK/Unique, NO indexes, NO triggers).
   2. If partitioned in Oracle, declarative PostgreSQL partitions are generated.
-  3. Bare tables and partition definitions saved in outputs/pre_load/<schema>_tables.sql.
-  4. Post-load constraints and indexes written into outputs/post_load/.
+  3. Bare tables and partition definitions saved in outputs/pre_load/<layer>/<schema>_tables.sql.
+  4. Post-load constraints and indexes written into outputs/post_load/<layer>/.
   5. Parses master Oracle SQL dump and translates VIEW and TRIGGER definitions to PostgreSQL,
-     saving them into outputs/post_load/<schema>_views.sql and _triggers.sql.
+     triggers go to post_load, views and other schema-level objects to outputs/objects/ (`layers schema-obj` creates them).
 
 Generates:
-  - outputs/pre_load/<schema>_tables.sql
-  - outputs/post_load/<schema>_unique_and_pk.sql
-  - outputs/post_load/<schema>_indexes.sql
-  - outputs/post_load/<schema>_fk_not_valid.sql
-  - outputs/post_load/<schema>_fk_validate.sql
-  - outputs/post_load/<schema>_views.sql
-  - outputs/post_load/<schema>_triggers.sql
-  - reports/04_generateDDL_report_<timestamp>.xlsx
+  - track_oracle/outputs/pre_load/<layer>/<schema>_tables.sql
+  - track_oracle/outputs/post_load/<layer>/<schema>_unique_and_pk.sql, _alter_statements.sql, _indexes.sql, _fk_not_valid.sql, _fk_validate.sql, _triggers.sql
+  - track_oracle/outputs/objects/<schema>/<name>.<type>.sql
+  - track_oracle/reports/<db>_oracle_04_generate_ddl_report_<timestamp>.xlsx
 """
 import io
 import re

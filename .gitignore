@@ -21,8 +21,6 @@ venv/
 .sweep_trash/
 .upload-*.part
 .sweep_run_counters.json*
-sweep_layers.json.bak.*
-.sweep_layers.json.tmp*
 run_all_tracks.py
 logs/
 reports/
@@ -39,7 +37,7 @@ track_vsam/outputs/
 track_oracle/inputs/
 track_vsam/inputs/
 *.csv
-!layers/*.csv
+!manifest/*.csv
 *.csv.gz
 *.gz
 *.dat
@@ -66,10 +64,11 @@ package/
 # Environment files of 8.34 and older hold passwords
 sweep.*.env
 env/
-# settings/: the settings file with the password, the web UI's certificate, private key, users and audit log (only the README and the sample are in git)
+# settings/: the settings file with the password, the web UI's certificate, private key, users and audit log (only the README, the sample and the layer rules are in git)
 settings/*
 !settings/README.md
 !settings/sweep_settings.env.sample
+!settings/sweep_layers.json
 # folders of 8.33 to 8.39: left over files stay ignored
 /app/
 ui/

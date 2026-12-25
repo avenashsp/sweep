@@ -22,7 +22,7 @@ Once a table has its key, Step 07 loads only the valid records and upserts them 
 are rejected; of a repeated key the last record wins).
 
 Generates:
-  - reports/vsam/<db>_vsam_06_load_obj_report_<ts>.xlsx
+  - track_vsam/reports/<db>_vsam_06_load_obj_report_<ts>.xlsx
 =============================================================================
 """
 import argparse

@@ -6,9 +6,8 @@ track_vsam/vsam_07_load_data.py - Step 07: Schema-Segregated S3 Streaming & Upse
 Streams VSAM flat files from S3 into PostgreSQL with the SAME workflow as the Oracle track: temp staging tables,
 bulk \\copy, set-based validation in SQL, one transaction per file (see track_vsam/vsam_07_pipeline.py).
 
-  1. Keys: only a primary key from the copybook KEY group (every key column reliably mapped) or from
-     korg_overrides is applied - never a guessed one. A key that cannot be applied is an ERROR. A table without
-     a known key is loaded keyless and REPLACED by each new snapshot.
+  1. Keys: the loader creates none; it reads the live primary key of the table (Step 06 load-obj). A table without
+     a key is loaded keyless and REPLACED by each new snapshot.
   2. Latest file version per (company, source file) only; VSAM files are full snapshots.
   3. Schema routing: the korg column's last 3 digits select the active schema, anything else goes to `bcs`.
   4. Bad rows are rejected (BAD_VALUE, NOT_NULL, PK_BLANK, PK_SENTINEL, ALL_NULL) and listed in
@@ -19,8 +18,8 @@ bulk \\copy, set-based validation in SQL, one transaction per file (see track_vs
      never deleted.
 
 Generates:
-  - outputs/vsam/<db>_vsam_07_load_log_<run_id>.csv
-  - reports/vsam/<db>_vsam_07_load_data_report_<ts>.xlsx
+  - track_vsam/outputs/<db>_vsam_07_load_log_<run_id>.csv
+  - track_vsam/reports/<db>_vsam_07_load_data_report_<ts>.xlsx
 =============================================================================
 """
 import argparse

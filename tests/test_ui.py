@@ -304,7 +304,7 @@ def test_layer_profiles_edit(base, tmp_path, monkeypatch):
     assert save({"diamond": {"allow_ddl": True}}).status_code == 409                  # has to be confirmed
     assert get(base, "/api/settings").json() == d
     f = tmp_path / "sweep_layers.json"
-    f.write_text((ui.ROOT / "sweep_layers.json").read_text())
+    f.write_text((ui.ROOT / "settings" / "sweep_layers.json").read_text())
     monkeypatch.setitem(ui.STATE, "demo", False)
     monkeypatch.setattr(ui, "LAYERS_FILE", f)
     monkeypatch.setattr(ui, "load_layers", lambda p=None: real(p or f))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 sweep_objects.py - the schema-level OBJECTS of a layer (types, sequences, functions, procedures, views, materialized views; triggers are TABLE-level
-objects and belong to Step 07): the objects manifest layers/<layer>_objects.csv, `layers schema-obj` and `layers sync-manifests` (7.0.0, renamed 7.5.0).
+objects and belong to Step 07): the objects manifest manifest/<layer>_objects.csv, `layers schema-obj` and `layers sync-manifests` (7.0.0, renamed 7.5.0).
 
   * VIEWS ARE NEVER PROMOTED (they hold no data): `schema-obj` creates them in every layer whose "objects" key is "apply"; the last layer
     (diamond, owned by the application) defaults to "report": it only lists missing / extra objects and never runs DDL.
@@ -111,7 +111,7 @@ def draft_oracle_objects(write_files=True):
 
 
 def draft_objects(layers, force=False):
-    """Writes layers/<layer>_objects.csv for every layer (existing files are kept unless force) + the untranslated report. Returns {layer: (path|None, n)}."""
+    """Writes manifest/<layer>_objects.csv for every layer (existing files are kept unless force) + the untranslated report. Returns {layer: (path|None, n)}."""
     rows, untranslated = draft_oracle_objects()
     out = {}
     for lay in layers:
@@ -403,7 +403,7 @@ def apply_objects_cmd(layer_name, objects=None, dry_run=False):
 def sync_manifests(layer):
     """
     Reads pg_inherits / pg_class of the layer's database (the caller is inside use_layer) and writes what exists there but is missing from the layer's
-    manifests into layers/<layer>_tables.additions.csv (partition children, any depth) and layers/<layer>_objects.additions.csv for people to review and
+    manifests into manifest/<layer>_tables.additions.csv (partition children, any depth) and manifest/<layer>_objects.additions.csv for people to review and
     append. Never edits a reviewed manifest, never touches data. Returns (tables_path|None, objects_path|None, n_children, n_objects).
     """
     all_rows = manifest_rows(layer, kinds=("table", "partitioned", "partition"), include_disabled=True)

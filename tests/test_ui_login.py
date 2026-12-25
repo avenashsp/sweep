@@ -347,62 +347,12 @@ def test_roles_are_called_admin_and_viewer(client, boss):
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     """The folders of the UI in a temporary root."""
-    for n, p in {"ROOT": "", "UI_DIR": "settings", "OLD_APP": "app", "USERS_FILE": "settings/ui_users.json", "CERT_FILE": "settings/sweep_certificate.pem", "KEY_FILE": "settings/sweep_key.pem",
-                 "AUDIT": "settings/logs/ui_audit.jsonl", "OLD_UI": "ui", "OLD_USERS": "env/ui_users.json", "OLD_LOGS": "logs"}.items():
+    for n, p in {"ROOT": "", "UI_DIR": "settings", "USERS_FILE": "settings/ui_users.json", "CERT_FILE": "settings/sweep_certificate.pem", "KEY_FILE": "settings/sweep_key.pem",
+                 "AUDIT": "settings/logs/ui_audit.jsonl"}.items():
         monkeypatch.setattr(ui, n, tmp_path / p)
     monkeypatch.setitem(ui.STATE, "auth", True)
     monkeypatch.setitem(ui.STATE, "demo", False)
-    (tmp_path / "env").mkdir()
-    (tmp_path / "logs").mkdir()
     return tmp_path
-
-
-USERS = {"version": 1, "users": {"boss": {"group": "admin", "hash": "h", "salt": "s", "epoch": "e", "last_login": 5}}}
-
-
-def test_the_files_of_older_versions_are_moved_once(home, capsys):
-    (home / "env/ui_users.json").write_text(json.dumps(USERS))
-    (home / "logs/ui_audit.jsonl").write_text("old\n")
-    (home / "logs/sweep_ui.out").write_text("out\n")
-    (home / "logs/sweep_ui.pid").write_text("999999999")
-    (home / "settings/logs").mkdir(parents=True)
-    (home / "settings/logs/ui_audit.jsonl").write_text("new\n")
-    ui.move_old_files()
-    assert ui.load_users() == USERS["users"] and ui.USERS_FILE.stat().st_mode & 0o777 == 0o600 and (home / "settings").stat().st_mode & 0o777 == 0o700
-    assert (home / "env/ui_users.json.old").exists() and not (home / "env/ui_users.json").exists() and not (home / "logs").exists()
-    assert ui.AUDIT.read_text() == "old\nnew\n" and (home / "settings/logs/sweep_ui.out").read_text() == "out\n"
-    capsys.readouterr()
-    ui.move_old_files()                                                      # nothing left to do
-    (home / "env/ui_users.json").write_text(json.dumps({"version": 1, "users": {}}))
-    ui.move_old_files()
-    assert capsys.readouterr().out == "" and ui.load_users() == USERS["users"]        # the users in settings/ are never overwritten
-
-
-def test_the_folder_of_8_34_is_moved_once(home, capsys):
-    (home / "ui/logs").mkdir(parents=True)
-    (home / "ui/ui_users.json").write_text(json.dumps(USERS))
-    (home / "env/ui_users.json").write_text(json.dumps({"version": 1, "users": {}}))           # the newer file wins
-    (home / "ui/logs/ui_audit.jsonl").write_text("old\n")
-    (home / "ui/sweep_certificate.pem").write_text("c")
-    ui.move_old_files()
-    assert not ui.CERT_FILE.exists() and (home / "ui/sweep_certificate.pem").exists()         # a certificate without its key stays
-    (home / "ui/sweep_key.pem").write_text("k")
-    (home / "ui/sweep_key.pem").chmod(0o600)
-    ui.move_old_files()
-    assert ui.CERT_FILE.read_text() == "c" and ui.KEY_FILE.read_text() == "k" and ui.KEY_FILE.stat().st_mode & 0o777 == 0o600
-    assert ui.load_users() == USERS["users"] and ui.AUDIT.read_text() == "old\n" and [p.name for p in (home / "ui").iterdir()] == ["ui_users.json.old"]
-
-
-def test_damaged_old_users_stop_the_start(home, capsys):
-    (home / "logs/other.txt").write_text("mine")
-    for bad in ("{", "[]", '{"users": {"boss": {"group": "admin"}}}'):
-        (home / "env/ui_users.json").write_text(bad)
-        with pytest.raises(ValueError, match="damaged"):
-            ui.move_old_files()
-        assert (home / "env/ui_users.json").read_text() == bad and not ui.USERS_FILE.exists()
-    (home / "env/ui_users.json").unlink()
-    ui.move_old_files()
-    assert (home / "logs/other.txt").exists()                                # files that are not of the UI stay
 
 
 @pytest.mark.skipif(not shutil.which("openssl"), reason="needs openssl")

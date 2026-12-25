@@ -9,12 +9,12 @@ Performs comprehensive post-migration validation:
   3. Datatype & Length Audit: compares column types, lengths, precision, scale
      between copybook spec (Step 01) and PostgreSQL information_schema.
   4. PK Constraint Audit: verifies PK constraints are present in PostgreSQL.
-  5. Audit Column Check: verifies the 4 standard audit columns are present.
+  5. Audit Column Check: verifies the six audit columns are present.
   6. S3 File Reconciliation: S3 planned files vs sweep_ctl.vsam_load_log.
 
 Generates:
-  - reports/vsam/<db>_vsam_08_validate_report_<ts>.xlsx
-    Sheets: RowCounts | ColumnAudit | TypeAudit | PKAudit | FileReconciliation
+  - track_vsam/reports/<db>_vsam_08_validate_report_<ts>.xlsx
+    Sheets: FileReconciliation | RowCounts | ColumnAudit | TypeAudit | PKAudit | Ledger | FE_Changes
 =============================================================================
 """
 import engine.core.sweep_audit as sweep_audit

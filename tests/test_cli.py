@@ -56,7 +56,7 @@ def test_oracle_load_data_forwards_the_chunk_flags_to_the_load_module(monkeypatc
     seen = []
     monkeypatch.setattr(sweep, "run_or_bg", lambda name, cmd, bg=False: seen.append((name, cmd)))
     monkeypatch.setattr(sys, "argv", ["sweep.py", "oracle", "load-data", "--layer", "bronze", "--chunk-rows", "1000", "--chunk-min-mb", "12.5", "--fast-bulk"])
-    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "sweep_layers.json"))
+    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "settings" / "sweep_layers.json"))
     try:
         sweep.main()
     except SystemExit:
@@ -99,7 +99,7 @@ def test_the_staging_flags_are_forwarded_to_the_load_steps_flag_beats_env_beats_
     import engine.pipeline.sweep_loadpipe as lp
     seen = []
     monkeypatch.setattr(sweep, "run_or_bg", lambda name, cmd, bg=False: seen.append((name, cmd)))
-    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "sweep_layers.json"))
+    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "settings" / "sweep_layers.json"))
     for track, name in (("oracle", "oracle_06_load_data"), ("vsam", "vsam_07_load_data")):
         monkeypatch.setattr(sys, "argv", ["sweep.py", track, "load-data", "--layer", "bronze", "--staging", "cluster", "--staging-min-mb", "12.5"])
         try:
@@ -149,7 +149,7 @@ def test_vsam_apply_obj_is_step_06_force_pk_is_gone_and_run_all_can_skip_it(monk
     assert sweep.VSAM_STEPS.index("vsam_06_load_obj") == sweep.VSAM_STEPS.index("vsam_05_apply_ddl") + 1 < sweep.VSAM_STEPS.index("vsam_07_load_data")
     seen = []
     monkeypatch.setattr(sweep, "run_or_bg", lambda name, cmd, bg=False: seen.append((name, cmd)))
-    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "sweep_layers.json"))
+    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "settings" / "sweep_layers.json"))
     monkeypatch.setattr(sys, "argv", ["sweep.py", "vsam", "load-obj", "--layer", "bronze", "--tables", "a", "--exclude", "b"])
     try:
         sweep.main()
@@ -166,7 +166,7 @@ def test_agile_mode_flag_is_on_inventory_type_gate_gen_ddl_and_both_run_all_comm
         assert out.returncode == 0 and "--agile-mode {cpy,infer}" in out.stdout, argv
     seen = []
     monkeypatch.setattr(sweep, "run_or_bg", lambda name, cmd, bg=False: seen.append((name, cmd)))
-    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "sweep_layers.json"))
+    monkeypatch.setenv("SWEEP_LAYERS_FILE", str(sweep.BASE_DIR / "settings" / "sweep_layers.json"))
     for argv, name in ((["vsam", "inventory"], "vsam_02_inventory"), (["vsam", "type-gate"], "vsam_03_type_gate"), (["vsam", "gen-ddl", "--layer", "bronze"], "vsam_04_generate_ddl")):
         monkeypatch.setattr(sys, "argv", ["sweep.py", *argv, "--agile-mode", "infer"])
         try:
