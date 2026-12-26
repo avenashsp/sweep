@@ -118,3 +118,34 @@ def test_catalog_sql_on_a_real_database(pg_db, monkeypatch):
         assert text.startswith(("CREATE ", "ALTER TABLE ")), (r["type"], r["name"], text)
     c = ui._layer_counts(SimpleNamespace(name="bronze"))
     assert c["tables"] == 4 and c["schemas"] == 2
+    # 8.46: the board and the map of one table
+    b = ui.objects_board({"type": "fk"})
+    assert {x["k"]: (x["n"], x["missing"]) for x in b["types"]}["fk"] == (2, 0) and b["schemas"] == [{"schema": "app", "n": 2, "yes": [2], "missing": [0]}]
+    m = ui.objects_map({"table": "app.bank"})
+    assert [o["table"] for o in m["children"]] == ["app.acc", "app.ev"] and m["parents"] == [] and {k: [o["name"] for o in v] for k, v in m["groups"].items() if v} == {"pk": ["bank_pkey"], "uk": ["ak"], "check": ["ck"], "view": ["v1"]}
+    assert [(c["name"], c["type"]) for c in m["columns"]] == [("bank_id", "integer"), ("code", "text"), ("region", "text")] and m["layer"] == "bronze"
+    acc = ui.objects_map({"table": "APP.acc"})
+    assert acc["table"] == "app.acc" and [(o["table"], o["text"]) for o in acc["parents"]] == [("app.bank", "bank_id")]
+    assert "columns" not in ui.objects_map({"table": "app.bank"}, viewer=True) and "error" in ui.objects_map({"table": "app.nope"})
+    assert ui.objects_tables({"q": "acc"})["tables"] == ["app.acc"]
+
+
+def test_board_and_table_map(get):
+    b = get("/api/objects/board?type=fk")[1]
+    assert [x["k"] for x in b["types"]] == list(ui.OBJ_TYPES) and sum(h["n"] for h in b["schemas"]) == next(x["n"] for x in b["types"] if x["k"] == "fk")
+    red = [(h["schema"], ly) for h in b["schemas"] for ly, m in zip(b["layers"], h["missing"]) if m]
+    assert red and all(get(f"/api/objects?type=fk&schema={s}&missing={ly}")[1]["total"] for s, ly in red)           # a red field leads to what is missing
+    m = get("/api/objects/map?table=bcs.account")[1]
+    assert m["columns"] and m["groups"]["pk"] and m["children"] and all(o["table"] for o in m["children"] + m["parents"])
+    assert get("/api/objects/tables?q=bcs.acc")[1]["tables"][0] == "bcs.account" and "error" in get("/api/objects/map?table=x.y")[1]
+    v = get("/api/objects/map?table=bcs.account", True)[1]                                                         # a Viewer: no columns, no expressions
+    assert "columns" not in v and all(o["text"] == "" for o in v["groups"]["check"] + v["groups"]["index"]) and "CHECK (" not in json.dumps(v)
+    assert get("/api/objects/board?type=pk", True)[0] == 200 and get("/api/objects/tables?q=acc", True)[0] == 200
+
+
+def test_viewers_get_no_errors_from_board_and_map(monkeypatch):
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    d = {**ui._obj_merge({"bronze": [row("pk", "p", "a.t", "id")], "silver": None}, {}), "errors": {"silver": "host db-1.internal refused"}}
+    monkeypatch.setattr(ui, "objects_load", lambda refresh=False: d)
+    out = json.dumps([ui.viewer_get(p, {"table": "a.t"}, "v") for p in ("/api/objects/board", "/api/objects/map", "/api/objects/tables")])
+    assert "db-1" not in out and '"p"' in out

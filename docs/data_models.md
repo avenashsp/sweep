@@ -58,6 +58,8 @@ SWEEP_MODEL = {
 
 `data_models/models.json` (optional) overrides header values by model name (`{"models": {"<name>": {"depends_on": [...]}}, "disabled": ["<name>"]}`). A script **without** a header falls back to the static scan of its SQL strings, with a warning.
 
+**A new script:** put the file into `data_models/`, or use *Add script…* on the Data Models page of the web UI. It checks the header against the other models before the file is saved. No other step is needed: the next `models run` finds it.
+
 ## 4. Order, dependencies, failures
 
 Models run in numeric file prefix order, but a model always after the models in its `depends_on` (a cycle is an error naming the cycle). `--workers N` runs independent models in parallel. **A failed model blocks only its dependents** (they are recorded `SKIPPED`); the others continue; the exit code is 1.

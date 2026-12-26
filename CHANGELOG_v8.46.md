@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.46] - 2026-12-26
+
+### Changed (web UI)
+- **New Objects Explorer.** One tile per object type with its count and how many are missing, a map *Where is something missing?* (schema by layer, red = so many are missing, click to filter), and the list with the layers as dots. Click a row to read its SQL. Click a table name to open its **table map**: the table in the middle, its keys, checks, indexes, triggers and views around it, linked tables left and right.
+- **Data Models: the run order as a line of circles**, coloured by the last result. Models above each other do not wait for each other. Click a circle to see in a window which tables the model reads and writes, why it failed or was skipped, and to run it. The tabs LINEAGE and COLUMN LINEAGE are unchanged.
+- **FE Files is a board:** Waiting, In silver, In gold, In diamond, with the button for the next layer on each column. The state per layer, the error message and the SQL are below. A file that was changed after it was applied is marked.
+- **New File Explorer without the folder tree:** a start page with the folders sorted by name and the Trash last, then the files as cards or as a list. The search on the start page looks in all folders. Selecting, uploading, downloading, editing and the Trash work as before.
+- **Light mode is the default.** Everyone starts in light mode once; the choice in the user menu is remembered from then on.
+- The loads of a table are labelled **inserts, updates, unchanged**. A click on **DCC | FDICSWEEP** opens the Dashboard.
+
+### Added (web UI)
+- **Add script…** (Data Models) checks a new data model script before it is saved: header, name, unknown models, circles, tables that the loads fill, and tables of other models it does not wait for.
+- **Run a model** with its options (`--with-deps`, `--force`, `--full`; `--workers` for all due models). A new script in `data_models` appears in the run order by itself.
+- The Data Models page says when `models run` would refuse to start, and why.
+
 ## [8.45] - 2026-12-26
 
 ### Changed (web UI)

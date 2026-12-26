@@ -67,6 +67,49 @@ def test_tree_list_view(srv):
     assert req(srv, "GET", "/api/files/download?id=x-fe:FE1_a.sql") == (200, b"select 1;")
 
 
+def test_search_in_all_folders(srv, repo):
+    r = req(srv, "GET", "/api/explorer/list?dir=*&q=.py")[1]
+    assert [(x["root"], x["id"], x["readonly"]) for x in r["files"] if x["name"].endswith("DM01.py")] == [("data_models", "x-models:DM01.py", False)]
+    assert req(srv, "GET", "/api/explorer/list?dir=*&q=")[1]["files"] == [] and len(req(srv, "GET", "/api/explorer/list?dir=*&q=a")[1]["files"]) > 2
+
+
+HEAD = 'SWEEP_MODEL = {{"name": "{n}", "inputs": {i}, "outputs": {o}, "depends_on": {d}}}\n'
+
+
+def test_a_new_model_script_is_checked_before_it_is_saved(srv, repo, monkeypatch):
+    from engine.evolution import sweep_models as sm
+    folder = repo / "data_models"
+    monkeypatch.setenv("SWEEP_MODELS_DIR", str(folder))
+    (folder / "DM01.py").unlink()
+    (folder / "DM01_a.py").write_text(HEAD.format(n="dm01_a", i=["s.src"], o=["s.a"], d=[]))
+    (folder / "DM02_b.py").write_text(HEAD.format(n="dm02_b", i=["s.a"], o=["s.b"], d=["dm01_a"]))
+    monkeypatch.setattr(sm, "loaded_tables", lambda: {("s", "loaded")})
+
+    def check(name="DM03_c.py", text=None, **h):
+        code, r = req(srv, "POST", "/api/explorer/model_check", {"name": name, "text": HEAD.format(**{"n": "dm03_c", "i": ["s.b"], "o": ["s.c"], "d": ["dm02_b"], **h}) if text is None else text})
+        assert code == 200, r
+        return r["ok"], {c["state"] for c in r["checks"]}, " ".join(c["text"] for c in r["checks"])
+    assert check()[:2] == (True, {"ok"})
+    ok, st, text = check(d=[])
+    assert ok and st == {"ok", "warn"} and "s.b from dm02_b, but does not wait for it" in text
+    assert "does not wait" not in check(i=["s.a"])[2]                                    # dm02_b waits for dm01_a: waiting for one is enough
+    for bad, word in (({"d": ["dm09_x"]}, "no model with this name"), ({"n": "dm02_b"}, "already used by DM02_b.py"), ({"o": ["s.loaded"]}, "which the loads fill"),
+                      ({"text": "SWEEP_MODEL = {"}, "syntax error"), ({"text": "SWEEP_MODEL = make()"}, "literal dict"), ({"i": ["noschema"]}, "schema.table"), ({"d": ["dm03_c"]}, "cycle")):
+        ok, st, text = check(**bad)
+        assert not ok and "err" in st and word in text, (bad, text)
+    ok, st, text = check(name="new.py", text="import sys\n")
+    assert ok and "no SWEEP_MODEL header" in text and "no number" in text
+    assert check(name="DM02_b.py", n="dm02_b", i=["s.a"], d=["dm01_a"])[0]               # the same file again: replaces itself
+    assert not check(name="DM01_a.py", n="dm01_a", i=["s.b"], o=["s.a"], d=["dm02_b"])[0]           # it would close a circle
+    for name in ("../x.py", "sub/x.py", "_x.py", "x.txt", ".x.py", ""):
+        assert req(srv, "POST", "/api/explorer/model_check", {"name": name, "text": "x = 1"})[0] == 400, name
+    assert sorted(p.name for p in folder.glob("*.py")) == ["DM01_a.py", "DM02_b.py"]     # nothing was saved
+    monkeypatch.setattr(sm, "loaded_tables", lambda: (_ for _ in ()).throw(RuntimeError("no database")))
+    assert "Writes s.c" in check()[2] and check()[1] == {"ok", "warn"}
+    (folder / "DM05_bad.py").write_text("SWEEP_MODEL = {")
+    assert "already have a problem" in check()[2]
+
+
 def test_nothing_outside_the_folders(srv, repo):
     (repo / "fe_ddl" / "env_link").symlink_to(repo / "env")
     (repo / "fe_ddl" / "l.sql").symlink_to(repo / "env" / "sweep.env")
@@ -152,7 +195,7 @@ def test_running_job_blocks_changes(srv, repo, monkeypatch):
 def test_viewer_is_refused(srv, repo):
     h = {"Cookie": "sweep_demo_role=viewer"}
     assert up(srv, "x-fe:", "FE9_a.sql", headers=h)[0] == 403 and not (repo / "fe_ddl/FE9_a.sql").exists()
-    for p in ("tree", "list?dir=x-fe:", "trash", "download?token=x"):
+    for p in ("tree", "list?dir=x-fe:", "list?dir=*&q=a", "trash", "download?token=x"):
         assert req(srv, "GET", "/api/explorer/" + p, headers=h)[0] == 403
     assert req(srv, "GET", "/api/files/download?id=x-fe:FE1_a.sql", headers=h)[0] == 403 and req(srv, "GET", "/api/sheet?id=x-fe:FE1_a.sql", headers=h)[0] == 403
     for p in ("check", "delete", "restore", "purge", "zip"):

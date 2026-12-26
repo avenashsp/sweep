@@ -434,3 +434,19 @@ def test_fk_parent_tables_are_found_in_an_fe_file():
                     ('ALTER TABLE "bss01001"."x" ADD FOREIGN KEY (a) REFERENCES "bss01001"."customer" (a);', 2),
                     ("-- REFERENCES bcs.ignored(id)\nSELECT 'REFERENCES bcs.text(id)';", 3)]
     assert fd.fk_parents(f) == [("bcs", "bank"), ("bss01001", "customer")]
+
+
+@pytest.mark.integration
+def test_the_board_of_the_web_ui_shows_the_states_of_the_engine(fwd, monkeypatch, capsys):
+    import sweep_ui as ui
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    fwd.write("FE1_create_x.sql", "CREATE TABLE app.fe_x (id int PRIMARY KEY);")
+    fwd.write("FE2_alter_x.sql", "ALTER TABLE app.fe_x ADD COLUMN a int;")
+    assert fd.cmd_apply(fwd.args()) == 0
+    fwd.write("FE3_alter_nope.sql", "ALTER TABLE app.nope ADD COLUMN a int;")
+    assert fd.cmd_apply(fwd.args()) == 1
+    fwd.write("FE2_alter_x.sql", "ALTER TABLE app.fe_x ADD COLUMN b int;")
+    d = ui.fe()
+    got = {f["file"]: (f["silver"], f["gold"]) for f in d["files"]}
+    assert got == {"FE1_create_x.sql": ("APPLIED", "PENDING"), "FE2_alter_x.sql": ("CHANGED", "PENDING"), "FE3_alter_nope.sql": ("FAILED", "PENDING")}
+    assert "nope" in d["info"]["FE3_alter_nope.sql"]["silver"]["message"] and d["info"]["FE1_create_x.sql"]["silver"]["at"] and d["errors"] == {}

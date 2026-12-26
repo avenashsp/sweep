@@ -844,3 +844,29 @@ def test_table_explorer_demo_and_labels(base):
     assert all(f"{r}: " in how for r in NOT_RETRIED["vsam"] + ("BAD_VALUE", "NOT_NULL", "CHECK", "FK_MISSING", "ALT_KEY_CONFLICT", "KEY_EXISTS", "DUPLICATE_KEY"))      # a hint for every reason
     g = {i["label"]: x["title"] for x in ui.parse_check("[+] pg_dump check ------ SUCCESS (/usr/bin/pg_dump)\n[+] Workstation Dirs ----- /x\n")["groups"] for i in x["items"]}
     assert g == {"pg_dump check": "Database", "Workstation Dirs": "Input files & folders"}
+
+
+def test_light_mode_is_the_default_and_only_a_choice_is_remembered():
+    assert 'data-theme="light"' in ui.INDEX_HTML.split("<head>")[0]
+    assert 'localStorage.getItem("sweep.theme") === "dark" ? "dark" : "light"' in ui.APP_JS
+    assert ui.APP_JS.count('localStorage.setItem("sweep.theme"') == 1 and "prefers-color-scheme" not in ui.APP_JS and 'Item("sweep-theme"' not in ui.APP_JS
+
+
+def test_names_and_links_of_8_46():
+    js = ui.APP_JS
+    assert '"inserts"' in js and '"updates"' in js and '"unchanged"' in js and "same as before" not in js
+    assert '<a class="logo" href="#overview"' in ui.INDEX_HTML
+    homes = re.findall(r'"(x-[a-z-]+)": \[', js[js.index("const HOME = {"):].split("\n")[0])
+    assert set(homes) == set(ui.explorer_tree()["roots"])                    # every main folder has its tile ...
+    page = js[js.index("V.files = async"):]
+    assert page.index("${roots.map(r =>") < page.index('data-dir="trash"')    # ... and the Trash is the last one
+    assert "function xpTree" not in js
+
+
+def test_demo_models_and_fe_files_have_every_state(monkeypatch):
+    monkeypatch.setitem(ui.STATE, "demo", True)
+    m = ui.demo_models()["models"]
+    names = {x["name"] for x in m}
+    assert {(x["last"] or {}).get("status") for x in m} >= {"SUCCESS", "FAILED", "SKIPPED", "RUNNING"} and all(set(x["depends_on"]) <= names for x in m)
+    f = ui.demo_fe()
+    assert {x["silver"] for x in f["files"]} == {"APPLIED", "FAILED", "PENDING"} and set(f["info"]) <= {x["file"] for x in f["files"]}

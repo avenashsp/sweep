@@ -100,6 +100,35 @@ header h1{font-size:18px}.sp{flex:1}.content{padding:20px 24px;display:flex;flex
 .pill.ok{background:var(--okbg)}.pill.err{background:var(--errbg)}.pill.warn{background:var(--warnbg)}.pill.run{background:var(--runbg)}
 .btn{padding:7px 14px;border-radius:7px;background:var(--btn);color:#fff;font-weight:600;border:0;cursor:pointer;font-size:13px}.btn.g{background:var(--card);color:var(--fg);border:1px solid var(--line)}.btn.d{background:#b62324}.btn:disabled{opacity:.45;cursor:not-allowed}
 .fgrid{display:grid;gap:10px}
+a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
+.ot{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}.oc{border:1px solid var(--line);border-radius:12px;padding:13px 14px 12px;background:var(--card);cursor:pointer;position:relative;text-align:left;color:var(--fg);font:inherit}.oc:hover{border-color:var(--run)}.oc.on{border-color:var(--run);box-shadow:inset 0 0 0 1px var(--run);background:var(--runbg)}
+.oc .ic{width:34px;height:34px;border-radius:9px;background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--run);margin-bottom:9px}.oc.on .ic{background:var(--card)}.oc .nn{font-size:21px;font-weight:700;line-height:1.1}.oc .l{font-size:13px;color:var(--mut);margin-top:2px}.oc .st{position:absolute;top:13px;right:13px;font-size:11.5px;font-weight:700}
+.ob2{display:grid;grid-template-columns:calc(166px + var(--n,4)*31px) minmax(0,1fr);gap:22px;align-items:start;padding-right:22px}.hm{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),26px) 44px;gap:3px 5px;align-items:center;font-size:12.5px;max-height:560px;overflow:auto;padding-right:4px}.hm .h{font-size:10px;font-weight:700;text-align:center;color:var(--mut);position:sticky;top:0;background:var(--card);padding:2px 0}
+.hm button{border:0;font:inherit;color:inherit;cursor:pointer}.hm .sch{text-align:left;padding:3px 6px;border-radius:6px;font-family:ui-monospace,Menlo,monospace;background:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm .sch:hover,.hm .sch.on{background:var(--hov)}.hm .cl{height:18px;border-radius:4px;font-size:11px;font-weight:700;color:#fff;padding:0;background:var(--p1);opacity:.85}.hm .cl.bad{background:var(--err);opacity:1}.hm .cl.nil{background:var(--line)}.hm .cl.on{outline:2px solid var(--fg);outline-offset:1px}
+.or{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:8px}.or[data-id]{cursor:pointer}.or[data-id]:hover{border-color:var(--run)}.or.bad{border-left:4px solid var(--err)}.or .nx{font-size:13.5px;overflow-wrap:anywhere}.or .nx span{color:var(--mut);font-weight:500}.or .fx{display:flex;gap:5px 7px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin-top:4px}
+.tg{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:1px 8px;font:12px ui-monospace,Menlo,monospace;color:var(--fg);overflow-wrap:anywhere;text-align:left}button.tg{cursor:pointer}button.tg:hover{border-color:var(--run);color:var(--run)}.tg.cx{color:var(--run)}
+.ld{display:flex;align-items:center}.ld b{width:24px;height:24px;border-radius:50%;border:2px solid var(--lc);background:var(--lc);color:var(--card);font-size:11px;display:flex;align-items:center;justify-content:center}.ld b.x{background:var(--card);color:var(--err);border-color:var(--err);border-style:dashed}.ld b.o{background:var(--card);color:var(--mut);border-color:var(--line)}.ld u{width:12px;height:2px;background:var(--line)}
+.osq{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:-2px 0 10px;background:var(--card2)}.osq .log{margin:0 0 8px;max-height:45vh}
+.ob2 .tr{margin-left:0;flex:1 1 100%;justify-content:flex-start}.toolbar .tr>#ob-k,.toolbar .tr>#ob-o,.toolbar .tr .dr>#ob-n{flex:0 0 auto;width:auto;min-width:0}.ob2 .tr>.dr{margin-left:auto;flex:0 0 auto}.sw2{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.sw2 button{border:0;background:var(--card);color:var(--mut);padding:7px 12px;cursor:pointer;font:inherit;font-size:13px}.sw2 .on{background:var(--hov);color:var(--fg);font-weight:700}.sw2 button[style]{color:var(--lc)}
+.omap{position:relative;display:flex;flex-direction:column;gap:52px;padding:6px 0;min-width:880px}.omap>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.omr{display:flex;flex-wrap:wrap;gap:10px 12px;justify-content:center;min-height:4px}.omm{display:grid;grid-template-columns:minmax(0,230px) 300px minmax(0,230px);justify-content:space-between;align-items:center}.omm>div{display:flex;flex-direction:column;gap:12px;min-width:0}
+.bx{position:relative;z-index:1;border:2px solid var(--c);border-radius:10px;background:var(--card);padding:7px 12px;font:inherit;color:var(--fg);text-align:left;max-width:215px;min-width:120px;overflow-wrap:anywhere}.omm .bx{max-width:none;width:100%}button.bx{cursor:pointer}button.bx:hover{background:var(--hov)}.bx b{display:block;font-size:12.5px}.bx small{display:block;color:var(--mut);font-size:11.5px;margin-top:2px}.bx.mis{border-style:dashed}.bx.no{opacity:.5}.bx .err{font-weight:600}
+.tcd{position:relative;z-index:1;border:2px solid var(--fg);border-radius:12px;background:var(--card);overflow:hidden}.tcd h4{margin:0;background:var(--fg);color:var(--card);text-align:center;padding:9px 12px;font-size:14px;overflow-wrap:anywhere}.tcd div{display:flex;justify-content:space-between;gap:10px;padding:4px 14px;font-size:12.5px}.tcd div:first-of-type{padding-top:10px}.tcd div:last-child{padding-bottom:11px}.tcd small{color:var(--mut);font-size:11.5px;text-align:right}.tcd i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:5px}
+.mtr{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:36px 0;position:relative;padding:4px 26px 8px}.mtr>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.mtr path{transition:opacity .15s}.mst{display:flex;flex-direction:column;gap:14px;min-width:0}
+.nd{text-align:center;cursor:pointer;padding:4px 6px;border-radius:12px;position:relative;z-index:1;transition:opacity .15s;background:none;border:0;font:inherit;color:inherit}.nd .cir{width:44px;height:44px;border-radius:50%;margin:0 auto 7px;background:var(--sc);color:#fff;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;border:4px solid var(--card);box-shadow:0 0 0 2px var(--sc);transition:transform .12s;position:relative}.nd.hol .cir{background:var(--card);color:var(--sc)}.nd:hover .cir{transform:scale(1.1)}
+.nd .ttl{font-weight:600;font-size:13px;line-height:1.3;overflow-wrap:anywhere}.nd .inf{font-size:11.5px;color:var(--mut);margin-top:2px}.nd .inf b{color:var(--sc)}.nd .wrn{position:absolute;top:-7px;right:-9px;font-size:15px;background:var(--card);border-radius:50%;line-height:1;padding:1px;color:var(--warn)}.mtr .dim{opacity:.16}
+.lgd{display:flex;gap:8px 16px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}.lgd i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:2px solid var(--c)}.lgd i.full{background:var(--c)}
+.modal>.card.pop{width:min(1060px,95vw);max-width:none;max-height:92vh;padding:0;overflow:hidden;border-radius:16px;border-top:6px solid var(--sc);display:flex;flex-direction:column}.pop .ph{display:flex;align-items:center;gap:10px;padding:16px 22px 0}.pop .pb{padding:4px 22px 22px;overflow:auto}.pop .pf{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 22px;background:var(--card2);border-top:1px solid var(--line)}.pop .pf>span{display:flex;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--mut)}
+.spt{display:grid;grid-template-columns:minmax(0,1fr) 300px minmax(0,1fr);gap:66px;align-items:center;position:relative;margin-top:8px}.spt>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.spt h3{margin-bottom:9px}.bigm{border:2px solid var(--sc);border-radius:16px;padding:20px 16px;text-align:center;background:var(--card);position:relative;z-index:1}.bigm .msg{font-size:12.5px;margin-bottom:12px;overflow-wrap:anywhere;max-height:130px;overflow:auto}
+.tb{display:flex;gap:10px;align-items:center;border-radius:10px;padding:9px 12px;margin-bottom:8px;position:relative;z-index:1;min-width:0;width:100%;border:0;font:inherit;color:inherit;text-align:left}.tb.rd{background:var(--runbg)}.tb.wr{background:var(--okbg)}button.tb{cursor:pointer}button.tb:hover{outline:2px solid var(--run)}.tb svg{flex:none;width:18px;height:18px}.tb.rd svg{color:var(--run)}.tb.wr svg{color:var(--ok)}.tb>div{min-width:0;flex:1}.tb .mono{font-size:13px;overflow-wrap:anywhere}
+.ckl{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px;align-items:flex-start;overflow-wrap:anywhere}.ckl>span:first-child{width:18px;font-weight:700;flex:none;text-align:center}.ckl>div{min-width:0}
+.kb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}.kc{background:var(--card2);border:1px solid var(--line);border-top:4px solid var(--lc);border-radius:12px;padding:12px;min-height:260px}.kc h4{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin:0 0 3px;color:var(--lc)}.kc>.btn{width:100%;margin:8px 0 12px}.kc .fin{height:46px;display:flex;align-items:center;margin-bottom:4px}
+.fk{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:9px;cursor:pointer;display:flex;gap:10px;width:100%;font:inherit;color:inherit;text-align:left}.fk:hover{border-color:var(--run)}.fk.on{border-color:var(--run);box-shadow:inset 0 0 0 1px var(--run)}.fk.bad{border-color:var(--err);background:var(--errbg)}.fk .nb{flex:none;min-width:32px;height:32px;border-radius:9px;background:var(--runbg);color:var(--run);font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center}.fk>div{min-width:0}.fk .ftl{font-weight:600;font-size:13px;line-height:1.35;overflow-wrap:anywhere}.kdx{font-size:11px;font-weight:700;border-radius:5px;padding:1px 7px;display:inline-block;margin-top:5px}.fk .why{font-size:12px;font-weight:600}
+.fdt{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px}.fdt .fl3{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}.fdt .fl3 b{width:84px;flex:none;overflow-wrap:anywhere}.fdt .log{margin:0;max-height:52vh}
+.hg{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px}.ht{border:1px solid var(--line);border-radius:14px;padding:16px;cursor:pointer;background:var(--card);display:flex;gap:14px;align-items:center;font:inherit;color:var(--fg);text-align:left}.ht:hover{border-color:var(--run)}.ht .icn{width:52px;height:52px;border-radius:13px;display:flex;align-items:center;justify-content:center;flex:none;background:var(--card2);color:var(--mut)}.ht .hn{font-weight:700;font-size:15px}.ht .hd{font-size:12.5px;color:var(--mut);margin-top:3px}.ht .hd b{color:var(--fg)}
+.gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px}.fc{border:1px solid var(--line);border-radius:12px;padding:14px 12px 11px;cursor:pointer;background:var(--card);position:relative;text-align:center;min-width:0}.fc:hover,.fc:focus-visible{border-color:var(--run)}.fc.sel{border-color:var(--run);background:var(--runbg)}.fc>.tick{position:absolute;top:10px;left:10px}.fc .mor{position:absolute;top:4px;right:6px}.fc .pic{height:50px;display:flex;align-items:center;justify-content:center}.fc .fnm{font:600 12.5px ui-monospace,Menlo,monospace;margin-top:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fc .fin2{font-size:11.5px;color:var(--mut);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mor{border:0;background:none;color:var(--mut);font-weight:700;font-size:16px;cursor:pointer;padding:2px 7px;border-radius:6px;line-height:1.2}.mor:hover{background:var(--hov);color:var(--fg)}.xmn{position:fixed;z-index:26;min-width:170px;background:var(--card);border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:6px}.xmn button{display:block;width:100%;border:0;background:none;color:var(--fg);font:inherit;font-size:13px;text-align:left;padding:8px 10px;border-radius:6px;cursor:pointer}.xmn button:hover:not(:disabled),.xmn button:focus-visible{background:var(--hov)}.xmn button:disabled{opacity:.5;cursor:default}
+.bc{display:flex;align-items:center;gap:8px;font-size:15px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}.bc a{color:var(--run);text-decoration:none}.bc a:hover{text-decoration:underline}.xnm{display:inline-flex;align-items:center;gap:10px;min-width:0}.xdz{border:2px dashed var(--line);border-radius:12px;text-align:center;padding:14px;margin-top:16px;font-size:13px;color:var(--mut)}#xp-bar{background:var(--runbg)!important;border-color:var(--run)!important}
+@media(max-width:1000px){.ob2,.fdt{grid-template-columns:minmax(0,1fr)}.hm{max-height:300px}.kb{grid-template-columns:1fr 1fr}.spt{grid-template-columns:minmax(0,1fr);gap:16px}.spt>svg{display:none}}@media(max-width:560px){.kb{grid-template-columns:minmax(0,1fr)}.kc{min-height:0}.gg{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.or{grid-template-columns:minmax(0,1fr)}}
 .tx{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}.tx>div:last-child{display:flex;flex-direction:column;gap:16px;min-width:0}
 .card.txl{padding:0;overflow:hidden}.txl .top{padding:14px 14px 10px;border-bottom:1px solid var(--line)}[data-rc].txl>.rb{top:19px;right:20px}.txl .ts{width:100%;margin-bottom:10px;padding-right:38px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:99px;padding:3px 11px;font-size:12px;font-weight:600;cursor:pointer}.chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}.chip b{margin-left:5px;opacity:.75}
@@ -140,10 +169,8 @@ td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-wi
 .log{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow:auto;max-height:520px}
 input,select,textarea{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px}
 /* File Explorer: tree + list; ticks are small boxes, not switches */
-.xp{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}@media(max-width:900px){.xp{grid-template-columns:minmax(0,1fr)}}
-.xn{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px}.xn:hover{background:var(--hov)}.xn.on{background:var(--hov);font-weight:600}.xn a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);text-decoration:none}.xn .mut{font-size:11px;white-space:nowrap}
-.xt{border:0;background:none;color:var(--mut);width:18px;flex:none;cursor:pointer;font-size:12px;padding:2px 0}#xp-card h3 a{color:var(--run);text-decoration:none}.xa{color:var(--fg);text-decoration:none}.xa:hover{color:var(--run);text-decoration:underline}
-#xp-card.drop{outline:2px dashed var(--run);outline-offset:-6px}#xp-bar[hidden]{display:none}#xp-bar{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px 12px}.xw{font-size:12px;margin-bottom:10px}td.xc,th.xc{width:34px}td.xr{text-align:right;width:90px}.xi{padding:3px 8px;margin-left:6px}.xi[data-del]{background:#b62324;color:#fff;border-color:#b62324}.xi[data-del]:hover{background:#8f1a1b}.xlt td:last-child,.xlt th:last-child{padding-left:56px}.bin{width:14px;height:14px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#xp-card h3 a{color:var(--run);text-decoration:none}.xa{color:var(--fg);text-decoration:none}.xa:hover{color:var(--run);text-decoration:underline}
+#xp-card.drop{outline:2px dashed var(--run);outline-offset:-6px}#xp-bar[hidden]{display:none}#xp-bar{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px 12px}.xw{font-size:12px;margin-bottom:10px}td.xc,th.xc{width:34px}.xi{padding:3px 8px;margin-left:6px}.xi[data-del]{background:#b62324;color:#fff;border-color:#b62324}.xi[data-del]:hover{background:#8f1a1b}.xlt td:last-child,.xlt th:last-child{padding-left:56px}.bin{width:14px;height:14px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .xum{position:relative;display:inline-block}.xum>div{position:absolute;right:0;top:calc(100% + 6px);z-index:12;min-width:210px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:6px}.xum>div[hidden]{display:none}.xum>div button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--fg);padding:8px 10px;border-radius:6px;cursor:pointer;font:inherit;font-size:13px}.xum>div button:hover,.xum>div button:focus{background:var(--card2);outline:none}.xum small{display:block;color:var(--mut);padding:6px 10px 4px;border-top:1px solid var(--line);margin-top:4px}
 .xl{max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--card2)}.xl>div{padding:2px 0;overflow-wrap:anywhere}.xl>.xu{display:grid;grid-template-columns:minmax(0,1fr) 80px 170px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.xu .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 input[type=checkbox].tick{width:16px;height:16px;border-radius:4px;background:var(--inp)}input[type=checkbox].tick::after{content:none}input[type=checkbox].tick:checked,input[type=checkbox].tick:indeterminate{background:var(--ok);border-color:var(--ok)}
@@ -156,9 +183,9 @@ input[type=checkbox]:checked{background:var(--ok);border-color:var(--ok)}
 input[type=checkbox]:checked::after{transform:translateX(16px);background:#fff}
 input[type=checkbox]:focus-visible{outline:2px solid var(--run);outline-offset:2px}
 input[type=checkbox][data-flag="--force-truncate"]:checked,input[type=checkbox][data-flag="--allow-ddl"]:checked{background:var(--err);border-color:var(--err)}
-input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag="--reload"]:checked,input[type=checkbox][data-flag="--fast-bulk"]:checked,input[type=checkbox]#dm-full:checked{background:var(--warn);border-color:var(--warn)}
+input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag="--reload"]:checked,input[type=checkbox][data-flag="--fast-bulk"]:checked{background:var(--warn);border-color:var(--warn)}
 label.f:has(input[data-flag="--force-truncate"]:checked),label.f:has(input[data-flag="--allow-ddl"]:checked){color:var(--err)}
-label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--reload"]:checked),label.f:has(input[data-flag="--fast-bulk"]:checked),label.f:has(#dm-full:checked){color:var(--warn)}
+label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--reload"]:checked),label.f:has(input[data-flag="--fast-bulk"]:checked){color:var(--warn)}
 tr.sel td{background:var(--line)}.vpre div{min-height:1em}
 .sgbox{position:fixed;z-index:60;display:none;max-height:340px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}.sgi{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;cursor:pointer}.sgi.on,.sgi:hover{background:var(--line)}.sgi.off{opacity:.5}.sgn,.sgf{padding:6px 10px;color:var(--mut);font-size:12px}.sgf{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.sgf a{cursor:pointer;color:var(--run);white-space:nowrap}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
@@ -211,9 +238,8 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .go{cursor:pointer}.card.go:hover,.layer.go:hover,.go:focus-visible{border-color:var(--run)}[data-go]:focus-visible{outline:2px solid var(--run);outline-offset:1px}tr[data-go]:focus-visible{outline-offset:-2px}
 .dg{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:start}.dg>*,.fm>*{min-width:0}@media(max-width:1100px){.dg{grid-template-columns:minmax(0,1fr)}}.dc{display:flex;flex-direction:column;gap:16px}.fm{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 #dash-obj td{padding:5px 8px}.lc{display:flex;gap:18px;margin-top:8px;font-size:12px;color:var(--mut)}.lc b{color:var(--fg);font-size:14px;margin-right:4px}
-.obt{overflow-x:auto;scrollbar-width:thin}.obt div{white-space:nowrap;flex:none;padding:8px 11px}.toolbar .btn{white-space:nowrap}.tr .dr [data-size]{flex:0 0 74px}.tr .dr:has([data-size]){justify-content:flex-end}
-.obf .ts{min-width:150px}.obf .tr>#ob-t{flex:0 1 112px}.obf .tr>select,.obf .tr>.dr,.obf #ob-n{flex:0 0 auto}.obf #ob-s{width:100px}.obf #ob-k{width:84px}.obf #ob-m{width:112px}.obf .tr{flex:0 1 auto}
-@media(min-width:1240px){.obf,.obf .tr{flex-wrap:nowrap}}@media(max-width:800px){.dr{flex-wrap:wrap}.obf .tr{flex:1 1 100%;justify-content:flex-start}.obf .tr>.dr{flex:0 1 auto}}
+.toolbar .btn{white-space:nowrap}.tr .dr [data-size]{flex:0 0 74px}.tr .dr:has([data-size]){justify-content:flex-end}
+@media(max-width:800px){.dr{flex-wrap:wrap}}
 .tabs .btn+.btn{margin-left:0!important}.tabs:has(.btn){flex-wrap:wrap}.tabs .btn{margin-left:auto;align-self:center;padding:4px 12px;font-size:12px}
 .steps{padding-top:8px}.step{position:relative}.cnt{position:absolute;top:-9px;right:-5px;z-index:1;min-width:26px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:700 11px/16px inherit;font-family:inherit;cursor:pointer}
 .cnt:hover,.cnt:focus-visible{border-color:var(--ok);outline:none}.cnt.bad::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:5px;vertical-align:1px}
@@ -460,7 +486,7 @@ const GO = {
   jobs: () => { if (!isAdmin()) return "monitor"; PL.track = "jobs"; JP.only = null; JP.q = ""; JP.page = 1; return "pipeline"; },
   purge: () => { PT.tab = "purge"; return "promote"; },
   layer: l => { if (!isAdmin() || l === "bronze") return GO.data(); PT.tab = "promote"; return "promote"; }, fe: () => "fe", models: () => "models",
-  objects: k => { if (k) Object.assign(OB, { type: k, schema: "", table: "", track: "", missing: "", q: "", page: 1, sort: "schema", dir: "asc" }); return "objects"; } };
+  objects: k => { Object.assign(OB, OB0, { trail: [] }, k ? { type: k } : {}); return "objects"; } };
 const goA = (k, v, what) => `data-go="${k}" data-v="${esc(v || "")}" role="link" tabindex="0" title="Open ${esc(what)}"`;
 const goRun = e => { const n = e.target.closest ? e.target.closest("[data-go]") : null; if (!n || e.target.closest("button,a,input,select")) return; e.preventDefault(); location.hash = GO[n.dataset.go](n.dataset.v); };
 document.addEventListener("click", e => { if (String(getSelection())) return; goRun(e); });
@@ -832,7 +858,7 @@ function bigCsv(el, f, first) {                             // a large file: one
 }
 
 /* ---- File Explorer (Admin): folder tree on the left, the selected folder on the right; delete moves to the trash ---- */
-const XP = { dir: "x-oracle-in:", q: "", page: 1, sel: new Map(), closed: new Set(), last: "" }, XPN = 200;
+const XP = { dir: "", q: "", page: 1, sel: new Map(), last: "", sort: "name", view: localStorage.getItem("sweep.xpview") || "cards" }, XPN = 200;
 const xpWhen = t => t ? new Date((t + 19800) * 1000).toISOString().replace("T", " ").slice(0, 16) : "—", xpN = (n, w) => `${fmt(n)} ${w}${n === 1 ? "" : "s"}`;
 const xpGo = d => { XP.dir = d; XP.q = ""; XP.page = 1; XP.sel.clear(); render(); };
 function xpBox(title, body, buttons) {                        // dialog; the answer is the key of the button, or "" for Escape
@@ -909,49 +935,55 @@ async function xpUpload(list, dir, d) {
     x.textContent = "Close"; x.onclick = () => m.remove(); x.focus(); await render();
   } catch (e) { toast(e.message, true); } finally { XPUP = false; }
 }
-function xpTree(t) {
-  const node = (n, lv) => {
-    const kids = n.dirs.length, shut = XP.closed.has(n.id);
-    return `<div class="xn ${n.id === XP.dir ? "on" : ""}" style="padding-left:${6 + lv * 16}px" data-dir="${esc(n.id)}" title="${esc(n.label)} · ${fmt(n.files)} file(s) · ${bytes(n.size)}"><button class="xt" ${kids ? `data-tg="${esc(n.id)}" aria-label="Open or close ${esc(n.label)}"` : 'tabindex="-1" style="visibility:hidden"'}>${shut ? "▸" : "▾"}</button><a href="#files">📁 ${esc(n.label)}</a><span class="mut">${fmt(n.files)}</span></div>` + (shut ? "" : n.dirs.map(c => node(c, lv + 1)).join(""));
-  };
-  return t.groups.map(g => `<div class="fh" style="margin:10px 0 4px">${esc(g.title)}</div>${g.roots.map(r => node(r, 0)).join("")}`).join("")
-    + `<div class="fh" style="margin:14px 0 4px">Trash</div><div class="xn ${XP.dir === "trash" ? "on" : ""}" style="padding-left:6px" data-dir="trash"><button class="xt" tabindex="-1" style="visibility:hidden">▾</button><a href="#files">${BIN} Trash</a><span class="mut">${t.trash.items ? `${fmt(t.trash.items)} · ${bytes(t.trash.size)}` : "empty"}</span></div>`;
+/* ---- File Explorer: a start page with the main folders, then the files as cards or as a list ---- */
+const FXC = { sql: ["--p2", "SQL"], csv: ["--p1", "CSV"], tsv: ["--p1", "TSV"], xlsx: ["--p1", "XLS"], md: ["--a", "MD"], py: ["--p3", "PY"], cpy: ["--b", "CPY"], cbl: ["--b", "CBL"], cob: ["--b", "COB"], json: ["--mut", "{ }"], log: ["--mut", "LOG"], txt: ["--mut", "TXT"], gz: ["--mut", "GZ"], html: ["--mut", "HTM"], yaml: ["--mut", "YML"], yml: ["--mut", "YML"] };
+const fdI = (s, c = "--p3") => `<svg width="${s}" height="${Math.round(s * .82)}" viewBox="0 0 44 36" aria-hidden="true" style="flex:none"><path d="M2 6a4 4 0 014-4h10l5 5h17a4 4 0 014 4v19a4 4 0 01-4 4H6a4 4 0 01-4-4z" fill="var(${c})" opacity=".32"/><path d="M2 13h40v17a4 4 0 01-4 4H6a4 4 0 01-4-4z" fill="var(${c})" opacity=".85"/></svg>`;
+const fiI = (n, s = 46) => { const x = /\.([a-z0-9]+)$/i.exec(n), [c, t] = FXC[x ? x[1].toLowerCase() : ""] || ["--mut", x ? x[1].slice(0, 4).toUpperCase() : "FILE"]; return `<svg width="${Math.round(s * .82)}" height="${s}" viewBox="0 0 36 44" aria-hidden="true" style="flex:none"><path d="M6 2h19l9 9v27a4 4 0 01-4 4H6a4 4 0 01-4-4V6a4 4 0 014-4z" fill="var(--card2)" stroke="var(--line)" stroke-width="1.5"/><rect x="0" y="22" width="31" height="14" rx="3" fill="var(${c})"/><text x="15.5" y="32.5" text-anchor="middle" font-size="9.5" font-weight="700" style="fill:#fff">${esc(t)}</text></svg>`; };
+const HOME = { "x-oracle-in": ["Oracle inputs", "the SQL dump", "--p2"], "x-oracle-out": ["Oracle outputs", "written by the steps", "--p2"], "x-vsam-in": ["VSAM inputs", "mapping, copybooks", "--b"], "x-vsam-out": ["VSAM outputs", "written by the steps", "--b"], "x-layers": ["Manifest", "table and object lists", "--a"], "x-fe": ["FE DDL", "FE SQL files", "--p1"], "x-models": ["Data models", "scripts and config", "--p3"], "x-docs": ["Docs", "read only", "--mut"] };
+const xpHome = id => HOME[String(id).split(":")[0]] || [String(id).split(":")[0], "", "--mut"], xpNat = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+const XPS = { name: ["name", (a, b) => xpNat(a.name, b.name)], new: ["newest first", (a, b) => b.mtime - a.mtime], size: ["largest first", (a, b) => b.size - a.size] };
+function xpMenu(at, items) {                                  // the menu of one file: [[text, what to do, disabled]]
+  const m = document.createElement("div"), r = at.getBoundingClientRect(); m.className = "xmn"; m.setAttribute("role", "menu"); m.innerHTML = items.map(([t, , off], i) => `<button role="menuitem" data-i="${i}" ${off ? `disabled title="${esc(off)}"` : ""}>${t}</button>`).join(""); document.body.appendChild(m);
+  m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = (r.bottom + m.offsetHeight + 8 > innerHeight ? r.top - m.offsetHeight - 4 : r.bottom + 4) + "px";
+  const end = back => { m.remove(); document.removeEventListener("mousedown", out, true); document.removeEventListener("keydown", key, true); window.removeEventListener("scroll", gone, true); if (back) at.focus(); }, gone = () => end(), out = e => { if (!m.contains(e.target)) end(); };
+  const key = e => { const l = [...m.querySelectorAll("button:not(:disabled)")], i = l.indexOf(document.activeElement); if (e.key === "Escape") { e.stopPropagation(); end(true); } else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); l[(i + (e.key === "ArrowDown" ? 1 : l.length - 1)) % l.length].focus(); } };
+  document.addEventListener("mousedown", out, true); document.addEventListener("keydown", key, true); window.addEventListener("scroll", gone, true); m.querySelectorAll("button").forEach(b => b.onclick = () => { end(); items[+b.dataset.i][1](); }); (m.querySelector("button:not(:disabled)") || m).focus();
 }
 V.files = async () => {
-  const trash = XP.dir === "trash", [t, d] = await Promise.all([api("/api/explorer/tree"), trash ? api("/api/explorer/trash") : api("/api/explorer/list?" + new URLSearchParams({ dir: XP.dir, q: XP.q }))]);
-  XP.roots = t.roots; const ro = !!d.readonly;
-  const busy = t.busy.length > 0, lock = busy ? `disabled title="Files cannot be changed while a job is running"` : "";
-  let all = trash ? d.items.map(x => ({ ...x, isdir: x.dir, mtime: x.time })) : d.dirs.map(x => ({ ...x, isdir: true })).concat(d.files);
+  const home = !XP.dir, trash = XP.dir === "trash", find = home && !!XP.q, [t, d] = await Promise.all([api("/api/explorer/tree"), trash ? api("/api/explorer/trash") : home && !find ? { dirs: [], files: [], readonly: true } : api("/api/explorer/list?" + new URLSearchParams({ dir: home ? "*" : XP.dir, q: XP.q }))]);
+  XP.roots = t.roots; const ro = !!d.readonly || home, cards = XP.view !== "list" && !trash, roots = t.groups.flatMap(g => g.roots).sort((a, b) => xpNat(xpHome(a.id)[0], xpHome(b.id)[0]));
+  const busy = t.busy.length > 0, lock = busy ? 'disabled title="Files cannot be changed while a job is running"' : "", srt = (XPS[XP.sort] || XPS.name)[1];
+  let all = trash ? d.items.map(x => ({ ...x, isdir: x.dir, mtime: x.time })) : d.dirs.map(x => ({ ...x, isdir: true })).sort(srt).concat([...d.files].sort(srt));
   if (trash && XP.q) all = all.filter(x => (x.name + " " + x.from).toLowerCase().includes(XP.q.toLowerCase()));
   const ids = new Map(all.map(x => [x.id, x])); [...XP.sel.keys()].forEach(k => { if (ids.has(k)) XP.sel.set(k, ids.get(k)); else XP.sel.delete(k); });
-  const pages = Math.max(1, Math.ceil(all.length / XPN)); XP.page = Math.min(XP.page, pages); const rows = all.slice((XP.page - 1) * XPN, XP.page * XPN);
+  const pages = Math.max(1, Math.ceil(all.length / XPN)); XP.page = Math.min(XP.page, pages); const rows = all.slice((XP.page - 1) * XPN, XP.page * XPN), isRo = x => x.readonly === undefined ? !!d.readonly : x.readonly;
   after(() => {
+    document.querySelectorAll("#view [data-dir]").forEach(n => n.onclick = e => { if (e.target.closest("[data-ck],[data-mn]")) return; e.preventDefault(); xpGo(n.dataset.dir); });
+    let tm; const box = $("#xp-q"); box.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { if (!box.isConnected) return; XP.q = box.value.trim(); XP.page = 1; XP.sel.clear(); await render(); const i = $("#xp-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 400); };
     const card = $("#xp-card"); if (!card) return;
     const picked = () => [...XP.sel.values()];
     const bar = () => {
       const l = picked(), s = xpSum(l), b = $("#xp-bar"); b.hidden = !l.length; const a = $("#xp-all"); if (a) { a.checked = !!all.length && l.length === all.length; a.indeterminate = !!l.length && l.length < all.length; }
-      b.innerHTML = l.length ? `<b>${s.txt}</b><span class="mut">${s.d ? xpN(s.all, "file") + " in total · " : ""}${bytes(s.size)}</span><span style="flex:1"></span>` + (trash ? `<button class="btn" data-b="restore" ${lock}>↩ Restore</button><button class="btn d" data-b="purge">Delete for good</button>` : `<button class="btn g" data-b="dl">⬇ Download${l.length > 1 || s.d ? " as zip" : ""}</button>${ro ? "" : `<button class="btn d" data-b="del" ${lock}>${BIN} Delete</button>`}`) + '<button class="btn g" data-b="clear">Clear</button>' : "";
+      b.innerHTML = l.length ? `<b>${s.txt}</b><span class="mut">${s.d ? xpN(s.all, "file") + " in total · " : ""}${bytes(s.size)}</span><span style="flex:1"></span>` + (trash ? `<button class="btn" data-b="restore" ${lock}>↩ Restore</button><button class="btn d" data-b="purge">Delete for good</button>` : `<button class="btn g" data-b="dl">⬇ Download${l.length > 1 || s.d ? " as zip" : ""}</button>${l.some(isRo) ? "" : `<button class="btn d" data-b="del" ${lock}>${BIN} Delete</button>`}`) + '<button class="btn g" data-b="clear">Clear</button>' : "";
       const on = (k, f) => { const e = b.querySelector(`[data-b="${k}"]`); if (e) e.onclick = f; };
       on("dl", () => xpDownload(picked())); on("del", () => xpDelete(picked())); on("restore", () => xpDo("restore", l.map(x => x.id), "Restored")); on("purge", () => purge(picked()));
       on("clear", () => { XP.sel.clear(); marks(); });
     };
-    const marks = () => { card.querySelectorAll("[data-ck]").forEach(c => { c.checked = XP.sel.has(c.dataset.ck); c.closest("tr").classList.toggle("sel", c.checked); }); bar(); };
+    const marks = () => { card.querySelectorAll("[data-ck]").forEach(c => { c.checked = XP.sel.has(c.dataset.ck); c.closest(".xpi").classList.toggle("sel", c.checked); }); bar(); };
     const purge = async l => { const s = xpSum(l); if (await xpBox(l.length === all.length && !XP.q ? "Empty the Trash?" : `Delete ${xpN(l.length, "item")} for good?`, xpNames(l.map(x => `${x.isdir ? "📁 " : "📄 "}${esc(x.name)}`)) + `<p style="margin-top:12px"><b>${xpN(s.all, "file")} · ${bytes(s.size)}</b> will be deleted for good. This cannot be undone.</p>`, [["", "Cancel", "g"], ["go", "Delete for good", "d"]])) xpDo("purge", l.map(x => x.id), "Deleted for good:"); };
     marks();
     card.querySelectorAll("[data-ck]").forEach((c, i, l) => c.onclick = e => {
-      const at = [...l].findIndex(x => x.dataset.ck === XP.last), r = e.shiftKey && at >= 0 ? [...l].slice(Math.min(at, i), Math.max(at, i) + 1) : [c];      // Shift + click = a range
+      e.stopPropagation(); const at = [...l].findIndex(x => x.dataset.ck === XP.last), r = e.shiftKey && at >= 0 ? [...l].slice(Math.min(at, i), Math.max(at, i) + 1) : [c];      // Shift + click = a range
       r.forEach(x => { if (c.checked) XP.sel.set(x.dataset.ck, ids.get(x.dataset.ck)); else XP.sel.delete(x.dataset.ck); }); XP.last = c.dataset.ck; marks();
     });
     if ($("#xp-all")) $("#xp-all").onclick = e => { XP.sel.clear(); if (e.target.checked) all.forEach(x => XP.sel.set(x.id, x)); marks(); };
-    document.querySelectorAll("#view [data-dir]").forEach(n => n.onclick = e => { e.preventDefault(); xpGo(n.dataset.dir); });
-    document.querySelectorAll("#view [data-tg]").forEach(n => n.onclick = e => { e.preventDefault(); e.stopPropagation(); const k = n.dataset.tg; if (!XP.closed.delete(k)) XP.closed.add(k); render(); });
-    card.querySelectorAll("[data-open]").forEach(n => n.onclick = e => { e.preventDefault(); const f = ids.get(n.dataset.open); if (f.kind) openFile({ sel: { ...f, track: d.path }, sheet: "", off: 0 }); else toast("This file type cannot be shown here. Download it instead."); });
-    card.querySelectorAll("[data-dl]").forEach(n => n.onclick = () => xpDownload([ids.get(n.dataset.dl)]));
-    card.querySelectorAll("[data-del]").forEach(n => n.onclick = () => xpDelete([ids.get(n.dataset.del)]));
-    card.querySelectorAll("[data-back]").forEach(n => n.onclick = () => xpDo("restore", [n.dataset.back], "Restored"));
+    const open = f => { if (f.isdir) xpGo(f.id); else if (f.kind) openFile({ sel: { ...f, track: f.root || d.path }, sheet: "", off: 0 }); else toast("This file type cannot be shown here. Download it instead."); };
+    card.querySelectorAll("[data-open]").forEach(n => { n.onclick = e => { if (e.target.closest("[data-ck],[data-mn]")) return; e.preventDefault(); open(ids.get(n.dataset.open)); }; });
+    card.querySelectorAll(".fc").forEach(n => n.onkeydown = e => { if (e.target === n && e.key === "Enter") { e.preventDefault(); open(ids.get(n.dataset.open || n.dataset.dir)); } });
+    card.querySelectorAll("[data-mn]").forEach(n => n.onclick = e => { e.stopPropagation(); const x = ids.get(n.dataset.mn), no = busy ? "Files cannot be changed while a job is running" : ""; xpMenu(n, trash ? [["↩ Restore", () => xpDo("restore", [x.id], "Restored"), no], [`${BIN} Delete for good`, () => purge([x])]] : [[x.isdir ? "Open" : "Open", () => open(x)], [`⬇ Download${x.isdir ? " as zip" : ""}`, () => xpDownload([x])]].concat(isRo(x) ? [] : [[`${BIN} Delete`, () => xpDelete([x]), no]])); });
     if ($("#xp-empty")) $("#xp-empty").onclick = () => purge(all);
-    let tm; const box = $("#xp-q"); box.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { if (!box.isConnected) return; XP.q = box.value.trim(); XP.page = 1; XP.sel.clear(); await render(); const i = $("#xp-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 400); };
     if ($("#xp-prev")) { $("#xp-prev").onclick = () => { if (XP.page > 1) { XP.page--; render(); } }; $("#xp-next").onclick = () => { if (XP.page < pages) { XP.page++; render(); } }; }
+    card.querySelectorAll("[data-vw]").forEach(b => b.onclick = () => { XP.view = b.dataset.vw; localStorage.setItem("sweep.xpview", XP.view); render(); }); if ($("#xp-s")) $("#xp-s").onchange = e => { XP.sort = e.target.value; XP.page = 1; render(); };
     if (trash || ro) return;
     const um = on => { const x = $("#xp-um"); if (!x) return; x.hidden = !on; $("#xp-ub").setAttribute("aria-expanded", on); if (on) $("#xp-up").focus(); };
     $("#xp-ub").onclick = e => { e.stopPropagation(); um($("#xp-um").hidden); }; card.addEventListener("click", e => { if (!e.target.closest(".xum")) um(false); }); $("#xp-um").onkeydown = e => { if (e.key === "Escape") { um(false); $("#xp-ub").focus(); } };
@@ -960,20 +992,23 @@ V.files = async () => {
     card.ondragleave = e => { if (!card.contains(e.relatedTarget)) card.classList.remove("drop"); };
     card.ondrop = async e => { if (busy) return; e.preventDefault(); card.classList.remove("drop"); const dir = XP.dir; try { xpUpload(await xpDropped(e.dataTransfer), dir, d); } catch (x) { toast("The dropped files could not be read", true); } };
   });
-  const ck = x => `<td class="xc"><input type="checkbox" class="tick" data-ck="${esc(x.id)}" aria-label="Select ${esc(x.name)}"></td>`, ic = (k, id, s, tip, l) => `<button class="btn g xi" data-${k}="${esc(id)}" title="${tip}" aria-label="${tip}" ${l || ""}>${s}</button>`;
-  let crumbs = "";
-  if (trash) crumbs = "<b>Trash</b>";
-  else { const root = XP.dir.split(":")[0] + ":", parts = XP.dir.slice(root.length).split("/").filter(Boolean), top = d.path.split("/").slice(0, d.path.split("/").length - parts.length).join(" / "), last = parts.length - 1;
-    crumbs = (parts.length ? `<a href="#files" data-dir="${esc(root)}">${esc(top)}</a>` : `<b>${esc(top)}</b>`) + parts.map((p, i) => " / " + (i === last ? `<b>${esc(p)}</b>` : `<a href="#files" data-dir="${esc(root + parts.slice(0, i + 1).join("/"))}">${esc(p)}</a>`)).join(""); }
-  const where = x => x.from.replace(/^([\w-]+):/, (m, k) => (t.roots[k] || k) + "/");
-  const table = !all.length ? `<div class="mut" style="padding:18px 4px">${XP.q ? "Nothing found." : trash ? "The Trash is empty." : ro ? "This folder is empty." : "This folder is empty. Drop files here or use Upload."}</div>`
-    : `<table><tr><th class="xc"><input type="checkbox" class="tick" id="xp-all" title="Select all" aria-label="Select all"></th><th>Name</th>${trash ? "<th>Folder</th><th>Deleted by</th>" : ""}<th class="n">Files</th><th class="n">Size</th><th>${trash ? "Deleted" : "Modified"}</th><th></th></tr>`
-    + rows.map(x => `<tr>${ck(x)}<td class="mono">${trash ? `${x.isdir ? "📁" : "📄"} ${esc(x.name)}${x.why === "replaced" ? ' <span class="pill">replaced</span>' : ""}` : x.isdir ? `<a class="xa" href="#files" data-dir="${esc(x.id)}">📁 ${esc(x.name)}</a>` : `<a class="xa" href="#files" data-open="${esc(x.id)}">📄 ${esc(x.name)}</a>`}</td>${trash ? `<td class="mono">${esc(where(x).split("/").slice(0, -1).join("/"))}</td><td>${esc(x.user || "—")}</td>` : ""}<td class="n">${x.isdir ? fmt(x.files) : ""}</td><td class="n">${bytes(x.size)}</td><td class="mono">${xpWhen(x.mtime)}</td><td class="xr">${trash ? ic("back", x.id, "↩", x.why === "replaced" ? "Restore: this version and the current one change places" : "Restore", lock) : ic("dl", x.id, "⬇", x.isdir ? "Download as zip" : "Download") + (ro ? "" : ic("del", x.id, BIN, "Delete", lock))}</td></tr>`).join("") + "</table>";
-  return `<div class="xp"><div class="card" data-rc="tree"><h3>Folders</h3>${xpTree(t)}</div><div class="card" id="xp-card" data-rc="files"><h3 style="text-transform:none;letter-spacing:0;font-size:14px"><span class="mono" style="font-size:13px">${crumbs}</span></h3>
-  <div class="toolbar"><input id="xp-q" class="ts" placeholder="🔍 search files ${trash ? "in the Trash" : "in this folder and its subfolders"}…" value="${esc(XP.q)}"><span class="tr">${trash ? `<button class="btn d" id="xp-empty" ${all.length ? "" : "disabled"}>Empty trash</button>` : ro ? "" : `<span class="xum"><button class="btn" id="xp-ub" aria-haspopup="true" aria-expanded="false" ${lock}>⬆ Upload ▾</button><div id="xp-um" hidden><button id="xp-up">📄 Files…</button><button id="xp-upd">📁 Folder…</button><small>or drop them on this page</small></div></span><input type="file" id="xp-f" multiple hidden><input type="file" id="xp-fd" webkitdirectory hidden>`}${pages > 1 ? `<span class="dr"><button class="btn g" id="xp-prev">‹ Prev</button><span class="mut" style="white-space:nowrap"${d.more ? ' title="Only the first items are shown; use the search"' : ""}>page ${XP.page} of ${pages} · ${fmt(all.length)}${d.more ? "+" : ""}</span><button class="btn g" id="xp-next">Next ›</button></span>` : ""}</span></div>
-  ${busy ? `<div class="xw warn">⚠ ${esc(t.busy.slice(0, 3).join(", "))} running: files can be viewed and downloaded, but not changed until the job has finished.</div>` : ""}${!trash && d.note ? `<div class="xw mut">ⓘ ${esc(d.note)}</div>` : ""}
-  <div id="xp-bar" class="toolbar" hidden></div>${table}
-  ${trash ? '<div class="mut" style="margin-top:12px;font-size:12px">Files stay here, and use disk space, until you delete them for good.</div>' : ro ? "" : `<div class="mut" style="margin-top:12px;font-size:12px">Drop files or folders here to upload · types: ${esc(d.types.join(" "))} · up to ${fmt(t.max_files)} files, ${bytes(t.max_file)} each</div>`}</div></div>`;
+  const n = x => xpN(x, "file"), search = ph => `<input id="xp-q" class="ts" placeholder="🔍 ${ph}…" value="${esc(XP.q)}" spellcheck="false">`, warn = busy ? `<div class="xw warn">⚠ ${esc(t.busy.slice(0, 3).join(", "))} running: files can be viewed and downloaded, but not changed until the job has finished.</div>` : "";
+  if (home && !find) return `<div class="card" data-rc="files" style="padding:12px 16px"><div class="toolbar" style="margin:0">${search("search files in all folders")}<span class="tr"><span class="mut" style="font-size:13px">${n(roots.reduce((a, r) => a + r.files, 0))} · ${bytes(roots.reduce((a, r) => a + r.size, 0))}</span></span></div></div>${warn}
+   <div class="hg">${roots.map(r => { const [name, what, c] = xpHome(r.id); return `<button type="button" class="ht" data-dir="${esc(r.id)}"><div class="icn">${fdI(34, c)}</div><div style="min-width:0"><div class="hn">${esc(name)}</div><div class="hd">${esc(what)}</div><div class="hd"><b>${n(r.files)}</b> · ${bytes(r.size)}</div></div></button>`; }).join("")}
+    <button type="button" class="ht" data-dir="trash" style="border-style:dashed"><div class="icn">${svgI('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', 26)}</div><div><div class="hn">Trash</div><div class="hd">restore or delete for good</div><div class="hd">${t.trash.items ? `<b>${xpN(t.trash.items, "item")}</b> · ${bytes(t.trash.size)}` : "empty"}</div></div></button></div>`;
+  const root = XP.dir.split(":")[0] + ":", parts = home || trash ? [] : XP.dir.slice(root.length).split("/").filter(Boolean), sep = '<span class="mut">/</span>', here = trash ? "Trash" : find ? `Files with “${XP.q}”` : parts[parts.length - 1] || xpHome(root)[0];
+  const crumbs = `<a href="#files" data-dir="">⌂ All folders</a>${sep}` + (trash || find || !parts.length ? "" : [xpHome(root)[0], ...parts.slice(0, -1)].map((p, i) => `<a href="#files" data-dir="${esc(root + parts.slice(0, i).join("/"))}">${esc(p)}</a>${sep}`).join("")) + `<b>${esc(here)}</b>`;
+  const where = x => x.from.replace(/^([\w-]+):/, (m, k) => (t.roots[k] || k) + "/"), base = x => x.name.split("/").pop(), sub = x => [x.root].concat(x.name.split("/").slice(0, -1)).filter(Boolean).join("/"), col = xpHome(XP.dir)[2], ic = (x, s) => x.isdir ? fdI(s, trash ? "--mut" : col) : fiI(x.name, s);
+  const ck = x => `<input type="checkbox" class="tick" data-ck="${esc(x.id)}" aria-label="Select ${esc(x.name)}">`, dots = x => `<button type="button" class="mor" data-mn="${esc(x.id)}" aria-label="Menu of ${esc(x.name)}" aria-haspopup="menu">⋯</button>`, link = x => x.isdir ? `data-dir="${esc(x.id)}"` : `data-open="${esc(x.id)}"`;
+  const body = !all.length ? `<div class="mut" style="padding:18px 4px">${XP.q ? "Nothing found." : trash ? "The Trash is empty." : ro ? "This folder is empty." : "This folder is empty. Drop files here or use Upload."}</div>`
+    : cards ? `<div class="gg">${rows.map(x => `<div class="fc xpi" ${link(x)} tabindex="0" title="${esc(sub(x) ? sub(x) + "/" + base(x) : x.name)}">${ck(x)}${dots(x)}<div class="pic">${ic(x, x.isdir ? 54 : 46)}</div><div class="fnm">${esc(base(x))}</div><div class="fin2">${XP.q ? esc(sub(x) || xpHome(root)[0]) : `${x.isdir ? n(x.files) : bytes(x.size)} · ${xpWhen(x.mtime).slice(0, 10)}`}</div></div>`).join("")}</div>`
+    : `<table><tr><th class="xc"><input type="checkbox" class="tick" id="xp-all" title="Select all" aria-label="Select all"></th><th>Name</th>${trash ? "<th>Folder</th><th>Deleted by</th>" : ""}<th class="n">Size</th><th>${trash ? "Deleted" : "Modified"}</th><th></th></tr>`
+      + rows.map(x => `<tr class="xpi"><td class="xc">${ck(x)}</td><td class="mono">${trash ? `<span class="xnm">${ic(x, 20)}${esc(x.name)}${x.why === "replaced" ? ' <span class="pill">replaced</span>' : ""}</span>` : `<a class="xa" href="#files" ${link(x)}><span class="xnm">${ic(x, 20)}<span>${XP.q && sub(x) ? `<span class="mut">${esc(sub(x))}/</span>` : ""}${esc(base(x))}</span></span></a>`}</td>${trash ? `<td class="mono">${esc(where(x).split("/").slice(0, -1).join("/"))}</td><td>${esc(x.user || "—")}</td>` : ""}<td class="n">${x.isdir ? n(x.files) + " · " : ""}${bytes(x.size)}</td><td class="mono">${xpWhen(x.mtime)}</td><td class="n">${dots(x)}</td></tr>`).join("") + "</table>";
+  return `<div class="card" id="xp-card" data-rc="files"><div class="toolbar" style="padding-right:28px"><div class="bc" style="flex:1">${crumbs}</div><span class="tr">${trash ? `<button class="btn d" id="xp-empty" ${all.length ? "" : "disabled"}>Empty trash</button>` : `<span class="sw2" role="group" aria-label="View"><button class="${cards ? "on" : ""}" data-vw="cards">▦ Cards</button><button class="${cards ? "" : "on"}" data-vw="list">☰ List</button></span>`}${trash || ro ? "" : `<span class="xum"><button class="btn" id="xp-ub" aria-haspopup="true" aria-expanded="false" ${lock}>⬆ Upload ▾</button><div id="xp-um" hidden><button id="xp-up">📄 Files…</button><button id="xp-upd">📁 Folder…</button><small>or drop them on this page</small></div></span><input type="file" id="xp-f" multiple hidden><input type="file" id="xp-fd" webkitdirectory hidden>`}</span></div>
+  <div class="toolbar">${search(find ? "search files in all folders" : trash ? "search files in the Trash" : `search files in ${esc(here)} and its subfolders`)}<span class="tr">${trash ? "" : `<select id="xp-s" title="Sort">${Object.entries(XPS).map(([k, x]) => `<option value="${k}" ${(XP.sort || "name") === k ? "selected" : ""}>Sort: ${x[0]}</option>`).join("")}</select>`}${pages > 1 ? `<span class="dr"><button class="btn g" id="xp-prev">‹ Prev</button><span class="mut" style="white-space:nowrap">page ${XP.page} of ${pages} · ${fmt(all.length)}${d.more ? "+" : ""}</span><button class="btn g" id="xp-next">Next ›</button></span>` : ""}</span></div>
+  ${warn}${!trash && d.note ? `<div class="xw mut">ⓘ ${esc(d.note)}</div>` : ""}${d.more ? '<div class="xw mut">Only the first items are shown. Use the search to find the others.</div>' : ""}
+  <div id="xp-bar" class="toolbar" hidden></div>${body}
+  ${trash ? '<div class="mut" style="margin-top:12px;font-size:12px">Files stay here, and use disk space, until you delete them for good.</div>' : ro ? "" : `<div class="xdz">Drop files or folders here to upload<div style="font-size:12px;margin-top:4px">types: ${esc(d.types.join(" "))} · up to ${fmt(t.max_files)} files, ${bytes(t.max_file)} each</div></div>`}</div>`;
 };
 
 let PL = { track: "oracle", step: "", vals: {}, spec: null, steps: (() => { try { return JSON.parse(localStorage.getItem("sweep.plsteps") || "{}"); } catch (e) { return {}; } })() };
@@ -1342,7 +1377,7 @@ async function txLoad(strict) {
   if (TB.layer === "bronze" && !x.layers[0].there) { const f = x.layers.find(l => l.there); if (f) { TB.layer = f.name; return txLoad(strict); } }      // a table that a data model writes starts in silver
   TB.x = x; txPage();
 }
-const MIX = [["rows_inserted", "new", "--p1"], ["rows_updated", "changed", "--p2"], ["rows_unchanged", "same as before", "--line"], ["rows_duplicates", "duplicates", "--mut"], ["rows_rejected", "rejected", "--p3"]];
+const MIX = [["rows_inserted", "inserts", "--p1"], ["rows_updated", "updates", "--p2"], ["rows_unchanged", "unchanged", "--line"], ["rows_duplicates", "duplicates", "--mut"], ["rows_rejected", "rejected", "--p3"]];
 const HOW = { BAD_VALUE: "The value does not fit the column type. Change the type and reload, or correct the file and load it again.", NOT_NULL: "The column must not be empty. Allow empty values and reload, or correct the file and load it again.",
   FK_MISSING: "The parent row is missing. Load the parent table first, then reload.", CHECK: "A rule (CHECK) of the table refuses the value. Change the rule and reload, or correct the file and load it again.",
   ALT_KEY_CONFLICT: "Another row already has this unique value. Correct the file, or remove the other row and reload.", DUPLICATE_KEY: "The table already has a row with this key.", KEY_EXISTS: "A newer file brought a row with this key; the newer row was kept.",
@@ -1375,22 +1410,41 @@ function txPage() {
 /* a load, reset or reload was started from this page: look again when it is probably done */
 document.addEventListener("jobstarted", () => { if (!$("#tx-h") || ME.demo) return; [4000, 12000, 30000].forEach(t => setTimeout(() => { if (!$("#tx-h") || document.querySelector(".modal")) return; if (RFN.list) RFN.list().catch(() => { }); txLoad(); }, t)); });
 
+/* ---- FE Files: a board; a file moves from Waiting to silver, gold and diamond ---- */
+const FEX = { sel: "", q: "", f: "", all: false };
+const feT = f => { const m = /^FE0*(\d+)_(.*)\.sql$/.exec(f) || [0, "?", f], w = m[2].split("_"), k = w[0].toLowerCase(), t = [w[0]].concat(w.slice(1)).join(" "); return { no: m[1], kind: ["create", "alter", "drop", "rename"].includes(k) ? k : "", title: t[0].toUpperCase() + t.slice(1) }; };
+const KDC = { create: ["--ok", "--okbg"], alter: ["--run", "--runbg"], drop: ["--err", "--errbg"], rename: ["--warn", "--warnbg"] }, feKd = k => k ? `<span class="kdx" style="color:var(${KDC[k][0]});background:var(${KDC[k][1]})">${k}</span>` : "";
 V.fe = async () => {
   const d = await api("/api/fe"); if (d.error) return err(d);
+  const main = LAYERS.slice(1, 4).filter(l => d.layers.includes(l)), extra = d.layers.filter(l => !main.includes(l)), isIn = s => s === "APPLIED" || s === "CHANGED", at = f => { let n = 0; while (n < main.length && isIn(f[main[n]])) n++; return n; };
+  const F = d.files, bad = f => d.layers.filter(l => f[l] === "FAILED"), chg = f => d.layers.filter(l => f[l] === "CHANGED"), info = (f, l) => ((d.info || {})[f] || {})[l] || {}, errs = d.errors || {};
+  if (!F.some(f => f.file === FEX.sel)) FEX.sel = (F.find(f => bad(f).length) || F.find(f => at(f) < main.length) || F[0] || {}).file || "";
+  const sql = FEX.sel ? await api("/api/fe/sql?name=" + encodeURIComponent(FEX.sel)).catch(e => ({ error: e.message })) : {};
+  const flt = [["", "All", () => true], ["bad", "Failed", f => bad(f).length], ["chg", "Changed", f => chg(f).length], ["new", `Not in ${main[main.length - 1] || "the last layer"}`, f => at(f) < main.length]].filter(x => !["bad", "chg"].includes(x[0]) || F.some(x[2]));
+  if (!flt.some(x => x[0] === FEX.f)) FEX.f = "";
   after(() => {
-    document.querySelectorAll("[data-fe]").forEach(r => r.onclick = async () => { const s = await api("/api/fe/sql?name=" + encodeURIComponent(r.dataset.fe)); $("#fe-sql").innerHTML = `<h3>${esc(s.file || "")}</h3><div class="log">${esc(s.sql || s.error)}</div>`; });
-    $("#fe-check").onclick = () => runAction("fe", { op: "check" }, "fe-ddl check", { readonly: true });
-    $("#fe-apply").onclick = () => runAction("fe", { op: "apply", layer: "silver" }, "fe-ddl apply --layer silver");
-    $("#fe-p1").onclick = () => runAction("fe", { op: "promote", from: "silver", to: "gold" }, "fe-ddl promote silver → gold");
-    document.querySelectorAll("[data-fex]").forEach(b => b.onclick = () => runAction("fe", { op: "promote", from: "gold", to: b.dataset.fex }, `fe-ddl promote gold → ${b.dataset.fex}`));
-    $("#fe-p2").onclick = () => runAction("fe", { op: "promote", from: "gold", to: "diamond" }, "fe-ddl promote gold → diamond");
+    const q = $("#fe-q"), pick = async (n, go) => { FEX.sel = n; const s = await api("/api/fe/sql?name=" + encodeURIComponent(n)).catch(e => ({ error: e.message })); if (FEX.sel !== n || !$("#fe-sql")) return; paint(s); if (go) $("#fe-sql").scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+    const paint = s => { document.querySelectorAll("[data-fe]").forEach(e => e.classList.toggle("on", e.dataset.fe === FEX.sel)); const p = $("#fe-sql"); p.hidden = !FEX.sel; p.innerHTML = detail(s); };
+    const board = () => { const t = FEX.q.trim().toLowerCase(), ok = f => flt.find(x => x[0] === FEX.f)[2](f) && (!t || (f.file + " " + feT(f.file).title).toLowerCase().includes(t)); $("#fe-bd").innerHTML = cols(ok, !!t || !!FEX.f);
+      $("#fe-c").innerHTML = flt.map(([k, n, f]) => `<button class="chip ${FEX.f === k ? "on" : ""}" data-ff="${k}">${esc(n)}<b>${F.filter(f).length}</b></button>`).join("");
+      document.querySelectorAll("#fe-c [data-ff]").forEach(e => e.onclick = () => { FEX.f = e.dataset.ff; board(); }); document.querySelectorAll("[data-fe]").forEach(e => { e.classList.toggle("on", e.dataset.fe === FEX.sel); e.onclick = () => pick(e.dataset.fe, true); });
+      const more = $("#fe-more"); if (more) more.onclick = () => { FEX.all = !FEX.all; board(); };
+      document.querySelectorAll("[data-fgo]").forEach(e => e.onclick = () => { const to = e.dataset.fgo, i = d.layers.indexOf(to); if (to === main[0]) runAction("fe", { op: "apply", layer: to }, `fe-ddl apply --layer ${to}`); else { const from = main.includes(to) ? main[main.indexOf(to) - 1] : "gold"; runAction("fe", { op: "promote", from, to }, `fe-ddl promote ${from} → ${to}`); } }); };
+    q.oninput = () => { FEX.q = q.value; board(); }; $("#fe-check").onclick = () => runAction("fe", { op: "check" }, "fe-ddl check", { readonly: true }); board(); paint(sql);
   });
-  const cnt = l => d.files.filter(f => f[l] === "PENDING").length;
-  return `<div class="row">${d.layers.map(l => `<div class="card kpi" data-rc="fe-${esc(l)}"><h3>${esc(l)}</h3><div class="v">${d.files.filter(f => f[l] === "APPLIED").length} <span class="mut" style="font-size:14px">applied</span></div><div class="s">${cnt(l)} pending · ${d.files.filter(f => f[l] === "FAILED").length} failed</div></div>`).join("")}</div>
-  <div class="row"><div class="card" id="fe-wrap" data-rc="fe-files" style="flex:1.5"><h3>Files × layers <span class="mut" style="text-transform:none">bronze never receives FE files</span></h3><div class="toolbar"><input data-filter="#fe-wrap" placeholder="🔍 filter files…" class="ts"></div>
-  <table><tr><th>File</th>${d.layers.map(l => `<th>${esc(l)}</th>`).join("")}</tr>${d.files.map(f => `<tr class="click" data-fe="${esc(f.file)}"><td class="mono">${esc(f.file)}</td>${d.layers.map(l => `<td><div class="cell ${({ APPLIED: "ok", FAILED: "err", error: "warn" })[f[l]] || ""}">${esc(f[l] === "APPLIED" ? "applied" : String(f[l]).toLowerCase())}</div></td>`).join("")}</tr>`).join("")}</table>
-  <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn g" id="fe-check">Check pending (dry-run)</button><button class="btn" id="fe-apply">Apply to silver</button><button class="btn g" id="fe-p1">Promote → gold</button><button class="btn d" id="fe-p2">Promote → diamond</button>${extraL().map(x => `<button class="btn g" data-fex="${esc(x)}">Promote → ${esc(x)}</button>`).join("")}</div></div>
-  <div class="card" id="fe-sql"><span class="mut">Click a file to read its SQL.</span></div></div>`;
+  const card = f => { const t = feT(f.file), b = bad(f), c = chg(f); return `<button type="button" class="fk ${b.length ? "bad" : ""}" data-fe="${esc(f.file)}" title="${esc(f.file)}"><span class="nb">${esc(t.no)}</span><div><div class="ftl">${esc(t.title)}</div>${feKd(t.kind)}${b.length ? ` <span class="err why">✕ failed in ${esc(b.join(", "))}</span>` : ""}${c.length ? ` <span class="warn why">⚠ changed after it was applied (${esc(c.join(", "))})</span>` : ""}</div></button>`; };
+  const cols = (ok, filtered) => [["Waiting", main[0] ? `not in ${main[0]} yet` : "", "--mut"]].concat(main.map((l, i) => ["In " + l, main[i + 1] ? "next: " + main[i + 1] : "done", LCOL[l]])).map(([t, sub, c], i) => { const all = F.filter(f => at(f) === i), l = all.filter(ok), last = i === main.length, to = main[i], cut = last && !FEX.all && !filtered && l.length > 5, e = errs[to];
+    return `<div class="kc" style="--lc:var(${c})"><h4><span>${esc(t)}</span><span>${all.length}</span></h4><div class="mut" style="font-size:12px">${esc(sub)}</div>${last ? '<div class="fin ok">✓ finished</div>' : `<button class="btn ${to === "diamond" ? "d" : ""}" data-fgo="${esc(to)}" ${all.length && !e ? "" : "disabled"}>${i ? "Promote" : "Apply"} to ${esc(to)}…${all.length ? ` (${all.length})` : ""}</button>`}
+      ${(cut ? l.slice(0, 4) : l).map(card).join("") || `<div class="mut" style="font-size:13px;padding:6px 2px">${filtered ? "no match" : "empty"}</div>`}${last && !filtered && l.length > 5 ? `<button class="btn g" id="fe-more" style="width:100%">${FEX.all ? "Show less" : `Show ${l.length - 4} more`}</button>` : ""}</div>`; }).join("");
+  const W = { APPLIED: ["ok", "applied"], CHANGED: ["warn", "applied, but the file was changed afterwards"], FAILED: ["err", "failed"], PENDING: ["", "waiting"] };
+  const detail = s => { const f = F.find(x => x.file === FEX.sel); if (!f) return ""; const t = feT(f.file), msg = d.layers.map(l => [l, info(f.file, l).message]).filter(x => x[1] && f[x[0]] !== "PENDING");
+    return `<h3 style="text-transform:none;letter-spacing:0;font-size:15px;color:var(--fg)"><span>FE${esc(t.no)} · ${esc(t.title)}</span><span class="mut mono" style="font-size:12px;font-weight:500;overflow-wrap:anywhere;min-width:0">${esc(f.file)}</span></h3><div class="fdt"><div>${d.layers.map(l => { const w = W[f[l]] || ["", f[l] === "not set up" ? "not set up yet" : /^not filled yet/.test(errs[l] || "") ? "not filled yet" : "could not be read"], x = info(f.file, l); return `<div class="fl3"><span class="dot ${w[0]}"></span><b style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</b><span class="${w[0] === "err" || w[0] === "warn" ? w[0] : "mut"}">${w[1]}${x.at && f[l] !== "PENDING" ? " " + esc(x.at.slice(0, 16)) : ""}</span></div>`; }).join("")}
+      ${msg.map(([l, m]) => `<div class="${f[l] === "FAILED" ? "err" : "mut"}" style="font-size:12.5px;margin-top:10px;overflow-wrap:anywhere"><b>${esc(l)}:</b> ${esc(m)}</div>`).join("")}</div><pre class="log">${esc(s.sql || s.error || "")}</pre></div>`; };
+  const lost = main.filter(l => errs[l]), x = extra.filter(l => !/^not filled yet/.test(errs[l] || ""));
+  return `${lost.length && lost.every(l => noSetup(errs[l])) ? setupCard() : lost.map(l => `<div class="card">${errLine(errs[l], l)}</div>`).join("")}<div class="card" data-rc="fe" style="padding:12px 16px"><div class="toolbar" style="margin:0"><input id="fe-q" class="ts" placeholder="🔍 search FE files…" value="${esc(FEX.q)}" spellcheck="false"><span class="tr"><span class="chips" id="fe-c"></span><button class="btn g" id="fe-check">Check pending (dry-run)</button></span></div></div>
+   ${F.length ? `<div class="kb" id="fe-bd"></div>` : '<div class="card mut">There are no FE files in the folder fe_ddl.</div>'}
+   ${x.length ? `<div class="card"><h3>Extra layers <span class="mut" style="text-transform:none">get the FE files from gold</span></h3>${x.map(l => { const n = F.filter(f => isIn(f[l])).length, w = F.filter(f => isIn(f.gold) && !isIn(f[l])).length; return `<div class="fdt" style="display:flex;gap:14px;align-items:center;padding:6px 0;flex-wrap:wrap"><b style="color:var(${LCOL[l]});min-width:110px">${esc(l)}</b><span class="mut" style="flex:1">${errs[l] ? errLine(errs[l]) : `${n} of ${F.length} applied`}</span><button class="btn g" data-fgo="${esc(l)}" ${errs[l] || !w ? "disabled" : ""}>Promote from gold${w ? ` (${w})` : ""}</button></div>`; }).join("")}</div>` : ""}
+   <div class="card" id="fe-sql" hidden></div>`;
 };
 
 /* ---- interactive graph: dependency graph and lineage (hover = highlight related, click = focus like an ERD) ---- */
@@ -1545,8 +1599,115 @@ function colTab() {
   <div id="dm-info"></div><div class="card" id="cl-wrap" data-rc="colmap"><h3>Mapping table</h3><div class="toolbar"><input data-filter="#cl-wrap" placeholder="🔍 filter rows…" class="ts"></div><div id="cl-map"></div></div>`;
 }
 let DMS = { tab: "graph", st: null };
+/* ---- Data Models > Models & dependency graph: the run order as a line of circles; a click opens the model in a pop-up ---- */
+const DMX = { d: null, q: "", f: "", n: 0 };
+const dmNo = m => (/^(?:dm)?0*(\d+)[_-]/i.exec(m.file) || [0, ""])[1], dmT = m => m.name.replace(/^dm\d+[_-]/i, "").replace(/_/g, " "), dmL = m => (dmNo(m) ? `DM${dmNo(m)} ` : "") + dmT(m);
+const DMS_ST = { SUCCESS: ["ok", "--p1", "ok"], FAILED: ["failed", "--err", "err"], RUNNING: ["running", "--p2", "run"], SKIPPED: ["skipped", "--p3", "warn"], "": ["never run", "--mut", ""] };
+const dmSt = m => { const s = String((m.last || {}).status || "").toUpperCase(); return ["OK", "DONE", "FINISHED"].includes(s) ? "SUCCESS" : s in DMS_ST ? s : s ? "FAILED" : ""; }, dmAt = m => m.last && m.last.at ? m.last.at.slice(5, 16) : "";
+const dmWarn = m => (m.source === "scan" ? ["This script has no SWEEP_MODEL header. Its tables are guessed from the SQL. Add a header so that the order is right."] : []).concat((m.hints || []).map(h => `It reads ${h.table} from ${h.model}, but does not wait for it, so it could run too early. Add ${h.model} to depends_on in its header.`));
+const TBI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>';
+function dmSteps(M) {                                         // [[models of step 1], ...]: a model is one step after the last model it waits for
+  const by = new Map(M.map(m => [m.name, m])), lv = new Map(), open = new Set();
+  const level = m => { if (lv.has(m.name)) return lv.get(m.name); if (open.has(m.name)) return 0; open.add(m.name); const v = Math.max(-1, ...m.depends_on.filter(d => by.has(d)).map(d => level(by.get(d)))) + 1; open.delete(m.name); lv.set(m.name, v); return v; };
+  const S = []; M.forEach(m => { const v = level(m); (S[v] = S[v] || []).push(m); });
+  const num = m => +dmNo(m) || 1e6; S[0] && S[0].sort((a, b) => num(a) - num(b));
+  S.slice(1).forEach((l, i) => { const row = new Map(S[i].map((m, k) => [m.name, k])), at = m => Math.min(1e6, ...m.depends_on.map(d => row.has(d) ? row.get(d) : 1e6)); l.sort((a, b) => at(a) - at(b) || num(a) - num(b)); });
+  return { S, by, lv };
+}
+const dmRel = (M, name) => { const by = new Map(M.map(m => [m.name, m])), r = new Set([name]), up = n => by.get(n) && by.get(n).depends_on.forEach(d => { if (!r.has(d)) { r.add(d); up(d); } }), dn = n => M.forEach(m => { if (m.depends_on.includes(n) && !r.has(m.name)) { r.add(m.name); dn(m.name); } }); up(name); const u = new Set(r); dn(name); return new Set([...u, ...r]); };
+async function dmLoad(strict) {
+  const n = ++DMX.n, d = await api("/api/models"); if (d.error) { if (strict) throw new Error(d.error); return; }
+  if (n !== DMX.n || !$("#dm-b")) return; DMX.d = d; dmPaint();
+}
+const dmTabs = () => `<div class="tabs">${[["graph", "Models & dependency graph"], ["lineage", "Lineage"], ["columns", "Column lineage"]].map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>`;
+function dmGraph(d) {
+  DMX.d = d;
+  after(() => {
+    document.querySelectorAll("[data-dmtab]").forEach(e => e.onclick = () => { DMS.tab = e.dataset.dmtab; render(); });
+    RFN.models = () => dmLoad(true); const q = $("#dm-q"); q.oninput = () => { DMX.q = q.value; dmPaint(); };
+    if ($("#dm-add")) $("#dm-add").onclick = dmAdd; if ($("#dm-run")) $("#dm-run").onclick = () => dmRun();
+    dmPaint(); new ResizeObserver(dmLines).observe($("#dm-b"));
+    timer = setInterval(() => { if (DMX.d && DMX.d.active && !ME.demo && !document.querySelector(".modal")) dmLoad().catch(() => { }); }, 5000);
+  });
+  return dmTabs() + `<div class="card" style="padding:12px 16px"><div class="toolbar" style="margin:0"><input id="dm-q" class="ts" placeholder="🔍 search models or tables…" value="${esc(DMX.q)}" spellcheck="false"><span class="tr"><span class="chips" id="dm-c"></span>${isAdmin() ? '<button class="btn g" id="dm-add">＋ Add script…</button><button class="btn" id="dm-run">▶ Run due models…</button>' : ""}</span></div></div>
+    <div class="card" data-rc="models"><h3>Run order <span class="mut" style="text-transform:none">models above each other do not wait for each other · click one to open it</span></h3><div id="dm-b"></div></div>`;
+}
+function dmPaint() {
+  const d = DMX.d, M = d.models, box = $("#dm-b"); if (!box) return; const { S, lv } = dmSteps(M), q = DMX.q.trim().toLowerCase(), cnt = s => M.filter(m => dmSt(m) === s).length;
+  const hit = m => (!DMX.f || dmSt(m) === (DMX.f === "none" ? "" : DMX.f)) && (!q || (m.name + " " + dmL(m) + " " + m.file + " " + m.inputs.concat(m.outputs).join(" ")).toLowerCase().includes(q));
+  if (DMX.f && !cnt(DMX.f === "none" ? "" : DMX.f)) DMX.f = "";
+  $("#dm-c").innerHTML = [["", "All", M.length], ["FAILED", "Failed", cnt("FAILED")], ["SKIPPED", "Skipped", cnt("SKIPPED")], ["RUNNING", "Running", cnt("RUNNING")], ["none", "Never run", cnt("")]].filter(x => !x[0] || x[2]).map(([k, t, n]) => `<button class="chip ${DMX.f === k ? "on" : ""}" data-mf="${k}">${t}<b>${n}</b></button>`).join("");
+  document.querySelectorAll("#dm-c [data-mf]").forEach(e => e.onclick = () => { DMX.f = e.dataset.mf; dmPaint(); });
+  box.innerHTML = (d.problem ? `<div class="setup" style="border-left-color:var(--err);margin-bottom:16px"><div><b class="t err">No data model can run now</b><span style="overflow-wrap:anywhere">${esc(d.problem)}</span><div class="mut" style="margin-top:4px">Correct the script in the File Explorer (Data models).</div></div></div>` : "") + (d.runs_error && !noSetup(d.runs_error) ? `<p class="warn" style="margin-bottom:12px">The last runs could not be read from silver: ${esc(d.runs_error)}</p>` : "")
+    + (M.length ? `<div class="mtr"><svg></svg>${S.map((l, i) => `<div class="mst" data-lv="${i}">${l.map(m => { const s = dmSt(m), w = dmWarn(m).length || (m.warnings || []).length && m.source === "scan"; return `<button type="button" class="nd ${s === "SKIPPED" || !s ? "hol" : ""} ${hit(m) ? "" : "dim"}" data-c="${esc(m.name)}" style="--sc:var(${DMS_ST[s][1]})" title="${esc(m.file)}"><div class="cir">${esc(dmNo(m) || "•")}${w ? '<span class="wrn">⚠</span>' : ""}</div><div class="ttl">${esc(dmT(m))}</div><div class="inf"><b>${DMS_ST[s][0]}</b> ${esc(dmAt(m))}</div></button>`; }).join("")}</div>`).join("")}</div>
+      <div class="lgd">${Object.entries(DMS_ST).map(([k, x]) => `<span style="--c:var(${x[1]})"><i class="${k && k !== "SKIPPED" ? "full" : ""}"></i>${x[0]}</span>`).join("")}</div>` : '<span class="mut">There are no data model scripts yet. Add one, or put the files into the folder data_models.</span>');
+  box.querySelectorAll("[data-c]").forEach(e => { e.onclick = () => dmOpen(e.dataset.c);
+    const lit = on => { const r = on ? dmRel(M, e.dataset.c) : null; box.querySelectorAll("[data-c]").forEach(x => x.classList.toggle("dim", r ? !r.has(x.dataset.c) : !hit(M.find(m => m.name === x.dataset.c)))); box.querySelectorAll("path[data-fr]").forEach(p => p.classList.toggle("dim", !!r && !(r.has(p.dataset.fr) && r.has(p.dataset.to)))); };
+    e.onmouseenter = e.onfocus = () => { if (M.length > 1 && !(e.matches(":focus") && !e.matches(":focus-visible, :hover"))) lit(true); }; e.onmouseleave = e.onblur = () => lit(false); });
+  dmLines();
+}
+function dmLines() {
+  const g = $("#dm-b .mtr"); if (!g) return; const M = DMX.d.models, R = g.getBoundingClientRect(), P = new Map(), foot = {}, rad = 27;
+  g.querySelectorAll(".mst").forEach(s => { const q = s.getBoundingClientRect(), row = Math.round(q.top - R.top); foot[row] = Math.max(foot[row] || 0, s.lastElementChild.getBoundingClientRect().bottom - R.top);
+    s.querySelectorAll("[data-c]").forEach(n => { const c = n.querySelector(".cir"), t = n.getBoundingClientRect(); P.set(n.dataset.c, { x: (t.left + t.right) / 2 - R.left, y: t.top - R.top + 4 + c.offsetHeight / 2, row, l: q.left - R.left, r: q.right - R.left, lv: +s.dataset.lv }); }); });
+  const E = M.flatMap(m => m.depends_on.filter(x => P.has(x)).map(x => ({ x, y: m.name, a: P.get(x), b: P.get(m.name), s: dmSt(M.find(k => k.name === x)) }))), lane = {}, chan = {}, near = e => e.a.row === e.b.row && e.b.lv - e.a.lv === 1, key = b => b.row + ":" + Math.round(b.l);
+  E.filter(e => near(e) && Math.abs(e.a.y - e.b.y) >= 3).forEach(e => { const l = lane[key(e.b)] = lane[key(e.b)] || []; if (!l.includes(e.x)) l.push(e.x); }); Object.values(lane).forEach(l => l.sort((p, q) => P.get(q).y - P.get(p).y));
+  E.filter(e => !near(e)).forEach(e => { const l = chan[e.a.row] = chan[e.a.row] || []; if (!l.includes(e.x)) l.push(e.x); });
+  const poly = p => { const q = p.filter((v, i) => !i || Math.abs(v[0] - p[i - 1][0]) + Math.abs(v[1] - p[i - 1][1]) > .5); let d = `M${q[0]}`; for (let i = 1; i < q.length - 1; i++) { const [a, b, c] = [q[i - 1], q[i], q[i + 1]], l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]), k = Math.min(10, l1 / 2, l2 / 2); d += `L${b[0] + (a[0] - b[0]) * k / l1} ${b[1] + (a[1] - b[1]) * k / l1}Q${b} ${b[0] + (c[0] - b[0]) * k / l2} ${b[1] + (c[1] - b[1]) * k / l2}`; } return d + `L${q[q.length - 1]}`; };
+  const draw = e => { const { a, b, s } = e, x1 = a.x + rad, x2 = b.x - rad; let p;
+    if (near(e)) { const l = lane[key(b)] || [], v = b.l + (l.indexOf(e.x) - (l.length - 1) / 2) * 13; p = Math.abs(a.y - b.y) < 3 ? [[x1, a.y], [x2, a.y]] : [[x1, a.y], [v, a.y], [v, b.y], [x2, b.y]]; }
+    else { const out = a.r > R.width - 40 ? R.width - 10 : a.r, inn = b.l < 40 ? 10 : b.l, k = chan[a.row].indexOf(e.x) % 3, y = foot[a.row] + 12 + k * 6; p = Math.abs(out - inn) < 12 ? [[x1, a.y], [out, a.y], [out, b.y], [x2, b.y]] : [[x1, a.y], [out, a.y], [out, y], [inn, y], [inn, b.y], [x2, b.y]]; }
+    const c = s === "SUCCESS" ? "--p1" : s === "RUNNING" ? "--p2" : s === "FAILED" ? "--err" : "--line", ds = s === "FAILED" ? 'stroke-dasharray="2 9"' : s === "RUNNING" ? 'stroke-dasharray="9 8"' : "";
+    return `<path data-fr="${esc(e.x)}" data-to="${esc(e.y)}" d="${poly(p)}" fill="none" stroke="var(${c})" stroke-width="5" stroke-linecap="round" ${ds}/>`; };
+  g.querySelector("svg").innerHTML = E.sort((p, q) => (p.s === "SUCCESS") - (q.s === "SUCCESS")).map(draw).join("");
+}
+function dmOpen(name) {
+  const old = $(".modal .pop"), M = DMX.d.models, m = M.find(x => x.name === name); if (!m) return; if (old) old.closest(".modal").close();
+  const { S, by, lv } = dmSteps(M), s = dmSt(m), made = {}, next = M.filter(x => x.depends_on.includes(name)), prev = m.depends_on.map(d => by.get(d)).filter(Boolean), L = m.last || {}; M.forEach(x => x.outputs.forEach(o => { made[o] = x; }));
+  const group = (l, k) => { const g = new Map(); l.forEach(x => { const [sc, n] = x.split("."); if (!g.has(n)) g.set(n, []); g.get(n).push(sc); }); const a = [...g].sort((p, q) => q[1].length - p[1].length), one = ([n, sc], i) => { const w = k === "rd" && sc.map(x => made[x + "." + n]).find(x => x && x !== m), tag = w ? "button" : "div";
+      return `<${tag} class="tb ${k}" ${w ? `data-m="${esc(w.name)}"` : ""} ${i > 7 && a.length > 9 ? "hidden" : ""} title="${esc(sc.map(x => x + "." + n).join("\n"))}">${TBI}<div><b class="mono">${esc(n)}</b><div class="mut" style="font-size:12px;margin-top:2px">${sc.length > 1 ? sc.length + " schemas: " : ""}${esc(sc.slice(0, 3).join(", "))}${sc.length > 3 ? " +" + (sc.length - 3) : ""}</div></div>${w ? `<b style="color:var(--run);font-size:12px;white-space:nowrap">${dmNo(w) ? "DM" + dmNo(w) : esc(dmT(w))} ›</b>` : ""}</${tag}>`; };
+    return a.map(one).join("") + (a.length > 9 ? `<button class="btn g" data-all>Show ${a.length - 8} more</button>` : "") || '<span class="mut">none</span>'; };
+  const n = (l, w) => `${w} ${fmt(l.length)} table${l.length === 1 ? "" : "s"}`, go = (l, back) => l.length ? l.slice(0, 3).map(x => `<button class="btn g" data-m="${esc(x.name)}">${back ? "‹ " : ""}${esc(dmL(x))}${back ? "" : " ›"}</button>`).join("") + (l.length > 3 ? `+${l.length - 3}` : "") : back ? "Waits for no other model" : "No model waits for it";
+  const msg = s === "FAILED" ? L.message || "failed; see the job log" : s === "SKIPPED" ? "Skipped: " + (L.message || "a model it waits for failed") : "", el = document.createElement("div"); el.className = "modal";
+  el.innerHTML = `<div class="card pop" role="dialog" aria-label="${esc(dmL(m))}" style="--sc:var(${DMS_ST[s][1]})"><div class="ph"><span class="mono mut" style="font-size:12.5px;flex:1;overflow-wrap:anywhere">${esc(m.file)}</span><button class="btn g" data-col>Column lineage</button><button class="btn g" data-x aria-label="Close">✕</button></div>
+    <div class="pb"><div class="spt"><svg></svg><div><h3>${n(m.inputs, "Reads")}</h3>${group(m.inputs, "rd")}</div><div class="bigm"><div class="mut" style="font-size:12px;font-weight:700">STEP ${lv.get(m.name) + 1} OF ${S.length}</div><div style="font-size:20px;font-weight:700;margin:6px 0 10px;overflow-wrap:anywhere">${esc(dmT(m))}</div>${pill(DMS_ST[s][0], DMS_ST[s][2])}<div class="mut" style="font-size:12.5px;margin:10px 0">${dmAt(m) ? "last run " + esc(dmAt(m)) + (L.mode ? " · " + esc(L.mode) : "") : ""}</div>
+      ${msg && isAdmin() ? `<div class="msg ${s === "FAILED" ? "err" : "warn"}">${esc(msg)}</div>` : ""}${isAdmin() ? '<button class="btn g" data-dr>Dry-run</button> <button class="btn" data-run>▶ Run…</button>' : ""}</div><div><h3>${n(m.outputs, "Writes")}</h3>${group(m.outputs, "wr")}</div></div>${dmWarn(m).map(w => `<div class="warn" style="margin-top:14px;font-size:13px;overflow-wrap:anywhere">⚠ ${esc(w)}</div>`).join("")}</div>
+    <div class="pf"><span>${go(prev, true)}</span><span>${go(next)}</span></div></div>`;
+  const key = e => { if (e.key === "Escape" && !document.querySelector(".modal~.modal")) el.close(); }; el.close = () => { el.remove(); document.removeEventListener("keydown", key); window.removeEventListener("resize", lines); };
+  const lines = () => { const q = el.querySelector(".spt"), B = q.getBoundingClientRect(), at = e => { const r = e.getBoundingClientRect(); return { l: r.left - B.left, r: r.right - B.left, y: (r.top + r.bottom) / 2 - B.top }; }, c = at(q.querySelector(".bigm")), curve = (x1, y1, x2, y2, v) => `<path d="M${x1} ${y1}C${x1 + 34} ${y1} ${x2 - 34} ${y2} ${x2} ${y2}" fill="none" stroke="var(${v})" stroke-width="2.5" opacity=".6"/>`;
+    q.querySelector("svg").innerHTML = [...q.querySelectorAll(".tb.rd:not([hidden])")].map(e => { const a = at(e); return curve(a.r, a.y, c.l, c.y, "--run"); }).join("") + [...q.querySelectorAll(".tb.wr:not([hidden])")].map(e => { const a = at(e); return curve(c.r, c.y, a.l, a.y, "--p1"); }).join(""); };
+  document.body.appendChild(el); document.addEventListener("keydown", key); window.addEventListener("resize", lines); lines();
+  el.addEventListener("mousedown", e => { if (e.target === el) el.close(); }); el.querySelector("[data-x]").onclick = el.close; el.querySelector("[data-x]").focus({ preventScroll: true });
+  el.querySelectorAll("[data-m]").forEach(e => e.onclick = () => dmOpen(e.dataset.m)); el.querySelectorAll("[data-all]").forEach(e => e.onclick = () => { e.parentElement.querySelectorAll("[hidden]").forEach(x => { x.hidden = false; }); e.remove(); lines(); });
+  if (isAdmin()) { el.querySelector("[data-run]").onclick = () => { el.close(); dmRun(m); }; el.querySelector("[data-dr]").onclick = () => { el.close(); runAction("models", { op: "run", models: m.name, dry_run: true }, "Dry run: " + dmL(m)); }; }
+  el.querySelector("[data-col]").onclick = async () => { try { CLS.data = CLS.data || await api("/api/lineage"); } catch (e) { return toast(e.message, true); } const all = [...new Set(colModel(CLS.data).ids.map(tOf))], hit = m.outputs.map(o => [o, all.find(t => tMatch(t, o))]).find(x => x[1]); if (!hit) return toast("There is no column lineage for this model yet"); el.close(); Object.assign(CLS, { table: hit[1], q: "", stale: null }); if (hit[1].includes("<schema>")) CLS.schema = hit[0].split(".")[0]; DMS.tab = "columns"; render(); };
+}
+function dmRun(m) {                                           // m: one model; without it every model that has something new
+  const sw = (k, t, h) => `<label style="display:flex;gap:11px;align-items:flex-start;margin:11px 0"><input type="checkbox" data-o="${k}"><span><b>${t}</b><div class="mut" style="font-size:12px;margin-top:2px">${h}</div></span></label>`;
+  const box = askDialog(m ? "Run " + dmL(m) : "Run due models", `<p class="mut">${m ? "Runs this model if it has something to do." : "Runs every model that never succeeded, whose tables received new data, or that waits for a model that runs."} The models run in silver.</p>
+    ${m && m.depends_on.length ? sw("with_deps", "Also the models it waits for", "each one only if it has something to do (--with-deps)") : ""}${sw("force", "Run even if nothing changed", "(--force)")}${sw("full", "Full run", "reads the whole tables instead of only the changes (--full)")}
+    ${m ? "" : '<label style="display:flex;gap:11px;align-items:center;margin:13px 0"><span><b>Models at the same time</b> <span class="mut" style="font-size:12px">(--workers)</span></span><input type="number" min="1" max="16" value="1" data-w style="width:80px"></label>'}<div class="log" data-cmd style="margin-top:12px"></div>`, "Run", async (dry, b) => {
+    try { const r = await post("/api/action", { kind: "models", params: { ...read(), dry_run: dry } }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); b.remove(); document.dispatchEvent(new Event("jobstarted")); } catch (e) { toast(e.message, true); } });
+  const read = () => { const p = { op: "run" }; if (m) p.models = m.name; box.querySelectorAll("[data-o]:checked").forEach(e => { p[e.dataset.o] = true; }); const w = box.querySelector("[data-w]"); if (w && +w.value > 1) p.workers = +w.value; return p; };
+  const show = () => { const p = read(); box.querySelector("[data-cmd]").textContent = "python3 sweep.py models run" + (p.models ? " --models " + p.models : "") + (p.with_deps ? " --with-deps" : "") + (p.full ? " --full" : "") + (p.force ? " --force" : "") + (p.workers ? " --workers " + p.workers : ""); };
+  box.querySelectorAll("input").forEach(e => { e.oninput = show; }); show();
+}
+function dmAdd() {                                            // a new script is checked before it is saved
+  const m = boxDialog("Add data model script", `<input type="file" accept=".py" data-f hidden><div data-p style="border:2px dashed var(--line);border-radius:12px;padding:26px;text-align:center"><button class="btn" data-c>Choose a Python file…</button><div class="mut" style="margin-top:9px;font-size:13px">or drop it here · SWEEP checks it before it is saved in the folder data_models</div></div><div data-r></div>`, '<button class="btn g" data-x>Cancel</button><button class="btn" data-go disabled>Add script</button>');
+  m.firstElementChild.style.cssText = "width:min(680px,95vw);max-height:90vh;overflow:auto"; const f = m.querySelector("[data-f]"), res = m.querySelector("[data-r]"), go = m.querySelector("[data-go]"), drop = m.querySelector("[data-p]"); let file = null;
+  const take = async x => { if (!x) return; file = x; go.disabled = true; drop.innerHTML = `<div style="display:flex;gap:14px;align-items:center;text-align:left">${fiI(x.name, 48)}<div style="flex:1;min-width:0"><b class="mono" style="font-size:15px;overflow-wrap:anywhere">${esc(x.name)}</b><div class="mut" style="font-size:12.5px;margin-top:3px">${bytes(x.size)}</div></div><button class="btn g" data-c>Choose another…</button></div>`; drop.style.cssText = "margin-bottom:12px"; wireC(); res.innerHTML = '<span class="mut">Checking…</span>';
+    if (x.size > 700000) { res.innerHTML = '<span class="err">The file is larger than 700 kB. A data model script is a small text file.</span>'; return; }
+    let c; try { c = await post("/api/explorer/model_check", { name: x.name, text: await x.text() }); } catch (e) { res.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; } if (file !== x) return;
+    const warn = c.checks.some(k => k.state === "warn"); res.innerHTML = (c.exists ? `<div class="ckl"><span class="warn">!</span><div>A file with this name exists. If you add it, the old one moves to the Trash.</div></div>` : "") + c.checks.map(k => `<div class="ckl"><span class="${k.state}">${{ ok: "✓", warn: "!", err: "✕" }[k.state]}</span><div><span class="${k.state === "ok" ? "" : k.state}" ${k.state === "ok" ? "" : 'style="font-weight:600"'}>${esc(k.text)}</span>${k.hint ? `<div class="mut" style="font-size:12.5px;margin-top:3px">${esc(k.hint)}</div>` : ""}</div></div>`).join("");
+    go.disabled = !c.ok; go.textContent = warn ? "Add anyway" : "Add script"; };
+  const wireC = () => { m.querySelector("[data-c]").onclick = () => f.click(); }; wireC(); f.onchange = () => { take(f.files[0]); f.value = ""; };
+  m.ondragover = e => { e.preventDefault(); }; m.ondrop = e => { e.preventDefault(); take(e.dataTransfer.files[0]); };
+  go.onclick = () => { m.remove(); xpUpload([{ file, path: file.name }], "x-models:", { path: "data_models" }); };
+}
+document.addEventListener("jobstarted", () => { if (ME.demo) return; [4000, 12000, 30000].forEach(t => setTimeout(() => { if (document.querySelector(".modal")) return; if ($("#dm-b")) dmLoad().catch(() => { }); else if ($("#fe-bd")) refresh("fe"); }, t)); });
 V.models = async () => {
   const d = await api("/api/models"); if (d.error) return err(d);
+  if (DMS.tab === "graph") return dmGraph(d);
   const M = d.models; if (!RF || !DMS.st) DMS.st = { pin: null };
   const info = async n => {
     const box = $("#dm-info"); if (!box) return; if (!n) { box.innerHTML = ""; return; }
@@ -1561,20 +1722,14 @@ V.models = async () => {
   };
   setTimeout(async () => {
     document.querySelectorAll("[data-dmtab]").forEach(e => e.onclick = () => { DMS.tab = e.dataset.dmtab; render(); });
-    const run = $("#dm-run"); if (run) run.onclick = () => runAction("models", { op: "run", with_deps: $("#dm-deps").checked, full: $("#dm-full").checked, dry_run: $("#dm-dry").checked }, "models run");
     const host = $("#dm-g"); if (!host) return;
     let ov = null;
     if (DMS.tab === "lineage") { host.innerHTML = '<span class="mut">Loading lineage…</span>'; try { OVD = OVD || await api("/api/overview_tables"); ov = { map: {}, errors: OVD.errors }; OVD.tables.forEach(t => { ov.map[t.schema + "." + t.table] = t; }); } catch (e) { ov = null; } }
-    drawGraph(host, buildGraph(M, DMS.tab === "lineage" ? "lineage" : "deps", ov), { onSelect: info, st: DMS.st });
+    drawGraph(host, buildGraph(M, "lineage", ov), { onSelect: info, st: DMS.st });
   }, 0);
-  const tabs = [["graph", "Models & dependency graph"], ["lineage", "Lineage"], ["columns", "Column lineage"]];
   const legend = '<div class="mut" style="font-size:12px;margin-top:8px">Border colour: <span style="color:var(--b)">■</span> bronze · <span style="color:var(--s)">■</span> silver · <span style="color:var(--g)">■</span> gold · <span style="color:var(--a)">■</span> diamond · <span style="color:var(--err)">■</span> missing in that layer · models: <span class="ok">■</span> ok <span class="err">■</span> failed <span class="run">■</span> running</div>';
-  return `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>` + (DMS.tab === "columns" ? colTab() : DMS.tab === "lineage"
-    ? `<div class="card" data-rc="graph"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold → diamond · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`
-    : `<div class="row"><div class="card" data-rc="graph" style="flex:1.6"><h3>Dependency graph <span class="mut" style="text-transform:none">tables → models → tables (run in silver)</span></h3><div id="dm-g"></div></div>
-  <div class="card" id="md-wrap" data-rc="models"><h3>Models</h3><div class="toolbar"><input data-filter="#md-wrap" placeholder="🔍 filter models…" class="ts"></div><table><tr><th>Model</th><th>Last run</th></tr>${M.map(m => `<tr><td class="mono">${esc(m.name)}</td><td>${m.last ? pill(m.last.status, sc(m.last.status)) : '<span class="mut">never</span>'}</td></tr>`).join("")}</table>
-  ${!isAdmin() ? "</div>" : `<div style="margin-top:14px"><label class="f"><input type="checkbox" id="dm-deps"> --with-deps</label><label class="f"><input type="checkbox" id="dm-full"> --full</label><label class="f"><input type="checkbox" id="dm-dry" checked> --dry-run</label></div>
-  <div style="margin-top:10px"><button class="btn" id="dm-run">▶ Run due models</button></div>${d.runs_error && !noSetup(d.runs_error) ? `<p class="warn" style="margin-top:8px">silver run log unavailable: ${esc(d.runs_error)}</p>` : ""}</div>`}</div><div id="dm-info"></div>`);
+  return dmTabs() + (DMS.tab === "columns" ? colTab()
+    : `<div class="card" data-rc="graph"><h3>Detailed lineage <span class="mut" style="text-transform:none">source → S3 → bronze → silver → model → output → gold → diamond · row counts are estimates</span></h3><div id="dm-g"></div>${legend}</div><div id="dm-info"></div>`);
 };
 
 
@@ -1894,51 +2049,113 @@ V.loads = async () => {
 /* ---- Data Overview ---- */
 let OVS = { tab: "tables", ctl: "promote_log", layer: "bronze", q: "", schema: "", presence: "", sort: "name", page: 0, size: 50, sel: null }, OVD = null;
 /* ---- Objects Explorer: one tab per object type, the same filters in every tab (they stay when the tab changes) ---- */
-const OB = { type: "pk", schema: "", table: "", track: "", missing: "", q: "", sort: "schema", dir: "asc", page: 1, size: 50 };
-const obQs = x => new URLSearchParams(Object.assign({}, OB, x || {}));
+/* ---- Objects Explorer: a board (types, where something is missing, the list) and a map of one table ---- */
+const svgI = (d, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const OIC = { pk: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>', fk: '<path d="M9 15l6-6M8 9L5.5 11.5a4 4 0 005.7 5.7L13 15.5M16 15l2.5-2.5a4 4 0 00-5.7-5.7L11 8.5"/>', uk: '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>', check: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7H4V5h9"/>', index: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  view: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', matview: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>', sequence: '<path d="M4 18V9M10 18V5M16 18v-7M21 18H3"/>', trigger: '<path d="M12 3v3M5 6l2 2M19 6l-2 2M12 10a5 5 0 015 5v4H7v-4a5 5 0 015-5z"/>',
+  trigfunc: '<path d="M8 4c-3 0-3 4-3 8s0 8-3 8M5 12h6M14 9l6 7M20 9l-6 7"/>', function: '<path d="M10 4c-3 0-3 4-3 8s0 8-3 8M5 11h6M14 9l6 7M20 9l-6 7"/>', procedure: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>', type: '<path d="M4 6V4h16v2M12 4v16M9 20h6"/>' };
+const layAb = l => ({ bronze: "B", silver: "S", gold: "G", diamond: "D" })[l] || l[0].toUpperCase() + (/\d+$/.exec(l) || [""])[0], layVar = l => `--lc:var(${LCOL[l] || "--fg"})`;
+const OB0 = { schema: "", track: "", missing: "", q: "", page: 1, sort: "schema", dir: "asc", open: "", map: "", trail: [] };
+const OB = Object.assign({ type: "pk", size: 50, layer: "", hide: new Set(), all: {}, b: null, d: null, n: 0 }, OB0);
+const obQs = x => { const o = {}; ["type", "schema", "track", "missing", "q", "sort", "dir", "page", "size"].forEach(k => { o[k] = OB[k]; }); return new URLSearchParams(Object.assign(o, x || {})); };
+const obErrs = e => Object.entries(e || {}).filter(([, t]) => !/^not filled yet/.test(t)).map(([l, t]) => `<div style="margin-bottom:8px">${errLine(t, l)}</div>`).join("");
+const obDots = (L, r) => `<div class="ld">${L.map((l, i) => { const s = r[l]; return `${i ? "<u></u>" : ""}<b style="${layVar(l)}" class="${s === "yes" ? "" : s === "missing" ? "x" : "o"}" title="${esc(l)}: ${s === "yes" ? "exists" : s === "missing" ? "missing" : s === "?" ? "could not be read" : "not in this layer or an earlier one"}">${s === "yes" ? layAb(l) : s === "missing" ? "✕" : s === "?" ? "?" : "–"}</b>`; }).join("")}</div>`;
+const obParts = p => (p.length > 1 ? '<div class="warn" style="margin-bottom:8px">The SQL is not the same in every layer.</div>' : "") + p.map(x => `<div style="margin-bottom:6px">${x.layers.map(l => `<span class="pill" style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</span>`).join(" ")}</div><pre class="log">${esc(x.sql)}</pre>`).join("");
 V.objects = async () => {
-  let d = await api("/api/objects?" + obQs());
-  if (d.error) return err(d);
-  if (d.page !== OB.page) OB.page = d.page;
-  const lab = l => l, opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
-  const state = v => v === "yes" ? '<span class="ok" title="exists">✓</span>' : v === "missing" ? '<span class="err">missing</span>' : v === "?" ? '<span class="mut" title="this layer could not be read">?</span>' : '<span class="mut" title="not in this layer or an earlier one">–</span>';
-  const arrow = k => OB.sort === k ? (OB.dir === "asc" ? " ▲" : " ▼") : "";
-  const table = () => Object.entries(d.errors || {}).map(([l, e]) => `<div class="err" style="margin-bottom:8px">⚠ ${esc(lab(l))}: ${esc(e)}</div>`).join("")
-    + `<table><tr>${d.cols.map(c => `<th class="sortable" data-s="${c.k}">${esc(c.label)}${arrow(c.k)}</th>`).join("")}${d.layers.map(l => `<th class="sortable" data-s="${l}" style="text-align:center;color:var(${LCOL[l] || "--fg"})">${esc(lab(l))}${arrow(l)}<div class="mut" style="font-weight:500">${d.counts[l] === null ? "—" : fmt(d.counts[l])}</div></th>`).join("")}</tr>
-    ${d.rows.map(r => `<tr class="${isAdmin() ? "click" : ""}" data-id="${esc(r.id)}">${d.cols.map(c => `<td class="${c.k === "track" ? "" : "mono"}">${c.k === "name" ? `<b>${esc(r.name)}</b>` : r[c.k] ? esc(r[c.k]) : '<span class="mut">–</span>'}</td>`).join("")}${d.layers.map(l => `<td style="text-align:center">${state(r[l])}</td>`).join("")}</tr>`).join("") || `<tr><td class="mut" colspan="${d.cols.length + d.layers.length}">No ${esc(d.what)} match.</td></tr>`}</table>`;
-  const info = () => `page ${fmt(d.page)} of ${fmt(d.pages)} · ${fmt(d.total)}`;
-  const paint = () => {
-    $("#ob-body").innerHTML = table(); $("#ob-info").textContent = info(); $("#ob-prev").disabled = d.page <= 1; $("#ob-next").disabled = d.page >= d.pages;
-    $("#ob-tabs-l").innerHTML = d.tables.map(t => `<option value="${esc(t)}">`).join(""); if ($("#ob-csv")) $("#ob-csv").href = "/api/export?" + obQs({ ds: "objects" });
-    bind();
-  };
-  let seq = 0;
-  const draw = async refresh => { const n = ++seq, r = await api("/api/objects?" + obQs(refresh ? { refresh: 1 } : {})); if (r.error) throw new Error(r.error); if (n === seq && $("#ob-body")) { d = r; OB.page = d.page; paint(); } };
-  const go = o => { Object.assign(OB, { page: 1 }, o); draw().catch(e => toast(e.message, true)); };
-  const bind = () => {
-    document.querySelectorAll("#ob-body [data-s]").forEach(h => h.onclick = () => { const k = h.dataset.s; go({ sort: k, dir: OB.sort === k && OB.dir === "asc" ? "desc" : "asc" }); });
-    if (isAdmin()) document.querySelectorAll("#ob-body [data-id]").forEach(r => r.onclick = () => obSql(r.dataset.id));
-  };
+  if (OB.map) return obMapPage();
+  const b = await api("/api/objects/board?type=" + OB.type); if (b.error) return err(b);
+  OB.b = b; OB.d = null;
   after(() => {
-    if (!$("#ob-body")) return;
-    RFN.objects = () => draw(true);
-    document.querySelectorAll("[data-obt]").forEach(e => { e.onclick = () => { if (e.dataset.obt === OB.type) return; Object.assign(OB, { type: e.dataset.obt, q: "", page: 1, sort: "schema", dir: "asc" }); render(); }; });
-    const on = $(".tabs .on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
-    let tm; const typed = (id, k) => { $(id).oninput = e => { clearTimeout(tm); tm = setTimeout(() => go({ [k]: e.target.value.trim() }), 350); }; };
-    typed("#ob-q", "q"); typed("#ob-t", "table");
-    [["#ob-s", "schema"], ["#ob-k", "track"], ["#ob-m", "missing"]].forEach(([id, k]) => { $(id).onchange = e => go({ [k]: e.target.value }); });
-    $("#ob-n").onchange = e => go({ size: +e.target.value }); $("#ob-prev").onclick = () => go({ page: Math.max(1, OB.page - 1) }); $("#ob-next").onclick = () => go({ page: OB.page + 1 });
-    $("#ob-clear").onclick = () => { Object.assign(OB, { schema: "", table: "", track: "", missing: "", q: "", page: 1, sort: "schema", dir: "asc" }); render(); };
-    bind();
+    RFN.objects = () => obLoad(true); let tm;
+    $("#ob-q").oninput = e => { clearTimeout(tm); tm = setTimeout(() => obGo({ q: e.target.value.trim() }), 350); };
+    $("#ob-k").onchange = e => obGo({ track: e.target.value }); $("#ob-n").onchange = e => obGo({ size: +e.target.value });
+    $("#ob-o").onchange = e => { const [sort, dir] = e.target.value.split(" "); obGo({ sort, dir }); };
+    $("#ob-prev").onclick = () => obGo({ page: Math.max(1, OB.page - 1) }); $("#ob-next").onclick = () => obGo({ page: OB.page + 1 });
+    obPaint(); obLoad().catch(e => toast(e.message, true));
   });
-  const schemas = OB.schema && !d.schemas.includes(OB.schema) ? [OB.schema].concat(d.schemas) : d.schemas;
-  return `<div class="tabs obt">${d.tabs.map(t => `<div class="${t.k === OB.type ? "on" : ""}" data-obt="${t.k}">${esc(t.label)}</div>`).join("")}</div>
-  <div class="card" data-rc="objects"><div class="toolbar obf"><input id="ob-q" class="ts" placeholder="🔍 search ${esc(d.what)}…" value="${esc(OB.q)}"><span class="tr"><select id="ob-s" title="Schema">${opt("", "schema", OB.schema)}${schemas.map(s => opt(s, s, OB.schema)).join("")}</select>
-  <input id="ob-t" list="ob-tabs-l" placeholder="${d.no_table ? "table: –" : "table…"}" title="${d.no_table ? `${esc(d.what)} do not belong to a table` : "Table, or a part of its name"}" value="${d.no_table ? "" : esc(OB.table)}" ${d.no_table ? "disabled" : ""}><datalist id="ob-tabs-l">${d.tables.map(t => `<option value="${esc(t)}">`).join("")}</datalist>
-  <select id="ob-k" title="Track">${opt("", "track", OB.track)}${opt("Oracle", "Oracle", OB.track)}${opt("VSAM", "VSAM", OB.track)}${opt("none", "none", OB.track)}</select><select id="ob-m" title="Missing: an earlier layer has it, this one does not">${opt("", "missing in", OB.missing)}${opt("any", "missing somewhere", OB.missing)}${d.layers.slice(1).map(l => opt(l, "missing in " + lab(l), OB.missing)).join("")}</select>
-  <span class="dr"><select id="ob-n" title="Rows per page">${[25, 50, 100, 200, 500].map(n => `<option ${n === OB.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="ob-prev" ${d.page > 1 ? "" : "disabled"}>‹ Prev</button><span class="mut" id="ob-info" style="white-space:nowrap">${info()}</span><button class="btn g" id="ob-next" ${d.page < d.pages ? "" : "disabled"}>Next ›</button>
-  <button class="btn g" id="ob-clear" title="Clear the search and all filters" aria-label="Clear the search and all filters">✕</button>${isAdmin() ? `<a class="btn g" id="ob-csv" download style="text-decoration:none" href="/api/export?${esc(obQs({ ds: "objects" }))}">⬇ CSV</a>` : ""}</span></span></div><div id="ob-body">${table()}</div></div>`;
+  const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
+  return `<div class="ot" id="ob-t"></div><div class="card" data-rc="objects"><div class="ob2"><div id="ob-h"></div><div><div class="toolbar"><input id="ob-q" class="ts" value="${esc(OB.q)}" spellcheck="false" aria-label="Search">
+    <span class="tr"><span class="chips" id="ob-c"></span><select id="ob-k" title="Track">${opt("", "track: any", OB.track)}${opt("Oracle", "Oracle", OB.track)}${opt("VSAM", "VSAM", OB.track)}${opt("none", "no track", OB.track)}</select><select id="ob-o" title="Sort"></select>
+    <span class="dr"><select id="ob-n" title="Rows per page">${[25, 50, 100, 200, 500].map(n => `<option ${n === OB.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="ob-prev">‹ Prev</button><span class="mut" id="ob-info" style="white-space:nowrap"></span><button class="btn g" id="ob-next">Next ›</button>
+    ${isAdmin() ? '<a class="btn g" id="ob-csv" download style="text-decoration:none">⬇ CSV</a>' : ""}</span></span></div><div id="ob-body"><span class="mut">Loading…</span></div></div></div></div>`;
 };
+const obGo = o => { Object.assign(OB, { page: 1, open: "" }, o); obPaint(); obLoad().catch(e => toast(e.message, true)); };
+async function obLoad(refresh) {
+  const n = ++OB.n, [b, d] = await Promise.all([api("/api/objects/board?type=" + OB.type + (refresh ? "&refresh=1" : "")), api("/api/objects?" + obQs())]);
+  if (b.error || d.error) throw new Error(b.error || d.error);
+  if (n !== OB.n || !$("#ob-body")) return; OB.b = b; OB.d = d; OB.page = d.page; obPaint();
+}
+function obPaint() {
+  const b = OB.b, T = b.types.find(t => t.k === OB.type), d = OB.d && OB.d.type === OB.type ? OB.d : null, L = b.layers; if (!$("#ob-t")) return;
+  $("#ob-t").innerHTML = b.types.map(t => `<button class="oc ${t.k === OB.type ? "on" : ""}" data-ty="${t.k}" title="${esc(t.long)}"><span class="st ${t.missing ? "err" : "ok"}">${t.missing ? fmt(t.missing) + " missing" : t.n ? "✓" : ""}</span><div class="ic">${svgI(OIC[t.k])}</div><div class="nn">${fmt(t.n)}</div><div class="l">${esc(t.label)}</div></button>`).join("");
+  const H = b.type === OB.type ? b.schemas : [], cell = (h, l, i) => { const m = h.missing[i], y = h.yes[i], bad = b.errors[l]; return `<button class="cl ${m ? "bad" : y ? "" : "nil"} ${m && OB.schema === h.schema && OB.missing === l ? "on" : ""}" data-sc="${esc(h.schema)}" ${m ? `data-ms="${esc(l)}"` : ""} title="${esc(h.schema)} in ${esc(l)}: ${bad ? "could not be read" : m ? `${m} missing` : y ? `${y}, complete` : "none"}">${m || (bad ? "?" : "")}</button>`; };
+  const at = $("#ob-h .hm"), top = at ? at.scrollTop : 0;
+  $("#ob-h").parentElement.style.setProperty("--n", L.length);
+  $("#ob-h").innerHTML = `<h3 style="margin-bottom:8px">Where is something missing?</h3><p class="mut" style="font-size:12.5px;margin-bottom:10px">Green: complete. Red: so many are missing. Click to filter.</p>${H.length ? `<div class="hm" style="--n:${L.length}"><span class="h"></span>${L.map(l => `<span class="h" style="color:var(${LCOL[l] || "--fg"})" title="${esc(l)}">${layAb(l)}</span>`).join("")}<span class="h" style="text-align:right">all</span>${H.map(h => `<button class="sch ${OB.schema === h.schema ? "on" : ""}" data-sc="${esc(h.schema)}" title="${esc(h.schema)}">${esc(h.schema)}</button>${L.map((l, i) => cell(h, l, i)).join("")}<span class="mut" style="text-align:right">${fmt(h.n)}</span>`).join("")}</div>` : `<span class="mut">No ${esc(T.what)}.</span>`}`;
+  if ($("#ob-h .hm")) $("#ob-h .hm").scrollTop = top;
+  $("#ob-q").placeholder = `🔍 search ${T.what} or tables…`;
+  $("#ob-c").innerHTML = `<button class="chip ${OB.missing ? "" : "on"}" data-mi="">All<b>${fmt(T.n)}</b></button><button class="chip ${OB.missing ? "on" : ""}" data-mi="any">Missing${OB.missing && OB.missing !== "any" ? " in " + esc(OB.missing) : ""}<b>${fmt(T.missing)}</b></button>${OB.schema ? `<button class="chip on" data-us title="Show every schema">${esc(OB.schema)} ✕</button>` : ""}`;
+  const S = [["schema", "schema"], ["name", "name"]].concat(d && !d.no_table ? [["tables", "table"]] : [], [["track", "track"]]); $("#ob-o").innerHTML = S.flatMap(([k, t]) => [["asc", "A–Z"], ["desc", "Z–A"]].map(([v, w]) => `<option value="${k} ${v}" ${OB.sort === k && OB.dir === v ? "selected" : ""}>${t} ${w}</option>`)).join("");
+  if ($("#ob-csv")) $("#ob-csv").href = "/api/export?" + obQs({ ds: "objects" });
+  document.querySelectorAll("#ob-t [data-ty]").forEach(e => e.onclick = () => { if (e.dataset.ty !== OB.type) { $("#ob-q").value = ""; $("#ob-k").value = ""; obGo(Object.assign({}, OB0, { type: e.dataset.ty })); } });
+  document.querySelectorAll("#ob-h [data-sc]").forEach(e => e.onclick = () => { const s = e.dataset.sc, m = e.dataset.ms || "", same = OB.schema === s && OB.missing === m; obGo({ schema: same ? "" : s, missing: same ? "" : m }); });
+  document.querySelectorAll("#ob-c [data-mi]").forEach(e => e.onclick = () => obGo({ missing: e.dataset.mi })); const us = $("#ob-c [data-us]"); if (us) us.onclick = () => obGo({ schema: "", missing: OB.missing ? "any" : "" });
+  const body = $("#ob-body"); if (!d) return;
+  $("#ob-info").textContent = `page ${fmt(d.page)} of ${fmt(d.pages)} · ${fmt(d.total)}`; $("#ob-prev").disabled = d.page <= 1; $("#ob-next").disabled = d.page >= d.pages;
+  const tab = t => `<button class="tg" data-map="${esc(t)}" title="Show ${esc(t)} with everything that belongs to it">${esc(t)}</button>`, cut = t => t.length > 90 ? t.slice(0, 88) + "…" : t;
+  const facts = r => { const t = String(r.tables || "").split(", ").filter(Boolean), a = r.d1 ? `<span class="tg cx" title="${esc(r.d1)}">${esc(cut(r.d1))}</span>` : "";
+    if (OB.type === "fk") { const [, ref, cols] = /^(.*) \((.*)\)$/.exec(r.d2 || "") || [0, r.d2 || "", ""]; return `${tab(t[0] || "")}${a}<b style="color:var(--run)">→</b>${tab(ref)}<span class="tg cx">${esc(cols)}</span>`; }
+    return t.slice(0, 6).map(tab).join("") + (t.length > 6 ? `<span>+${t.length - 6}</span>` : "") + a + (r.d2 ? (OB.type === "index" ? '<span class="pill">unique</span>' : `<span>${OB.type === "function" ? "returns " : ""}${esc(cut(r.d2))}</span>`) : ""); };
+  body.innerHTML = obErrs(d.errors) + (d.rows.map(r => `<div class="or ${d.layers.some(l => r[l] === "missing") ? "bad" : ""}" ${isAdmin() ? `data-id="${esc(r.id)}" role="button" tabindex="0" title="Show the SQL"` : ""}><div style="min-width:0"><b class="mono nx"><span>${esc(r.schema)}.</span>${esc(r.name)}</b><div class="fx">${facts(r)}</div></div>${obDots(d.layers, r)}</div>`).join("") || `<p class="mut">No ${esc(d.what)} match.</p>`);
+  body.querySelectorAll("[data-map]").forEach(e => e.onclick = ev => { ev.stopPropagation(); obOpen(e.dataset.map); });
+  body.querySelectorAll("[data-id]").forEach(e => { const f = async () => { const old = body.querySelector(".osq"), was = OB.open; if (old) old.remove(); OB.open = ""; if (was === e.dataset.id) return; OB.open = e.dataset.id; const x = document.createElement("div"); x.className = "osq"; x.innerHTML = '<span class="mut">Reading the SQL…</span>'; e.after(x);
+      let q; try { q = await api("/api/objects/sql?id=" + encodeURIComponent(e.dataset.id)); } catch (y) { q = { error: y.message }; } x.innerHTML = q.error ? errLine(q.error) : obParts(q.parts); };
+    e.onclick = () => { if (!String(getSelection())) f(); }; e.onkeydown = k => { if (k.target === e && (k.key === "Enter" || k.key === " ")) { k.preventDefault(); f(); } }; });
+}
+const obOpen = t => { OB.trail.push(OB.map); OB.map = t; OB.all = {}; render(); };
+const OMC = { pk: ["--p3", "Primary key"], uk: ["--x", "Unique"], check: ["--ok", "Checks"], sequence: ["--b", "Sequences"], fk: ["--run", "Foreign keys"], index: ["--a", "Indexes"], trigger: ["--err", "Triggers"], view: ["--s", "Views"], matview: ["--s", "Mat. views"], trigfunc: ["--warn", "Trigger func."] };
+async function obMapPage() {
+  const m = await api("/api/objects/map?" + new URLSearchParams({ table: OB.map, layer: OB.layer })), T = (OB.b && OB.b.types.find(t => t.k === OB.type)) || { long: "the list" }, prev = OB.trail[OB.trail.length - 1];
+  const back = () => { OB.map = OB.trail.pop() || ""; OB.all = {}; render(); };
+  after(() => {
+    $("#om-b").onclick = back; let tm; const q = $("#om-q"), jump = v => { if (v && v !== OB.map) obOpen(v); };
+    q.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { try { const r = await api("/api/objects/tables?" + new URLSearchParams({ q: q.value })); if ($("#om-l")) $("#om-l").innerHTML = r.tables.map(t => `<option value="${esc(t)}">`).join(""); if (r.tables.includes(q.value.trim())) jump(q.value.trim()); } catch (e) { /* the next letter asks again */ } }, 250); };
+    q.onkeydown = async e => { if (e.key !== "Enter") return; try { const r = await api("/api/objects/tables?" + new URLSearchParams({ q: q.value })); if (r.tables[0]) jump(r.tables[0]); else toast("No table with this name", true); } catch (x) { toast(x.message, true); } };
+    if (m.error) return;
+    document.querySelectorAll("[data-oly]").forEach(e => e.onclick = () => { OB.layer = e.dataset.oly; render(); });
+    document.querySelectorAll("[data-ohi]").forEach(e => e.onclick = () => { const k = e.dataset.ohi; if (!OB.hide.delete(k)) OB.hide.add(k); render(); });
+    document.querySelectorAll("[data-oal]").forEach(e => e.onclick = () => { OB.all[e.dataset.oal] = true; render(); });
+    document.querySelectorAll(".omap [data-map]").forEach(e => e.onclick = () => obOpen(e.dataset.map)); document.querySelectorAll(".omap [data-id]").forEach(e => e.onclick = () => obSql(e.dataset.id));
+    if ($("#om-x")) $("#om-x").onclick = () => { TB.sel = m.table; TB.open.add(m.table.split(".")[0]); TB.layer = "bronze"; location.hash = "#tables"; };
+    obLines(); new ResizeObserver(obLines).observe($(".omap"));
+  });
+  const head = `<div class="toolbar"><button class="btn g" id="om-b">‹ ${prev ? esc(prev) : esc(T.long)}</button><input id="om-q" class="ts" list="om-l" value="${esc(OB.map)}" placeholder="🔍 choose a table…" spellcheck="false" aria-label="Table"><datalist id="om-l"></datalist>`;
+  if (m.error) return `<div class="card" data-rc="objects">${head}</div>${errLine(m.error)}</div>`;
+  const L = m.layers, cur = m.layer || L[0], shown = k => !OB.hide.has(k), self = o => o.table.toLowerCase() === m.table.toLowerCase(), kids = m.children.filter(o => !self(o)), cnt = k => k === "fk" ? m.parents.length + kids.length : m.groups[k].length;
+  const box = (o, big, small, go) => { const mis = L.filter(l => o.layers[l] === "missing"), no = o.layers[cur] !== "yes", tag = go || isAdmin() ? "button" : "div"; return `<${tag} class="bx ${mis.length ? "mis" : ""} ${no ? "no" : ""}" style="--c:var(${OMC[o.type][0]})" ${go ? `data-map="${esc(go)}"` : isAdmin() ? `data-id="${esc(o.id)}"` : ""} data-k="${o.type}" title="${esc(OMC[o.type][1])} · ${esc(o.name)}${no && !mis.length ? ` · not in ${cur}` : ""}"><b>${esc(big)}</b><small>${esc(small)}</small>${mis.length ? `<small class="err">missing in ${esc(mis.join(", "))}</small>` : ""}</${tag}>`; };
+  const area = (k, l, f, max) => { const all = OB.all[k] || l.length <= max + 1, s = all ? l : l.slice(0, max); return s.map(f).join("") + (all ? "" : `<button class="bx" data-oal="${k}" style="--c:var(--line)"><b>+${l.length - max} more</b></button>`); };
+  const cut = t => t.length > 46 ? t.slice(0, 44) + "…" : t, pick = ks => ks.filter(shown).flatMap(k => m.groups[k]), say = o => cut(o.text || (o.type === "view" || o.type === "matview" ? "reads this table" : OMC[o.type][1].toLowerCase()));
+  const top = pick(["pk", "uk", "check", "sequence"]), bot = pick(["index", "trigger", "trigfunc", "view", "matview"]), role = {}, mark = (l, k) => l.forEach(o => (k === "index" ? (/\((.*)\)/.exec(o.text) || ["", ""])[1] : o.text).split(/,\s*/).forEach(c => { const n = c.trim().replace(/^"|"$/g, "").split(" ")[0]; if (n && !role[n]) role[n] = k; }));
+  mark(m.groups.pk, "pk"); mark(m.parents, "fk"); mark(m.groups.uk, "uk"); mark(m.groups.index, "index");
+  const C = m.columns || [], full = OB.all.cols || C.length <= 15, cols = full ? C : C.slice(0, 14);
+  return `<div class="card" data-rc="objects">${head}<span class="tr"><span class="mut">Layer</span><span class="sw2">${L.map(l => `<button class="${l === cur ? "on" : ""}" data-oly="${esc(l)}" style="${layVar(l)}">${esc(l)}</button>`).join("")}</span>${isAdmin() ? '<button class="btn g" id="om-x">Open in Table Explorer</button>' : ""}</span></div>${obErrs(m.errors)}
+   <div class="chips" style="margin:2px 0 14px">${Object.keys(OMC).filter(cnt).map(k => `<button class="chip" data-ohi="${k}" aria-pressed="${shown(k)}" title="Show or hide" style="border-color:var(${shown(k) ? OMC[k][0] : "--line"});${shown(k) ? "color:var(--fg)" : "opacity:.55"}"><span style="color:var(${OMC[k][0]})">●</span> ${OMC[k][1]}<b>${cnt(k)}</b></button>`).join("")}</div>
+   <div style="overflow-x:auto"><div class="omap"><svg></svg><div class="omr" data-a="top">${area("top", top, o => box(o, o.name, say(o)), 8)}</div>
+    <div class="omm"><div data-a="left">${shown("fk") ? area("left", m.parents, o => box(o, o.table, (self(o) ? "itself" : "parent") + " · by " + o.text, self(o) ? "" : o.table), 7) : ""}</div>
+     <div class="tcd"><h4>${esc(m.table)}</h4>${cols.map(c => `<div><span>${role[c.name] ? `<i style="--c:var(${OMC[role[c.name]][0]})" title="${esc(OMC[role[c.name]][1])}"></i>` : ""}<b style="font-weight:${role[c.name] ? 700 : 400}">${esc(c.name)}</b></span><small>${esc(c.type)}</small></div>`).join("")}${full ? "" : `<div><button class="btn g" data-oal="cols" style="width:100%">${C.length - 14} more columns</button></div>`}${isAdmin() && !C.length ? `<div class="mut">not in ${esc(cur)}</div>` : ""}${!isAdmin() ? `<div class="mut">${fmt(cnt("fk"))} linked by foreign keys</div>` : ""}</div>
+     <div data-a="right">${shown("fk") ? area("right", kids, o => box(o, o.table, "child · by " + o.text, o.table), 7) : ""}</div></div>
+    <div class="omr" data-a="bottom">${area("bottom", bot, o => box(o, o.name, say(o)), 8)}</div></div></div>
+   <p class="mut" style="font-size:12.5px;margin-top:10px">Click a linked table to go there${isAdmin() ? ", or any other box to read its SQL" : ""}. Dashed: missing in a later layer.</p></div>`;
+}
+function obLines() {
+  const g = $(".omap"); if (!g) return; const R = g.getBoundingClientRect(), pos = e => { const r = e.getBoundingClientRect(); return { l: r.left - R.left, r: r.right - R.left, t: r.top - R.top, b: r.bottom - R.top, x: (r.left + r.right) / 2 - R.left, y: (r.top + r.bottom) / 2 - R.top }; }, c = pos(g.querySelector(".tcd")), out = [];
+  const each = (k, f) => { const l = [...g.querySelectorAll(`[data-a="${k}"] .bx[data-k]`)]; l.forEach((e, i) => { const b = pos(e), w = `stroke="${getComputedStyle(e).borderColor}"`, s = l.length === 1 ? .5 : i / (l.length - 1); out.push(f(b, s, w)); }); };
+  each("top", (b, s, w) => { const x = c.l + 30 + s * (c.r - c.l - 60); return `<path d="M${b.x} ${b.b}C${b.x} ${b.b + 30} ${x} ${c.t - 30} ${x} ${c.t}" ${w}/>`; });
+  each("bottom", (b, s, w) => { const x = c.l + 30 + s * (c.r - c.l - 60); return `<path d="M${b.x} ${b.t}C${b.x} ${b.t - 30} ${x} ${c.b + 30} ${x} ${c.b}" ${w}/>`; });
+  each("left", (b, s, w) => { const y = c.t + 50 + s * Math.max(0, c.b - c.t - 80), m = (b.r + c.l) / 2; return `<path d="M${c.l} ${y}C${m} ${y} ${m} ${b.y} ${b.r + 7} ${b.y}M${b.r + 9} ${b.y - 5}L${b.r + 2} ${b.y}L${b.r + 9} ${b.y + 5}" ${w}/>`; });
+  each("right", (b, s, w) => { const y = Math.min(c.b - 14, c.t + 52), m = (b.l + c.r) / 2; return `<path d="M${b.l} ${b.y}C${m} ${b.y} ${m} ${y} ${c.r + 7} ${y}M${c.r + 9} ${y - 5}L${c.r + 2} ${y}L${c.r + 9} ${y + 5}" ${w}/>`; });
+  g.querySelector("svg").innerHTML = `<g fill="none" stroke-width="2" opacity=".7">${out.join("")}</g>`;
+}
 async function obSql(id) {
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = '<div class="card wide" style="width:min(1000px,95vw)"><h3><span data-t style="text-transform:none">…</span><span class="acts"><button class="btn g" data-x>✕ Close</button></span></h3><div data-b class="mut">Reading the SQL…</div></div>';
@@ -1948,7 +2165,7 @@ async function obSql(id) {
   const b = m.querySelector("[data-b]"); let d; try { d = await api("/api/objects/sql?id=" + encodeURIComponent(id)); } catch (e) { d = { error: e.message }; }
   if (d.error) { b.innerHTML = `<div class="err">⚠ ${esc(d.error)}</div>`; return; }
   m.querySelector("[data-t]").innerHTML = `<b class="mono" style="color:var(--fg)">${esc(d.name)}</b> <span class="mut">${esc(d.what)}</span>`; b.className = "";
-  b.innerHTML = (d.parts.length > 1 ? '<div class="warn" style="margin-bottom:10px">The SQL is not the same in every layer.</div>' : "") + d.parts.map(p => `<div style="margin:6px 0">${p.layers.map(l => `<span class="pill" style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</span>`).join(" ")}</div><pre class="log" style="max-height:${d.parts.length > 1 ? "30vh" : "60vh"};margin-bottom:14px">${esc(p.sql)}</pre>`).join("");
+  b.innerHTML = obParts(d.parts);
 }
 
 V.data = async () => {
@@ -2093,10 +2310,10 @@ async function render(quiet) {
   view.querySelectorAll("[data-stop]").forEach(b => { if (!b.onclick) b.onclick = async () => { if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); render(); } catch (e) { toast(e.message, true); } }; });
   applyFilters(); wire(); rfAdd(); rfStamp();
 }
-function applyTheme(t) { document.documentElement.dataset.theme = t; $("#theme").checked = t === "dark"; localStorage.setItem("sweep-theme", t); }
-applyTheme(localStorage.getItem("sweep-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+function applyTheme(t) { document.documentElement.dataset.theme = t; $("#theme").checked = t === "dark"; }
+applyTheme(localStorage.getItem("sweep.theme") === "dark" ? "dark" : "light");          // light, until the person chooses dark (the older key "sweep-theme" also held themes that nobody chose)
 $("#rb-page").onclick = () => refresh();
-$("#theme").onchange = e => applyTheme(e.target.checked ? "dark" : "light");
+$("#theme").onchange = e => { applyTheme(e.target.checked ? "dark" : "light"); localStorage.setItem("sweep.theme", e.target.checked ? "dark" : "light"); };
 /* user menu: opens on hover, on click / touch and with the keyboard; Esc or a click elsewhere closes it */
 const meOpen = on => { $("#me").classList.toggle("open", on); $("#me-b").setAttribute("aria-expanded", on); };
 $("#me-b").onclick = () => meOpen(!$("#me").classList.contains("open"));
@@ -2148,9 +2365,9 @@ function loginPage(change) {
 '''
 
 INDEX_HTML = """<!doctype html>
-<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DCC | FDICSWEEP</title><link rel="icon" type="image/png" href="/static/icon.png"><link rel="stylesheet" href="/static/style.css"></head>
-<body><aside><div class="logo">DCC<span class="lf"> <span class="d">|</span> FDICSWEEP</span></div><nav id="nav"></nav>
+<body><aside><a class="logo" href="#overview" title="Dashboard">DCC<span class="lf"> <span class="d">|</span> FDICSWEEP</span></a><nav id="nav"></nav>
 <div id="brand"><img class="lf" src="/static/logo.png" alt="Capgemini" width="110"><img class="mk" src="/static/mark.png" alt="Capgemini" width="26"><div class="lf" id="arr">All Rights Reserved</div></div></aside>
 <main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
 <button class="rb" id="rb-page" title="Refresh this page" aria-label="Refresh this page"><span>↻</span></button>
@@ -3610,6 +3827,13 @@ def explorer_tree():
 
 
 def explorer_list(q):
+    if q.get("dir") == "*":                                    # the start page: search in every folder
+        files, more = [], False
+        for key, _title, _label, sub in X_ROOTS:
+            x = explorer_list({"dir": f"{key}:", "q": q.get("q") or ""}) if (q.get("q") or "").strip() else {"files": [], "more": False}
+            files += [{**f, "root": sub, "readonly": x["readonly"]} for f in x["files"]]
+            more = more or x["more"]
+        return {"dir": "*", "path": "all folders", "dirs": [], "files": files[:X_MAX_LIST], "more": more or len(files) > X_MAX_LIST, "note": "", "readonly": False, "types": []}
     key, base, parts, d = _x_path(q.get("dir", ""))
     qs = (q.get("q") or "").strip().lower()
     row = lambda p, st: {"id": _x_id(key, list(p.relative_to(base).parts)), "name": p.relative_to(d).as_posix(), "size": st.st_size, "mtime": st.st_mtime, "kind": _x_kind(p.name)}  # noqa: E731
@@ -4276,20 +4500,28 @@ def table_detail(layer, schema, table):
 
 # ---------------------------------------------------------------- FE files
 def fe():
+    """Every FE file with its state in each layer (the same states as the engine): APPLIED | PENDING | FAILED | CHANGED, or why the layer could not be read."""
     from engine.evolution.sweep_fe_ddl import list_files
-    files = [f.name for f in list_files()]
-    status = {}
+    files = list_files()
     lay = _layers()[1:]
-    for ly, r in zip(lay, _par(*[lambda ly=ly: _safe(q, ly.name, f"SELECT file_name, status FROM {CTL_SCHEMA}.fe_ddl_log") for ly in lay])):
-        status[ly.name] = {x["file_name"]: x["status"] for x in r} if isinstance(r, list) else {"__error__": r["error"]}
-    out = []
+    logs = _par(*[lambda ly=ly: _safe(q, ly.name, "SELECT file_name, status, checksum, applied_by, applied_at::timestamp(0) AS at, round(duration_sec) AS sec, left(message, 600) AS message "
+                                                  f"FROM {CTL_SCHEMA}.fe_ddl_log") for ly in lay])
+    out, info, errors = [], {}, {}
+    for ly, log in zip(lay, logs):
+        if isinstance(log, dict):
+            errors[ly.name] = log["error"]
     for f in files:
-        row = {"file": f}
-        for ly in status:
-            st = status[ly]
-            row[ly] = ("not set up" if st["__error__"] == NOT_SET_UP else "error") if "__error__" in st else st.get(f, "PENDING")
+        row = {"file": f.name}
+        for ly, log in zip(lay, logs):
+            if isinstance(log, dict):
+                row[ly.name] = "not set up" if log["error"] == NOT_SET_UP else "error"
+                continue
+            x = next((x for x in log if x["file_name"] == f.name), None)
+            row[ly.name] = "PENDING" if x is None else "FAILED" if x["status"] != "APPLIED" else "CHANGED" if x["checksum"] != f.checksum else "APPLIED"
+            if x:
+                info.setdefault(f.name, {})[ly.name] = {"at": x["at"], "by": x["applied_by"], "sec": x["sec"], "message": x["message"]}
         out.append(row)
-    return {"files": out, "layers": [ly.name for ly in _layers()[1:]]}
+    return {"files": out, "layers": [ly.name for ly in lay], "info": info, "errors": errors}
 
 
 def fe_sql(name):
@@ -4300,27 +4532,163 @@ def fe_sql(name):
 
 
 # ---------------------------------------------------------------- models
-def models():
+def _models_running():
+    """(does a job run models, {models it is working on}). A model opens its own log file when it starts; model_run_log names that file when the model has ended."""
+    from engine.evolution import sweep_models as sm
+    commands = _commands_running()
+    since = [j.get("started_at", "") for j in jobs() if re.search(r"\bmodels run\b|\bchain\b", commands.get(j["name"], ""))]
+    if not since:
+        return False, set()
+    t0, new, form = datetime.fromisoformat(min(since)).timestamp(), {}, re.compile(re.escape(sm.silver_layer().database) + r"_(.+)_\d{8}_\d{6}\.log")
+    for f in sorted((sm.models_dir() / "logs").glob("*.log")):
+        m = form.fullmatch(f.name)
+        with contextlib.suppress(OSError):
+            if m and f.stat().st_mtime >= t0 - 1:
+                new[m.group(1)] = f.name
+    ended = {Path(x["log_file"]).name for x in q("silver", f"SELECT log_file FROM {CTL_SCHEMA}.model_run_log WHERE log_file IS NOT NULL ORDER BY id DESC LIMIT 500")} if new else set()
+    return True, {m for m, f in new.items() if f not in ended}
+
+
+def _model_row(m):
+    return {"file": Path(m.file).name, "name": m.name, "inputs": list(m.inputs), "outputs": list(m.outputs), "depends_on": list(m.depends_on), "source": m.source, "warnings": list(m.warnings)}
+
+
+def _models_by_hand():
+    """The scripts with a readable header, for when the engine refuses the folder (one bad script stops `models run`, but the page still shows the others)."""
     found = []
     for p in sorted((BASE_DIR / "data_models").glob("*.py")):
         if p.name.startswith("_"):
             continue
         hdr = {}
-        try:
-            tree = ast.parse(p.read_text(encoding="utf-8"))
-            for n in tree.body:
+        with contextlib.suppress(OSError, SyntaxError, ValueError):
+            for n in ast.parse(p.read_text(encoding="utf-8")).body:
                 if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SWEEP_MODEL" for t in n.targets):
-                    hdr = ast.literal_eval(n.value)
-        except (OSError, SyntaxError, ValueError):
-            pass
-        found.append({"file": p.name, "name": hdr.get("name", p.stem), "inputs": hdr.get("inputs", []), "outputs": hdr.get("outputs", []),
-                      "depends_on": hdr.get("depends_on", [])})
-    runs = _safe(q, "silver", f"SELECT DISTINCT ON (model) model, status, mode, started_at::timestamp(0) AS at, left(message,160) AS message "
+                    v = ast.literal_eval(n.value)
+                    hdr = v if isinstance(v, dict) else {}
+        lst = lambda k: [str(x).lower() for x in hdr.get(k) or []] if isinstance(hdr.get(k), (list, tuple)) else []      # noqa: E731, B023
+        found.append({"file": p.name, "name": str(hdr.get("name") or p.stem).lower(), "inputs": lst("inputs"), "outputs": lst("outputs"), "depends_on": lst("depends_on"), "source": "header" if hdr else "scan", "warnings": []})
+    return found
+
+
+def _model_hints(rows):
+    """{model: [text]}: it reads the output of a model that it does not wait for, so it could run too early."""
+    by, made = {m["name"]: m for m in rows}, {o: m["name"] for m in rows for o in m["outputs"]}
+
+    def before(name):
+        seen, todo = set(), [name]
+        while todo:
+            for d in by[todo.pop()]["depends_on"]:
+                if d in by and d not in seen:
+                    seen.add(d)
+                    todo.append(d)
+        return seen
+    up = {n: before(n) for n in by}
+    out = {}
+    for m in rows:
+        for i in m["inputs"]:
+            w = made.get(i)
+            if w and w != m["name"] and w not in up[m["name"]] and m["name"] not in up[w]:
+                out.setdefault(m["name"], []).append({"table": i, "model": w})
+    return out
+
+
+def models():
+    """The data models as `models run` sees them, with their last run. problem: why `models run` would refuse to start."""
+    from engine.evolution.sweep_models import discover, order_models
+    problem = ""
+    try:
+        found = discover()
+        rows = [_model_row(m) for m in found]
+        order_models(found)
+    except (LayerError, ValueError, OSError) as e:
+        problem = str(e)
+        rows = rows if "rows" in locals() else _models_by_hand()
+    hints = _model_hints(rows)
+    runs = _safe(q, "silver", "SELECT DISTINCT ON (model) model, status, mode, started_at::timestamp(0) AS at, left(message, 400) AS message "
                               f"FROM {CTL_SCHEMA}.model_run_log ORDER BY model, id DESC")
-    last = {r["model"]: r for r in runs} if isinstance(runs, list) else {}
-    for m in found:
+    last = {x["model"]: x for x in runs} if isinstance(runs, list) else {}
+    got = _safe(_models_running)
+    active, running = got if isinstance(got, tuple) else (False, set())
+    for m in rows:
         m["last"] = last.get(m["name"])
-    return {"models": found, "runs_error": runs.get("error") if isinstance(runs, dict) else None}
+        m["hints"] = hints.get(m["name"], [])
+        if m["name"] in running:
+            m["last"] = {"status": "RUNNING", "mode": "", "at": "", "message": ""}
+    return {"models": rows, "problem": problem, "active": active, "runs_error": runs.get("error") if isinstance(runs, dict) else None}
+
+
+def model_check(body):
+    """What SWEEP would make of a new data model script, before it is saved. Nothing is written and the script is never executed."""
+    from engine.evolution import sweep_models as sm
+    name, text = str(body.get("name") or ""), body.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise HttpError(400, "the file is empty")
+    p = _x_target("x-models:", name, len(text.encode("utf-8", "replace")))[3]
+    if p.suffix.lower() != ".py" or "/" in name or name.startswith("_"):
+        raise HttpError(400, "choose a Python file (.py) whose name does not start with _")
+    out, ok = [], True
+
+    def say(state, line, hint=""):
+        out.append({"state": state, "text": line, "hint": hint})
+        return state != "err"
+    done = lambda m=None: {"checks": out, "ok": ok, "exists": p.is_file(), "name": m.name if m else ""}      # noqa: E731
+    if not STATE["demo"] and sm.models_dir() != (BASE_DIR / "data_models").resolve():
+        ok = say("err", f"SWEEP reads the models from another folder: {sm.models_dir()}", "SWEEP_MODELS_DIR is set. Copy the script there, or remove the setting.")
+        return done()
+    if STATE["demo"]:
+        others = [sm.model_from_dict(Path(m["file"]), {k: m[k] for k in ("name", "inputs", "outputs", "depends_on")}) for m in demo_models()["models"] if m["file"].lower() != name.lower()]
+    else:
+        try:
+            others = [m for m in sm.discover() if m.file.name != name]
+        except (LayerError, ValueError, OSError) as e:
+            ok = say("err", f"The scripts in the folder already have a problem: {e}", "Correct or remove that script first: no model can run until then.")
+            return done()
+    with tempfile.TemporaryDirectory(prefix="sweep_model_") as d:
+        f = Path(d) / name
+        f.write_text(text, encoding="utf-8")
+        try:
+            head = sm.parse_header(f)
+            m = sm.model_from_dict(f, sm._scan_header(f) if head is None else head, source="scan" if head is None else "header")
+        except (LayerError, ValueError, SyntaxError) as e:
+            ok = say("err", str(e))
+            return done()
+    same = next((x for x in others if x.name == m.name), None)
+    if same:
+        ok = say("err", f"The name {m.name} is already used by {same.file.name}.", "Every script needs its own name in the header.")
+        return done(m)
+    if head is None:
+        say("warn", "The script has no SWEEP_MODEL header. Its tables are guessed from the SQL, and it waits for no other model.", "Add the header so that the order is right (docs/data_models.md, section 3).")
+    else:
+        say("ok", f"Header found, the name {m.name} is new.")
+    if m.prefix >= 10 ** 6:
+        say("warn", "The file name has no number, so it is listed last.", "Use a name like DM12_my_model.py.")
+    say("ok" if m.inputs else "warn", "Reads " + (", ".join(m.inputs[:12]) + (f" and {len(m.inputs) - 12} more" if len(m.inputs) > 12 else "") if m.inputs else "no table."))
+    if not m.outputs:
+        say("warn", "Writes no table, as far as the header says.", "Without outputs nothing is checked after the run and nothing is promoted.")
+    else:
+        loaded = set() if STATE["demo"] else _safe(sm.loaded_tables)
+        clash = sm.output_collisions(m, loaded) if isinstance(loaded, set) else []
+        line = "Writes " + ", ".join(m.outputs[:12]) + (f" and {len(m.outputs) - 12} more" if len(m.outputs) > 12 else "")
+        if clash:
+            ok = say("err", f"It writes {', '.join(clash)}, which the loads fill.", "A model must write to a table of its own, or it fails without writing anything.")
+        elif not isinstance(loaded, set):
+            say("warn", line, "Not checked against the loaded tables: the databases could not be read.")
+        else:
+            say("ok", line)
+    missing = [x for x in m.depends_on if x != m.name and x not in {o.name for o in others}]
+    if missing:
+        ok = say("err", f"It waits for {', '.join(missing)}, but there is no model with this name.", "Correct depends_on. With a wrong name no model can run, not even the others.")
+        return done(m)
+    try:
+        sm.order_models(others + [m])
+    except LayerError as e:
+        ok = say("err", str(e), "Two models may not wait for each other.")
+        return done(m)
+    if m.depends_on:
+        say("ok", "Waits for " + ", ".join(m.depends_on))
+    for h in _model_hints([_model_row(x) for x in others + [m]]).get(m.name, []):
+        say("warn", f"It reads {h['table']} from {h['model']}, but does not wait for it, so it could run too early.", f'Add to the header: "depends_on": ["{h["model"]}"]')
+    return done(m)
 
 
 # ---------------------------------------------------------------- column lineage (curated mapping files) and name suggestions
@@ -5044,6 +5412,75 @@ def objects_page(p, export=False, viewer=False):
     return _obj_page(objects_load(p.get("refresh") == "1"), p, export, viewer)
 
 
+def _obj_board(d, typ):
+    """Tiles (objects per type, how many are missing somewhere) and the schema x layer map of one type."""
+    typ, layers = typ if typ in OBJ_TYPES else "pk", d["layers"]
+    tiles = {k: {"k": k, "label": v[0], "long": v[1], "what": v[2], "n": 0, "missing": 0} for k, v in OBJ_TYPES.items()}
+    heat = {}
+    for o in d["rows"]:
+        states = [o[ly] for ly in layers]
+        x = tiles[o["type"]]
+        x["n"] += 1
+        x["missing"] += "missing" in states
+        if o["type"] == typ:
+            h = heat.setdefault(o["schema"], {"schema": o["schema"], "n": 0, "yes": [0] * len(layers), "missing": [0] * len(layers)})
+            h["n"] += 1
+            for i, s in enumerate(states):
+                h["yes"][i] += s == "yes"
+                h["missing"][i] += s == "missing"
+    return {"type": typ, "layers": layers, "types": list(tiles.values()), "schemas": sorted(heat.values(), key=lambda h: h["schema"].lower()), "errors": d["errors"]}
+
+
+def objects_board(p):
+    return _obj_board(objects_load(p.get("refresh") == "1"), p.get("type"))
+
+
+_MAP_GROUPS = ("pk", "uk", "check", "sequence", "index", "trigger", "view", "matview", "trigfunc")
+
+
+def _obj_map(d, table, viewer=False):
+    """One table with everything that belongs to it: its keys, indexes, triggers ..., and the tables it is linked to by foreign keys."""
+    want, layers = table.strip().lower(), d["layers"]
+    near = [o for o in d["rows"] if o["tables"] and want in o["tables"].lower().split(", ")]
+    keep = lambda o: {"id": o["id"], "type": o["type"], "name": o["name"] if o["schema"].lower() == want.split(".")[0] else f"{o['schema']}.{o['name']}",      # noqa: E731
+                      "text": "" if viewer and (o["type"], "d1") in OBJ_LOGIC else o["d1"], "layers": {ly: o[ly] for ly in layers}}
+    ref = lambda o: o["d2"].rpartition(" (")[0]                # "schema.table (columns)"  # noqa: E731
+    kids = [o for o in d["rows"] if o["type"] == "fk" and ref(o).lower() == want]
+    if not near and not kids:
+        return {"error": f"{table}: no keys, indexes or other objects were found for this table."}
+    name = next((x for o in near for x in o["tables"].split(", ") if x.lower() == want), None) or ref(kids[0])
+    return {"table": name, "layers": layers, "errors": d["errors"], "groups": {g: [keep(o) for o in near if o["type"] == g] for g in _MAP_GROUPS},
+            "parents": [{**keep(o), "table": ref(o), "text": o["d1"]} for o in near if o["type"] == "fk"], "children": [{**keep(o), "table": o["tables"], "text": o["d1"]} for o in kids]}
+
+
+def _map_layer(m, p):
+    """The layer whose columns are shown: the wanted one, else the first one that has the table."""
+    have = [ly for ly in m["layers"] if any(o["layers"][ly] == "yes" for l in list(m["groups"].values()) + [m["parents"], m["children"]] for o in l)]
+    return p.get("layer") if p.get("layer") in m["layers"] else (have or m["layers"])[0]
+
+
+def objects_map(p, viewer=False):
+    m = _obj_map(objects_load(), str(p.get("table") or ""), viewer)
+    if "error" in m or viewer:
+        return m
+    s, _, t = m["table"].partition(".")
+    m["layer"] = _map_layer(m, p)
+    cols = _safe(_ro, m["layer"], "SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
+                                  f"WHERE n.nspname = {_lit(s)} AND c.relname = {_lit(t)} AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum")
+    m["columns"] = cols if isinstance(cols, list) else []
+    return m
+
+
+def _obj_tables(d, text):
+    text, names = text.strip().lower(), {x for o in d["rows"] for x in o["tables"].split(", ") if x}
+    hit = sorted((x for x in names if text in x.lower()), key=lambda x: (not x.lower().rpartition(".")[2].startswith(text.rpartition(".")[2]), len(x), x.lower()))
+    return {"tables": hit[:30], "more": max(0, len(hit) - 30)}
+
+
+def objects_tables(p):
+    return _obj_tables(objects_load(), str(p.get("q") or ""))
+
+
 def _obj_page(d, p, export=False, viewer=False):
     typ = p.get("type") if p.get("type") in OBJ_TYPES else "pk"
     tab, _, many, extra = OBJ_TYPES[typ]
@@ -5136,7 +5573,7 @@ def object_sql(p):
 def scripts():
     """Numbers of the two script cards of the Dashboard."""
     f, m = _par(lambda: _safe(fe), lambda: _safe(models))
-    out = {"fe": f if "error" in f else {"total": len(f["files"]), "applied": {ly: None if any(x[ly] == "error" for x in f["files"]) else sum(x[ly] == "APPLIED" for x in f["files"]) for ly in f["layers"]}}}
+    out = {"fe": f if "error" in f else {"total": len(f["files"]), "applied": {ly: None if any(x[ly] == "error" for x in f["files"]) else sum(x[ly] in ("APPLIED", "CHANGED") for x in f["files"]) for ly in f["layers"]}}}
     if "error" in m:
         out["models"] = m
     else:
@@ -5336,7 +5773,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.45
+    txt = """[+] Framework Version ------- SWEEP v8.46
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -6009,6 +6446,26 @@ def demo_objects_summary(p):
     return _obj_summary(_demo_objects())
 
 
+def demo_objects_board(p):
+    return _obj_board(_demo_objects(), p.get("type"))
+
+
+def demo_objects_tables(p):
+    return _obj_tables(_demo_objects(), str(p.get("q") or ""))
+
+
+def demo_objects_map(p, viewer=False):
+    m = _obj_map(_demo_objects(), str(p.get("table") or ""), viewer)
+    if "error" in m or viewer:
+        return m
+    m["layer"], seen = _map_layer(m, p), {}
+    for o in m["groups"]["pk"] + m["groups"]["uk"] + m["parents"]:
+        for c in o["text"].split(", "):
+            seen.setdefault(c, "bigint" if c.endswith("_id") else "character varying(12)")
+    m["columns"] = [{"name": k, "type": v} for k, v in {**seen, "name": "character varying(80)", "status": "character(1)", "open_date": "date", "modifieddate": "timestamp without time zone"}.items()]
+    return m
+
+
 def demo_objects_page(p, export=False, viewer=False):
     return _obj_page(_demo_objects(), p, export, viewer)
 
@@ -6164,10 +6621,14 @@ def demo_table_detail(layer, schema, table):
 
 
 def demo_fe():
-    names = ["FE1_create_program_bank_capacity.sql", "FE2_create_program_bank_rate.sql", "FE5_create_ledger_config_all_schemas.sql", "FE12_drop_legacy_code_from_product.sql",
-             "FE14_alter_customer_all_schemas.sql", "FE15_alter_account_all_schemas.sql", "FE16_alter_brokeraccountdetail_partitioned.sql", "FE17_alter_schema_exclusive_tables.sql"]
-    st = [("APPLIED",) * 3] * 4 + [("APPLIED", "APPLIED", "PENDING"), ("APPLIED", "PENDING", "PENDING"), ("FAILED", "PENDING", "PENDING"), ("PENDING",) * 3]
-    return {"layers": list(layer_names()[1:]), "files": [{"file": n, "silver": s[0], "gold": s[1], "diamond": s[2], **{x: s[2] if src else "error" for x, _, _, src in _demo_extra()}} for n, s in zip(names, st)]}
+    names = sorted((f.name for f in (ROOT / "fe_ddl").glob("FE*.sql")), key=lambda n: int(re.sub(r"\D.*", "", n[2:]) or 0)) or [f"FE{i}_create_demo_{i}.sql" for i in range(1, 18)]
+    st = [("APPLIED",) * 3] * (len(names) - 6) + [("APPLIED", "APPLIED", "PENDING")] * 2 + [("APPLIED", "PENDING", "PENDING")] * 2 + [("FAILED", "PENDING", "PENDING"), ("PENDING",) * 3]
+    files, info = [], {}
+    for n, s in zip(names, st):
+        files.append({"file": n, **dict(zip(LAYERS[1:], s)), **{x: s[2] if src else "error" for x, _, _, src in _demo_extra()}})
+        info[n] = {ly: {"at": f"2026-12-1{3 + i} 22:1{i}:00", "by": "sweep", "sec": 2, "message": 'ERROR: column "region" of relation "brokeraccountdetail" already exists' if x == "FAILED" else ""}
+                   for i, (ly, x) in enumerate(zip(LAYERS[1:], s)) if x != "PENDING"}
+    return {"layers": list(layer_names()[1:]), "files": files, "info": info, "errors": {x: NOT_FILLED for x, _, _, src in _demo_extra() if not src}}
 
 
 def demo_fe_sql(name):
@@ -6175,11 +6636,19 @@ def demo_fe_sql(name):
 
 
 def demo_models():
-    M = [("DM01_cusip", [], ["bcs.cusip"], "SUCCESS"), ("DM02_bank", ["bcs.bank_raw"], ["bcs.bank"], "SUCCESS"), ("DM03_waterfall", ["bcs.bank"], ["bcs.waterfall"], "SUCCESS"),
-         ("DM04_waterfall_program_bank", ["bcs.waterfall"], ["bcs.waterfall_program_bank"], "FAILED"), ("DM05_waterfall_customer", ["bcs.waterfall"], ["bcs.waterfall_customer"], "SUCCESS"),
-         ("DM06_waterfall_customer_opt_out_bank", ["bcs.waterfall_customer", "bcs.bank"], ["bcs.waterfall_customer_opt_out_bank"], "SUCCESS"),
-         ("DM11_ledger_config", ["bcs.ledger"], ["bcs.ledger_config"], "RUNNING")]
-    return {"models": [{"file": n + ".py", "name": n, "inputs": i, "outputs": o, "depends_on": [], "last": {"status": s, "mode": "delta", "at": "04:12", "message": ""}} for n, i, o, s in M], "runs_error": None}
+    M = [("DM01_cusip", "", ["bss01104.cusip", "bss01105.cusip", "bss01108.cusip", "bcs.stg_mxstbl_rec_v"], ["bcs.cusip"], "SUCCESS"), ("DM02_bank", "DM01_cusip", ["bcs.bank_raw", "bcs.stg_program_bank_primary_rec_v"], ["bcs.bank"], "SUCCESS"),
+         ("DM03_waterfall", "DM02_bank", ["bss01104.stg_product_info_rec_type4_v", "bss01105.stg_product_info_rec_type4_v", "bcs.bank"], ["bcs.waterfall"], "SUCCESS"),
+         ("DM04_waterfall_program_bank", "DM03_waterfall", [f"bss0{i}.{t}" for t in ("stg_program_table_bank_rec_v", "stg_product_info_rec_type4_v", "cusip") for i in (1104, 1105, 1108, 1110, 1112, 1115, 1116)] + ["bcs.waterfall"],
+          ["bcs.waterfall_program_bank"], "FAILED"),
+         ("DM05_waterfall_customer", "DM04_waterfall_program_bank", ["bcs.waterfall", "bss01104.customer"], ["bcs.waterfall_customer"], "SKIPPED"),
+         ("DM06_waterfall_customer_opt_out_bank", "DM05_waterfall_customer", ["bcs.waterfall_customer", "bcs.bank"], ["bcs.waterfall_customer_opt_out_bank"], "SKIPPED"),
+         ("DM07_program_bank_capacity", "DM06_waterfall_customer_opt_out_bank", ["bcs.stg_program_bank_primary_rec_v"], ["bcs.program_bank_capacity"], "SKIPPED"),
+         ("DM08_program_bank_rate", "DM07_program_bank_capacity", ["bcs.rate", "bcs.program_bank_capacity"], ["bcs.program_bank_rate"], "SKIPPED"), ("DM09_program_bank_rate_tier", "DM08_program_bank_rate", ["bcs.ratetier", "bcs.program_bank_rate"], ["bcs.program_bank_rate_tier"], "SKIPPED"),
+         ("DM10_brokerglpair", "DM02_bank", ["bss00098.stg_genledgeinterface_v", "bcs.broker"], ["bcs.brokerglpair"], "SUCCESS"), ("DM11_ledger_config", "DM10_brokerglpair", ["bcs.ledger", "bcs.brokerglpair"], ["bcs.ledger_config"], "RUNNING")]
+    rows = [{"file": n + ".py", "name": n.lower(), "inputs": i, "outputs": o, "depends_on": [d.lower()] if d else [], "source": "header", "warnings": [], "hints": [],
+             "last": {"status": s, "mode": "" if s == "RUNNING" else "delta", "at": "" if s == "RUNNING" else f"2026-12-15 04:{10 + 6 * min(k, 3) if s != 'SKIPPED' else 29}:00",
+                      "message": {"FAILED": "exit code 1: duplicate key value violates unique constraint on bcs.waterfall_program_bank", "SKIPPED": f"dependency {d.lower()} {'failed' if d.startswith('DM04') else 'skipped'}"}.get(s, "")}} for k, (n, d, i, o, s) in enumerate(M)]
+    return {"models": rows, "problem": "", "runs_error": None}
 
 
 def demo_settings():
@@ -6303,7 +6772,8 @@ def _api_get(path, q, who):
                       ("/api/delta_gaps", "delta_gaps"), ("/api/delta_layers", "delta_layers")):
         if path == route:
             return _read(fn, q)
-    for route, fn in (("/api/objects", "objects_page"), ("/api/objects/summary", "objects_summary"), ("/api/objects/sql", "object_sql")):
+    for route, fn in (("/api/objects", "objects_page"), ("/api/objects/summary", "objects_summary"), ("/api/objects/sql", "object_sql"), ("/api/objects/board", "objects_board"),
+                      ("/api/objects/map", "objects_map"), ("/api/objects/tables", "objects_tables")):
         if path == route:
             return _read(fn, q)
     if path == "/api/scripts":
@@ -6317,7 +6787,7 @@ def api_post(path, body, who):
     if path == "/api/users":
         return users_change(body, who)
     run = {"/api/explorer/check": lambda b, w: explorer_check(b), "/api/explorer/zip": explorer_zip, "/api/explorer/delete": explorer_delete,
-           "/api/explorer/restore": explorer_restore, "/api/explorer/purge": explorer_purge, "/api/explorer/csv": csv_save}.get(path)
+           "/api/explorer/restore": explorer_restore, "/api/explorer/purge": explorer_purge, "/api/explorer/csv": csv_save, "/api/explorer/model_check": lambda b, w: model_check(b)}.get(path)
     if run:
         return run(body, who)
     if path == "/api/counters/reset":
@@ -6779,6 +7249,16 @@ def _v_objects(q, who):
     return {**d, "errors": {k: NA for k in d["errors"]}}
 
 
+def _v_objects_board(q, who):
+    d = _read("objects_board", _pick(q, "type", "refresh"))
+    return {**d, "errors": {k: NA for k in d["errors"]}}
+
+
+def _v_objects_map(q, who):
+    d = _read("objects_map", _pick(q, "table"), viewer=True)
+    return {**d, "errors": {k: NA for k in d["errors"]}} if "errors" in d else d
+
+
 def _v_objects_summary(q, who):
     d = _read("objects_summary", _pick(q, "refresh"))
     return {**d, "errors": {k: NA for k in d["errors"]}}
@@ -6811,7 +7291,7 @@ def _v_datasets(q, who):
 def _v_models(q, who):
     d = api_get("/api/models", {}, who)
     return {"models": [{**_pick(m, "file", "name", "inputs", "outputs", "depends_on"), "last": _pick(m["last"], "status", "at", "mode") if m.get("last") else None} for m in d["models"]],
-            "runs_error": NA if d.get("runs_error") else None}
+            "problem": "", "active": bool(d.get("active")), "runs_error": NA if d.get("runs_error") else None}
 
 
 def _v_lineage(q, who):
@@ -6837,7 +7317,8 @@ def _v_sheet(q, who):
     return api_get("/api/sheet", q, who)
 
 
-VIEWER_GET = {"/api/me": lambda q, who: me(who), "/api/overview": _v_overview, "/api/objects": _v_objects, "/api/objects/summary": _v_objects_summary, "/api/scripts": _v_scripts,
+VIEWER_GET = {"/api/me": lambda q, who: me(who), "/api/overview": _v_overview, "/api/objects": _v_objects, "/api/objects/summary": _v_objects_summary, "/api/objects/board": _v_objects_board, "/api/objects/map": _v_objects_map,
+              "/api/objects/tables": lambda q, who: _read("objects_tables", _pick(q, "q")), "/api/scripts": _v_scripts,
               "/api/monitor": _v_monitor, "/api/overview_tables": _v_overview_tables, "/api/loadtime": _v_loadtime,
               "/api/datasets": _v_datasets, "/api/models": _v_models, "/api/lineage": _v_lineage, "/api/files": _v_files, "/api/sheet": _v_sheet}
 

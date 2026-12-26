@@ -21,17 +21,17 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | Promote & Purge | delta x layer matrix, promote, chain, extra layers, purge of stored deltas |
 | Loads & Deltas | load log, load time, delta registry, runs, rejects |
 | Data Overview | tables of all layers side by side, control tables |
-| Objects Explorer | keys, indexes, views, triggers and other objects per layer, and what is missing |
+| Objects Explorer | keys, indexes, views, triggers and other objects per layer, what is missing, and a map of one table |
 | Table Explorer | all tables with their state; one table in all layers, its loads, columns and rejected rows; reset table |
-| FE Files | FE status per layer; check, apply, promote |
-| Data Models | run models; dependency graph and column lineage |
+| FE Files | a board: which FE file is in which layer; check, apply, promote |
+| Data Models | run order, one model with its tables, run, add a script; lineage and column lineage |
 | Validate & Reconcile | verdicts and Excel reports |
 | File Explorer | view, upload, download, edit and delete files |
 | Settings | layer profiles, databases, environment, users, security |
 
 **First start:** while the control tables (`sweep_ctl`) are missing in a database, the pages say *not set up yet*. The Dashboard shows a note with the button **Create control tables…**, which runs `python3 sweep.py migrate --all-layers` as a job. Other database problems are shown as errors.
 
-The user menu at the top right holds the role, dark mode (remembered), change password and log out.
+The user menu at the top right holds the role, dark mode, change password and log out. The UI starts in light mode; the choice is remembered in the browser. A click on **DCC | FDICSWEEP** opens the Dashboard.
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, connection from `settings/sweep_settings.env` like the CLI) and the job registry.
   A layer that cannot be read shows its error on the page; the rest keeps working.
@@ -59,7 +59,7 @@ Tests: `python3 -m pytest tests/ -k ui`.
 | Data Overview | estimated rows and size per table and layer | also columns, exact counts, control tables |
 | Objects Explorer | lists and counts, without check conditions, index and type definitions | also the SQL and CSV |
 | Load Times (Loads & Deltas) | load time by table or schema | all tabs, by file, CSV |
-| Data Models | graphs, lineage, last status | also columns and Run |
+| Data Models | run order, lineage, last status | also error messages, columns, Run and Add script |
 | Reports | validate and reconcile reports, with download | all reports (Pipelines, REPORTS) |
 | everything else | hidden and refused | yes |
 
@@ -93,7 +93,7 @@ python3 sweep_ui.py --bg
 
 **Data Overview** has two tabs. *Tables in all layers* lists every `schema.table` with estimated rows and size in bronze, silver, gold and diamond side by side, filter *missing in a layer*, and a click shows the columns/keys plus an **Exact count** button per layer (estimates come from PostgreSQL statistics and may be stale until ANALYZE). *Control tables* browses `promote_log`, `ddl_history`, `fe_ddl_log`, `model_run_log`, `object_log`, `schema_version` and the load tables. It is metadata only: there is no preview of table data.
 
-Every table has search, dropdown filters, a date range, click-to-sort headers, a page-size selector and **CSV export** (up to 50,000 rows, the current filter). The Promote matrix, FE Files, Data Models and Jobs tables have a quick text filter. Timestamps are shown as stored (no time-zone conversion).
+Every table has search, dropdown filters, a date range, click-to-sort headers, a page-size selector and **CSV export** (up to 50,000 rows, the current filter). The Promote matrix, FE Files, Data Models and Jobs have a quick text filter. Timestamps are shown as stored (no time-zone conversion).
 
 All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s statement timeout (Exact count: 120 s); filter and sort values are validated against a whitelist and quoted. Database reads are serialised by a lock because the engine switches layers through process-wide settings.
 
@@ -133,7 +133,13 @@ Five tabs, for Admins only.
 - **Promote & Purge > Extra layers**: for each extra layer the last copy, the last promote and the buttons to promote from gold (typed confirmation). *Copy layer* copies gold or diamond into an extra layer: **Check first** changes nothing, **Start copy** runs in the background (Pipelines > Jobs & logs). When the target is not empty you type its database name, because everything in it is deleted. See [layers_and_promote.md](layers_and_promote.md), section 1a.
 - **Promote & Purge > PURGE DELTAS** (Admins): one delta = the rows that one load changed in one table; promote sends it to the next layer. The tab counts the deltas each layer keeps: *Ready to purge* (every later main layer has it, for at least `SWEEP_DELTA_RETENTION_DAYS` days), *Still needed* (a later layer does not have it yet) and *Too new*. **Dry-run** lists the deltas in the job log, **Purge…** deletes the ready ones of one layer or of all layers after a confirmation. Tables are never touched, nothing is purged automatically, and a purge cannot be undone. The **Purge overview** card on the Dashboard shows the same numbers as bars (at most one minute old; its refresh icon reads them again).
 - **Table Explorer** (8.45): all tables of the databases and manifests, grouped by schema (at most one minute old). Search and quick filters: failed, with rejects, not promoted (a later layer has not applied every delta), never loaded. The right side shows the chosen table in every layer: rows (estimates, *Count … exactly* counts one layer), and how many deltas a layer is behind. Click a layer to see its loads, columns and rejected rows. Rejected rows are counted by reason with a hint how to fix it.
-- **Data Models**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). The **Lineage** tab adds source, S3, bronze, silver, model output, gold and diamond for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
+- **Data Models > Models & dependency graph**: the run order as a line of circles. The order and the branches come from `depends_on` in the script headers; models above each other do not wait for each other. The colour is the last result: green ok, red failed, blue running, hollow = skipped or never run. Point at a circle to see what it waits for and what waits for it.
+  - **Click a circle** for the tables the model reads (left) and writes (right), the last run and the reason of a failure. A read table that another model writes leads to that model.
+  - **Run…** runs one model, **Run due models…** all that have something to do. *Run even if nothing changed* is `--force`; without it a model with nothing new is left out.
+  - **Add script…** checks a new script and saves it in `data_models`. ✕ stops it (for example an unknown model in `depends_on`), ! is a warning. The script is not run by this.
+  - ⚠ on a circle: the script has no `SWEEP_MODEL` header, or it reads a table of another model without waiting for it.
+- **FE Files**: every file is in the column of the last layer that has it. The button of a column applies or promotes **all files that are due** for the next layer, not only one. Click a file for its state per layer, the error message and the SQL. Extra layers get the files from gold and have their own card.
+- **Data Models > Lineage**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). It shows source, S3, bronze, silver, model output, gold and diamond for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
 
 ## Column lineage and name suggestions
 
@@ -192,6 +198,11 @@ Five tabs, for Admins only.
 
 Extra layers are listed in a table below the chain; one without data shows *not filled yet*. Click a card or a layer on the Dashboard to open its page; click a row of *Database objects* to open that tab of the Objects Explorer (Schemas, Tables and Partitions open Data Overview).
 
+**Objects Explorer** (8.46): choose an object type at the top. *Where is something missing?* shows every schema and layer: green = complete, red = so many are missing, grey = none. A click filters the list. The dots in the list are the layers: filled = exists, red ✕ = missing.
+
+- Click a row to read the SQL (Admins). Click a table name to open the **table map**.
+- **Table map:** keys, unique constraints, checks and sequences are above the table, indexes, triggers and views below, parent tables on the left, child tables on the right. Click a linked table to go there. A dashed box is missing in a later layer, a pale box is not in the chosen layer.
+
 How the numbers are made (from the PostgreSQL catalogs of each layer, read-only):
 
 - `public`, the `sweep_*` schemas and objects of extensions are left out.
@@ -203,9 +214,9 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 
 ## File Explorer
 
-- **Admin only.** The tree shows `track_oracle` and `track_vsam` inputs and outputs, `manifest`, `fe_ddl`, `data_models` and `docs` in the repository folder. `docs` is read-only (view and download). Other folders cannot be reached. Hidden files and links are not listed and never followed. Reports are in the REPORTS tab of Pipelines.
+- **Admin only.** The start page shows the main folders sorted by name, the Trash last: `track_oracle` and `track_vsam` inputs and outputs, `manifest`, `fe_ddl`, `data_models` and `docs` of the repository folder. The search there looks in all folders. In a folder, choose *Cards* or *List* (remembered); ⋯ on a file holds Open, Download and Delete. `docs` is read-only (view and download). Other folders cannot be reached. Hidden files and links are not listed and never followed. Reports are in the REPORTS tab of Pipelines.
 - **Select** files and folders with the tick boxes (Shift + click selects a range). **Download**: one file as it is, several files or a folder as one zip. **Delete** (red) moves everything to the Trash.
-- **Upload** opens a small menu: *Files…* or *Folder…*. Both can also be dropped on the list, together if you like: up to 500 files at a time, 2 GB each, 200 MB of the disk stay free. Only the types listed under the table are accepted. A file appears in the folder only when it has arrived completely.
+- **Upload** opens a small menu: *Files…* or *Folder…*. Both can also be dropped on the page, together if you like: up to 500 files at a time, 2 GB each, 200 MB of the disk stay free. Only the types listed at the bottom are accepted. A file appears in the folder only when it has arrived completely.
 - **Main folders** cannot be deleted. Folders that the steps expect (`copybooks`, `pre_load`, `post_load`, `oracle_metadata`, `objects`, `gen_ddl`, `approvals`, and `analysis`, `config`, `lineage` of the data models) are emptied, not removed.
 - **Markdown files** open as a formatted page: contents on the left, copy button on code blocks, links between documents open here. *Text* shows the file as it is. HTML inside a file is shown as text and never run.
 - **CSV files** open as a table: search in all columns, a click on a column name sorts (only on the page, the file keeps its order), 100 rows per page. *Text* shows the file as it is.

@@ -1,8 +1,12 @@
 """Data-model runner (part K): header, order, preconditions, run contract, delta mode, output checks, promote gate, chain."""
 import json
+import os
 import re
+import subprocess
+import sys
 import textwrap
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -361,3 +365,55 @@ def test_a_run_is_refused_when_the_ddl_capture_event_trigger_is_missing(mdl):
     mdl.write("10_m1.py", mdl.hdr(), INSERT_ONE)
     psql(mdl.env.dbs["silver"], "DROP EVENT TRIGGER sweep_capture_ddl")
     assert sm.run_models_cmd() == 1 and mdl.runs() == ""                                                 # nothing was started
+
+
+@pytest.mark.integration
+def test_the_page_of_the_web_ui_shows_the_models_as_the_runner_sees_them(mdl, monkeypatch, tmp_path):
+    import sweep_ui as ui
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    monkeypatch.setattr(ui, "jobs", lambda: [])
+    head = lambda n, i, o, d: {"name": n, "inputs": i, "outputs": o, "depends_on": d}  # noqa: E731
+    mdl.write("DM01_a.py", head("dm01_a", ["app.customer"], ["app.a"], []))
+    mdl.write("DM02_b.py", head("dm02_b", ["app.a"], ["app.b"], ["dm01_a"]))
+    mdl.write("DM03_c.py", head("dm03_c", ["app.b"], ["app.c"], []))
+    (mdl.dir / "DM04_scan.py").write_text("import sys\n")
+    psql(mdl.env.dbs["silver"], "INSERT INTO sweep_ctl.model_run_log (run_id, model, status, mode, started_at, message) VALUES ('r', 'dm01_a', 'SUCCESS', 'full', now(), NULL), ('r', 'dm01_a', 'FAILED', 'delta', now(), 'boom'), "
+                                "('r', 'dm02_b', 'SKIPPED', 'delta', now(), 'dependency dm01_a failed')")
+    d = ui.models()
+    by = {m["name"]: m for m in d["models"]}
+    assert d["problem"] == "" and d["runs_error"] is None and [m["file"] for m in d["models"]] == ["DM01_a.py", "DM02_b.py", "DM03_c.py", "DM04_scan.py"]
+    assert (by["dm01_a"]["last"]["status"], by["dm01_a"]["last"]["message"], by["dm02_b"]["last"]["status"], by["dm03_c"]["last"]) == ("FAILED", "boom", "SKIPPED", None)
+    assert by["dm03_c"]["hints"] == [{"table": "app.b", "model": "dm02_b"}] and by["dm02_b"]["hints"] == [] and by["dm04_scan"]["source"] == "scan"
+    old = mdl.dir / "logs" / f"{mdl.env.dbs['silver']}_dm03_c_20200101_000000.log"      # a killed run left its log behind: it is not running
+    old.parent.mkdir()
+    old.write_text("")
+    os.utime(old, (1, 1))
+    assert d["active"] is False
+    go, busy = tmp_path / "go", {"name": "J", "alive": True, "started_at": datetime.now().isoformat()}
+    monkeypatch.setattr(ui, "jobs", lambda: [busy, {"name": "K", "alive": True, "started_at": "2020-01-01T00:00:00"}])
+    monkeypatch.setattr(ui, "_commands_running", lambda: {"J": "python3 sweep.py models run --models dm01_a", "K": "python3 sweep.py layers check"})
+    d = ui.models()
+    assert d["active"] is True and not any((m["last"] or {}).get("status") == "RUNNING" for m in d["models"])
+    mdl.write("DM01_a.py", head("dm01_a", ["app.customer"], ["app.m1_out"], []), f"while not os.path.exists({str(go)!r}): time.sleep(0.05)")
+    code = ("import sys, pathlib, engine.evolution.sweep_fe_ddl as fd, engine.evolution.sweep_models as sm; "
+            f"fd.FE_DIR = pathlib.Path({str(fd.FE_DIR)!r}); sys.exit(sm.run_models_cmd(models='dm01_a', force=True))")
+    job = subprocess.Popen([sys.executable, "-c", code], cwd=Path(sm.__file__).parents[2], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)      # a real run that waits for the file `go`
+    try:
+        for _ in range(100):
+            by = {m["name"]: (m["last"] or {}).get("status") for m in ui.models()["models"]}
+            if by["dm01_a"] == "RUNNING":
+                break
+            time.sleep(0.1)
+    finally:
+        go.touch()
+        out = job.communicate(timeout=60)[0]
+    assert job.returncode == 0, out
+    assert by == {"dm01_a": "RUNNING", "dm02_b": "SKIPPED", "dm03_c": None, "dm04_scan": None}
+    assert {m["name"]: m["last"] for m in ui.models()["models"]}["dm01_a"]["status"] == "SUCCESS"        # ended: the result, although the job is still alive
+    mdl.write("DM05_x.py", head("dm05_x", [], ["app.x"], ["dm99_nope"]))      # one wrong name stops every model: the page says so and still shows them
+    d = ui.models()
+    assert "dm99_nope" in d["problem"] and len(d["models"]) == 5
+    (mdl.dir / "DM06_y.py").write_text("SWEEP_MODEL = {")
+    monkeypatch.setattr(ui, "BASE_DIR", mdl.dir.parent)
+    d = ui.models()
+    assert "DM06_y.py" in d["problem"] and {"dm01_a", "dm05_x"} <= {m["name"] for m in d["models"]}
