@@ -65,14 +65,46 @@ def ctl_deletes(schema, table):
             f"{CTL}.load_rejects": here, f"{CTL}.load_history": here, REGISTRY: here, f"{CTL}.promote_log": here}
 
 
-def children(tables):
-    """[(child, parent)] of foreign keys from a table that is NOT reset to one that is (TRUNCATE would refuse it)."""
-    names = {f"{s}.{t}" for s, t in tables}
-    rows = query_db_dicts(
+def children_sql(names):
+    """Foreign keys that point to one of the tables `names` ('schema.table'): child, parent."""
+    return (
         "SELECT DISTINCT cn.nspname || '.' || c.relname AS child, pn.nspname || '.' || p.relname AS parent FROM pg_constraint k "
         "JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace cn ON cn.oid = c.relnamespace JOIN pg_class p ON p.oid = k.confrelid "
         f"JOIN pg_namespace pn ON pn.oid = p.relnamespace WHERE k.contype = 'f' AND NOT c.relispartition AND pn.nspname || '.' || p.relname IN ({', '.join(lit(n) for n in sorted(names))})")
+
+
+def children(tables):
+    """[(child, parent)] of foreign keys from a table that is NOT reset to one that is (TRUNCATE would refuse it)."""
+    names = {f"{s}.{t}" for s, t in tables}
+    rows = query_db_dicts(children_sql(names))
     return sorted((r["child"], r["parent"]) for r in rows if r["child"] not in names)
+
+
+def linked_tables(table, run):
+    """Every table that has to be emptied together with `table` ('schema.table'): tables that reference it, the tables that reference those, and so on.
+    `run` executes a SELECT in the database of one layer."""
+    names, new = {table}, True
+    while new:
+        new = {r["child"] for r in run(children_sql(names))} - names
+        names |= new
+    return sorted(names - {table})
+
+
+def state_sql(schema, table):
+    """One row about an existing table: filled (t / f), rows (estimate) and the number of its entries in every table that a reset cleans."""
+    name = lit(q(schema) + "." + q(table))
+    counts = "".join(f", (SELECT count(*) FROM {tab} WHERE {where}) AS {_short(tab)}" for tab, where in ctl_deletes(schema, table).items())
+    return (f"SELECT EXISTS (SELECT 1 FROM {q(schema)}.{q(table)}) AS filled, (SELECT COALESCE(sum(GREATEST(c.reltuples, 0)), 0)::bigint FROM pg_class c WHERE "
+            f"c.oid = {name}::regclass OR c.oid IN (SELECT relid FROM pg_partition_tree({name}::regclass) WHERE isleaf)) AS rows{counts}")
+
+
+def _short(tab):
+    return tab.split(".")[-1].strip('"')
+
+
+def table_state(row):
+    """state_sql as numbers: {"filled", "rows", "removed": {control table: entries}} (without the empty ones)."""
+    return {"filled": str(row["filled"]).lower() in ("t", "true"), "rows": int(row["rows"]), "removed": {k: int(v) for k, v in row.items() if k not in ("filled", "rows") and int(v)}}
 
 
 def max_seq(schema, table):
@@ -85,7 +117,7 @@ def _db(lay):
 
 
 def files_in_map(track, schema, table):
-    """[uri] of the files a reload of the table would read."""
+    """{uri: bytes} of the files a reload of the table would read (the size of the last inventory, 0 = unknown)."""
     if track == "oracle":
         paths = [ORACLE_OUTPUTS_DIR / "oracle_02_s3_file_map.csv", ORACLE_OUTPUTS_DIR / "s3_file_map.csv"]
     else:
@@ -93,10 +125,19 @@ def files_in_map(track, schema, table):
         paths = [out / "vsam_02_load_matrix.csv", out / "load_matrix.csv"]
     path = next((p for p in paths if p.exists()), None)
     if path is None:
-        return []
+        return {}
     with open(path, "r", encoding="utf-8", newline="") as fh:
         rows = [r for r in csv.DictReader(fh) if (r.get("target_schema") or "").strip().lower() == schema and norm_col((r.get("target_table") or "").strip()) == table]
-    return list(dict.fromkeys(u for u in ((r.get("uri" if track == "oracle" else "full_path") or "").strip() for r in rows) if u))
+
+    def size(r):
+        for col, factor in (("s3_size", 1), ("size_bytes", 1), ("size_mb", 1024 ** 2)):
+            try:
+                if float(r.get(col) or 0) > 0:
+                    return int(float(r[col]) * factor)
+            except ValueError:
+                pass
+        return 0
+    return {u: size(r) for r in rows for u in [(r.get("uri" if track == "oracle" else "full_path") or "").strip()] if u}
 
 
 def check_files(kinds):
@@ -106,7 +147,7 @@ def check_files(kinds):
     """
     files = {}
     for (s, t), track in kinds.items():
-        files[(s, t)] = files_in_map(track, s, t)
+        files[(s, t)] = list(files_in_map(track, s, t))
         if not files[(s, t)]:
             raise LayerError(f"no file of {s}.{t} in the {track} file map: run `python3 sweep.py {track} inventory` first. Nothing was changed")
     heads = head_many([u for us in files.values() for u in us])
@@ -173,20 +214,14 @@ def reset_layer(lay, tables, marker, dry_run):
             raise LayerError(f"{lay.name}: " + "; ".join(f"{c} references {p}" for c, p in kids[:10]) + ". Add the child table(s) to --tables to reset them too")
         sql = [f"SET LOCAL lock_timeout = {lit(LOCK_TIMEOUT)}", "TRUNCATE TABLE " + ", ".join(f"{q(s)}.{q(t)}" for s, t in tables)]
         for s, t in tables:
-            size = query_db_dicts(f"SELECT EXISTS (SELECT 1 FROM {q(s)}.{q(t)}) AS filled, (SELECT COALESCE(sum(GREATEST(c.reltuples, 0)), 0)::bigint FROM pg_class c WHERE "
-                                  f"c.oid = {lit(q(s) + '.' + q(t))}::regclass OR c.oid IN (SELECT relid FROM pg_partition_tree({lit(q(s) + '.' + q(t))}::regclass) WHERE isleaf)) AS n")[0]
-            removed = {}
-            for tab, where in ctl_deletes(s, t).items():
-                n = int(query_db_dicts(f"SELECT count(*) AS n FROM {tab} WHERE {where}")[0]["n"])
-                if n:
-                    removed[tab.split(".")[-1].strip('"')] = n
-                sql.append(f"DELETE FROM {tab} WHERE {where}")
+            state = table_state(query_db_dicts(state_sql(s, t))[0])
+            sql += [f"DELETE FROM {tab} WHERE {where}" for tab, where in ctl_deletes(s, t).items()]
             delta = f"{q(DELTA_SCHEMA)}.{q(f'{s}__{t}')}"
             if query_db_dicts(f"SELECT 1 AS x WHERE to_regclass({lit(delta)}) IS NOT NULL"):
                 sql.append(f"TRUNCATE TABLE {delta}")
             if marker.get((s, t)):
                 sql.append(reset_marker_sql(s, t, marker[(s, t)], current_run_id(), lay.name).rstrip().rstrip(";"))
-            out.append({"layer": lay.name, "table": f"{s}.{t}", "filled": str(size["filled"]).lower() in ("t", "true"), "rows": int(size["n"]), "removed": removed})
+            out.append({"layer": lay.name, "table": f"{s}.{t}", **state})
         if not dry_run:
             run_psql("BEGIN;\n" + ";\n".join(sql) + ";\nCOMMIT;\n")
     return out

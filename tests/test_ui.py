@@ -633,7 +633,7 @@ def test_reset_counters(tmp_path, monkeypatch):
 def test_every_data_card_has_its_own_refresh_key():
     js = ui.APP_JS
     assert 'id="rb-page"' in ui.INDEX_HTML and "↻ Refresh<" not in js
-    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "gaps", "prof", "env", "users", "cert", "purge", "flow"):
+    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "gaps", "prof", "env", "users", "cert", "purge", "flow", "list", "detail"):
         assert f'data-rc="{key}"' in js, key
 
 
@@ -816,7 +816,31 @@ def test_chain_graph_and_browser_icon(base):
     assert "--x:" in ui.STYLE_CSS and "--x1" not in ui.STYLE_CSS + ui.APP_JS                    # one colour for all extra layers
 
 
-def test_the_reload_dialog_knows_the_reasons_that_are_never_loaded_again():
+def test_reset_action_of_the_table_explorer(base, monkeypatch):
+    p = {"table": "bss.account", "linked": ["bss.kid"], "layers": ["silver", "bronze"], "reload": True}
+    assert ui.build("reset", {**p, "dry_run": True}) == (["layers", "reset-table", "--tables", "bss.account,bss.kid", "--layers", "bronze,silver", "--reload", "--dry-run"], False, False, "layers reset-table bss.account")
+    for bad in ({"table": "account"}, {"table": None}, {"table": "a.b;c"}, {"linked": ["x"]}, {"linked": ["bss.account"]}, {"linked": [1]}, {"layers": []}, {"layers": "bronze"}, {"layers": ["diamond"]}, {"layers": ["bronze", "x"]}, {"layers": ["silver"]}):
+        with pytest.raises(ui.ActionError):
+            ui.build("reset", {**p, **bad})
+    assert post(base, "reset", p).status_code == 412 and post(base, "reset", p, confirm="bss.kid").status_code == 412 and post(base, "reset", {**p, "dry_run": True}).status_code == 200
+    r = post(base, "reset", p, confirm="BSS.account")
+    assert r.status_code == 200 and r.json()["command"].endswith("--confirm bss.account,bss.kid")
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    monkeypatch.setattr(ui, "jobs", lambda: [{"name": "ORACLE_06_Loaddata_1", "alive": True}])
+    assert post(base, "reset", {**p, "linked": []}, confirm="bss.account").status_code == 409
+
+
+def test_table_explorer_demo_and_labels(base):
+    d = call(base, "/api/tables").json()
+    assert d["errors"] == {} and {"FAILED", "MODEL", "", "SUCCESS"} == {x["status"] for x in d["tables"]}
+    for x in d["tables"]:
+        p = call(base, f"/api/tables/page?schema={x['schema']}&table={x['table']}").json()
+        c = call(base, f"/api/reset_check?table={x['schema']}.{x['table']}").json()
+        assert "error" not in p and "error" not in c and [n["name"] for n in c["layers"]] == list(ui.LAYERS)
+    assert "row_data" not in json.dumps(call(base, "/api/rejects?schema=bss01104&table=ledger_entry").json())
+    assert "<th>Nullability</th>" in ui.APP_JS and "}⏳</span>" in ui.APP_JS and " running</span>`" not in ui.APP_JS.split("const plTabs")[1].split("\n")[0]
     from engine.pipeline.sweep_rejects import NOT_RETRIED
-    line = next(x for x in ui.APP_JS.splitlines() if "const NO = {" in x)
-    assert all(r + ":" in line for r in NOT_RETRIED["vsam"]) and NOT_RETRIED["oracle"] == ("DUP_IN_FILE",) and 'r === "DUP_IN_FILE" || (f.track === "vsam"' in line
+    how = ui.APP_JS.split("const HOW = {")[1].split("};")[0]
+    assert all(f"{r}: " in how for r in NOT_RETRIED["vsam"] + ("BAD_VALUE", "NOT_NULL", "CHECK", "FK_MISSING", "ALT_KEY_CONFLICT", "KEY_EXISTS", "DUPLICATE_KEY"))      # a hint for every reason
+    g = {i["label"]: x["title"] for x in ui.parse_check("[+] pg_dump check ------ SUCCESS (/usr/bin/pg_dump)\n[+] Workstation Dirs ----- /x\n")["groups"] for i in x["items"]}
+    assert g == {"pg_dump check": "Database", "Workstation Dirs": "Input files & folders"}

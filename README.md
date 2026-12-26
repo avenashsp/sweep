@@ -193,4 +193,4 @@ python3 make_package.py               # fdicsweep_package_v<version>.docx in pac
 - [Sample outputs](docs/sweep_outputs.md)
 - [Web UI](docs/web_ui.md) (`python3 sweep_ui.py`, one file, no install)
 - Folder notes: [settings/](settings/README.md), [manifest/](manifest/README.md), [fe_ddl/](fe_ddl/README.md)
-- [Changelog](CHANGELOG_v8.44.md)
+- [Changelog](CHANGELOG_v8.45.md)

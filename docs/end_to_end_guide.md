@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.44)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.45)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -871,7 +871,8 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Live Monitor | progress, speed, estimated time left, workers |
 | Loads & Deltas | load log, load times, deltas, rejected rows and a button to load them again |
 | Promote & Purge | the chain as a graph: click a layer or an arrow, then Dry-run or Run; the delta x layer matrix; EXTRA LAYERS; PURGE DELTAS deletes stored deltas nobody needs any more |
-| Table Explorer / Data Overview | tables in all four layers side by side, row estimates, exact counts; Reset table |
+| Table Explorer | find a table, see where it stands in every layer, its loads and rejected rows; Reset table |
+| Data Overview | tables in all four layers side by side, row estimates, exact counts |
 | FE Files, Data Models | FE status per layer; model dependency graph and column lineage |
 | Validate & Reconcile | verdicts, Excel reports |
 | File Explorer | view, upload, download and delete files in the inputs, outputs, `manifest`, `fe_ddl` and `data_models` folders; edit CSV files as a table; read `docs` as formatted pages |

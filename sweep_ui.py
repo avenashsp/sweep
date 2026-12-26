@@ -100,6 +100,22 @@ header h1{font-size:18px}.sp{flex:1}.content{padding:20px 24px;display:flex;flex
 .pill.ok{background:var(--okbg)}.pill.err{background:var(--errbg)}.pill.warn{background:var(--warnbg)}.pill.run{background:var(--runbg)}
 .btn{padding:7px 14px;border-radius:7px;background:var(--btn);color:#fff;font-weight:600;border:0;cursor:pointer;font-size:13px}.btn.g{background:var(--card);color:var(--fg);border:1px solid var(--line)}.btn.d{background:#b62324}.btn:disabled{opacity:.45;cursor:not-allowed}
 .fgrid{display:grid;gap:10px}
+.tx{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}.tx>div:last-child{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card.txl{padding:0;overflow:hidden}.txl .top{padding:14px 14px 10px;border-bottom:1px solid var(--line)}[data-rc].txl>.rb{top:19px;right:20px}.txl .ts{width:100%;margin-bottom:10px;padding-right:38px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:99px;padding:3px 11px;font-size:12px;font-weight:600;cursor:pointer}.chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}.chip b{margin-left:5px;opacity:.75}
+.txs{max-height:calc(100vh - 235px);min-height:180px;overflow:auto;padding:6px 0 10px}.txg{display:flex;align-items:center;gap:8px;padding:8px 14px 5px;font-size:12px;font-weight:700;color:var(--mut);cursor:pointer;position:sticky;top:-6px;background:var(--card);z-index:1}.txg .n{margin-left:auto;font-weight:500}.txg .dot,.txr .dot{margin:0}
+.txr{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:center;padding:7px 14px 7px 18px;cursor:pointer;border-left:3px solid transparent}.txr:hover,.txr.on{background:var(--hov)}.txr.on{border-left-color:var(--run)}.txr .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.txr small{color:var(--mut)}
+.txh{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;padding-right:34px}.txh h2{font-size:22px;line-height:1.2;overflow-wrap:anywhere}.txh h2 span,.rsn span{color:var(--mut);font-weight:500}.txm{display:flex;align-items:center;gap:7px 16px;flex-wrap:wrap;margin-top:7px;font-size:13px;color:var(--mut)}.txm b{color:var(--fg);font-weight:600}
+.jy{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:20px 0 4px}.jn{position:relative;text-align:center;cursor:pointer;padding-bottom:10px;border-radius:12px}.jn:hover{background:var(--hov)}.jn::before{content:"";position:absolute;top:31px;left:-50%;width:100%;height:4px;background:var(--line)}.jn:first-child::before{display:none}.jn.fine::before{background:var(--ok)}.jn.lag::before{background:repeating-linear-gradient(90deg,var(--warn) 0 7px,transparent 7px 14px)}
+.jc{position:relative;z-index:1;width:46px;height:46px;border-radius:50%;margin:10px auto 8px;border:3px solid var(--lc);background:var(--card);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;color:var(--lc)}.jn.on .jc{background:var(--lc);color:var(--card)}.jn .nm{font-weight:700;color:var(--lc);font-size:12px;letter-spacing:.5px}.jn .rw{font-size:17px;font-weight:700;margin-top:3px}.jn small{color:var(--mut);display:block;font-size:12px}.jn.no .nm,.jn.no .rw{opacity:.6}.jn.no .jc{border-style:dashed}.jn.no:not(.on) .jc{color:var(--mut)}#tx-n{color:var(--run)}
+.jx{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;margin-top:8px}.jx button{border:1px solid var(--line);background:var(--card2);color:var(--fg);border-radius:99px;padding:4px 12px;cursor:pointer;font-size:12px}.jx button.on{border-color:var(--x)}.jx b{color:var(--x)}
+.tl{margin-left:9px;border-left:2px solid var(--line);padding-left:22px}.lv{position:relative;padding:0 0 18px}.lv::before{content:"";position:absolute;left:-30px;top:3px;width:12px;height:12px;border-radius:50%;border:2px solid var(--card);background:var(--ok)}.lv.bad::before{background:var(--err)}.lv.old::before{background:var(--mut)}.lv .t{display:flex;gap:4px 10px;flex-wrap:wrap;align-items:baseline}.lv .t .w{font-size:12px;margin-left:auto}
+.mixb{display:flex;gap:2px;height:9px;margin:7px 0 5px;max-width:560px}.mixb i{border-radius:2px;min-width:3px}.mixl{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:12px;color:var(--mut)}.mixl i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.rjt td{white-space:normal;max-width:none}.rjb{background:var(--line);height:10px;border-radius:3px;min-width:70px}.rjb div{height:10px;border-radius:3px;background:var(--p3);min-width:3px}
+.rl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0 14px}.rt{border:2px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;background:var(--card2);position:relative}.rt.on{border-color:var(--err);background:var(--errbg)}.rt.lock{cursor:not-allowed;opacity:.6}.rt .nm{font-weight:700;color:var(--lc)}.rt .rw{font-size:18px;font-weight:700;margin:4px 0 2px}.rt small{color:var(--mut);display:block;line-height:1.5;font-size:12px}
+.rt .ck{position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff}.rt.on .ck{background:#b62324;border-color:#b62324}
+h2.rsn{font-size:19px;margin:-4px 0 14px;overflow-wrap:anywhere}.rs{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}.rs>div{flex:1;min-width:0}.rs>.no{flex:none;width:22px;height:22px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}.rs label{display:flex;gap:10px;align-items:center}
+@media(max-width:1000px){.tx{grid-template-columns:minmax(0,1fr)}.txs{max-height:320px}}@media(max-width:620px){.rl{grid-template-columns:repeat(2,minmax(0,1fr))}.jn .rw{font-size:14px}}
 .pgo{display:grid;grid-template-columns:220px 1fr;gap:32px;align-items:center}.pgo b.v{display:block;font-size:34px;line-height:1.15;font-weight:700}
 .pgl{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin-bottom:10px}.pgl i,.pgt i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .pgr{display:grid;grid-template-columns:64px 1fr 76px;gap:12px;align-items:center;padding:5px 0}.pgr>:last-child{text-align:right}.pgb{display:flex;gap:2px;height:22px}
@@ -310,31 +326,57 @@ function askDialog(title, body, word, run) {
   m.querySelector("[data-dry]").onclick = () => run(true, m); m.querySelector("[data-go]").onclick = () => run(false, m);
   return m;
 }
-function resetDialog(table) {
-  const m = askDialog("Reset table " + table, `<p class="mut" style="margin-bottom:10px">Empties the table and removes its load, reject, delta and promote entries. Run a dry run first to see what would go.</p>
-    <div>${LAYERS.slice(0, 3).map(l => `<label style="margin-right:14px"><input type="checkbox" data-rl="${l}" ${l === "bronze" ? "checked" : ""}> ${l}</label>`).join("")}</div>
-    <p class="mut" style="font-size:12px;margin:6px 0 10px">Diamond can only be reset from the command line. Rows missing from the new snapshot stay in every layer you do not reset.</p>
-    <label><input type="checkbox" data-reload> Reload from the file map afterwards (run inventory first for a new snapshot)</label>`, "Reset…", (dry, box) => {
-    const ls = [...box.querySelectorAll("[data-rl]:checked")].map(x => x.dataset.rl), v = { "--tables": table, "--layers": ls.join(",") };
-    if (!ls.length) return toast("Choose at least one layer", true);
-    if (box.querySelector("[data-reload]").checked) { if (!ls.includes("bronze")) return toast("Reload needs bronze", true); v["--reload"] = true; }
-    if (dry) v["--dry-run"] = true;
-    box.remove(); runAction("step", { track: "layers", step: "reset-table", values: v }, (dry ? "Dry run: reset " : "Reset ") + table);
-  });
+async function resetDialog(table) {
+  const at = table.indexOf("."), m = boxDialog("Reset table", '<div class="ck-run"><span class="spin"></span> Looking what would be deleted …</div>', '<button class="btn g" data-x>Cancel</button><button class="btn g" data-dry disabled>Dry run</button><button class="btn d" data-go disabled>Reset table</button>');
+  m.firstElementChild.style.width = "min(820px,95vw)"; const box = m.querySelector("[data-body]"), go = m.querySelector("[data-go]"), dryB = m.querySelector("[data-dry]"), head = `<h2 class="mono rsn"><span>${esc(table.slice(0, at))}.</span>${esc(table.slice(at + 1))}</h2>`;
+  let d; try { d = await api("/api/reset_check?" + new URLSearchParams({ table })); if (d.error) throw new Error(d.error); } catch (e) { box.innerHTML = head + `<div>${errLine(e.message)}</div>`; return m; }
+  const bad = d.layers.filter(l => l.error), usable = d.layers.filter(l => l.there && !l.lock && !l.error);
+  if (d.problem || !usable.length) { box.innerHTML = head + `<p class="warn"><b>This table cannot be reset here.</b></p><p style="margin-top:6px;overflow-wrap:anywhere">${esc(d.problem || (bad.length ? bad.map(l => l.name + ": " + (noSetup(l.error) ? "not set up yet" : l.error)).join("; ") : "It is not in bronze, silver or gold."))}</p>`; go.hidden = dryB.hidden = true; return m; }
+  const on = new Set(usable.some(l => l.name === "bronze") ? ["bronze"] : []); let kids = false, again = false;
+  const N = { load_history: ["load entry", "load entries"], oracle_load_log: ["loaded file", "loaded files"], vsam_load_log: ["loaded file", "loaded files"], load_rejects: ["rejected row", "rejected rows"], delta_registry: ["delta", "deltas"], promote_log: ["promote entry", "promote entries"] };
+  const size = l => l.rows ? big(l.rows) : l.filled ? "not counted" : "0";
+  box.innerHTML = head + `<div class="rs" style="border:0;padding-top:0"><span class="no">1</span><div><b>Empty the table in these layers</b><div class="rl">${d.layers.map(l => `<div class="rt" data-l="${esc(l.name)}" style="--lc:var(${LCOL[l.name]})" role="checkbox" tabindex="0"><span class="ck"></span><div class="nm">${esc(l.name)}</div><div class="rw">${l.there ? size(l) : "—"}</div><small>${l.error ? "not readable" : !l.there ? "not in this layer" : l.filled && !l.rows ? "&nbsp;" : "rows"}</small><small style="margin-top:6px">${l.lock ? "live database: only from the command line" : Object.entries(l.removed || {}).map(([k, v]) => `${fmt(v)} ${(N[k] || [k, k])[v === 1 ? 0 : 1]}`).join("<br>")}</small></div>`).join("")}</div></div></div>
+    ${d.linked.length ? `<div class="rs"><span class="no" style="background:var(--warnbg);color:var(--warn)">!</span><div style="overflow-wrap:anywhere"><b class="warn">${esc(pgAnd(d.linked))}</b> point${d.linked.length > 1 ? "" : "s"} to this table with a foreign key. PostgreSQL only empties them together.<label style="margin-top:8px"><input type="checkbox" data-kids> Reset ${d.linked.length > 1 ? "these tables" : "this table"} too</label></div></div>` : ""}
+    <div class="rs"><span class="no">2</span><div><label><input type="checkbox" data-again> <b>Load the files again right after</b></label><div class="mut" style="font-size:12px;margin-top:4px">${d.files ? `${fmt(d.files)} file${d.files === 1 ? "" : "s"}${d.bytes ? ", " + bytes(d.bytes) : ""}, from the last inventory. Run the inventory first if there is a new snapshot.` : "No file of this table is in the last inventory. Run the inventory first."}</div></div></div>
+    <div class="rs"><span class="no">3</span><div><b>What happens</b><div data-what style="margin-top:6px;line-height:1.7"></div></div></div>
+    <div class="rs"><span class="no">4</span><div>Type <b class="mono">${esc(d.table)}</b> to confirm. This cannot be undone.<input data-conf style="width:100%;margin-top:8px" autocomplete="off" spellcheck="false" aria-label="Table name"></div></div>`;
+  const conf = box.querySelector("[data-conf]"), ag = box.querySelector("[data-again]"), kd = box.querySelector("[data-kids]");
+  const paint = () => {
+    const c = d.layers.filter(l => on.has(l.name)), keep = d.layers.filter(l => l.there && !on.has(l.name)).map(l => l.name), rows = c.reduce((a, l) => a + l.rows, 0), block = d.linked.length && !kids;
+    ag.disabled = !on.has("bronze") || !d.files; if (ag.disabled) again = ag.checked = false;
+    box.querySelectorAll("[data-l]").forEach(e => { const l = d.layers.find(x => x.name === e.dataset.l), y = on.has(l.name), no = !usable.includes(l); e.classList.toggle("on", y); e.classList.toggle("lock", no); e.setAttribute("aria-checked", y); e.setAttribute("aria-disabled", no); e.querySelector(".ck").textContent = l.lock ? "🔒" : y ? "✓" : ""; });
+    box.querySelector("[data-what]").innerHTML = (c.length ? `<span class="err">✕</span> <b>${rows ? "About " + big(rows) + " rows" : "All rows"}</b> are deleted in ${esc(pgAnd(c.map(l => l.name)))}, with the log entries above.${kids ? ` All rows of <b>${esc(pgAnd(d.linked))}</b> are deleted too.` : ""}` : '<span class="mut">Choose at least one layer.</span>')
+      + (c.length && again ? `<br><span class="ok">↻</span> The ${d.files === 1 ? "file is" : fmt(d.files) + " files are"} loaded into bronze again${kids ? ", and the files of the linked tables" : ""}.` : "") + (c.length && !on.has("bronze") ? `<br><span class="ok">↻</span> The next promote fills ${esc(pgAnd(c.map(l => l.name)))} again.` : "")
+      + (c.length && keep.length ? `<br><span class="mut">○ ${esc(pgAnd(keep))} keep${keep.length === 1 ? "s" : ""} the rows.${on.has("bronze") ? " Rows that are missing in the new files stay there, and promote reports them as a gap." : ""}</span>` : "") + (d.insert_only && on.has("bronze") && keep.length ? `<br><span class="warn">⚠ This table only receives inserts: reset the other layers too, or their rows are rejected as duplicates.</span>` : "")
+      + (block ? '<br><span class="warn">⚠ Switch on the linked tables above first.</span>' : "") + (d.busy.length ? `<br><span class="warn">⚠ A job that writes data is running (${esc(d.busy.slice(0, 2).join(", "))}). Wait until it has finished.</span>` : "");
+    dryB.disabled = block || !c.length; conf.disabled = dryB.disabled || !!d.busy.length; go.disabled = conf.disabled || conf.value.trim().toLowerCase() !== d.table; go.textContent = again ? "Reset and load again" : "Reset table";
+  };
+  box.querySelectorAll("[data-l]").forEach(e => { e.onclick = () => { const l = d.layers.find(x => x.name === e.dataset.l); if (!usable.includes(l)) return; if (!on.delete(l.name)) on.add(l.name); paint(); }; e.onkeydown = k => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); e.onclick(); } }; });
+  ag.onchange = () => { again = ag.checked; paint(); }; if (kd) kd.onchange = () => { kids = kd.checked; paint(); }; conf.oninput = paint; paint();
+  const run = async dry => { go.disabled = dryB.disabled = true;
+    try { const r = await post("/api/action", { kind: "reset", params: { table: d.table, linked: kids ? d.linked : [], layers: [...on], reload: again, dry_run: dry }, confirm: dry ? undefined : conf.value.trim() }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); if (!dry) { m.remove(); document.dispatchEvent(new Event("jobstarted")); return; } }
+    catch (e) { toast(e.message, true); } paint(); };
+  dryB.onclick = () => run(true); go.onclick = () => run(false);
   return m;
 }
 async function rejectsDialog(f) {          // the filters match parts of a name: look up which table and reasons they mean
-  let d; try { d = await api("/api/data?" + new URLSearchParams({ ds: "reject_summary", layer: "bronze", size: 500, track: f.track, schema: f.schema || "", table: f.table, reason: f.reason || "" })); } catch (e) { return toast(e.message, true); }
-  if (d.error) return toast(d.error, true);
-  let rows = d.rows || []; const exact = rows.filter(r => r.table === f.table && (!f.schema || r.schema === f.schema)); if (exact.length) rows = exact;
-  const names = [...new Set(rows.map(r => r.schema + "." + r.table))];
-  if (names.length !== 1) return toast(names.length ? `${names.length} tables match (${names.slice(0, 3).join(", ")}…): fill in the schema and the full table name` : "No rejected rows match these filters", true);
-  const by = {}; rows.forEach(r => { by[r.reason] = (by[r.reason] || 0) + (+r.rows || 0); });
-  const NO = { DUP_IN_FILE: "duplicate in the file", PK_BLANK: "no key value", PK_SENTINEL: "no key value", ALL_NULL: "empty row" }, no = r => r === "DUP_IN_FILE" || (f.track === "vsam" && NO[r]) ? NO[r] : "";
+  let names = [f.schema + "." + f.table], only = null;
+  if (!f.exact) {
+    let d; try { d = await api("/api/data?" + new URLSearchParams({ ds: "reject_summary", layer: "bronze", size: 500, track: f.track, schema: f.schema || "", table: f.table, reason: f.reason || "" })); } catch (e) { return toast(e.message, true); }
+    if (d.error) return toast(d.error, true);
+    let rows = d.rows || []; const exact = rows.filter(r => r.table === f.table && (!f.schema || r.schema === f.schema)); if (exact.length) rows = exact;
+    names = [...new Set(rows.map(r => r.schema + "." + r.table))]; if (f.reason) only = new Set(rows.map(r => r.reason));
+    if (names.length !== 1) return toast(names.length ? `${names.length} tables match (${names.slice(0, 3).join(", ")}…): fill in the schema and the full table name` : "No rejected rows match these filters", true);
+  }
+  const at = names[0].indexOf("."); let x; try { x = await api("/api/rejects?" + new URLSearchParams({ schema: names[0].slice(0, at), table: names[0].slice(at + 1) })); if (x.error) throw new Error(x.error); } catch (e) { return toast(e.message, true); }
+  const by = {}, never = new Set(); x.reasons.filter(r => !only || only.has(r.reason)).forEach(r => { by[r.reason] = r.rows; if (!r.again) never.add(r.reason); });
+  const flat = x.reasons.reduce((s, r) => s + r.rows, 0) === x.total;          // no row has two reasons: the numbers can be added up
+  const no = r => never.has(r) ? { DUP_IN_FILE: "duplicate in the file", PK_BLANK: "no key value", PK_SENTINEL: "no key value", ALL_NULL: "empty row" }[r] || "not possible" : "";
   const R = Object.entries(by).sort((a, b) => !!no(a[0]) - !!no(b[0]) || b[1] - a[1]), can = R.filter(r => !no(r[0])).map(r => r[0]);
+  if (!R.length) return toast("There are no rows to load again. Rows of a file that failed completely come back when the file is loaded again.", true);
   if (!can.length) return toast("None of these rows can be loaded again: " + R.map(r => r[0]).join(", "), true);
   const m = askDialog("Reload rejected rows of " + names[0], `<p class="mut" style="margin-bottom:10px">Choose the reasons whose cause you have fixed. Their rows are loaded again with the same checks as a normal load; rows that load leave the list, the others stay.</p>
-    <table class="rrt"><tr><th style="width:34px"><input type="checkbox" data-all aria-label="All reasons"></th><th>All reasons</th><th class="n">Entries</th></tr>${R.map(([r, n]) => `<tr class="${no(r) ? "mut" : "click"}"><td>${no(r) ? "" : `<input type="checkbox" data-r="${esc(r)}" aria-label="${esc(r)}" ${f.reason ? "checked" : ""}>`}</td><td>${esc(r)}${no(r) ? ` <span style="font-size:12px">· ${no(r)}, cannot be loaded again</span>` : ""}</td><td class="n">${fmt(n)}</td></tr>`).join("")}</table>
+    <table class="rrt"><tr><th style="width:34px"><input type="checkbox" data-all aria-label="All reasons"></th><th>All reasons</th><th class="n">Rows</th></tr>${R.map(([r, n]) => `<tr class="${no(r) ? "mut" : "click"}"><td>${no(r) ? "" : `<input type="checkbox" data-r="${esc(r)}" aria-label="${esc(r)}" ${f.reason ? "checked" : ""}>`}</td><td>${esc(r)}${no(r) ? ` <span style="font-size:12px">· ${no(r)}, cannot be loaded again</span>` : ""}</td><td class="n">${fmt(n)}</td></tr>`).join("")}</table>
     <div class="log" style="margin-top:10px" data-cmd></div>`, "Reload", async (dry, box) => {
     const why = picked().length === can.length ? "" : picked().join(",");
     try { const r = await post("/api/action", { kind: "load_rejects", params: { track: f.track, table: names[0], reason: why, dry_run: dry } }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); box.remove(); document.dispatchEvent(new Event("jobstarted")); }
@@ -342,7 +384,7 @@ async function rejectsDialog(f) {          // the filters match parts of a name:
   });
   const boxes = [...m.querySelectorAll("[data-r]")], all = m.querySelector("[data-all]"), picked = () => boxes.filter(b => b.checked).map(b => b.dataset.r);
   const paint = () => { const p = picked(), n = p.reduce((a, r) => a + by[r], 0); all.checked = p.length === boxes.length; all.indeterminate = p.length > 0 && p.length < boxes.length;
-    m.querySelector("[data-go]").disabled = m.querySelector("[data-dry]").disabled = !p.length; m.querySelector("[data-go]").textContent = p.length ? `Reload ${fmt(n)}` : "Reload";
+    m.querySelector("[data-go]").disabled = m.querySelector("[data-dry]").disabled = !p.length; m.querySelector("[data-go]").textContent = p.length === 1 || (p.length && flat) ? `Reload ${fmt(n)}` : "Reload";
     m.querySelector("[data-cmd]").textContent = p.length ? `python3 sweep.py ${f.track} load-rejects --layer bronze --tables ${names[0]}${p.length === can.length ? "" : " --reason " + p.join(",")}` : "Choose at least one reason."; };
   all.onchange = () => { boxes.forEach(b => { b.checked = all.checked; }); paint(); }; boxes.forEach(b => { b.onchange = paint; });
   m.querySelectorAll("tr.click").forEach(tr => tr.onclick = e => { if (e.target.tagName === "INPUT") return; const b = tr.querySelector("input"); b.checked = !b.checked; paint(); }); paint();
@@ -497,7 +539,7 @@ function mountViewer(el, o) {
 }
 const JP = { page: 1, size: 20, q: "", hlUntil: 0, only: null };      // only: {label, names} = the runs of one step (click on its counter)
 let JOBS = [];
-const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs", "reports"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" || t === "reports" ? t.toUpperCase() : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run">${running} running</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}${can("admin") ? '<button class="btn g" id="pl-reset-n" title="Start every ×N counter again, in all tabs and all layers">↺ Reset counters</button><button class="btn" id="pl-pf" title="Python modules, psql, the database connection, S3 access and the input files">▶ Pre-Flight Check</button><button class="btn" id="pl-lc" title="Every layer: connection, PostgreSQL version, privileges, sweep_ctl, manifests, drift, sequences">▶ Layers Check</button>' : ""}</div>`;
+const plTabs = running => `<div class="tabs">${["oracle", "vsam", "layers", "jobs", "reports"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" || t === "reports" ? t.toUpperCase() : t === "jobs" ? "JOBS &amp; LOGS" + (running ? ` <span class="pill run" title="${running} job${running === 1 ? "" : "s"} running">${running}⏳</span>` : "") : t.toUpperCase() + " track"}</div>`).join("")}${can("admin") ? '<button class="btn g" id="pl-reset-n" title="Start every ×N counter again, in all tabs and all layers">↺ Reset counters</button><button class="btn" id="pl-pf" title="Python modules, psql, the database connection, S3 access and the input files">▶ Pre-Flight Check</button><button class="btn" id="pl-lc" title="Every layer: connection, PostgreSQL version, privileges, sweep_ctl, manifests, drift, sequences">▶ Layers Check</button>' : ""}</div>`;
 const plBindTabs = () => {
   document.querySelectorAll("[data-track]").forEach(e => e.onclick = () => { PL.track = e.dataset.track; JP.only = null; render(); });
   if ($("#pl-pf")) $("#pl-pf").onclick = () => openCheck("Pre-Flight Check", "Checking the host, database and S3 …", "/api/preflight");
@@ -524,7 +566,7 @@ function jobsDraw() {
   body.querySelectorAll("tr[data-ji]").forEach(r => r.onclick = () => openLog(rows[+r.dataset.ji]));
   body.querySelectorAll("[data-stop]").forEach(b => b.onclick = async e => { e.stopPropagation(); if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); jobsRefresh(); } catch (x) { toast(x.message, true); } });
 }
-const plRunning = js => { const t = document.querySelector("[data-track=jobs]"); if (t && Array.isArray(js)) { const n = js.filter(j => j.alive).length; t.innerHTML = "JOBS &amp; LOGS" + (n ? ` <span class="pill run">${n} running</span>` : ""); } };
+const plRunning = js => { const t = document.querySelector("[data-track=jobs]"); if (t && Array.isArray(js)) { const n = js.filter(j => j.alive).length; t.innerHTML = "JOBS &amp; LOGS" + (n ? ` <span class="pill run" title="${n} job${n === 1 ? "" : "s"} running">${n}⏳</span>` : ""); } };
 async function jobsRefresh(strict) { try { const js = await api("/api/jobs"); if (!$("#jb-body")) return; if (Array.isArray(js)) { JOBS = js; jobsDraw(); plRunning(js); rfStamp("jobs"); } else $("#jb-body").innerHTML = err(js); } catch (e) { if (strict === true) throw e; /* else: next poll */ } }
 function jobsTab(tabs, js) {
   JOBS = Array.isArray(js) ? js : [];
@@ -1257,27 +1299,79 @@ V.promote = async () => {
    ${fails.map(f => `<div class="err mono" style="margin-top:8px">${esc(f)}</div>`).join("")}</div>`;
 };
 
-let TB = { layer: "bronze", q: "", status: "", sel: null, tab: "history" };
+/* ---- Table Explorer: every table on the left, one table in all layers on the right ---- */
+let TB = { layer: "bronze", q: "", f: "", sel: null, tab: "loads", open: new Set(), more: 0, d: null, x: null, n: 0 };
+const TXF = [["", "All", () => true], ["bad", "Failed", x => x.status === "FAILED"], ["rej", "With rejects", x => x.rejects], ["lag", "Not promoted", x => x.lag], ["new", "Never loaded", x => !x.status]];
+const TXN = 400, txKey = x => x.schema + "." + x.table, txDot = x => x.status === "FAILED" ? "err" : !x.status ? "" : x.rejects ? "warn" : "ok";
 V.tables = async () => {
-  const rows = await api(`/api/tables?layer=${TB.layer}&q=${encodeURIComponent(TB.q)}&status=${TB.status}`);
-  let det = ""; if (TB.sel) { const d = await api(`/api/tables/detail?layer=${TB.layer}&schema=${TB.sel[0]}&table=${TB.sel[1]}`); det = detail(d); }
+  const d = await api("/api/tables" + (RF === "*" ? "?refresh=1" : "")); if (d.error) return err(d);
+  TB.d = d; const has = k => k && d.tables.some(x => txKey(x) === k);
+  if (!has(TB.sel)) { const f = d.tables.find(x => x.status === "FAILED") || d.tables.find(x => x.status) || d.tables[0]; TB.sel = f ? txKey(f) : null; if (f) TB.open.add(f.schema); }
   after(() => {
-    $("#tb-q").onchange = e => { TB.q = e.target.value; render(); }; $("#tb-l").onchange = e => { TB.layer = e.target.value; TB.sel = null; render(); }; $("#tb-s").onchange = e => { TB.status = e.target.value; render(); };
-    document.querySelectorAll("[data-tbl]").forEach(r => r.onclick = () => { TB.sel = r.dataset.tbl.split("."); render(); });
-    document.querySelectorAll("[data-tab]").forEach(r => r.onclick = () => { TB.tab = r.dataset.tab; render(); });
+    RFN.list = async () => { const n = await api("/api/tables?refresh=1"); if (n.error) throw new Error(n.error); TB.d = n; txList(); };
+    RFN.detail = () => txLoad(true);
+    const s = $("#tb-q"); s.oninput = () => { TB.q = s.value; TB.more = 0; txList(); };
+    txList(); txLoad(); const on = document.querySelector(".txr.on"); if (on) on.scrollIntoView({ block: "nearest" });
   });
-  return `<div class="row"><div class="card" data-rc="list" style="flex:1.6"><div class="toolbar"><input id="tb-q" placeholder="🔍 search schema.table…" value="${esc(TB.q)}" class="ts"><span class="tr"><select id="tb-l">${LAYERS.map(l => `<option ${l === TB.layer ? "selected" : ""}>${l}</option>`).join("")}</select><select id="tb-s"><option value="">any status</option><option ${TB.status === "FAILED" ? "selected" : ""}>FAILED</option><option ${TB.status === "SUCCESS" ? "selected" : ""}>SUCCESS</option></select></span></div>
-   ${err(rows)}${Array.isArray(rows) ? `<table><tr><th></th><th>Table</th><th>Track</th><th class="n">Rows</th><th class="n">Rejects</th><th>Last load</th></tr>${rows.map(r => `<tr class="click" data-tbl="${esc(r.schema)}.${esc(r.table)}"><td><span class="dot ${sc(r.status)}"></span></td><td class="mono">${esc(r.schema)}.${esc(r.table)}</td><td>${esc(r.track)}</td><td class="n">${fmt(r.rows_inserted || r.rows_read)}</td><td class="n">${fmt(r.rows_rejected)}</td><td class="mono">${esc(r.at)}</td></tr>`).join("")}</table>` : ""}</div>
-   <div class="card" ${det ? 'data-rc="detail"' : ""}>${det || '<span class="mut">Select a table to see its load history, columns and rejects.</span>'}</div></div>`;
+  return `<div class="tx"><div class="card txl" data-rc="list"><div class="top"><input id="tb-q" class="ts" placeholder="🔍 search schema.table…" value="${esc(TB.q)}" spellcheck="false"><div class="chips" id="tx-c"></div>${Object.entries(d.errors).map(([l, e]) => `<div style="font-size:12px;margin-top:8px">${errLine(e, l)}</div>`).join("")}</div><div class="txs" id="tx-l"></div></div>
+   <div>${TB.sel ? '<div class="card" data-rc="detail"><div id="tx-h"><span class="mut">Loading…</span></div></div><div class="card" id="tx-t" hidden></div>' : '<div class="card mut">There are no tables yet. They appear after the first apply-ddl or load.</div>'}</div></div>`;
 };
-function detail(d) {
-  const T = ["history", "columns", "rejects"];
-  const body = TB.tab === "history" ? `<table><tr><th>#</th><th>File</th><th class="n">Read</th><th>Result</th></tr>${(d.history || []).map(h => `<tr><td class="mono">${esc(h.id)}</td><td>${s3f(h.uri)}</td><td class="n">${fmt(h.rows_read)}</td><td>${pill(h.status, sc(h.status))}${h.message ? `<div class="mut mono">${esc(h.message)}</div>` : ""}</td></tr>`).join("")}</table>`
-    : TB.tab === "columns" ? (Array.isArray(d.columns) ? `<table>${d.columns.map(c => `<tr><td class="mono">${esc(c.name)}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table>` : err(d.columns))
-      : (Array.isArray(d.rejects) && d.rejects.length ? `<div class="log">${esc(JSON.stringify(d.rejects, null, 1))}</div>` : '<span class="mut">No rejects recorded.</span>');
-  after(() => { const b = $("#tb-reset"); if (b) b.onclick = () => resetDialog(TB.sel.join(".")); });
-  return `<h3><span>${esc(TB.sel.join("."))}</span><span class="acts"><button class="btn d" id="tb-reset">Reset table…</button></span></h3><div class="tabs" style="margin-bottom:12px">${T.map(t => `<div class="${t === TB.tab ? "on" : ""}" data-tab="${t}">${t}</div>`).join("")}</div>${body}`;
+function txList() {
+  const box = $("#tx-l"); if (!box) return;
+  const all = TB.d.tables, q = TB.q.trim().toLowerCase(), S = q ? all.filter(x => txKey(x).toLowerCase().includes(q)) : all, L = S.filter(TXF.find(f => f[0] === TB.f)[2]), by = new Map();
+  L.forEach(x => { if (!by.has(x.schema)) by.set(x.schema, []); by.get(x.schema).push(x); });
+  $("#tx-c").innerHTML = TXF.map(([k, n, f]) => `<button class="chip ${TB.f === k ? "on" : ""}" data-f="${k}">${n}<b>${fmt(S.filter(f).length)}</b></button>`).join("");
+  let left = TXN + TB.more, cut = 0;                           // a search can match thousands of tables: draw some hundred, the rest on demand
+  box.innerHTML = [...by].map(([s, l]) => { const open = !!q || !!TB.f || TB.open.has(s), show = open ? l.slice(0, Math.max(0, left)) : []; if (open) { left -= show.length; cut += l.length - show.length; }
+    return `<div class="txg" data-g="${esc(s)}" role="button" tabindex="0" aria-expanded="${open}"><span>${open ? "▾" : "▸"}</span>${esc(s)}${l.some(x => x.status === "FAILED") ? '<span class="dot err" title="A load failed"></span>' : ""}<span class="n">${fmt(l.length)}</span></div>`
+      + show.map(x => `<div class="txr ${txKey(x) === TB.sel ? "on" : ""}" data-tbl="${esc(txKey(x))}" role="button" tabindex="0" title="${esc(txKey(x))}"><span class="dot ${txDot(x)}"></span><span class="mono">${esc(x.table)}</span><small>${x.rows === null ? "—" : big(x.rows)}</small></div>`).join(""); }).join("")
+    + (cut ? `<div style="padding:10px 14px"><button class="btn g" data-more>Show ${fmt(Math.min(cut, TXN))} more of ${fmt(cut)}</button></div>` : "") || '<div class="mut" style="padding:14px">No tables match.</div>';
+  $("#tx-c").querySelectorAll("[data-f]").forEach(b => b.onclick = () => { TB.f = b.dataset.f; TB.more = 0; txList(); });
+  const act = (sel, f) => box.querySelectorAll(sel).forEach(e => { e.onclick = () => f(e); e.onkeydown = k => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); f(e); } }; });
+  act("[data-g]", e => { const s = e.dataset.g; if (q || TB.f) return; if (!TB.open.delete(s)) TB.open.add(s); txList(); });
+  act("[data-tbl]", e => { TB.sel = e.dataset.tbl; TB.layer = "bronze"; box.querySelectorAll(".txr.on").forEach(x => x.classList.remove("on")); e.classList.add("on"); txLoad(); });
+  act("[data-more]", () => { TB.more += TXN; txList(); });
 }
+async function txLoad(strict) {
+  if (!TB.sel || !$("#tx-h")) return; const n = ++TB.n, at = TB.sel.indexOf("."), t0 = setTimeout(() => { if (n === TB.n && $("#tx-t")) $("#tx-t").style.opacity = .5; }, 200);
+  let x; try { x = await api("/api/tables/page?" + new URLSearchParams({ schema: TB.sel.slice(0, at), table: TB.sel.slice(at + 1), layer: TB.layer })); } catch (e) { x = { error: e.message }; }
+  clearTimeout(t0); if (n !== TB.n || !$("#tx-h")) return; $("#tx-t").style.opacity = "";
+  if (x.error) { if (strict) throw new Error(x.error); $("#tx-h").innerHTML = errLine(x.error); $("#tx-t").hidden = true; return; }
+  if (TB.layer === "bronze" && !x.layers[0].there) { const f = x.layers.find(l => l.there); if (f) { TB.layer = f.name; return txLoad(strict); } }      // a table that a data model writes starts in silver
+  TB.x = x; txPage();
+}
+const MIX = [["rows_inserted", "new", "--p1"], ["rows_updated", "changed", "--p2"], ["rows_unchanged", "same as before", "--line"], ["rows_duplicates", "duplicates", "--mut"], ["rows_rejected", "rejected", "--p3"]];
+const HOW = { BAD_VALUE: "The value does not fit the column type. Change the type and reload, or correct the file and load it again.", NOT_NULL: "The column must not be empty. Allow empty values and reload, or correct the file and load it again.",
+  FK_MISSING: "The parent row is missing. Load the parent table first, then reload.", CHECK: "A rule (CHECK) of the table refuses the value. Change the rule and reload, or correct the file and load it again.",
+  ALT_KEY_CONFLICT: "Another row already has this unique value. Correct the file, or remove the other row and reload.", DUPLICATE_KEY: "The table already has a row with this key.", KEY_EXISTS: "A newer file brought a row with this key; the newer row was kept.",
+  DUP_IN_FILE: "The key is in the file twice; the last row was used. Nothing to do.", PK_BLANK: "The row has no key value. Nothing can be loaded.", PK_SENTINEL: "The key is only a placeholder value. Nothing can be loaded.", ALL_NULL: "The row is empty. Nothing to do." };
+function txPage() {
+  const d = TB.x, L = d.layers.filter(l => !l.extra), X = d.layers.filter(l => l.extra && (l.there || l.error) && !/^not filled yet/.test(l.error || "")), cur = d.layers.find(l => l.name === d.layer), item = (TB.d.tables.find(x => txKey(x) === TB.sel) || {}), st = item.status;
+  const word = l => l.error ? (noSetup(l.error) ? "not set up yet" : "not readable") : !l.there ? (l.expected ? "not there yet" : "not in this layer") : l.behind === null ? (l.seq ? `delta ${fmt(l.seq)}` : "") : l.behind ? `<span class="warn">${fmt(l.behind)} delta${l.behind > 1 ? "s" : ""} behind</span>` : "up to date";
+  const rows = l => !l.there ? "—" : l.rows === null ? "not counted" : big(l.rows);
+  $("#tx-h").innerHTML = `<div class="txh"><div style="flex:1;min-width:240px"><h2 class="mono"><span>${esc(d.schema)}.</span>${esc(d.table)}</h2><div class="txm">${d.track ? pill(d.track === "model_output" ? "data model" : d.track, "") : ""}${st === "FAILED" ? pill("last load failed", "err") : st === "SUCCESS" ? pill("last load ok", "ok") : st === "" ? pill("never loaded", "") : ""}
+      ${cur.there ? `<span>key <b class="mono">${esc(d.pk.join(", ") || "none")}</b></span><span>size <b>${bytes(cur.size)}</b></span>${cur.parts ? `<span><b>${fmt(cur.parts)}</b> partitions</span>` : ""}` : ""}</div></div><button class="btn d" id="tb-reset">⟲ Reset table…</button></div>
+    <div class="jy">${L.map((l, i) => `<div class="jn ${!l.there ? "no" : l.behind ? "lag" : i && l.behind === 0 ? "fine" : ""} ${l.name === d.layer ? "on" : ""}" data-jl="${esc(l.name)}" style="--lc:var(${LCOL[l.name]})" role="button" tabindex="0" title="${esc(l.error || "Show " + l.name)}"><div class="jc">${!l.there ? "–" : l.behind ? "!" : "✓"}</div><div class="nm">${esc(l.name.toUpperCase())}</div><div class="rw">${rows(l)}</div><small>${word(l) || "&nbsp;"}</small></div>`).join("")}</div>
+    ${X.length ? `<div class="jx"><span class="mut">Extra layers</span>${X.map(l => `<button data-jl="${esc(l.name)}" class="${l.name === d.layer ? "on" : ""}"><b>${esc(l.name)}</b> ${rows(l)} · ${word(l)}</button>`).join("")}</div>` : ""}
+    <div class="mut" style="font-size:12px;margin-top:8px">Row counts are estimates.${cur.there ? ` <a href="#" id="tx-n">Count ${esc(cur.name)} exactly</a>` : ""}</div>`;
+  document.querySelectorAll("#tx-h [data-jl]").forEach(e => { e.onclick = () => { TB.layer = e.dataset.jl; txLoad(); }; e.onkeydown = k => { if (e.tagName !== "BUTTON" && (k.key === "Enter" || k.key === " ")) { k.preventDefault(); e.onclick(); } }; });
+  $("#tb-reset").onclick = () => resetDialog(TB.sel);
+  const c = $("#tx-n"); if (c) c.onclick = async e => { e.preventDefault(); const o = document.createElement("span"); o.textContent = "counting…"; c.replaceWith(o); try { const r = await api("/api/count?" + new URLSearchParams({ layer: cur.name, schema: d.schema, table: d.table })); if (r.error) throw new Error(r.error); o.innerHTML = `<b style="color:var(--fg)">${fmt(r.count)}</b> rows in ${esc(cur.name)} (counted in ${r.seconds} s)`; } catch (x) { o.innerHTML = errLine(x.message); } };
+  const H = Array.isArray(d.history) ? d.history : [], total = H.length ? H[0].total : 0, C = Array.isArray(d.columns) ? d.columns : [], R = d.rejects || {}, rj = R.total || 0, box = $("#tx-t"); box.hidden = false;
+  const tabs = [["loads", d.layer === "bronze" ? "Loads" : "Loads & promotes", total], ["columns", "Columns", C.length], ["rejects", "Rejected rows", rj]];
+  const mix = h => { const M = MIX.filter(m => h[m[0]]); return M.length ? `<div class="mixb">${M.map(m => `<i style="flex:${h[m[0]]} 0 0;background:var(${m[2]})"></i>`).join("")}</div><div class="mixl">${M.map(m => `<span><i style="background:var(${m[2]})"></i>${fmt(h[m[0]])} ${m[1]}</span>`).join("")}</div>` : '<div class="mut" style="font-size:12px;margin-top:3px">no rows</div>'; };
+  const what = h => { const p = /^promote:\/\/([^/]+)\/.*#(\w+)$/.exec(h.uri || ""), again = /^rejected rows loaded again/.test(h.message || ""), bad = h.status === "FAILED";
+    return `<b>${bad ? '<span class="err">Failed</span>' : h.status !== "SUCCESS" ? esc(h.status.toLowerCase()) : p ? "Promoted" : again ? "Rejected rows loaded again" : "Loaded"}</b>${p ? `<span class="mut">from ${esc(p[1])}, ${p[2] === "full" ? "the whole table" : "delta " + esc(p[2])}</span>` : s3f(h.uri)}`; };
+  const body = TB.tab === "loads" ? (d.history && d.history.error ? errLine(d.history.error) : H.length ? `<div class="tl">${H.map(h => `<div class="lv ${h.status === "FAILED" ? "bad" : h.status === "SUCCESS" ? "" : "old"}"><div class="t">${what(h)}<span class="mut w">${esc(h.at)}${h.sec ? " · " + dur(h.sec) : ""}</span></div>${h.status === "FAILED" ? `<div class="err" style="font-size:13px;margin-top:5px;overflow-wrap:anywhere">${esc(h.message)}</div>` : mix(h)}</div>`).join("")}</div>${total > H.length ? `<p class="mut" style="font-size:12px">The newest ${H.length} of ${fmt(total)}. All of them: Loads &amp; Deltas.</p>` : ""}` : `<span class="mut">Nothing was loaded into this table in ${esc(d.layer)} yet.</span>`)
+    : TB.tab === "columns" ? (d.columns && d.columns.error ? errLine(d.columns.error) : C.length ? `<table><tr><th class="n" style="width:44px">#</th><th>Column</th><th>Type</th><th>Key</th><th>Nullability</th></tr>${C.map((c, i) => `<tr><td class="n mut">${i + 1}</td><td class="mono"><b>${esc(c.name)}</b></td><td class="mono">${esc(c.type)}</td><td>${d.pk.includes(c.name) ? pill("primary key", "run") : ""}</td><td class="mut">${c.nullable ? "NULL" : "NOT NULL"}</td></tr>`).join("")}</table>` : `<span class="mut">The table is not in ${esc(d.layer)}.</span>`)
+      : R.error ? errLine(R.error) : !rj ? '<span class="dot ok"></span>No rejected rows.' : `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px 18px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:240px"><b>${fmt(rj)} row${rj === 1 ? " was" : "s were"} not loaded</b><div class="mut" style="margin-top:3px">${d.layer === "bronze" ? "They are kept in a list, not lost. Fix the cause first, then load them again from that list; the files are not read again." : `They were refused while promoting into ${esc(d.layer)}. Only the rejected rows of bronze can be loaded again from the list.`}</div></div>${d.layer === "bronze" ? `<button class="btn" id="tb-rej" ${R.reasons.some(x => x.again) ? "" : 'disabled title="None of these rows can be loaded again"'}>↻ Reload rejected rows…</button>` : ""}</div>
+     <table class="rjt"><tr><th style="width:44%">Reason</th><th>Share</th><th class="n">Rows</th><th class="n">%</th></tr>${R.reasons.map(x => `<tr><td><b>${esc(x.reason)}</b> <span class="mut">${esc(x.detail)}</span><div class="mut" style="font-size:12px;margin-top:3px">${esc(HOW[x.reason] || "")}</div></td><td><div class="rjb"><div style="width:${100 * x.rows / rj}%"></div></div></td><td class="n"><b>${fmt(x.rows)}</b></td><td class="n mut">${100 * x.rows / rj < 1 ? "<1" : Math.round(100 * x.rows / rj)}%</td></tr>`).join("")}</table>${R.reasons.reduce((a, x) => a + x.rows, 0) > rj ? '<p class="mut" style="font-size:12px;margin-top:10px">A row that broke several rules counts under each reason.</p>' : ""}`;
+  box.innerHTML = `<div class="tabs" style="margin-bottom:16px">${tabs.map(([k, n, c]) => `<div class="${TB.tab === k ? "on" : ""}" data-tab="${k}" role="button" tabindex="0">${n} <span class="mut" style="font-size:12px">${fmt(c)}</span></div>`).join("")}</div><div style="overflow-x:auto">${body}</div>`;
+  box.querySelectorAll("[data-tab]").forEach(b => { b.onclick = () => { TB.tab = b.dataset.tab; txPage(); }; b.onkeydown = k => { if (k.key === "Enter") b.onclick(); }; });
+  if ($("#tb-rej")) $("#tb-rej").onclick = () => rejectsDialog({ track: R.track, schema: d.schema, table: d.table, exact: true });
+}
+/* a load, reset or reload was started from this page: look again when it is probably done */
+document.addEventListener("jobstarted", () => { if (!$("#tx-h") || ME.demo) return; [4000, 12000, 30000].forEach(t => setTimeout(() => { if (!$("#tx-h") || document.querySelector(".modal")) return; if (RFN.list) RFN.list().catch(() => { }); txLoad(); }, t)); });
 
 V.fe = async () => {
   const d = await api("/api/fe"); if (d.error) return err(d);
@@ -1931,7 +2025,7 @@ const sgKind = el => {
   if (!el || el.tagName !== "INPUT" || (el.type && el.type !== "text" && el.type !== "search")) return null;
   const d = el.dataset || {};
   if (d.suggest) return d.suggest;
-  if (el.id === "ov-q" || el.id === "tb-q") return "qname";
+  if (el.id === "ov-q") return "qname";
   if (d.flag) return /^--(tables|exclude-tables|exclude|objects)$/.test(d.flag) ? "tables" : /^--(schemas|schema|owners)$/.test(d.flag) ? "schemas" : null;
   if (d.f) return d.f === "schema" ? "schema" : d.f === "table" ? "table" : null;
   return null;
@@ -2299,6 +2393,10 @@ def check_reset(vals):
     """reset-table from the UI: one table, never diamond (command line only)."""
     if not _ONE_TABLE.match(str(vals.get("--tables") or "").strip()):
         raise ActionError("--tables: one table as schema.table (several at once: command line)")
+    _reset_layers(vals)
+
+
+def _reset_layers(vals):
     names = [x.strip() for x in str(vals.get("--layers") or "bronze").split(",") if x.strip()]
     if any(n not in layer_names() for n in names):
         raise ActionError(f"--layers: {', '.join(LAYERS[:-1])}")
@@ -2366,6 +2464,20 @@ def build(kind, p):
             _opt(a, p, k, f, t)
         mut = not p.get("dry_run")
         label = f"promote {frm}->{to}"
+    elif kind == "reset":                           # Table Explorer: one table, and the tables that point to it when they are reset together
+        names = [p.get("table")] + list(p.get("linked") or [])
+        layers = p.get("layers") or []
+        if len(names) > 50 or len(set(map(str, names))) != len(names) or not all(isinstance(x, str) and _ONE_TABLE.match(x) for x in names):
+            raise ActionError("table: schema.table")
+        if not isinstance(layers, list) or not layers or not all(isinstance(x, str) for x in layers):
+            raise ActionError("layers: choose at least one")
+        _reset_layers({"--layers": ",".join(layers)})
+        if p.get("reload") and "bronze" not in layers:
+            raise ActionError("the files are loaded into bronze: bronze must be one of the layers")
+        a = ["layers", "reset-table", "--tables", ",".join(names), "--layers", ",".join(x for x in LAYERS if x in layers)]
+        _opt(a, p, "reload", "--reload", "flag")
+        _opt(a, p, "dry_run", "--dry-run", "flag")
+        mut, label = not p.get("dry_run"), f"layers reset-table {names[0]}"
     elif kind == "purge":                           # stored deltas only, never a table: no typed confirmation
         a = ["promote", "--purge"]
         layer = p.get("layer") or ""
@@ -2484,6 +2596,8 @@ def job_name(kind, p, after, now=None):
         parts = [str(p.get("track")).upper(), "RunAll"] + ([_cap(layer)] if layer else [])
     elif kind == "promote":
         parts = ["PROMOTE", _cap(p.get("from")), _cap(p.get("to"))]
+    elif kind == "reset":
+        parts = ["LAYERS", "ResetTable"] + [_cap(x) for x in LAYERS if x in p.get("layers", [])]
     elif kind == "purge":
         parts = ["PURGE", _cap(p.get("layer") or "all")]
     elif kind == "copy":
@@ -3977,17 +4091,170 @@ def _purge_read():
 
 
 # ---------------------------------------------------------------- tables
-def tables(layer="bronze", search="", status="", limit=200):
-    limit = max(1, min(int(limit), 1000))
-    where = "WHERE 1=1"
-    if search:
-        s = re.sub(r"[^A-Za-z0-9_.%-]", "", search)[:80]
-        where += f" AND (target_schema||'.'||target_table) ILIKE {_lit('%' + s + '%')}"
-    if status in ("SUCCESS", "FAILED"):
-        where += f" AND status = {_lit(status)}"
-    return q(layer, "SELECT DISTINCT ON (target_schema, target_table) target_schema AS schema, target_table AS table, track, status, "
-                    "rows_read, rows_inserted, rows_rejected, left(message,160) AS message, finished_at::timestamp(0) AS at "
-                    f"FROM {CTL_SCHEMA}.load_history {where} ORDER BY target_schema, target_table, id DESC LIMIT {limit}")
+TAB_CACHE, TAB_LOCK, TAB_TTL = {}, threading.Lock(), 60
+_REG_SQL = f"SELECT target_schema AS s, target_table AS t, max(seq) AS n FROM {CTL_SCHEMA}.delta_registry WHERE status IN ('SUCCESS', 'RESET')"
+
+
+def tables(refresh=False):
+    """Every table of the four main layers for the Table Explorer (kept for a minute)."""
+    with TAB_LOCK:                                             # one reader at a time; the others get its result
+        age = time.time() - TAB_CACHE.get("at", 0)
+        if "data" in TAB_CACHE and age < TAB_TTL and not (refresh and age > 2):
+            return TAB_CACHE["data"]
+        d = _table_list()
+        TAB_CACHE.update(data=d, at=time.time())
+        return d
+
+
+def _manifest_tracks(ly):
+    rows = _safe(manifest_rows, ly)
+    return {(r["schema"], r["table"]): r["track"] for r in rows} if isinstance(rows, list) else {}
+
+
+def _table_list():
+    """
+    {"tables": [{schema, table, track, status, at, rows, rejects, lag, has}], "errors": {layer: text}}: the tables of the databases and of the manifests.
+    status = last load into bronze ('' = never loaded, 'MODEL' = written by a data model); lag = a later layer has not applied every delta of bronze.
+    """
+    main = [ly for ly in _layers() if not ly.extra]
+    first = main[0].name
+    ov, hist, rej, *regs = _par(
+        lambda: _safe(overview_tables),
+        lambda: _safe(_ro, first, "SELECT DISTINCT ON (target_schema, target_table) target_schema AS s, target_table AS t, track, status, finished_at::timestamp(0) AS at "
+                                  f"FROM {CTL_SCHEMA}.load_history WHERE status IN ('SUCCESS', 'FAILED') ORDER BY 1, 2, id DESC", 60000),
+        lambda: _safe(_ro, first, f"SELECT DISTINCT target_schema AS s, target_table AS t FROM {CTL_SCHEMA}.load_rejects WHERE COALESCE(file_status, 'LOADED') = 'LOADED'", 60000),
+        *[lambda ly=ly: _safe(_ro, ly.name, _REG_SQL + " GROUP BY 1, 2", 60000) for ly in main])
+    if "error" in ov:
+        raise RuntimeError(ov["error"])
+    errors = {n: e for n, e in ov["errors"].items() if n in {ly.name for ly in main}}
+    for n, res in [(first, hist), (first, rej)] + [(ly.name, g) for ly, g in zip(main, regs)]:
+        if isinstance(res, dict):
+            errors.setdefault(n, res["error"])
+    man = {ly.name: _manifest_tracks(ly) for ly in main}
+    seq = {ly.name: {(x["s"], x["t"]): _int(x["n"]) for x in g} if isinstance(g, list) else None for ly, g in zip(main, regs)}
+    last = {(x["s"], x["t"]): x for x in hist} if isinstance(hist, list) else {}
+    bad = {(x["s"], x["t"]) for x in rej} if isinstance(rej, list) else set()
+    size = {(x["schema"], x["table"]): x for x in ov["tables"]}
+    out = []
+    for k in sorted(set(size) | set(last) | {k for m in man.values() for k in m}):
+        o, h = size.get(k, {}), last.get(k)
+        track = next((m[k] for m in man.values() if k in m), h["track"] if h else "")
+        has = [ly.name for ly in main if ly.name in o]
+        if not has and all(ly.name in errors for ly in main):
+            continue
+        base = (seq[first] or {}).get(k, 0)
+        lag = any(seq[ly.name] is not None and (ly.name in has or k in man[ly.name]) and seq[ly.name].get(k, 0) < base for ly in main[1:])
+        out.append({"schema": k[0], "table": k[1], "track": track, "status": h["status"] if h else "MODEL" if track == "model_output" else "", "at": h["at"] if h else "",
+                    "rows": next((o[n]["rows"] for n in has if o[n]["rows"] is not None), None), "rejects": k in bad, "lag": lag, "has": has})
+    if not out and errors:
+        raise RuntimeError(next((e for e in errors.values() if NOT_SET_UP not in e), NOT_SET_UP))
+    return {"tables": out, "errors": errors}
+
+
+def table_rejects(layer, schema, table):
+    """Rejected rows of a table by reason. A row that broke several rules counts once per reason and once in the total. row_data is never read."""
+    from engine.pipeline.sweep_rejects import NOT_RETRIED
+    where = f"FROM {CTL_SCHEMA}.load_rejects WHERE target_schema = {_lit(schema)} AND target_table = {_lit(table)} AND COALESCE(file_status, 'LOADED') = 'LOADED'"
+    rows = _ro(layer, f"SELECT reason, min(COALESCE(track, 'oracle')) AS track, count(DISTINCT (uri, row_no)) AS n, min(left(detail, 160)) AS detail {where} GROUP BY 1 ORDER BY 3 DESC, 1", 60000)
+    total = _int(_ro(layer, f"SELECT count(DISTINCT (uri, row_no)) AS n {where}", 60000)[0]["n"]) if rows else 0
+    return {"track": rows[0]["track"] if rows else "", "total": total,
+            "reasons": [{"reason": x["reason"], "rows": _int(x["n"]), "detail": x["detail"], "again": x["reason"] not in NOT_RETRIED.get(x["track"], ())} for x in rows]}
+
+
+def rejects_of(p):
+    schema, table = p.get("schema", ""), p.get("table", "")
+    if not (_IDENT.match(schema) and _IDENT.match(table)):
+        return {"error": "bad table name"}
+    return table_rejects(_layers()[0].name, schema, table)
+
+
+def _quick_count(layer, schema, table):
+    """Rows of a table without statistics (it was never analyzed), when it has at most a million; None = more, or not readable."""
+    r = _safe(_ro, layer, f'SELECT count(*) AS n FROM (SELECT 1 FROM "{schema}"."{table}" LIMIT 1000001) x', 10000)
+    return None if isinstance(r, dict) or _int(r[0]["n"]) > 1000000 else _int(r[0]["n"])
+
+
+def table_page(p):
+    """One table in every layer, and its loads, columns and rejected rows in the chosen layer."""
+    schema, table, layer = p.get("schema", ""), p.get("table", ""), p.get("layer") or "bronze"
+    if not (_IDENT.match(schema) and _IDENT.match(table)):
+        return {"error": "bad table name"}
+    lay = _layers()
+    if layer not in [ly.name for ly in lay]:
+        return {"error": "bad layer"}
+    where = f"target_schema = {_lit(schema)} AND target_table = {_lit(table)}"
+    size_sql = (_OV_SQL.replace(" ORDER BY 1, 2 LIMIT 20000", f" AND n.nspname = {_lit(schema)} AND c.relname = {_lit(table)}")
+                .replace("SELECT n.nspname", "SELECT (SELECT count(*) FROM pg_inherits i WHERE i.inhparent = c.oid) AS parts, n.nspname", 1))
+    seq_sql = f"SELECT COALESCE(max(seq), 0) AS n FROM {CTL_SCHEMA}.delta_registry WHERE status IN ('SUCCESS', 'RESET') AND {where}"
+    hist = lambda: _safe(_ro, layer, "SELECT id, track, source, uri, status, rows_read, rows_inserted, rows_updated, rows_unchanged, rows_rejected, rows_duplicates, left(message, 300) AS message, "
+                                     "finished_at::timestamp(0) AS at, round(extract(epoch FROM finished_at - started_at)) AS sec, count(*) OVER () AS total "
+                                     f"FROM {CTL_SCHEMA}.load_history WHERE {where} ORDER BY id DESC LIMIT 30")
+    pk = lambda: _safe(_ro, layer, "SELECT a.attname AS name FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a "
+                                   f"ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indisprimary AND n.nspname = {_lit(schema)} AND c.relname = {_lit(table)} ORDER BY array_position(i.indkey::int2[], a.attnum)")
+    cols = lambda: _safe(_ro, layer, "SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS required FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
+                                     f"JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = {_lit(schema)} AND c.relname = {_lit(table)} AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum")
+    jobs_ = [hist, pk, cols, lambda: _safe(table_rejects, layer, schema, table)]
+    jobs_ += [f for ly in lay for f in (lambda ly=ly: _safe(_ro, ly.name, size_sql), lambda ly=ly: _safe(_ro, ly.name, seq_sql))]
+    hist, pk, cols, rej, *per = _par(*jobs_)
+    out, track, seqs = [], "", {}
+    for n, ly in enumerate(lay):
+        size, seq = per[2 * n], per[2 * n + 1]
+        man = _manifest_tracks(ly)
+        track = track or man.get((schema, table), "")
+        seqs[ly.name] = None if isinstance(seq, dict) else _int(seq[0]["n"])
+        row = {"name": ly.name, "extra": ly.extra, "expected": (schema, table) in man, "seq": seqs[ly.name], "there": False}
+        if isinstance(size, dict):
+            row["error"] = size["error"]
+        elif size:
+            row.update(there=True, rows=None if size[0]["est_rows"] == "" else _int(size[0]["est_rows"]), size=_int(size[0]["size_bytes"]), parts=_int(size[0]["parts"]))
+            if isinstance(seq, dict):
+                row["error"] = seq["error"]
+        out.append(row)
+    unknown = [x for x in out if x["there"] and x["rows"] is None]
+    for x, n in zip(unknown, _par(*[lambda x=x: _quick_count(x["name"], schema, table) for x in unknown])):
+        x["rows"] = n
+    main = [x for x in out if not x["extra"]]
+    for x in out:                                              # an extra layer is filled from gold, the main layers follow bronze
+        base = seqs[main[2]["name"]] if x["extra"] and len(main) > 2 else seqs[main[0]["name"]]
+        x["behind"] = None if x is main[0] or not base or x["seq"] is None else max(0, base - x["seq"])
+    for h in hist if isinstance(hist, list) else []:
+        h.update({k: _int(h[k]) for k in ("rows_read", "rows_inserted", "rows_updated", "rows_unchanged", "rows_rejected", "rows_duplicates", "total")})
+    return {"schema": schema, "table": table, "layer": layer, "track": track or (hist[0]["track"] if isinstance(hist, list) and hist else ""), "layers": out, "history": hist, "rejects": rej,
+            "columns": cols if isinstance(cols, dict) else [{"name": x["name"], "type": x["type"], "nullable": x["required"] not in ("t", "true")} for x in cols],
+            "pk": [x["name"] for x in pk] if isinstance(pk, list) else []}
+
+
+def _reset_links(rs, layer, table):
+    return rs.linked_tables(table, lambda sql: _ro(layer, sql))
+
+
+def reset_check(p):
+    """What `layers reset-table` would delete, for the Reset window: rows and log entries per layer, linked tables, the files of a reload. Nothing is changed."""
+    import engine.pipeline.sweep_reset as rs
+    table = str(p.get("table") or "").strip().lower()
+    if not _ONE_TABLE.match(table):
+        return {"error": "bad table name"}
+    s, t = table.split(".")
+    main = [ly for ly in _layers() if not ly.extra]
+
+    def look(ly):
+        if _ro(ly.name, f"SELECT to_regclass({_lit(chr(34) + s + chr(34) + '.' + chr(34) + t + chr(34))}) IS NOT NULL AS ok")[0]["ok"] not in ("t", "true"):
+            return {"there": False}
+        state = rs.table_state(_ro(ly.name, rs.state_sql(s, t), 60000)[0])
+        if state["filled"] and not state["rows"]:
+            state["rows"] = _quick_count(ly.name, s, t) or 0
+        return {"there": True, **state, "linked": [] if ly.final else _reset_links(rs, ly.name, table)}
+    rows = _par(*[lambda ly=ly: _safe(look, ly) for ly in main])
+    linked = sorted({x for r in rows for x in r.get("linked", [])})
+    track, problem = "", ""
+    try:
+        track = rs.tracks([(s, t)], main)[(s, t)]
+        rs.tracks([tuple(x.split(".")) for x in linked if x.count(".") == 1], main)
+    except LayerError as e:
+        problem = str(e)
+    files = rs.files_in_map(track, s, t) if track in ("oracle", "vsam") else {}
+    return {"table": table, "layers": [{"name": ly.name, "lock": ly.final, **r} for ly, r in zip(main, rows)], "linked": linked, "problem": problem, "insert_only": rs.is_insert_only(t),
+            "files": len(files), "bytes": sum(files.values()), "busy": busy_jobs()}
 
 
 def table_detail(layer, schema, table):
@@ -4936,7 +5203,7 @@ def delta_layers(p):
 # ---------------------------------------------------------------- pre-flight check as structured results
 _CK_LINE = re.compile(r"^\[\+\] (.+?) -+ (.*)$")
 _CK_LINE2 = re.compile(r"^\[\+\] (.+?)  (.*)$")
-_CK_GROUPS = [("Python & modules", ("Framework Version", "Python Version", "Module ")), ("Database", ("PSQL CLI", "Host & Port", "Username", "Target Database", "Connection", "PostgreSQL version")),
+_CK_GROUPS = [("Python & modules", ("Framework Version", "Python Version", "Module ")), ("Database", ("pg_dump", "PSQL CLI", "Host & Port", "Username", "Target Database", "Connection", "PostgreSQL version")),
               ("AWS & S3", ("Region", "Oracle S3", "VSAM S3", "Boto3", "AWS CLI")), ("Environment", ("Settings file",)),
               ("Input files & folders", ("Workstation Dirs", "sweep_meta.sql", "track_oracle/inputs", "track_vsam/inputs"))]
 
@@ -5067,7 +5334,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.44
+    txt = """[+] Framework Version ------- SWEEP v8.45
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -5822,10 +6089,70 @@ def demo_purge_overview(refresh=False):
     return {"days": 14, "behind": [], "unchecked": [], "layers": [{"name": n, "later": later, "tables": t, "saved": a + b + c, "ready": a, "needed": b, "new": c} for n, later, t, a, b, c in rows]}
 
 
-def demo_tables():
-    R = [("bss01001", "customer", "oracle", "SUCCESS", 12402118, 0), ("bss01001", "account", "oracle", "SUCCESS", 412803992, 1204), ("bss01104", "ledger_entry", "oracle", "FAILED", 88402771, 0),
-         ("bss01112", "txn", "vsam", "SUCCESS", 301220004, 310), ("bcs", "bank", "vsam", "SUCCESS", 4812, 0), ("bss00098", "stg_genledger", "vsam", "SUCCESS", 9884201, 17011)]
-    return [{"schema": s, "table": t, "track": tr, "status": st, "rows_read": r, "rows_inserted": r, "rows_rejected": rj, "message": "count mismatch" if st == "FAILED" else "", "at": "2026-12-15 06:58"} for s, t, tr, st, r, rj in R]
+def demo_tables(refresh=False):
+    rnd, out = random.Random(4), []
+    names_ = {"bcs": "bank broker cusip customer_xref ledger_config program rate ratetier ref_country", "bss00098": "stg_customer stg_genledger stg_txn_day", "bss01001": "account account_hist address customer event event_type fee_schedule",
+              "bss01104": "ledger ledger_entry ledger_split posting_rule", "bss01105": "account_hist address customer trade", "bss01112": "broker broker_fee settlement txn txn_detail"}
+    for s, l in names_.items():
+        for t in l.split():
+            n = rnd.choice([4812, 98000, 1240000, 26900000, 412800000])
+            st = "MODEL" if t == "ledger_config" else "FAILED" if t in ("ledger_entry", "stg_txn_day") else "" if t in ("ref_country", "trade") else "SUCCESS"
+            out.append({"schema": s, "table": t, "track": "model_output" if st == "MODEL" else "vsam" if s in ("bcs", "bss00098") else "oracle", "status": st, "at": "2026-12-15 06:58:00" if st in ("SUCCESS", "FAILED") else "",
+                        "rows": None if not st else 88402771 if t == "ledger_entry" else n, "rejects": bool(_demo_rejects(s, t)), "lag": t in ("ledger_entry", "txn"),
+                        "has": [] if not st else ["silver", "gold", "diamond"] if st == "MODEL" else list(LAYERS)})
+    return {"tables": out, "errors": {}}
+
+
+def _demo_rejects(schema, table):
+    return {"ledger_entry": [("BAD_VALUE", 811, "trade_dt: invalid date"), ("FK_MISSING", 301, "account_no is not in bss01001.account"), ("NOT_NULL", 104, "account_no is empty")],
+            "stg_genledger": [("BAD_VALUE", 1204, "amount: not a number"), ("ALL_NULL", 310, "")], "account": [("ALT_KEY_CONFLICT", 96, "account_no is used twice"), ("DUP_IN_FILE", 12, "")]}.get(table, []) if schema != "bss01105" else []
+
+
+def demo_rejects_of(p):
+    x = _demo_rejects(p.get("schema", ""), p.get("table", ""))
+    if not x:                                                  # the tables of the Loads & Deltas page
+        by = {}
+        for r in _demo_rows("reject_summary"):
+            if (r["schema"], r["table"]) == (p.get("schema"), p.get("table")):
+                by[r["reason"]] = by.get(r["reason"], 0) + r["rows"]
+        x = [(k, n, "") for k, n in by.items()]
+    return {"track": "vsam" if p.get("schema") in ("bcs", "bss00098") else "oracle", "total": sum(n for _, n, _ in x),
+            "reasons": [{"reason": a, "rows": n, "detail": d, "again": a not in ("DUP_IN_FILE", "ALL_NULL", "PK_BLANK", "PK_SENTINEL")} for a, n, d in x]}
+
+
+def demo_table_page(p):
+    s, t, layer = p.get("schema", ""), p.get("table", ""), p.get("layer") or "bronze"
+    x = next((x for x in demo_tables()["tables"] if (x["schema"], x["table"]) == (s, t)), None)
+    if not x:
+        return {"error": "bad table name"}
+    failed, lag = x["status"] == "FAILED", 1 if x["lag"] else 0
+    lay = [(n, False) for n in LAYERS] + [(n, True) for n, _, _, src in _demo_extra() if src]
+    layers = [{"name": n, "extra": e, "expected": n in x["has"] or e or not x["status"], "there": n in x["has"] or (e and bool(x["status"])), "rows": x["rows"], "size": (x["rows"] or 0) * 240, "parts": 12 if t in ("ledger_entry", "event") else 0,
+               "seq": 0 if x["status"] == "MODEL" else 5 - (lag if i > 1 else 0), "behind": None if not i or x["status"] in ("MODEL", "") else lag if i > 1 and not e else 0} for i, (n, e) in enumerate(lay)]
+    H = lambda i, st, n, u, same, rj, at, sec, msg="": {"id": i, "track": x["track"], "source": "s3" if layer == "bronze" else "promote", "status": st, "message": msg, "at": at, "sec": sec,      # noqa: E731
+        "uri": f"s3://migration/{x['track']}/{t}_{at[:10].replace('-', '')}.csv.gz" if layer == "bronze" else f"promote://{LAYERS[max(0, list(LAYERS).index(layer) - 1)] if layer in LAYERS else 'gold'}/{s}.{t}#{'full' if i == 1 else i}",
+        "rows_read": n + u + same + rj, "rows_inserted": n, "rows_updated": u, "rows_unchanged": same, "rows_rejected": rj, "rows_duplicates": 0}
+    hist = [H(6, "FAILED", 0, 0, 0, 0, "2026-12-15 07:03:00", 141, "count mismatch: the file has 88,402,771 rows, 88,402,769 were accounted for; rolled back")] if failed and layer == "bronze" else []
+    hist += [H(5, "SUCCESS", 11651, 48210, 902114, 0, "2026-12-14 06:30:00", 212), H(4, "SUCCESS", 9820, 51077, 0, 1204, "2026-12-13 06:31:00", 198), H(3, "SUCCESS", 10440, 0, 0, 0, "2026-12-12 06:29:00", 61),
+             H(1, "SUCCESS", x["rows"] or 0, 0, 0, 12, "2026-12-11 02:14:00", 6912)]
+    for h in hist:
+        h["total"] = len(hist)
+    cols = (("ledger_id", "bigint", 0), ("entry_no", "integer", 0), ("account_no", "character varying(20)", 0), ("trade_dt", "date", 1), ("amount", "numeric(18,4)", 1), ("currency", "character(3)", 1),
+            ("createddate", "timestamp without time zone", 1), ("modifieddate", "timestamp without time zone", 1)) if t.startswith("ledger") else ((t + "_id", "bigint", 0), ("name", "character varying(80)", 1), ("status", "character(1)", 1), ("modifieddate", "timestamp without time zone", 1))
+    return {"schema": s, "table": t, "layer": layer, "track": x["track"], "layers": layers, "history": [] if x["status"] in ("", "MODEL") else hist, "rejects": demo_rejects_of(p) if x["rejects"] and layer == "bronze" else {"track": "", "total": 0, "reasons": []},
+            "columns": [{"name": n, "type": ty, "nullable": bool(z)} for n, ty, z in cols] if x["status"] else [], "pk": ["ledger_id", "entry_no"] if t.startswith("ledger") else [t + "_id"]}
+
+
+def demo_reset_check(p):
+    s, _, t = str(p.get("table", "")).partition(".")
+    x = next((x for x in demo_tables()["tables"] if (x["schema"], x["table"]) == (s, t)), None)
+    if not x:
+        return {"error": "bad table name"}
+    rj = sum(n for _, n, _ in _demo_rejects(s, t))
+    rem = {"bronze": {"load_history": 6, "load_rejects": rj, "delta_registry": 5}, "silver": {"delta_registry": 5, "promote_log": 5}, "gold": {"delta_registry": 4, "promote_log": 4}, "diamond": {"delta_registry": 4, "promote_log": 4}}
+    return {"table": f"{s}.{t}", "layers": [{"name": n, "lock": n == "diamond", "there": n in x["has"], "filled": True, "rows": x["rows"] or 0, "removed": {k: v for k, v in rem[n].items() if v}, "linked": []} for n in LAYERS],
+            "linked": ["bss01104.ledger_split"] if (s, t) == ("bss01104", "ledger_entry") else [], "problem": f"{s}.{t} is written by a data model, not by a load: run the model again (python3 sweep.py models run --full)" if x["status"] == "MODEL" else "",
+            "insert_only": False, "files": 5, "bytes": 4_100_000_000, "busy": []}
 
 
 def demo_table_detail(layer, schema, table):
@@ -5941,8 +6268,10 @@ def _api_get(path, q, who):
     if path == "/api/steps":
         return _read("steps_status", one("track"), one("layer"))
     if path == "/api/tables":
-        layer = _qlayer(q)
-        return _read("tables") if STATE["demo"] else _read("tables", layer, one("q"), one("status"))
+        return _read("tables", one("refresh") == "1")
+    for route, fn in (("/api/tables/page", "table_page"), ("/api/rejects", "rejects_of"), ("/api/reset_check", "reset_check")):
+        if path == route:
+            return _read(fn, q)
     if path == "/api/tables/detail":
         return _read("table_detail", _qlayer(q), one("schema"), one("table"))
     if path == "/api/env":
@@ -6019,13 +6348,20 @@ def api_post(path, body, who):
         if live and mutating and body.get("confirm") != CONFIRM_PHRASE:
             raise HttpError(412, f"type {CONFIRM_PHRASE!r} to confirm promoting data into {after[after.index('--to') + 1] if '--to' in after else 'diamond'}")
         if after[:2] == ["layers", "reset-table"] and mutating:
-            table = after[after.index("--tables") + 1]
+            names_ = after[after.index("--tables") + 1]
+            table = names_.split(",")[0]                          # the table that was chosen; the tables linked to it are listed in the window
             if str(body.get("confirm") or "").strip().lower() != table.lower():
                 raise HttpError(412, f"type {table!r} to confirm emptying this table")
             busy = [] if STATE["demo"] else busy_jobs()
             if busy:
                 raise HttpError(409, "a job that writes tables is running (" + ", ".join(busy[:3]) + "): wait until it has finished")
-            after = after + ["--confirm", table]
+            if "," in names_ and not STATE["demo"]:
+                import engine.pipeline.sweep_reset as rs
+                extra = set(names_.split(",")[1:]) - {x for ly in after[after.index("--layers") + 1].split(",") for x in _reset_links(rs, ly, table)}
+                if extra:
+                    raise HttpError(400, f"{', '.join(sorted(extra))} is not linked to {table}: open the window again")
+            after = after + ["--confirm", names_]
+            TAB_CACHE.clear()
         if body.get("kind") == "copy":
             to = after[after.index("--to") + 1]
             if "--replace" in after:

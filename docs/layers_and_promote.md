@@ -255,7 +255,7 @@ python3 sweep.py layers reset-table --tables bss.account --layers bronze,silver,
 * **Layers you do not reset** keep their rows. Promote brings the reload there, but never deletes: rows missing from the new snapshot stay, and the check at the end of promote reports the gap (exit code 1).
 * **`brokeraccountdetail`** only gets inserts: reset every layer for a complete reload, or its rows are rejected as duplicates further on.
 * A VSAM file that feeds several schemas is loaded again as a whole. `--confirm <tables>` replaces the typed answer in scripts.
-* In the UI: **Table Explorer > Reset table** or **Pipelines > LAYERS > reset-table** (one table at a time, never diamond).
+* In the UI: **Table Explorer > Reset table** (shows what would be deleted, and offers tables linked by a foreign key to be reset together) or **Pipelines > LAYERS > reset-table** (one table). Never diamond.
 
 ## A delta that changes nothing
 

@@ -305,3 +305,83 @@ def test_reload_starts_the_loader_of_the_track(env, monkeypatch):
     assert _reset(reload=True, run=lambda cmd, **k: seen.append(cmd) or subprocess.CompletedProcess(cmd, 0)) == 0
     assert seen[0][2:] == ["oracle", "load-data", "--layer", "bronze", "--tables", "app.t"] and env.b("SELECT count(*) FROM app.t") == "0"
     assert _reset(reload=True, run=lambda cmd, **k: subprocess.CompletedProcess(cmd, 3)) == 3
+
+
+# ---------------------------------------------------------------- 8.45: Table Explorer and the Reset window of the web UI
+@pytest.fixture
+def web(env, monkeypatch):
+    import sweep_ui as ui
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    monkeypatch.setattr(ui, "TAB_CACHE", {})
+    monkeypatch.setattr(ui, "jobs", lambda: [])
+    return ui
+
+
+@pytest.mark.integration
+def test_table_explorer_shows_every_table_and_its_way_through_the_layers(env, web):
+    env.everywhere(T + "CREATE TABLE app.new (id int); CREATE TABLE app.model (id int);")
+    env.tables({"table": "t"}, {"table": "new"}, {"table": "planned", "enabled": "true"}, {"track": "model_output", "table": "model"})
+    env.load({"t": {"a.csv.gz": 'id,code,n\n1,abc,1\n2,"lo,ng",\n3,ok,3\n'}})
+    _promote_all(env)
+    env.load({"t": {"b.csv.gz": "id,code,n\n4,d,4\n5,toolong,5\n"}})
+    env.b("INSERT INTO sweep_ctl.load_rejects (track, uri, target_schema, target_table, row_no, reason, detail, row_data) SELECT track, uri, target_schema, target_table, row_no, 'CHECK', 'x', row_data "
+          "FROM sweep_ctl.load_rejects WHERE uri LIKE '%a.csv.gz'")                  # row 2 of file a broke two rules
+    d = web.tables(refresh=True)
+    by = {x["table"]: x for x in d["tables"]}
+    assert d["errors"] == {} and set(by) == {"t", "new", "planned", "model"}
+    assert (by["t"]["status"], by["t"]["track"], by["t"]["rejects"], by["t"]["lag"], by["t"]["has"]) == ("SUCCESS", "oracle", True, True, LAYERS)
+    assert by["new"]["status"] == by["planned"]["status"] == "" and by["planned"]["has"] == [] and not by["new"]["lag"]
+    assert by["model"]["status"] == "MODEL" and by["model"]["has"] == LAYERS
+    p = web.table_page({"schema": "app", "table": "t"})
+    assert [(x["name"], x["there"], x["seq"], x["behind"]) for x in p["layers"]] == [("bronze", True, 2, None), ("silver", True, 1, 1), ("gold", True, 1, 1), ("diamond", True, 1, 1)]
+    assert [x["rows"] for x in p["layers"]] == [3, 2, 2, 2]                       # not analyzed yet: small tables are counted
+    assert p["pk"] == ["id"] and [(c["name"], c["type"], c["nullable"]) for c in p["columns"]] == [("id", "integer", False), ("code", "character varying(3)", True), ("n", "integer", False)]
+    assert [h["rows_inserted"] for h in p["history"]] == [1, 2] and p["history"][0]["total"] == 2
+    assert p["rejects"]["total"] == 2 and {(x["reason"], x["rows"], x["again"]) for x in p["rejects"]["reasons"]} == {("BAD_VALUE", 2, True), ("CHECK", 1, True)}
+    assert "row_data" not in str(p) and web.rejects_of({"schema": "app", "table": "t"}) == p["rejects"]
+    s = web.table_page({"schema": "app", "table": "t", "layer": "silver"})
+    assert s["history"][0]["uri"].startswith("promote://bronze/app.t#") and s["rejects"]["total"] == 0
+    assert web.table_page({"schema": "app;x", "table": "t"}) == {"error": "bad table name"} and web.table_page({"schema": "app", "table": "t", "layer": "x"}) == {"error": "bad layer"}
+    psql(env.dbs["gold"], "DROP SCHEMA sweep_ctl CASCADE")
+    assert web.tables(refresh=True)["errors"] == {}                             # read a moment ago: the same answer
+    web.TAB_CACHE.clear()
+    assert web.tables()["errors"]["gold"] == web.NOT_SET_UP
+
+
+@pytest.mark.integration
+def test_reset_window_shows_what_goes_and_resets_linked_tables_together(env, web, monkeypatch, tmp_path):
+    env.everywhere("CREATE SCHEMA app; CREATE TABLE app.t (id int PRIMARY KEY, n int NOT NULL); CREATE TABLE app.kid (id int PRIMARY KEY, t int REFERENCES app.t);"
+                   "CREATE TABLE app.kid2 (id int PRIMARY KEY, k int REFERENCES app.kid); CREATE TABLE app.other (id int PRIMARY KEY); CREATE TABLE app.model (id int);")
+    env.tables({"table": "t"}, {"table": "kid"}, {"table": "kid2"}, {"table": "other"}, {"track": "model_output", "table": "model"})
+    env.load({"t": {"a.csv.gz": "id,n\n1,1\n2,2\n3,\n"}})
+    env.b("INSERT INTO app.kid VALUES (1, 1); INSERT INTO app.kid2 VALUES (1, 1); INSERT INTO app.other VALUES (1)")
+    _promote_all(env)
+    d = web.reset_check({"table": "app.t"})
+    b = d["layers"][0]
+    assert b["there"] and b["filled"] and b["rows"] == 2 and b["removed"] == {"oracle_load_log": 1, "load_rejects": 1, "load_history": 1, "delta_registry": 1}
+    assert d["linked"] == ["app.kid", "app.kid2"] and d["problem"] == "" and d["layers"][3]["lock"] and not d["layers"][1]["lock"]
+    assert "data model" in web.reset_check({"table": "app.model"})["problem"] and web.reset_check({"table": "t"}) == {"error": "bad table name"}
+    started = []
+    monkeypatch.setattr(web, "audit", lambda *a, **k: None)
+    monkeypatch.setattr("engine.monitor.sweep_jobs.start_background_job", lambda job, argv, track=None: started.append((job, argv)))
+    act = lambda confirm=None, **p: web.api_post("/api/action", {"kind": "reset", "confirm": confirm, "params": {"table": "app.t", "layers": ["bronze"], **p}}, "x")  # noqa: E731
+    for confirm in (None, "t", "app.kid"):
+        with pytest.raises(web.HttpError) as e:
+            act(confirm, linked=["app.kid", "app.kid2"])
+        assert e.value.status == 412
+    with pytest.raises(web.HttpError, match="app.other is not linked"):
+        act("app.t", linked=["app.kid", "app.kid2", "app.other"])
+    assert started == []
+    act("app.t", linked=["app.kid", "app.kid2"])
+    job, argv = started[0]
+    assert job.startswith("LAYERS_ResetTable_Bronze_") and argv[-6:] == ["--tables", "app.t,app.kid,app.kid2", "--layers", "bronze", "--confirm", "app.t,app.kid,app.kid2"]
+    assert _reset("app.t,app.kid,app.kid2") == 0                                # what the job runs
+    assert env.b("SELECT (SELECT count(*) FROM app.t) + (SELECT count(*) FROM app.kid) + (SELECT count(*) FROM app.kid2) || '|' || (SELECT count(*) FROM app.other)") == "0|1"
+    d = web.reset_check({"table": "app.t"})
+    assert not d["layers"][0]["filled"] and d["layers"][0]["removed"] == {"delta_registry": 1} and d["layers"][1]["filled"]      # only the RESET marker is left
+
+
+def test_file_map_gives_the_size_of_the_last_inventory(tmp_path, monkeypatch):
+    monkeypatch.setattr(rs, "ORACLE_OUTPUTS_DIR", tmp_path)
+    (tmp_path / "oracle_02_s3_file_map.csv").write_text("target_schema,target_table,uri,s3_size,size_bytes,size_mb\nApp,t,s3://b/1,100,,\nApp,t,s3://b/2,,7,\nApp,t,s3://b/1,100,,\nApp,x,s3://b/3,5,,\nApp,t,s3://b/4,,,2\nApp,t,s3://b/5,bad,,\n")
+    assert rs.files_in_map("oracle", "app", "t") == {"s3://b/1": 100, "s3://b/2": 7, "s3://b/4": 2 * 1024 ** 2, "s3://b/5": 0}

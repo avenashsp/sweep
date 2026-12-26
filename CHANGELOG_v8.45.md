@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.45] - 2026-12-26
+
+### Changed (web UI)
+- **New Table Explorer.** All tables grouped by schema (the old list ended at 200 without saying so), with search and quick filters: failed, with rejects, not promoted, never loaded. The chosen table is shown in every layer with its rows and how many deltas it is behind. Loads are a timeline with new, changed, unchanged and rejected rows; columns show type, key and nullability.
+- **Rejected rows by reason** in the Table Explorer, with a hint how to fix each reason and the button to load them again. The reload window counts rows, not log entries.
+- **New Reset window:** the rows and log entries that would be deleted in each layer, the files that would be loaded again, and what happens in plain words. You still type the table name.
+- JOBS & LOGS shows the number of running jobs as **3⏳**. "pg_dump check" is in the Database group of the Pre-Flight Check.
+
+### Added (web UI)
+- **Tables linked by a foreign key can be reset together** from the Reset window. The server only accepts tables that really point to the chosen one.
+
 ## [8.44] - 2026-12-26
 
 ### Added (web UI)
