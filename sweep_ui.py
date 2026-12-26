@@ -219,7 +219,7 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .cnt:hover,.cnt:focus-visible{border-color:var(--ok);outline:none}.cnt.bad::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:5px;vertical-align:1px}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
 .modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:20}.modal .card{width:520px;max-width:92vw}
-.toast{position:fixed;right:20px;bottom:20px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--run);padding:12px 16px;border-radius:8px;z-index:30;max-width:480px}
+.modal .btn{white-space:nowrap}.toast{pointer-events:none;position:fixed;right:20px;bottom:20px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--run);padding:12px 16px;border-radius:8px;z-index:30;max-width:480px}
 .toast.err{border-left-color:var(--err)}svg text{fill:var(--fg);font-family:inherit}
 @media(max-width:900px){aside{display:none}}
 .ctw{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:8px}.ct{border-collapse:separate;border-spacing:0;font-size:12.5px}.ct th{text-transform:none;letter-spacing:0;position:sticky;top:0;z-index:2;background:var(--card2);cursor:pointer;white-space:nowrap;border-bottom:1px solid var(--line)}
@@ -353,8 +353,10 @@ async function resetDialog(table) {
   };
   box.querySelectorAll("[data-l]").forEach(e => { e.onclick = () => { const l = d.layers.find(x => x.name === e.dataset.l); if (!usable.includes(l)) return; if (!on.delete(l.name)) on.add(l.name); paint(); }; e.onkeydown = k => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); e.onclick(); } }; });
   ag.onchange = () => { again = ag.checked; paint(); }; if (kd) kd.onchange = () => { kids = kd.checked; paint(); }; conf.oninput = paint; paint();
-  const run = async dry => { go.disabled = dryB.disabled = true;
-    try { const r = await post("/api/action", { kind: "reset", params: { table: d.table, linked: kids ? d.linked : [], layers: [...on], reload: again, dry_run: dry }, confirm: dry ? undefined : conf.value.trim() }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); if (!dry) { m.remove(); document.dispatchEvent(new Event("jobstarted")); return; } }
+  const note = document.createElement("span"); note.style.cssText = "margin-right:auto;align-self:center;font-size:13px"; go.parentElement.prepend(note);
+  const run = async dry => { go.disabled = dryB.disabled = true; note.textContent = "";
+    try { const r = await post("/api/action", { kind: "reset", params: { table: d.table, linked: kids ? d.linked : [], layers: [...on], reload: again, dry_run: dry }, confirm: dry ? undefined : conf.value.trim() }); if (!dry) { toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); m.remove(); document.dispatchEvent(new Event("jobstarted")); return; }
+      note.innerHTML = '<span class="ok">✔</span> Dry run started, see Pipelines &gt; Jobs &amp; logs'; }
     catch (e) { toast(e.message, true); } paint(); };
   dryB.onclick = () => run(true); go.onclick = () => run(false);
   return m;
