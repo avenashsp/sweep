@@ -870,3 +870,11 @@ def test_demo_models_and_fe_files_have_every_state(monkeypatch):
     assert {(x["last"] or {}).get("status") for x in m} >= {"SUCCESS", "FAILED", "SKIPPED", "RUNNING"} and all(set(x["depends_on"]) <= names for x in m)
     f = ui.demo_fe()
     assert {x["silver"] for x in f["files"]} == {"APPLIED", "FAILED", "PENDING"} and set(f["info"]) <= {x["file"] for x in f["files"]}
+
+
+def test_objects_explorer_has_two_views_and_the_table_explorer_names_its_layer():
+    js = ui.APP_JS
+    assert '["table", "By schema & table"], ["type", "By object type"]' in js and "Where is something missing" not in js
+    assert 'class="shw">showing <b' in js
+    names = js[js.index("const OBT = {"):js.index("const obMis =")]
+    assert set(re.findall(r"(\w+): \[", names)) == set(ui.OBJ_TYPES)              # every type has its words

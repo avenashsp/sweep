@@ -101,15 +101,19 @@ header h1{font-size:18px}.sp{flex:1}.content{padding:20px 24px;display:flex;flex
 .btn{padding:7px 14px;border-radius:7px;background:var(--btn);color:#fff;font-weight:600;border:0;cursor:pointer;font-size:13px}.btn.g{background:var(--card);color:var(--fg);border:1px solid var(--line)}.btn.d{background:#b62324}.btn:disabled{opacity:.45;cursor:not-allowed}
 .fgrid{display:grid;gap:10px}
 a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
-.ot{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}.oc{border:1px solid var(--line);border-radius:12px;padding:13px 14px 12px;background:var(--card);cursor:pointer;position:relative;text-align:left;color:var(--fg);font:inherit}.oc:hover{border-color:var(--run)}.oc.on{border-color:var(--run);box-shadow:inset 0 0 0 1px var(--run);background:var(--runbg)}
-.oc .ic{width:34px;height:34px;border-radius:9px;background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--run);margin-bottom:9px}.oc.on .ic{background:var(--card)}.oc .nn{font-size:21px;font-weight:700;line-height:1.1}.oc .l{font-size:13px;color:var(--mut);margin-top:2px}.oc .st{position:absolute;top:13px;right:13px;font-size:11.5px;font-weight:700}
-.ob2{display:grid;grid-template-columns:calc(166px + var(--n,4)*31px) minmax(0,1fr);gap:22px;align-items:start;padding-right:22px}.hm{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),26px) 44px;gap:3px 5px;align-items:center;font-size:12.5px;max-height:560px;overflow:auto;padding-right:4px}.hm .h{font-size:10px;font-weight:700;text-align:center;color:var(--mut);position:sticky;top:0;background:var(--card);padding:2px 0}
-.hm button{border:0;font:inherit;color:inherit;cursor:pointer}.hm .sch{text-align:left;padding:3px 6px;border-radius:6px;font-family:ui-monospace,Menlo,monospace;background:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm .sch:hover,.hm .sch.on{background:var(--hov)}.hm .cl{height:18px;border-radius:4px;font-size:11px;font-weight:700;color:#fff;padding:0;background:var(--p1);opacity:.85}.hm .cl.bad{background:var(--err);opacity:1}.hm .cl.nil{background:var(--line)}.hm .cl.on{outline:2px solid var(--fg);outline-offset:1px}
-.or{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:8px}.or[data-id]{cursor:pointer}.or[data-id]:hover{border-color:var(--run)}.or.bad{border-left:4px solid var(--err)}.or .nx{font-size:13.5px;overflow-wrap:anywhere}.or .nx span{color:var(--mut);font-weight:500}.or .fx{display:flex;gap:5px 7px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin-top:4px}
-.tg{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:1px 8px;font:12px ui-monospace,Menlo,monospace;color:var(--fg);overflow-wrap:anywhere;text-align:left}button.tg{cursor:pointer}button.tg:hover{border-color:var(--run);color:var(--run)}.tg.cx{color:var(--run)}
-.ld{display:flex;align-items:center}.ld b{width:24px;height:24px;border-radius:50%;border:2px solid var(--lc);background:var(--lc);color:var(--card);font-size:11px;display:flex;align-items:center;justify-content:center}.ld b.x{background:var(--card);color:var(--err);border-color:var(--err);border-style:dashed}.ld b.o{background:var(--card);color:var(--mut);border-color:var(--line)}.ld u{width:12px;height:2px;background:var(--line)}
-.osq{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:-2px 0 10px;background:var(--card2)}.osq .log{margin:0 0 8px;max-height:45vh}
-.ob2 .tr{margin-left:0;flex:1 1 100%;justify-content:flex-start}.toolbar .tr>#ob-k,.toolbar .tr>#ob-o,.toolbar .tr .dr>#ob-n{flex:0 0 auto;width:auto;min-width:0}.ob2 .tr>.dr{margin-left:auto;flex:0 0 auto}.sw2{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.sw2 button{border:0;background:var(--card);color:var(--mut);padding:7px 12px;cursor:pointer;font:inherit;font-size:13px}.sw2 .on{background:var(--hov);color:var(--fg);font-weight:700}.sw2 button[style]{color:var(--lc)}
+.oc{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:var(--card);cursor:pointer;text-align:left;color:var(--fg);font:inherit;white-space:nowrap;overflow:hidden;min-width:0}.oc:hover{border-color:var(--run)}.oc.on{border-color:var(--run);box-shadow:inset 0 0 0 1px var(--run);background:var(--runbg)}.otp{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.oc .ic{flex:none;width:30px;height:30px;border-radius:9px;background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--run)}.oc.on .ic{background:var(--card)}.oc .nn{font-size:21px;font-weight:700;line-height:1.1}.oc .l{font-size:13.5px;font-weight:600}.oc .st{margin-top:3px;font-size:12px;font-weight:700}
+.flr{display:flex;flex-direction:column;gap:12px}.fl1{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}.okr{margin-bottom:20px}.okr .flr,.okr .fl1{gap:8px}.okr .fb{border:1px solid var(--line);border-radius:10px;padding:8px 9px;background:none;font:inherit;font-size:12.5px;color:var(--mut);text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;min-width:0}.okr .fb:hover{background:var(--hov)}.okr .fb.bad{border-color:var(--err)}.okr b{display:block;font-size:16px;color:var(--fg)}.okr u{display:block;text-decoration:none}.okr i{display:block;font-style:normal;font-size:11.5px;font-weight:700;margin-top:3px}
+.obx .txl .ts{padding-right:38px}.txr small.err{color:var(--err);font-weight:700}.txg.on{color:var(--run)}.ohd{display:flex;align-items:flex-start;gap:10px 16px;flex-wrap:wrap;padding-right:34px;margin-bottom:16px}.ohd>div:first-child{flex:1;min-width:220px}.ohd h2{font-size:21px;line-height:1.25;overflow-wrap:anywhere;margin:2px 0 0}.ohd h2 span,.ogt .rw b span,.ops h2 span{color:var(--mut);font-weight:500}.ohd p{color:var(--mut);font-size:13.5px;margin-top:5px}
+.ogw{overflow-x:auto}.ogt{--w:78px;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:calc(var(--n)*var(--w) + 170px)}.ogt>div,.ogt>button{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),var(--w));align-items:center;padding:0 10px 0 16px;border:0;border-top:1px solid var(--line);width:100%;background:none;font:inherit;color:inherit;text-align:left}.ogt>:first-child{border-top:0}
+.ogt .hd{background:var(--card2);font-size:12px;font-weight:700;min-height:38px}.ogt .hd span{text-align:center;text-transform:capitalize;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ogt .hd span:first-child{text-align:left;color:var(--mut);text-transform:none}.ogt .sec{background:var(--card2);min-height:36px;font-weight:700;font-size:13px;display:flex;gap:9px}.ogt .sec svg{color:var(--run);flex:none}.ogt .sec i{font-style:normal;color:var(--mut);font-weight:500}
+.ogt .rw{min-height:50px;cursor:pointer}.ogt .rw:hover{background:var(--hov)}.ogt .rw:focus-visible{outline-offset:-2px}.ogt .rw>div{padding:8px 12px 8px 0;min-width:0}.ogt .rw>div>b{font:600 13.5px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}.ogt .rw small{display:block;font-size:12.5px;color:var(--mut);margin-top:2px;overflow-wrap:anywhere}.ogt .rw.bd{box-shadow:inset 3px 0 0 var(--err)}
+.lx{text-align:center;font-size:15px;font-weight:700;color:var(--ok)}.lx i{font-style:normal}.lx.x{color:var(--err);font-size:11.5px;background:var(--errbg);border-radius:20px;padding:3px 0;margin:0 3px;white-space:nowrap}.lx.o{color:var(--mut);font-weight:400}
+.modal>.card.ops{width:min(720px,95vw);max-width:none;max-height:92vh;overflow:auto;border-radius:16px;padding:22px 26px}.ops .kd{font-size:12px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--mut);display:flex;justify-content:space-between;align-items:center}.ops h2{font:700 20px ui-monospace,Menlo,monospace;margin:4px 0 10px;overflow-wrap:anywhere}.ops h3{margin-bottom:6px}.ops .say{font-size:15px;line-height:1.55;overflow-wrap:anywhere}.ops .log{margin:0 0 16px;max-height:34vh}.ops .acts2{display:flex;gap:8px;flex-wrap:wrap}
+.lpt{display:flex;margin:22px 0 20px;overflow-x:auto}.lpt>div{flex:1;text-align:center;position:relative;min-width:76px}.lpt>div+div:before{content:"";position:absolute;top:17px;right:calc(50% + 20px);left:calc(-50% + 20px);height:3px;background:var(--line)}.lpt i{font-style:normal;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 7px;background:var(--lc);color:var(--card);font-weight:700;font-size:16px}.lpt .x i{background:var(--errbg);color:var(--err);border:2px dashed var(--err)}.lpt .o i{background:var(--card2);color:var(--mut);border:2px solid var(--line)}.lpt b{display:block;font-size:13.5px;text-transform:capitalize}.lpt small{color:var(--mut);font-size:12.5px}.lpt .x small{color:var(--err);font-weight:700}
+.fxb{background:var(--errbg);border-radius:10px;padding:12px 15px;font-size:13.5px;line-height:1.5;margin-bottom:16px;overflow-wrap:anywhere}.fxb .err{font-weight:700}.tabs .shw{margin-left:auto;align-self:center;font-size:13px;color:var(--mut);white-space:nowrap}
+@media(max-width:1250px){.ogt{--w:64px}.lx.x{margin:0 1px;font-size:11px}}@media(max-width:620px){.ogt{--w:48px;min-width:0}.ogt .hd{font-size:9.5px}.ogt>div,.ogt>button{padding:0 4px 0 11px}.lx.x{margin:0 6px}.lx.x i{display:none}.lx.x:before{content:"✕"}}
+.sw2{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.sw2 button{border:0;background:var(--card);color:var(--mut);padding:7px 12px;cursor:pointer;font:inherit;font-size:13px}.sw2 .on{background:var(--hov);color:var(--fg);font-weight:700}.sw2 button[style]{color:var(--lc)}
 .omap{position:relative;display:flex;flex-direction:column;gap:52px;padding:6px 0;min-width:880px}.omap>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.omr{display:flex;flex-wrap:wrap;gap:10px 12px;justify-content:center;min-height:4px}.omm{display:grid;grid-template-columns:minmax(0,230px) 300px minmax(0,230px);justify-content:space-between;align-items:center}.omm>div{display:flex;flex-direction:column;gap:12px;min-width:0}
 .bx{position:relative;z-index:1;border:2px solid var(--c);border-radius:10px;background:var(--card);padding:7px 12px;font:inherit;color:var(--fg);text-align:left;max-width:215px;min-width:120px;overflow-wrap:anywhere}.omm .bx{max-width:none;width:100%}button.bx{cursor:pointer}button.bx:hover{background:var(--hov)}.bx b{display:block;font-size:12.5px}.bx small{display:block;color:var(--mut);font-size:11.5px;margin-top:2px}.bx.mis{border-style:dashed}.bx.no{opacity:.5}.bx .err{font-weight:600}
 .tcd{position:relative;z-index:1;border:2px solid var(--fg);border-radius:12px;background:var(--card);overflow:hidden}.tcd h4{margin:0;background:var(--fg);color:var(--card);text-align:center;padding:9px 12px;font-size:14px;overflow-wrap:anywhere}.tcd div{display:flex;justify-content:space-between;gap:10px;padding:4px 14px;font-size:12.5px}.tcd div:first-of-type{padding-top:10px}.tcd div:last-child{padding-bottom:11px}.tcd small{color:var(--mut);font-size:11.5px;text-align:right}.tcd i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:5px}
@@ -128,7 +132,7 @@ a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px}.fc{border:1px solid var(--line);border-radius:12px;padding:14px 12px 11px;cursor:pointer;background:var(--card);position:relative;text-align:center;min-width:0}.fc:hover,.fc:focus-visible{border-color:var(--run)}.fc.sel{border-color:var(--run);background:var(--runbg)}.fc>.tick{position:absolute;top:10px;left:10px}.fc .mor{position:absolute;top:4px;right:6px}.fc .pic{height:50px;display:flex;align-items:center;justify-content:center}.fc .fnm{font:600 12.5px ui-monospace,Menlo,monospace;margin-top:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fc .fin2{font-size:11.5px;color:var(--mut);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mor{border:0;background:none;color:var(--mut);font-weight:700;font-size:16px;cursor:pointer;padding:2px 7px;border-radius:6px;line-height:1.2}.mor:hover{background:var(--hov);color:var(--fg)}.xmn{position:fixed;z-index:26;min-width:170px;background:var(--card);border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:6px}.xmn button{display:block;width:100%;border:0;background:none;color:var(--fg);font:inherit;font-size:13px;text-align:left;padding:8px 10px;border-radius:6px;cursor:pointer}.xmn button:hover:not(:disabled),.xmn button:focus-visible{background:var(--hov)}.xmn button:disabled{opacity:.5;cursor:default}
 .bc{display:flex;align-items:center;gap:8px;font-size:15px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}.bc a{color:var(--run);text-decoration:none}.bc a:hover{text-decoration:underline}.xnm{display:inline-flex;align-items:center;gap:10px;min-width:0}.xdz{border:2px dashed var(--line);border-radius:12px;text-align:center;padding:14px;margin-top:16px;font-size:13px;color:var(--mut)}#xp-bar{background:var(--runbg)!important;border-color:var(--run)!important}
-@media(max-width:1000px){.ob2,.fdt{grid-template-columns:minmax(0,1fr)}.hm{max-height:300px}.kb{grid-template-columns:1fr 1fr}.spt{grid-template-columns:minmax(0,1fr);gap:16px}.spt>svg{display:none}}@media(max-width:560px){.kb{grid-template-columns:minmax(0,1fr)}.kc{min-height:0}.gg{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.or{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1000px){.fdt{grid-template-columns:minmax(0,1fr)}.kb{grid-template-columns:1fr 1fr}.spt{grid-template-columns:minmax(0,1fr);gap:16px}.spt>svg{display:none}}@media(max-width:560px){.kb{grid-template-columns:minmax(0,1fr)}.kc{min-height:0}.gg{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
 .tx{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}.tx>div:last-child{display:flex;flex-direction:column;gap:16px;min-width:0}
 .card.txl{padding:0;overflow:hidden}.txl .top{padding:14px 14px 10px;border-bottom:1px solid var(--line)}[data-rc].txl>.rb{top:19px;right:20px}.txl .ts{width:100%;margin-bottom:10px;padding-right:38px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:99px;padding:3px 11px;font-size:12px;font-weight:600;cursor:pointer}.chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}.chip b{margin-left:5px;opacity:.75}
@@ -486,7 +490,7 @@ const GO = {
   jobs: () => { if (!isAdmin()) return "monitor"; PL.track = "jobs"; JP.only = null; JP.q = ""; JP.page = 1; return "pipeline"; },
   purge: () => { PT.tab = "purge"; return "promote"; },
   layer: l => { if (!isAdmin() || l === "bronze") return GO.data(); PT.tab = "promote"; return "promote"; }, fe: () => "fe", models: () => "models",
-  objects: k => { Object.assign(OB, OB0, { trail: [] }, k ? { type: k } : {}); return "objects"; } };
+  objects: k => { Object.assign(OB, OB0, { trail: [] }, k ? { type: k, view: "type" } : { view: "table" }); return "objects"; } };
 const goA = (k, v, what) => `data-go="${k}" data-v="${esc(v || "")}" role="link" tabindex="0" title="Open ${esc(what)}"`;
 const goRun = e => { const n = e.target.closest ? e.target.closest("[data-go]") : null; if (!n || e.target.closest("button,a,input,select")) return; e.preventDefault(); location.hash = GO[n.dataset.go](n.dataset.v); };
 document.addEventListener("click", e => { if (String(getSelection())) return; goRun(e); });
@@ -1403,7 +1407,7 @@ function txPage() {
     : TB.tab === "columns" ? (d.columns && d.columns.error ? errLine(d.columns.error) : C.length ? `<table><tr><th class="n" style="width:44px">#</th><th>Column</th><th>Type</th><th>Key</th><th>Nullability</th></tr>${C.map((c, i) => `<tr><td class="n mut">${i + 1}</td><td class="mono"><b>${esc(c.name)}</b></td><td class="mono">${esc(c.type)}</td><td>${d.pk.includes(c.name) ? pill("primary key", "run") : ""}</td><td class="mut">${c.nullable ? "NULL" : "NOT NULL"}</td></tr>`).join("")}</table>` : `<span class="mut">The table is not in ${esc(d.layer)}.</span>`)
       : R.error ? errLine(R.error) : !rj ? '<span class="dot ok"></span>No rejected rows.' : `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px 18px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:240px"><b>${fmt(rj)} row${rj === 1 ? " was" : "s were"} not loaded</b><div class="mut" style="margin-top:3px">${d.layer === "bronze" ? "They are kept in a list, not lost. Fix the cause first, then load them again from that list; the files are not read again." : `They were refused while promoting into ${esc(d.layer)}. Only the rejected rows of bronze can be loaded again from the list.`}</div></div>${d.layer === "bronze" ? `<button class="btn" id="tb-rej" ${R.reasons.some(x => x.again) ? "" : 'disabled title="None of these rows can be loaded again"'}>↻ Reload rejected rows…</button>` : ""}</div>
      <table class="rjt"><tr><th style="width:44%">Reason</th><th>Share</th><th class="n">Rows</th><th class="n">%</th></tr>${R.reasons.map(x => `<tr><td><b>${esc(x.reason)}</b> <span class="mut">${esc(x.detail)}</span><div class="mut" style="font-size:12px;margin-top:3px">${esc(HOW[x.reason] || "")}</div></td><td><div class="rjb"><div style="width:${100 * x.rows / rj}%"></div></div></td><td class="n"><b>${fmt(x.rows)}</b></td><td class="n mut">${100 * x.rows / rj < 1 ? "<1" : Math.round(100 * x.rows / rj)}%</td></tr>`).join("")}</table>${R.reasons.reduce((a, x) => a + x.rows, 0) > rj ? '<p class="mut" style="font-size:12px;margin-top:10px">A row that broke several rules counts under each reason.</p>' : ""}`;
-  box.innerHTML = `<div class="tabs" style="margin-bottom:16px">${tabs.map(([k, n, c]) => `<div class="${TB.tab === k ? "on" : ""}" data-tab="${k}" role="button" tabindex="0">${n} <span class="mut" style="font-size:12px">${fmt(c)}</span></div>`).join("")}</div><div style="overflow-x:auto">${body}</div>`;
+  box.innerHTML = `<div class="tabs" style="margin-bottom:16px">${tabs.map(([k, n, c]) => `<div class="${TB.tab === k ? "on" : ""}" data-tab="${k}" role="button" tabindex="0">${n} <span class="mut" style="font-size:12px">${fmt(c)}</span></div>`).join("")}<span class="shw">showing <b style="color:var(${LCOL[d.layer] || "--fg"})">${esc(d.layer)}</b></span></div><div style="overflow-x:auto">${body}</div>`;
   box.querySelectorAll("[data-tab]").forEach(b => { b.onclick = () => { TB.tab = b.dataset.tab; txPage(); }; b.onkeydown = k => { if (k.key === "Enter") b.onclick(); }; });
   if ($("#tb-rej")) $("#tb-rej").onclick = () => rejectsDialog({ track: R.track, schema: d.schema, table: d.table, exact: true });
 }
@@ -2048,74 +2052,173 @@ V.loads = async () => {
 
 /* ---- Data Overview ---- */
 let OVS = { tab: "tables", ctl: "promote_log", layer: "bronze", q: "", schema: "", presence: "", sort: "name", page: 0, size: 50, sel: null }, OVD = null;
-/* ---- Objects Explorer: one tab per object type, the same filters in every tab (they stay when the tab changes) ---- */
-/* ---- Objects Explorer: a board (types, where something is missing, the list) and a map of one table ---- */
+/* ---- Objects Explorer: by schema and table (what belongs to it), by object type, one object in a window, and a map of one table ---- */
 const svgI = (d, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const OIC = { pk: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>', fk: '<path d="M9 15l6-6M8 9L5.5 11.5a4 4 0 005.7 5.7L13 15.5M16 15l2.5-2.5a4 4 0 00-5.7-5.7L11 8.5"/>', uk: '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>', check: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7H4V5h9"/>', index: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   view: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', matview: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>', sequence: '<path d="M4 18V9M10 18V5M16 18v-7M21 18H3"/>', trigger: '<path d="M12 3v3M5 6l2 2M19 6l-2 2M12 10a5 5 0 015 5v4H7v-4a5 5 0 015-5z"/>',
   trigfunc: '<path d="M8 4c-3 0-3 4-3 8s0 8-3 8M5 12h6M14 9l6 7M20 9l-6 7"/>', function: '<path d="M10 4c-3 0-3 4-3 8s0 8-3 8M5 11h6M14 9l6 7M20 9l-6 7"/>', procedure: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>', type: '<path d="M4 6V4h16v2M12 4v16M9 20h6"/>' };
-const layAb = l => ({ bronze: "B", silver: "S", gold: "G", diamond: "D" })[l] || l[0].toUpperCase() + (/\d+$/.exec(l) || [""])[0], layVar = l => `--lc:var(${LCOL[l] || "--fg"})`;
-const OB0 = { schema: "", track: "", missing: "", q: "", page: 1, sort: "schema", dir: "asc", open: "", map: "", trail: [] };
-const OB = Object.assign({ type: "pk", size: 50, layer: "", hide: new Set(), all: {}, b: null, d: null, n: 0 }, OB0);
-const obQs = x => { const o = {}; ["type", "schema", "track", "missing", "q", "sort", "dir", "page", "size"].forEach(k => { o[k] = OB[k]; }); return new URLSearchParams(Object.assign(o, x || {})); };
+const layVar = l => `--lc:var(${LCOL[l] || "--fg"})`;
+const OB0 = { schema: "", track: "", missing: "", q: "", page: 1, map: "", trail: [] };
+const OB = Object.assign({ view: "table", type: "pk", s: "", t: "", open: new Set(), miss: false, tq: "", more: 0, tree: null, pick: "", layer: "", hide: new Set(), all: {}, b: null, d: null, n: 0, dn: 0 }, OB0);
+const obNo = l => /^not filled yet/.test(((OB.tree || OB.b || {}).errors || {})[l] || "") ? "not filled yet" : "could not be read";
+const obQs = x => new URLSearchParams(Object.assign({ type: OB.type, schema: OB.schema, track: OB.track, missing: OB.missing, q: OB.q, page: OB.page, size: 50 }, x || {}));
 const obErrs = e => Object.entries(e || {}).filter(([, t]) => !/^not filled yet/.test(t)).map(([l, t]) => `<div style="margin-bottom:8px">${errLine(t, l)}</div>`).join("");
-const obDots = (L, r) => `<div class="ld">${L.map((l, i) => { const s = r[l]; return `${i ? "<u></u>" : ""}<b style="${layVar(l)}" class="${s === "yes" ? "" : s === "missing" ? "x" : "o"}" title="${esc(l)}: ${s === "yes" ? "exists" : s === "missing" ? "missing" : s === "?" ? "could not be read" : "not in this layer or an earlier one"}">${s === "yes" ? layAb(l) : s === "missing" ? "✕" : s === "?" ? "?" : "–"}</b>`; }).join("")}</div>`;
-const obParts = p => (p.length > 1 ? '<div class="warn" style="margin-bottom:8px">The SQL is not the same in every layer.</div>' : "") + p.map(x => `<div style="margin-bottom:6px">${x.layers.map(l => `<span class="pill" style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</span>`).join(" ")}</div><pre class="log">${esc(x.sql)}</pre>`).join("");
+const obParts = p => (p.length > 1 ? '<div class="warn" style="margin-bottom:8px">The SQL is not the same in every layer.</div>' : "") + p.map(x => `${p.length > 1 ? `<div style="margin-bottom:6px">${x.layers.map(l => `<span class="pill" style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</span>`).join(" ")}</div>` : ""}<pre class="log">${esc(x.sql)}</pre>`).join("");
+/* type: [one, heading in a table, short word, more than one] */
+const OBT = { pk: ["Primary key", "Primary key", "PK", "PK"], fk: ["Foreign key", "Foreign keys", "FK", "FK"], uk: ["Unique key", "Unique keys", "unique", "unique"], check: ["Check", "Checks", "check", "checks"], index: ["Index", "Indexes", "index", "indexes"], trigger: ["Trigger", "Triggers", "trigger", "triggers"], sequence: ["Sequence", "Sequences", "sequence", "sequences"], view: ["View", "Views that read this table", "view", "views"],
+  matview: ["Materialized view", "Materialized views that read this table", "mat. view", "mat. views"], trigfunc: ["Trigger function", "Trigger functions", "trigger func.", "trigger func."], function: ["Function", "Functions", "function", "functions"], procedure: ["Procedure", "Procedures", "procedure", "procedures"], type: ["Type", "Types", "type", "types"] };
+const obMis = (L, r) => L.filter(l => r[l] === "missing"), obSh = (t, s) => String(t || "").split(", ").map(x => x.startsWith(s + ".") ? x.slice(s.length + 1) : x).join(", "), obCol = (t, c) => c.includes(",") ? `${t} (${c})` : `${t}.${c}`;
+const obRef = r => { const m = /^(.*) \((.*)\)$/.exec(r.d2 || ""); return m ? [m[1], m[2]] : [r.d2 || "", ""]; }, obIx = r => { const m = /^\w+ \(([\w$", ]+)\)$/.exec(r.d1 || ""); return m ? m[1] : ""; };
+const obLine = (r, at) => {                                   // one short line about an object; at = its table is known from the page
+  const t = obSh(r.tables, r.schema), ix = obIx(r), on = x => at ? x : `table ${t}${x ? ", " + x : ""}`, cols = c => c ? `column${c.includes(",") ? "s" : ""} ${c}` : "", low = s => String(s || "").toLowerCase();
+  const f = { pk: () => on(cols(r.d1)), uk: () => on(cols(r.d1)), fk: () => { const [ref, c] = obRef(r); return `${at ? r.d1 : obCol(t, r.d1)} → ${obCol(obSh(ref, r.schema), c)}`; }, check: () => on(r.d1), index: () => on((ix ? cols(ix) : r.d1) + (r.d2 ? " · unique" : "")), trigger: () => on(low(r.d1)), sequence: () => t ? "numbers for " + obCol(t, r.d1) : "not tied to a table",
+    view: () => t ? "reads " + t : "", matview: () => t ? "reads " + t : "", trigfunc: () => t ? "used by " + t : "used by no trigger", function: () => `(${r.d1}) → ${r.d2}`, procedure: () => `(${r.d1})`, type: () => r.d1 + (r.d2 ? ": " + r.d2 : "") }[r.type], x = f ? f() : ""; return x.length > 170 ? x.slice(0, 168) + "…" : x; };
+const obSay = r => {                                          // what an object does, in one plain sentence
+  const b = x => `<b>${esc(x)}</b>`, two = String(r.d1 || "").includes(","), T = b(r.tables), ix = obIx(r);
+  return { pk: () => two ? `${b(r.d1)} together identify each row of ${T}. They cannot be empty, and a combination cannot be repeated.` : `${b(r.d1)} identifies each row of ${T}. It cannot be empty or repeated.`, uk: () => `${two ? "The combination of " : ""}${b(r.d1)} cannot be repeated in ${T}.`,
+    fk: () => `Every ${two ? "combination of " : ""}${b(r.d1)} in ${T} must exist in ${b(obRef(r)[0])}.`, check: () => `A rule that every row of ${T} must follow.`, index: () => `Makes searching ${T}${ix ? ` by ${b(ix)}` : ""} faster.${r.d2 ? " It also makes sure that a value is there only once." : ""}`,
+    trigger: () => `Runs by itself on ${T}: ${esc(String(r.d1).toLowerCase())}.${r.d2 ? ` It calls ${b(r.d2)}.` : ""}`, sequence: () => r.tables ? `Gives the next number for ${b(r.d1)} of ${T}.` : "Gives out numbers one after the other.", view: () => `A saved query${r.tables ? ` that reads ${T}` : ""}. It holds no rows of its own.`,
+    matview: () => `A saved query${r.tables ? ` that reads ${T}` : ""}. Its result is stored and must be refreshed.`, trigfunc: () => `The code that a trigger runs.${r.tables ? ` Used by ${T}.` : ""}`, function: () => `Code that returns ${b(r.d2 || "a value")}.`, procedure: () => "Code that is started by its name.", type: () => `A data type of its own (${esc(r.d1)}).` }[r.type](); };
+const OBR = new Map();
+const obCell = (s, l, n) => s === "missing" ? `<span class="lx x" title="missing in ${esc(l)}"><i>${n ? n + " " : ""}missing</i></span>` : s === "yes" ? `<span class="lx" title="in ${esc(l)}">✓</span>` : `<span class="lx o" title="${s === "?" ? `${esc(l)}: ${obNo(l)}` : `not in ${esc(l)}`}">${s === "?" ? "?" : "–"}</span>`;
+const obHead = (L, t) => `<div class="hd"><span>${t}</span>${L.map(l => `<span style="color:var(${LCOL[l] || "--fg"})" title="${esc(l)}">${esc(l)}</span>`).join("")}</div>`;
+const obGrid = (L, body) => `<div class="ogw"><div class="ogt" style="--n:${L.length}">${body}</div></div>`;
+const obRow = (L, r, at, line) => { OBR.set(r.id, r); return `<button type="button" class="rw ${obMis(L, r).length ? "bd" : ""}" data-o="${esc(r.id)}"><div><b>${at ? (r.schema === at ? "" : `<span>${esc(r.schema)}.</span>`) : `<span>${esc(r.schema)}.</span>`}${esc(r.name)}</b><small>${line || esc(obLine(r, !!at))}</small></div>${L.map(l => obCell(r[l], l)).join("")}</button>`; };
+const obSec = (k, title, n) => `<div class="sec">${svgI(OIC[k], 16)}<span>${esc(title)}</span><i>${fmt(n)}</i></div>`;
+const obClicks = root => { root.querySelectorAll("[data-o]").forEach(e => { e.onclick = () => obPop(e.dataset.o); }); root.querySelectorAll("[data-tb]").forEach(e => { e.onclick = () => obPick(e.dataset.tb); }); };
+/* boxes in two rows, every row as wide as the page; more rows only when a number would not fit */
+const obFill = l => `<div class="flr">${l.join("")}</div>`;
+function obFit(f) {
+  const l = [...f.querySelectorAll(".fb")], n = l.length, had = document.activeElement; let k = n > 7 ? 2 : 1;
+  for (; ; k++) { const rows = []; let at = 0; for (let i = 0; i < k; i++) { const c = Math.ceil((n - at) / (k - i)), d = document.createElement("div"); d.className = "fl1"; d.append(...l.slice(at, at + c)); rows.push(d); at += c; } f.replaceChildren(...rows);
+    if (k >= n || !l.some(b => b.scrollWidth > b.clientWidth + 1 || [...b.children].some(x => x.scrollWidth > x.clientWidth + 1))) break; }
+  if (l.includes(had)) had.focus({ preventScroll: true });
+}
+const obFits = root => root.querySelectorAll(".flr").forEach(f => { obFit(f); let w = f.clientWidth; new ResizeObserver(() => { if (f.clientWidth !== w) { w = f.clientWidth; obFit(f); } }).observe(f); });
+
 V.objects = async () => {
   if (OB.map) return obMapPage();
-  const b = await api("/api/objects/board?type=" + OB.type); if (b.error) return err(b);
-  OB.b = b; OB.d = null;
+  after(() => document.querySelectorAll("[data-obv]").forEach(e => e.onclick = () => { OB.view = e.dataset.obv; render(); }));
+  const tabs = `<div class="tabs">${[["table", "By schema & table"], ["type", "By object type"]].map(([k, t]) => `<div class="${OB.view === k ? "on" : ""}" data-obv="${k}">${t}</div>`).join("")}</div>`;
+  return tabs + await (OB.view === "type" ? obTypes() : obTables());
+};
+async function obTables() {
+  const d = await api("/api/objects/tree"); if (d.error) return err(d);
+  OB.tree = d; if (!d.schemas.length) return `<div class="card">${obErrs(d.errors)}<span class="mut">There are no objects yet. They appear after the first apply-ddl.</span></div>`;
+  if (OB.pick) { [OB.s, OB.t] = obSplit(OB.pick); OB.pick = ""; OB.open.add(OB.s); } let s = d.schemas.find(x => x.s === OB.s); if (!s) { s = d.schemas[0]; OB.s = s.s; OB.t = ""; OB.open.add(s.s); } if (OB.t && !s.tables.some(t => t[0] === OB.t)) OB.t = "";
+  after(() => {
+    const q = $("#ol-q"); let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { OB.tq = q.value; OB.more = 0; obList(); }, 150); };
+    RFN.list = RFN.detail = async () => { const n = await api("/api/objects/tree?refresh=1"); if (n.error) throw new Error(n.error); OB.tree = n; obList(); await obDetail(true); };
+    obList(); obDetail(); const on = document.querySelector("#ol .on"); if (on) on.scrollIntoView({ block: "nearest" });
+  });
+  return `<div class="tx obx"><div class="card txl" data-rc="list"><div class="top"><input id="ol-q" class="ts" placeholder="🔍 search schema or table…" value="${esc(OB.tq)}" spellcheck="false"><div class="chips" id="ol-c"></div></div><div class="txs" id="ol"></div></div><div><div class="card" data-rc="detail"><div id="od"><span class="mut">Loading…</span></div></div></div></div>`;
+}
+function obList() {
+  const box = $("#ol"); if (!box) return; const T = OB.tree.schemas, q = OB.tq.trim().toLowerCase(), all = q || OB.miss, hit = (s, t) => !q || `${s.s}.${t[0]}`.toLowerCase().includes(q);
+  const S = T.map(s => ({ s, l: s.tables.filter(t => hit(s, t) && (!OB.miss || t[2])) })).filter(x => x.l.length || (q ? x.s.s.toLowerCase().includes(q) && (!OB.miss || x.s.miss) : !OB.miss || x.s.miss)), n = f => T.reduce((a, s) => a + s.tables.filter(t => hit(s, t) && f(t)).length, 0);
+  $("#ol-c").innerHTML = [["", "All", () => true], ["1", "Something missing", t => t[2]]].map(([k, t, f]) => `<button class="chip ${!!k === OB.miss ? "on" : ""}" data-om="${k}">${t}<b>${fmt(n(f))}</b></button>`).join("");
+  let left = 300 + OB.more, cut = 0;                          // thousands of tables: draw some hundred, the rest on demand
+  box.innerHTML = S.map(({ s, l }) => { const open = all || OB.open.has(s.s), show = open ? l.slice(0, Math.max(0, left)) : []; if (open) { left -= show.length; cut += l.length - show.length; }
+    return `<div class="txg ${s.s === OB.s && !OB.t ? "on" : ""}" data-os="${esc(s.s)}" role="button" tabindex="0" aria-expanded="${!!open}"><span>${open ? "▾" : "▸"}</span>${esc(s.s)}${s.miss ? '<span class="dot err" title="Something is missing in a later layer"></span>' : ""}<span class="n">${fmt(l.length)}</span></div>`
+      + show.map(t => `<div class="txr ${s.s === OB.s && t[0] === OB.t ? "on" : ""}" data-ot="${esc(t[0])}" data-in="${esc(s.s)}" role="button" tabindex="0" title="${esc(`${s.s}.${t[0]}`)}"><span class="dot ${t[2] ? "err" : t[1] ? "ok" : ""}"></span><span class="mono">${esc(t[0])}</span><small class="${t[2] ? "err" : ""}" title="${fmt(t[1])} objects">${t[2] ? fmt(t[2]) + " missing" : fmt(t[1])}</small></div>`).join(""); }).join("")
+    + (cut ? `<div style="padding:10px 14px"><button class="btn g" data-more>Show ${fmt(Math.min(cut, 300))} more of ${fmt(cut)}</button></div>` : "") || '<div class="mut" style="padding:14px">No tables match.</div>';
+  $("#ol-c").querySelectorAll("[data-om]").forEach(b => b.onclick = () => { OB.miss = !!b.dataset.om; OB.more = 0; obList(); });
+  const act = (sel, f) => box.querySelectorAll(sel).forEach(e => { e.onclick = () => f(e); e.onkeydown = k => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); f(e); } }; }), again = sel => { const x = [...box.querySelectorAll(sel)].find(y => y.classList.contains("on")); if (x) x.focus({ preventScroll: true }); };
+  act("[data-os]", e => { const s = e.dataset.os; if (OB.s === s && !OB.t && OB.open.has(s) && !all) OB.open.delete(s); else OB.open.add(s); const same = OB.s === s && !OB.t; OB.s = s; OB.t = ""; obList(); again("[data-os]"); if (!same) obDetail(); });
+  act("[data-ot]", e => { OB.s = e.dataset.in; OB.t = e.dataset.ot; obList(); again("[data-ot]"); obDetail(); if (innerWidth <= 1000) $("#od").parentElement.scrollIntoView(); });
+  act("[data-more]", () => { OB.more += 300; obList(); });
+}
+function obSplit(f) { const s = OB.tree.schemas.find(x => f.startsWith(x.s + ".") && x.tables.some(t => t[0] === f.slice(x.s.length + 1))), at = s ? s.s.length : f.indexOf("."); return [f.slice(0, at), f.slice(at + 1)]; }      // a name can have a dot of its own
+function obPick(f) {                                          // show one table, from wherever it was clicked
+  if (OB.view !== "table" || OB.map || !$("#ol")) { Object.assign(OB, { view: "table", map: "", trail: [], pick: f }); return render(); }
+  [OB.s, OB.t] = obSplit(f); OB.open.add(OB.s);
+  obList(); let on = document.querySelector("#ol .on"); if (!on && (OB.tq || OB.miss)) { OB.tq = $("#ol-q").value = ""; OB.miss = false; obList(); on = document.querySelector("#ol .on"); } if (on) on.scrollIntoView({ block: "nearest" }); obDetail(); scrollTo(0, 0);
+}
+async function obDetail(strict) {
+  const n = ++OB.dn, one = !!OB.t, f = `${OB.s}.${OB.t}`, box = $("#od"), slow = setTimeout(() => { if (n === OB.dn) box.style.opacity = .5; }, 200);
+  let d; try { d = await api(one ? "/api/objects/table?" + new URLSearchParams({ table: f }) : "/api/objects/schema?" + new URLSearchParams({ schema: OB.s })); } catch (e) { d = { error: e.message }; }
+  clearTimeout(slow); if (n !== OB.dn || !$("#od")) return; box.style.opacity = "";
+  if (d.error) { if (strict) throw new Error(d.error); box.innerHTML = errLine(d.error); return; }
+  const L = d.layers, miss = k => k ? `<b class="err">${fmt(k)} missing in a later layer</b>` : '<b class="ok">nothing missing</b>', plural = (k, w) => `${fmt(k)} ${w}${k === 1 ? "" : "s"}`;
+  if (one) {
+    const rows = d.groups.flatMap(g => g.rows), bad = rows.filter(r => obMis(L, r).length).length;
+    box.innerHTML = `<div class="ohd"><div><div class="mut" style="font-size:12px;font-weight:700">TABLE</div><h2 class="mono"><span>${esc(OB.s)}.</span>${esc(OB.t)}</h2><p>${plural(rows.length, "object")} · ${miss(bad)}${d.absent.length ? ` · <span class="warn">the table is not in ${esc(d.absent.join(", "))}</span>` : ""}</p></div>${rows.length || d.kids.length ? '<span class="sw2" role="group" aria-label="View"><button class="on">☰ List</button><button id="od-map">◫ Map</button></span>' : ""}</div>${obErrs(d.errors)}
+      ${rows.length || d.kids.length ? obGrid(L, obHead(L, "") + d.groups.map(g => obSec(g.k, OBT[g.k][1], g.rows.length) + g.rows.map(r => obRow(L, r, OB.s)).join("")).join("") + (d.kids.length ? obSec("fk", "Tables that point to this one", d.kids.length) + d.kids.map(r => obRow(L, r, OB.s, `from <b>${esc(r.tables)}</b>, ${r.d1.includes(",") ? "columns" : "column"} ${esc(r.d1)}`)).join("") : "")) : '<span class="mut">This table has no keys, indexes or other objects.</span>'}`;
+    if ($("#od-map")) $("#od-map").onclick = () => obOpen(f);
+  } else {
+    const words = c => Object.keys(OBT).filter(k => c[k]).map(k => `${fmt(c[k])} ${OBT[k][c[k] === 1 ? 2 : 3]}`).join(" · ") || "no keys, indexes or other objects", total = d.types.reduce((a, t) => a + t.n, 0), max = OB.all.tabs ? Infinity : 200;
+    box.innerHTML = `<div class="ohd"><div><div class="mut" style="font-size:12px;font-weight:700">SCHEMA</div><h2 class="mono">${esc(OB.s)}</h2><p>${plural(d.tables.length, "table")} · ${plural(total, "object")} · ${miss(d.types.reduce((a, t) => a + t.missing, 0))}</p></div></div>${obErrs(d.errors)}
+      <div class="okr">${obFill(d.types.map(t => `<button type="button" class="fb ${t.missing ? "bad" : ""}" data-okt="${t.k}" title="Show ${esc(OBT[t.k][1].split(" that ")[0].toLowerCase())} of ${esc(OB.s)}"><b>${fmt(t.n)}</b><u>${esc(t.label)}</u><i class="${t.missing ? "err" : "ok"}">${t.missing ? fmt(t.missing) + " missing" : "✓ complete"}</i></button>`))}</div>
+      ${obGrid(L, (d.tables.length ? obHead(L, "Tables") : obHead(L, "")) + d.tables.slice(0, max).map(t => `<button type="button" class="rw ${t.miss.some(x => x) ? "bd" : ""}" data-tb="${esc(`${OB.s}.${t.t}`)}"><div><b>${esc(t.t)}</b><small>${esc(words(t.c))}</small></div>${L.map((l, i) => t.miss[i] ? obCell("missing", l, fmt(t.miss[i])) : obCell(t.in[i] === "missing" ? "no" : t.in[i] || "yes", l)).join("")}</button>`).join("")
+        + (d.tables.length > max ? `<div class="sec"><button class="btn g" id="od-more">Show all ${fmt(d.tables.length)} tables</button></div>` : "") + d.rest.map(g => obSec(g.k, OBT[g.k][1].split(" that ")[0], g.rows.length) + g.rows.map(r => obRow(L, r, OB.s, esc(obLine(r)))).join("")).join(""))}`;
+    if ($("#od-more")) $("#od-more").onclick = () => { OB.all.tabs = true; obDetail(); };
+    box.querySelectorAll("[data-okt]").forEach(e => e.onclick = () => { const t = d.types.find(x => x.k === e.dataset.okt); Object.assign(OB, OB0, { trail: [], view: "type", type: t.k, schema: OB.s, missing: t.missing ? "any" : "" }); render(); }); obFits(box);
+  }
+  obClicks(box);
+}
+async function obTypes() {
+  const b = await api("/api/objects/board?type=" + OB.type); if (b.error) return err(b); OB.b = b; OB.d = null;
   after(() => {
     RFN.objects = () => obLoad(true); let tm;
     $("#ob-q").oninput = e => { clearTimeout(tm); tm = setTimeout(() => obGo({ q: e.target.value.trim() }), 350); };
-    $("#ob-k").onchange = e => obGo({ track: e.target.value }); $("#ob-n").onchange = e => obGo({ size: +e.target.value });
-    $("#ob-o").onchange = e => { const [sort, dir] = e.target.value.split(" "); obGo({ sort, dir }); };
+    $("#ob-k").onchange = e => obGo({ track: e.target.value }); $("#ob-h").onchange = e => obGo({ schema: e.target.value });
     $("#ob-prev").onclick = () => obGo({ page: Math.max(1, OB.page - 1) }); $("#ob-next").onclick = () => obGo({ page: OB.page + 1 });
-    obPaint(); obLoad().catch(e => toast(e.message, true));
+    obTiles(); obPaint(); obLoad().catch(e => toast(e.message, true));
   });
-  const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
-  return `<div class="ot" id="ob-t"></div><div class="card" data-rc="objects"><div class="ob2"><div id="ob-h"></div><div><div class="toolbar"><input id="ob-q" class="ts" value="${esc(OB.q)}" spellcheck="false" aria-label="Search">
-    <span class="tr"><span class="chips" id="ob-c"></span><select id="ob-k" title="Track">${opt("", "track: any", OB.track)}${opt("Oracle", "Oracle", OB.track)}${opt("VSAM", "VSAM", OB.track)}${opt("none", "no track", OB.track)}</select><select id="ob-o" title="Sort"></select>
-    <span class="dr"><select id="ob-n" title="Rows per page">${[25, 50, 100, 200, 500].map(n => `<option ${n === OB.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" id="ob-prev">‹ Prev</button><span class="mut" id="ob-info" style="white-space:nowrap"></span><button class="btn g" id="ob-next">Next ›</button>
-    ${isAdmin() ? '<a class="btn g" id="ob-csv" download style="text-decoration:none">⬇ CSV</a>' : ""}</span></span></div><div id="ob-body"><span class="mut">Loading…</span></div></div></div></div>`;
-};
-const obGo = o => { Object.assign(OB, { page: 1, open: "" }, o); obPaint(); obLoad().catch(e => toast(e.message, true)); };
+  return `<div class="ot2" id="ob-t"></div><div class="card" data-rc="objects"><div class="toolbar"><input id="ob-q" class="ts" value="${esc(OB.q)}" spellcheck="false" aria-label="Search"><span class="tr"><select id="ob-h" title="Schema"></select><select id="ob-k" title="Track">${[["", "track: any"], ["Oracle", "Oracle"], ["VSAM", "VSAM"], ["none", "no track"]].map(([v, t]) => `<option value="${v}" ${v === OB.track ? "selected" : ""}>${t}</option>`).join("")}</select><span class="chips" id="ob-c"></span>
+    <span class="dr"><button class="btn g" id="ob-prev">‹ Prev</button><span class="mut" id="ob-info" style="white-space:nowrap"></span><button class="btn g" id="ob-next">Next ›</button>${isAdmin() ? '<a class="btn g" id="ob-csv" download style="text-decoration:none">⬇ CSV</a>' : ""}</span></span></div><div id="ob-body"><span class="mut">Loading…</span></div></div>`;
+}
+const obGo = o => { Object.assign(OB, { page: 1 }, o); obPaint(); obLoad().catch(e => toast(e.message, true)); };
 async function obLoad(refresh) {
-  const n = ++OB.n, [b, d] = await Promise.all([api("/api/objects/board?type=" + OB.type + (refresh ? "&refresh=1" : "")), api("/api/objects?" + obQs())]);
+  const n = ++OB.n, b = await api("/api/objects/board?type=" + OB.type + (refresh ? "&refresh=1" : "")), d = await api("/api/objects?" + obQs());
   if (b.error || d.error) throw new Error(b.error || d.error);
-  if (n !== OB.n || !$("#ob-body")) return; OB.b = b; OB.d = d; OB.page = d.page; obPaint();
+  if (n !== OB.n || !$("#ob-body")) return; OB.b = b; OB.d = d; OB.page = d.page; if (refresh) obTiles(); obPaint();
+}
+function obTiles() {
+  const box = $("#ob-t"); box.innerHTML = obFill(OB.b.types.map(t => `<button type="button" class="oc fb" data-ty="${t.k}" title="${esc(t.long)}"><div class="otp"><span class="ic">${svgI(OIC[t.k], 17)}</span><span class="l">${esc(t.label)}</span></div><div class="nn">${fmt(t.n)}</div><div class="st ${t.missing ? "err" : t.n ? "ok" : "mut"}">${t.missing ? fmt(t.missing) + " missing" : t.n ? "✓ complete" : "none"}</div></button>`));
+  obFits(box); box.querySelectorAll("[data-ty]").forEach(e => e.onclick = () => { if (e.dataset.ty !== OB.type) { $("#ob-q").value = ""; $("#ob-k").value = ""; obGo(Object.assign({}, OB0, { trail: [], type: e.dataset.ty })); } });
 }
 function obPaint() {
-  const b = OB.b, T = b.types.find(t => t.k === OB.type), d = OB.d && OB.d.type === OB.type ? OB.d : null, L = b.layers; if (!$("#ob-t")) return;
-  $("#ob-t").innerHTML = b.types.map(t => `<button class="oc ${t.k === OB.type ? "on" : ""}" data-ty="${t.k}" title="${esc(t.long)}"><span class="st ${t.missing ? "err" : "ok"}">${t.missing ? fmt(t.missing) + " missing" : t.n ? "✓" : ""}</span><div class="ic">${svgI(OIC[t.k])}</div><div class="nn">${fmt(t.n)}</div><div class="l">${esc(t.label)}</div></button>`).join("");
-  const H = b.type === OB.type ? b.schemas : [], cell = (h, l, i) => { const m = h.missing[i], y = h.yes[i], bad = b.errors[l]; return `<button class="cl ${m ? "bad" : y ? "" : "nil"} ${m && OB.schema === h.schema && OB.missing === l ? "on" : ""}" data-sc="${esc(h.schema)}" ${m ? `data-ms="${esc(l)}"` : ""} title="${esc(h.schema)} in ${esc(l)}: ${bad ? "could not be read" : m ? `${m} missing` : y ? `${y}, complete` : "none"}">${m || (bad ? "?" : "")}</button>`; };
-  const at = $("#ob-h .hm"), top = at ? at.scrollTop : 0;
-  $("#ob-h").parentElement.style.setProperty("--n", L.length);
-  $("#ob-h").innerHTML = `<h3 style="margin-bottom:8px">Where is something missing?</h3><p class="mut" style="font-size:12.5px;margin-bottom:10px">Green: complete. Red: so many are missing. Click to filter.</p>${H.length ? `<div class="hm" style="--n:${L.length}"><span class="h"></span>${L.map(l => `<span class="h" style="color:var(${LCOL[l] || "--fg"})" title="${esc(l)}">${layAb(l)}</span>`).join("")}<span class="h" style="text-align:right">all</span>${H.map(h => `<button class="sch ${OB.schema === h.schema ? "on" : ""}" data-sc="${esc(h.schema)}" title="${esc(h.schema)}">${esc(h.schema)}</button>${L.map((l, i) => cell(h, l, i)).join("")}<span class="mut" style="text-align:right">${fmt(h.n)}</span>`).join("")}</div>` : `<span class="mut">No ${esc(T.what)}.</span>`}`;
-  if ($("#ob-h .hm")) $("#ob-h .hm").scrollTop = top;
+  const b = OB.b, body = $("#ob-body"); if (!body) return; const T = b.types.find(t => t.k === OB.type), d = OB.d && OB.d.type === OB.type ? OB.d : null, H = b.type === OB.type ? b.schemas : null;
+  document.querySelectorAll("#ob-t [data-ty]").forEach(e => { e.classList.toggle("on", e.dataset.ty === OB.type); e.setAttribute("aria-pressed", e.dataset.ty === OB.type); });
+  if (H) $("#ob-h").innerHTML = '<option value="">schema: all</option>' + (OB.schema && !H.some(h => h.schema === OB.schema) ? [{ schema: OB.schema, missing: [] }] : []).concat(H).map(h => `<option value="${esc(h.schema)}" ${h.schema === OB.schema ? "selected" : ""}>${esc(h.schema)}${h.missing.some(x => x) ? " (missing)" : ""}</option>`).join("");
   $("#ob-q").placeholder = `🔍 search ${T.what} or tables…`;
-  $("#ob-c").innerHTML = `<button class="chip ${OB.missing ? "" : "on"}" data-mi="">All<b>${fmt(T.n)}</b></button><button class="chip ${OB.missing ? "on" : ""}" data-mi="any">Missing${OB.missing && OB.missing !== "any" ? " in " + esc(OB.missing) : ""}<b>${fmt(T.missing)}</b></button>${OB.schema ? `<button class="chip on" data-us title="Show every schema">${esc(OB.schema)} ✕</button>` : ""}`;
-  const S = [["schema", "schema"], ["name", "name"]].concat(d && !d.no_table ? [["tables", "table"]] : [], [["track", "track"]]); $("#ob-o").innerHTML = S.flatMap(([k, t]) => [["asc", "A–Z"], ["desc", "Z–A"]].map(([v, w]) => `<option value="${k} ${v}" ${OB.sort === k && OB.dir === v ? "selected" : ""}>${t} ${w}</option>`)).join("");
+  const at = H && OB.schema ? H.find(h => h.schema === OB.schema) || { n: 0, bad: 0 } : null;
+  $("#ob-c").innerHTML = [["", "All", at ? at.n : T.n], ["any", "Missing", at ? at.bad : T.missing]].map(([k, t, n]) => `<button class="chip ${OB.missing === k ? "on" : ""}" data-mi="${k}">${t}<b>${fmt(n)}</b></button>`).join("");
+  document.querySelectorAll("#ob-c [data-mi]").forEach(e => e.onclick = () => obGo({ missing: e.dataset.mi }));
   if ($("#ob-csv")) $("#ob-csv").href = "/api/export?" + obQs({ ds: "objects" });
-  document.querySelectorAll("#ob-t [data-ty]").forEach(e => e.onclick = () => { if (e.dataset.ty !== OB.type) { $("#ob-q").value = ""; $("#ob-k").value = ""; obGo(Object.assign({}, OB0, { type: e.dataset.ty })); } });
-  document.querySelectorAll("#ob-h [data-sc]").forEach(e => e.onclick = () => { const s = e.dataset.sc, m = e.dataset.ms || "", same = OB.schema === s && OB.missing === m; obGo({ schema: same ? "" : s, missing: same ? "" : m }); });
-  document.querySelectorAll("#ob-c [data-mi]").forEach(e => e.onclick = () => obGo({ missing: e.dataset.mi })); const us = $("#ob-c [data-us]"); if (us) us.onclick = () => obGo({ schema: "", missing: OB.missing ? "any" : "" });
-  const body = $("#ob-body"); if (!d) return;
+  if (!d) return;
   $("#ob-info").textContent = `page ${fmt(d.page)} of ${fmt(d.pages)} · ${fmt(d.total)}`; $("#ob-prev").disabled = d.page <= 1; $("#ob-next").disabled = d.page >= d.pages;
-  const tab = t => `<button class="tg" data-map="${esc(t)}" title="Show ${esc(t)} with everything that belongs to it">${esc(t)}</button>`, cut = t => t.length > 90 ? t.slice(0, 88) + "…" : t;
-  const facts = r => { const t = String(r.tables || "").split(", ").filter(Boolean), a = r.d1 ? `<span class="tg cx" title="${esc(r.d1)}">${esc(cut(r.d1))}</span>` : "";
-    if (OB.type === "fk") { const [, ref, cols] = /^(.*) \((.*)\)$/.exec(r.d2 || "") || [0, r.d2 || "", ""]; return `${tab(t[0] || "")}${a}<b style="color:var(--run)">→</b>${tab(ref)}<span class="tg cx">${esc(cols)}</span>`; }
-    return t.slice(0, 6).map(tab).join("") + (t.length > 6 ? `<span>+${t.length - 6}</span>` : "") + a + (r.d2 ? (OB.type === "index" ? '<span class="pill">unique</span>' : `<span>${OB.type === "function" ? "returns " : ""}${esc(cut(r.d2))}</span>`) : ""); };
-  body.innerHTML = obErrs(d.errors) + (d.rows.map(r => `<div class="or ${d.layers.some(l => r[l] === "missing") ? "bad" : ""}" ${isAdmin() ? `data-id="${esc(r.id)}" role="button" tabindex="0" title="Show the SQL"` : ""}><div style="min-width:0"><b class="mono nx"><span>${esc(r.schema)}.</span>${esc(r.name)}</b><div class="fx">${facts(r)}</div></div>${obDots(d.layers, r)}</div>`).join("") || `<p class="mut">No ${esc(d.what)} match.</p>`);
-  body.querySelectorAll("[data-map]").forEach(e => e.onclick = ev => { ev.stopPropagation(); obOpen(e.dataset.map); });
-  body.querySelectorAll("[data-id]").forEach(e => { const f = async () => { const old = body.querySelector(".osq"), was = OB.open; if (old) old.remove(); OB.open = ""; if (was === e.dataset.id) return; OB.open = e.dataset.id; const x = document.createElement("div"); x.className = "osq"; x.innerHTML = '<span class="mut">Reading the SQL…</span>'; e.after(x);
-      let q; try { q = await api("/api/objects/sql?id=" + encodeURIComponent(e.dataset.id)); } catch (y) { q = { error: y.message }; } x.innerHTML = q.error ? errLine(q.error) : obParts(q.parts); };
-    e.onclick = () => { if (!String(getSelection())) f(); }; e.onkeydown = k => { if (k.target === e && (k.key === "Enter" || k.key === " ")) { k.preventDefault(); f(); } }; });
+  body.innerHTML = obErrs(d.errors) + (d.rows.length ? obGrid(d.layers, obHead(d.layers, esc(T.long)) + d.rows.map(r => obRow(d.layers, { tables: "", d1: "", d2: "", ...r, type: d.type })).join("")) : `<p class="mut">No ${esc(d.what)} match.</p>`); obClicks(body);
+}
+/* one object in a window: what it does, in which layers it is, its SQL and how a missing one is created */
+async function obPop(id) {
+  let r = OBR.get(id), L = OB.tree ? OB.tree.layers : OB.b ? OB.b.layers : []; const m = document.createElement("div"); m.className = "modal"; m.innerHTML = '<div class="card ops" role="dialog"></div>'; const c = m.firstElementChild;
+  const key = e => { if (e.key === "Escape") close(); }, had = document.activeElement, close = () => { m.remove(); document.removeEventListener("keydown", key); if (had && had.isConnected) had.focus({ preventScroll: true }); };
+  document.addEventListener("keydown", key); m.addEventListener("mousedown", e => { if (e.target === m) close(); });
+  const draw = x => {
+    const head = t => `<div class="kd"><span>${esc(t)}</span><button class="btn g" data-x aria-label="Close">✕</button></div>`;
+    if (!r) c.innerHTML = head("") + (x && x.error ? errLine(x.error) : '<span class="mut">Reading the SQL…</span>');
+    else {
+      const mis = obMis(L, r), tabs = String(r.real || "").split(", ").filter(Boolean), here = $("#od") ? `${OB.s}.${OB.t}` : "", go = [...new Set(tabs.concat(r.type === "fk" ? [obRef(r)[0]] : []))].filter(t => t && t !== here), names = mis.map(l => `<b>${esc(l)}</b>`).join(", ").replace(/, (?=[^,]*$)/, " and ");
+      c.setAttribute("aria-label", r.name);
+      c.innerHTML = head(OBT[r.type][0]) + `<h2><span>${esc(r.schema)}.</span>${esc(r.name)}</h2><div class="say">${obSay(r)}</div>
+        <div class="lpt">${L.map(l => { const s = r[l]; return `<div class="${s === "yes" ? "" : s === "missing" ? "x" : "o"}" style="${layVar(l)}"><i>${s === "yes" ? "✓" : s === "missing" ? "✕" : s === "?" ? "?" : "–"}</i><b>${esc(l)}</b><small>${s === "yes" ? "there" : s === "missing" ? "missing" : s === "?" ? obNo(l) : "not in this layer"}</small></div>`; }).join("")}</div>
+        ${mis.length ? `<div class="fxb"><span class="err">Missing in ${names}.</span>${x && x.fix ? " " + esc(x.fix) : ""}</div>` : ""}
+        ${isAdmin() ? `<h3>SQL</h3>${!x ? '<p class="mut">Reading the SQL…</p>' : x.error ? errLine(x.error) : obParts(x.parts)}` : ""}
+        <div class="acts2">${x && x.parts ? '<button class="btn g" data-cp>⧉ Copy SQL</button>' : ""}${go.slice(0, 3).map(t => `<button class="btn g" data-go="${esc(t)}">Open ${esc(t)}</button>`).join("")}${tabs.length && !$(".omap") ? `<button class="btn g" data-mp="${esc(tabs[0])}">◫ Table map</button>` : ""}</div>`;
+    }
+    c.querySelector("[data-x]").onclick = close; const cp = c.querySelector("[data-cp]"), mp = c.querySelector("[data-mp]"); if (cp) cp.onclick = () => copyText(x.parts.map(p => p.sql).join("\n\n")).then(() => toast("SQL copied"));
+    if (mp) mp.onclick = () => { close(); obOpen(mp.dataset.mp); }; c.querySelectorAll("[data-go]").forEach(e => e.onclick = () => { close(); obPick(e.dataset.go); });
+  };
+  draw(); document.body.appendChild(m); c.querySelector("[data-x]").focus(); if (!isAdmin()) return;
+  let d; try { d = await api("/api/objects/sql?id=" + encodeURIComponent(id)); } catch (e) { d = { error: e.message }; }
+  if (!m.isConnected) return; if (d.object) { r = d.object; L = d.layers; } draw(d);
 }
 const obOpen = t => { OB.trail.push(OB.map); OB.map = t; OB.all = {}; render(); };
 const OMC = { pk: ["--p3", "Primary key"], uk: ["--x", "Unique"], check: ["--ok", "Checks"], sequence: ["--b", "Sequences"], fk: ["--run", "Foreign keys"], index: ["--a", "Indexes"], trigger: ["--err", "Triggers"], view: ["--s", "Views"], matview: ["--s", "Mat. views"], trigfunc: ["--warn", "Trigger func."] };
 async function obMapPage() {
-  const m = await api("/api/objects/map?" + new URLSearchParams({ table: OB.map, layer: OB.layer })), T = (OB.b && OB.b.types.find(t => t.k === OB.type)) || { long: "the list" }, prev = OB.trail[OB.trail.length - 1];
+  const m = await api("/api/objects/map?" + new URLSearchParams({ table: OB.map, layer: OB.layer })); const prev = OB.trail[OB.trail.length - 1];
   const back = () => { OB.map = OB.trail.pop() || ""; OB.all = {}; render(); };
   after(() => {
     $("#om-b").onclick = back; let tm; const q = $("#om-q"), jump = v => { if (v && v !== OB.map) obOpen(v); };
@@ -2125,11 +2228,11 @@ async function obMapPage() {
     document.querySelectorAll("[data-oly]").forEach(e => e.onclick = () => { OB.layer = e.dataset.oly; render(); });
     document.querySelectorAll("[data-ohi]").forEach(e => e.onclick = () => { const k = e.dataset.ohi; if (!OB.hide.delete(k)) OB.hide.add(k); render(); });
     document.querySelectorAll("[data-oal]").forEach(e => e.onclick = () => { OB.all[e.dataset.oal] = true; render(); });
-    document.querySelectorAll(".omap [data-map]").forEach(e => e.onclick = () => obOpen(e.dataset.map)); document.querySelectorAll(".omap [data-id]").forEach(e => e.onclick = () => obSql(e.dataset.id));
+    document.querySelectorAll(".omap [data-map]").forEach(e => e.onclick = () => obOpen(e.dataset.map)); document.querySelectorAll(".omap [data-id]").forEach(e => e.onclick = () => obPop(e.dataset.id));
     if ($("#om-x")) $("#om-x").onclick = () => { TB.sel = m.table; TB.open.add(m.table.split(".")[0]); TB.layer = "bronze"; location.hash = "#tables"; };
     obLines(); new ResizeObserver(obLines).observe($(".omap"));
   });
-  const head = `<div class="toolbar"><button class="btn g" id="om-b">‹ ${prev ? esc(prev) : esc(T.long)}</button><input id="om-q" class="ts" list="om-l" value="${esc(OB.map)}" placeholder="🔍 choose a table…" spellcheck="false" aria-label="Table"><datalist id="om-l"></datalist>`;
+  const head = `<div class="toolbar"><button class="btn g" id="om-b">‹ ${prev ? esc(prev) : "Back to the list"}</button><input id="om-q" class="ts" list="om-l" value="${esc(OB.map)}" placeholder="🔍 choose a table…" spellcheck="false" aria-label="Table"><datalist id="om-l"></datalist>`;
   if (m.error) return `<div class="card" data-rc="objects">${head}</div>${errLine(m.error)}</div>`;
   const L = m.layers, cur = m.layer || L[0], shown = k => !OB.hide.has(k), self = o => o.table.toLowerCase() === m.table.toLowerCase(), kids = m.children.filter(o => !self(o)), cnt = k => k === "fk" ? m.parents.length + kids.length : m.groups[k].length;
   const box = (o, big, small, go) => { const mis = L.filter(l => o.layers[l] === "missing"), no = o.layers[cur] !== "yes", tag = go || isAdmin() ? "button" : "div"; return `<${tag} class="bx ${mis.length ? "mis" : ""} ${no ? "no" : ""}" style="--c:var(${OMC[o.type][0]})" ${go ? `data-map="${esc(go)}"` : isAdmin() ? `data-id="${esc(o.id)}"` : ""} data-k="${o.type}" title="${esc(OMC[o.type][1])} · ${esc(o.name)}${no && !mis.length ? ` · not in ${cur}` : ""}"><b>${esc(big)}</b><small>${esc(small)}</small>${mis.length ? `<small class="err">missing in ${esc(mis.join(", "))}</small>` : ""}</${tag}>`; };
@@ -2156,18 +2259,6 @@ function obLines() {
   each("right", (b, s, w) => { const y = Math.min(c.b - 14, c.t + 52), m = (b.l + c.r) / 2; return `<path d="M${b.l} ${b.y}C${m} ${b.y} ${m} ${y} ${c.r + 7} ${y}M${c.r + 9} ${y - 5}L${c.r + 2} ${y}L${c.r + 9} ${y + 5}" ${w}/>`; });
   g.querySelector("svg").innerHTML = `<g fill="none" stroke-width="2" opacity=".7">${out.join("")}</g>`;
 }
-async function obSql(id) {
-  const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = '<div class="card wide" style="width:min(1000px,95vw)"><h3><span data-t style="text-transform:none">…</span><span class="acts"><button class="btn g" data-x>✕ Close</button></span></h3><div data-b class="mut">Reading the SQL…</div></div>';
-  document.body.appendChild(m);
-  const key = e => { if (e.key === "Escape") close(); }, close = () => { m.remove(); document.removeEventListener("keydown", key); };
-  document.addEventListener("keydown", key); m.querySelector("[data-x]").onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
-  const b = m.querySelector("[data-b]"); let d; try { d = await api("/api/objects/sql?id=" + encodeURIComponent(id)); } catch (e) { d = { error: e.message }; }
-  if (d.error) { b.innerHTML = `<div class="err">⚠ ${esc(d.error)}</div>`; return; }
-  m.querySelector("[data-t]").innerHTML = `<b class="mono" style="color:var(--fg)">${esc(d.name)}</b> <span class="mut">${esc(d.what)}</span>`; b.className = "";
-  b.innerHTML = obParts(d.parts);
-}
-
 V.data = async () => {
   const tabs = [["tables", "Tables in all layers"], ["ctl", "Control tables"]].filter(t => isAdmin() || t[0] === "tables");
   let tableHtml = "";
@@ -5268,7 +5359,7 @@ _OBJ_NS = "n.nspname !~ '^(pg_|sweep_)' AND n.nspname NOT IN ('public', 'informa
 _NOT_EXT = "NOT EXISTS (SELECT 1 FROM pg_depend x WHERE x.classid = '{0}'::regclass AND x.objid = {1}.oid AND x.deptype = 'e')"
 _OBJ_TAB = f"pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE {_OBJ_NS} AND {_NOT_EXT.format('pg_class', 'c')}"
 _COLS_OF = "(SELECT string_agg(a.attname, ', ' ORDER BY k.i) FROM unnest(k0.{0}) WITH ORDINALITY k(n, i) JOIN pg_attribute a ON a.attrelid = k0.{1} AND a.attnum = k.n)"
-# one row per object; partitions and their own copies of keys, indexes and triggers are left out. n: only for the rows '#table' / '#partition' (counts per schema)
+# one row per object; partitions and their own copies of keys, indexes and triggers are left out. n: only for the rows '#table' / '#partition' (counts per schema); '#name' = one table
 OBJ_SQL = f"""
 WITH rel AS MATERIALIZED (SELECT c.oid, c.relkind, c.relispartition, n.nspname AS s, c.relname AS r, n.nspname || '.' || c.relname AS f FROM {_OBJ_TAB}),
      own AS MATERIALIZED (SELECT * FROM rel WHERE NOT relispartition AND relkind IN ('r', 'p', 'm', 'v')),
@@ -5276,6 +5367,8 @@ WITH rel AS MATERIALIZED (SELECT c.oid, c.relkind, c.relispartition, n.nspname A
             WHERE {_OBJ_NS} AND p.prokind IN ('f', 'p', 'w') AND {_NOT_EXT.format('pg_proc', 'p')})
 SELECT CASE WHEN relispartition THEN '#partition' ELSE '#table' END AS type, s AS schema, '' AS name, '' AS tables, '' AS d1, '' AS d2, count(*) AS n
   FROM rel WHERE relkind IN ('r', 'p') GROUP BY 1, 2
+UNION ALL
+SELECT '#name', s, r, f, '', '', 0 FROM own WHERE relkind IN ('r', 'p')
 UNION ALL
 SELECT CASE k0.contype WHEN 'p' THEN 'pk' WHEN 'f' THEN 'fk' WHEN 'u' THEN 'uk' ELSE 'check' END, t.s, k0.conname, t.f,
        CASE WHEN k0.contype = 'c' THEN left(pg_get_constraintdef(k0.oid), 300) ELSE {_COLS_OF.format('conkey', 'conrelid')} END,
@@ -5338,13 +5431,17 @@ def _obj_tracks():
 
 def _obj_merge(by_layer, tracks):
     """One row per object with the layers that have it. by_layer: {layer: rows of OBJ_SQL, or None when the layer could not be read}."""
-    layers, objs, counts, per = list(by_layer), {}, {}, {}
+    layers, objs, counts, per, tabs_in, parts = list(by_layer), {}, {}, {}, {}, {}
     for ly, rows in by_layer.items():
         if rows is None:
             continue
         per[ly] = {"tables": 0, "partitions": 0, "schemas": 0}
         for r in rows:
             t = r["type"]
+            if t == "#name":
+                tabs_in.setdefault(r["tables"], set()).add(ly)
+                parts[r["tables"]] = (r["schema"], r["name"])          # a name can have a dot of its own
+                continue
             if t[0] == "#":
                 per[ly]["tables" if t == "#table" else "partitions"] += _int(r["n"])
                 per[ly]["schemas"] += t == "#table"
@@ -5362,6 +5459,13 @@ def _obj_merge(by_layer, tracks):
         if tab in views and tab not in seen:                   # a view that reads a view: the tables behind it
             return set().union(*(track_of(x, seen | {tab}) for x in views[tab]))
         return tracks.get(tab.lower(), set())
+
+    def states(has):                                           # yes / missing (an earlier layer has it) / no / ? (the layer could not be read)
+        out, up = {}, False
+        for ly in layers:
+            out[ly] = "?" if by_layer[ly] is None else "yes" if ly in has else "missing" if up else "no"
+            up = up or out[ly] == "yes"
+        return out
     memo = {}
     for o in objs.values():
         tabs = o["tables"].split(", ") if o["tables"] else []
@@ -5369,14 +5473,9 @@ def _obj_merge(by_layer, tracks):
         k = o["tables"]
         if k not in memo:
             memo[k] = ", ".join(sorted(set().union(*(track_of(x, frozenset()) for x in tabs)))) if tabs else "Oracle"
-        o["track"] = memo[k]
-        up = False
-        for ly in layers:                                      # yes / missing (an earlier layer has it) / no / ? (the layer could not be read)
-            st = "?" if by_layer[ly] is None else "yes" if ly in o["has"] else "missing" if up else "no"
-            up = up or st == "yes"
-            o[ly] = st
-        del o["has"]
-    return {"layers": layers, "rows": list(objs.values()), "counts": counts, "per": per}
+        o["track"], o["real"] = memo[k], ", ".join(x for x in tabs if x not in views)      # real: without the views that a view reads
+        o.update(states(o.pop("has")))
+    return {"layers": layers, "rows": list(objs.values()), "counts": counts, "per": per, "tabs": {f: states(has) for f, has in tabs_in.items()}, "parts": parts}
 
 
 def objects_load(refresh=False):
@@ -5423,8 +5522,9 @@ def _obj_board(d, typ):
         x["n"] += 1
         x["missing"] += "missing" in states
         if o["type"] == typ:
-            h = heat.setdefault(o["schema"], {"schema": o["schema"], "n": 0, "yes": [0] * len(layers), "missing": [0] * len(layers)})
+            h = heat.setdefault(o["schema"], {"schema": o["schema"], "n": 0, "bad": 0, "yes": [0] * len(layers), "missing": [0] * len(layers)})
             h["n"] += 1
+            h["bad"] += "missing" in states
             for i, s in enumerate(states):
                 h["yes"][i] += s == "yes"
                 h["missing"][i] += s == "missing"
@@ -5433,6 +5533,116 @@ def _obj_board(d, typ):
 
 def objects_board(p):
     return _obj_board(objects_load(p.get("refresh") == "1"), p.get("type"))
+
+
+def _obj_missing(o, layers):
+    return any(o[ly] == "missing" for ly in layers)
+
+
+def _obj_out(o, layers, viewer=False):
+    return {**{k: "" if viewer and (o["type"], k) in OBJ_LOGIC else o[k] for k in ("id", "type", "schema", "name", "tables", "real", "d1", "d2", "track")}, **{ly: o[ly] for ly in layers}}
+
+
+def _obj_split(d):
+    """'schema.table' -> (schema, table)"""
+    return lambda f: d.get("parts", {}).get(f) or tuple(f.split(".", 1) if "." in f else ("", f))
+
+
+def _obj_tree(d):
+    """The schemas with their tables: how many objects belong to each and how many of them are missing in a later layer."""
+    out, layers, split = {}, d["layers"], _obj_split(d)
+    at = lambda s: out.setdefault(s, {"s": s, "n": 0, "miss": 0, "tables": {}})      # noqa: E731
+    tab = lambda f: at(split(f)[0])["tables"].setdefault(split(f)[1], [0, 0])      # noqa: E731
+    for f in d.get("tabs", {}):
+        tab(f)
+    views = {f"{o['schema']}.{o['name']}" for o in d["rows"] if o["type"] in ("view", "matview")}
+    for o in d["rows"]:
+        s, miss = at(o["schema"]), _obj_missing(o, layers)
+        s["n"] += 1
+        s["miss"] += miss
+        for f in o["tables"].split(", ") if o["tables"] else []:
+            if f not in views:                                 # a view can read a view: that is not a table
+                x = tab(f)
+                x[0] += 1
+                x[1] += miss
+    return {"layers": layers, "errors": d["errors"], "schemas": [{**s, "tables": [[n, *s["tables"][n]] for n in sorted(s["tables"], key=str.lower)]} for s in sorted(out.values(), key=lambda s: s["s"].lower())]}
+
+
+def objects_tree(p):
+    return _obj_tree(objects_load(p.get("refresh") == "1"))
+
+
+def _obj_schema(d, schema, viewer=False):
+    """One schema: how many objects of each type, its tables with what they have, and the objects that belong to none of its tables."""
+    layers, want, split = d["layers"], schema.strip().lower(), _obj_split(d)
+    rows = [o for o in d["rows"] if o["schema"].lower() == want]
+    tabs = {split(f)[1]: {"c": {}, "miss": [0] * len(layers), "in": [st[ly] for ly in layers], "bad": False} for f, st in d.get("tabs", {}).items() if split(f)[0].lower() == want}
+    if not rows and not tabs:
+        return {"error": f"{schema}: this schema is not in the list any more. Refresh the page."}
+    views, rest = {f"{o['schema']}.{o['name']}" for o in d["rows"] if o["type"] in ("view", "matview")}, {}
+    for o in rows:
+        own = [split(f)[1] for f in o["tables"].split(", ") if f and split(f)[0] == o["schema"] and f not in views]
+        for n in own:
+            x = tabs.setdefault(n, {"c": {}, "miss": [0] * len(layers), "in": [""] * len(layers), "bad": False})
+            x["c"][o["type"]] = x["c"].get(o["type"], 0) + 1
+            x["miss"] = [m + (o[ly] == "missing") for m, ly in zip(x["miss"], layers)]
+            x["bad"] = x["bad"] or _obj_missing(o, layers)
+        if not own:
+            rest.setdefault(o["type"], []).append(_obj_out(o, layers, viewer))
+    types = {k: {"k": k, "label": v[0], "n": 0, "missing": 0} for k, v in OBJ_TYPES.items()}
+    for o in rows:
+        types[o["type"]]["n"] += 1
+        types[o["type"]]["missing"] += _obj_missing(o, layers)
+    by = lambda o: o["name"].lower()      # noqa: E731
+    return {"schema": rows[0]["schema"] if rows else schema, "layers": layers, "errors": d["errors"], "types": [x for x in types.values() if x["n"]],
+            "tables": [{"t": n, **{k: tabs[n][k] for k in ("c", "miss", "in")}} for n in sorted(tabs, key=lambda n: (not tabs[n]["bad"], n.lower()))],
+            "rest": [{"k": k, "rows": sorted(rest[k], key=by)} for k in OBJ_TYPES if k in rest]}
+
+
+def objects_schema(p, viewer=False):
+    return _obj_schema(objects_load(), str(p.get("schema") or ""), viewer)
+
+
+_TABLE_GROUPS = ("pk", "fk", "uk", "check", "index", "trigger", "sequence", "view", "matview", "trigfunc")
+
+
+def _obj_table(d, table, viewer=False):
+    """One table: everything that belongs to it, by type, and the foreign keys of other tables that point to it."""
+    want, layers = table.strip().lower(), d["layers"]
+    near = [o for o in d["rows"] if o["tables"] and want in o["tables"].lower().split(", ")]
+    kids = [o for o in d["rows"] if o["type"] == "fk" and o["d2"].rpartition(" (")[0].lower() == want and o["tables"].lower() != want]
+    name = next((f for f in d.get("tabs", {}) if f.lower() == want), None) or next((f for o in near for f in o["tables"].split(", ") if f.lower() == want), None)
+    if name is None:
+        return {"error": f"{table}: this table is not in the list any more. Refresh the page."}
+    st, by = d.get("tabs", {}).get(name), lambda o: (o["schema"].lower(), o["name"].lower())
+    return {"table": name, "layers": layers, "errors": d["errors"], "absent": [ly for ly in layers if st and st[ly] == "missing"],
+            "groups": [{"k": k, "rows": g} for k in _TABLE_GROUPS for g in [[_obj_out(o, layers, viewer) for o in sorted(near, key=by) if o["type"] == k]] if g],
+            "kids": [_obj_out(o, layers, viewer) for o in sorted(kids, key=lambda o: o["tables"].lower())]}
+
+
+def objects_table(p, viewer=False):
+    return _obj_table(objects_load(), str(p.get("table") or ""), viewer)
+
+
+_LOAD_STAGE = {"pk": "pk", "uk": "pk", "check": "alter", "index": "index", "fk": "fk", "trigger": "triggers", "trigfunc": "triggers"}      # stages of `oracle load-obj`
+
+
+def _obj_fix(o, layers, only_report=()):
+    """How an object that a layer misses is normally created ('' when none is missing). only_report: the layers in which schema-obj creates nothing."""
+    ly = next((x for x in layers if o[x] == "missing"), None)
+    if ly is None:
+        return ""
+    if o["type"] not in _LOAD_STAGE and not (o["type"] == "sequence" and o["tables"]):
+        if ly in only_report:
+            return f"SWEEP only reports views, functions and other schema objects in {ly} and creates none there. The owner of {ly}" + (" (the Database team)" if ly == "diamond" else "") + " creates it."
+        return f"To create it: Pipelines > LAYERS > schema-obj, layer {ly}."
+    if o["type"] == "sequence":
+        return f"It belongs to a column of {o['tables']} and is created together with the table: Pipelines > apply-ddl, layer {ly}."
+    if "Oracle" in o["track"]:
+        return f"To create it: Pipelines > ORACLE > load-obj, layer {ly}, stage {_LOAD_STAGE[o['type']]}. If an FE file added it: the FE Files page."
+    if "VSAM" in o["track"] and o["type"] == "pk":
+        return f"To create it: Pipelines > VSAM > load-obj, layer {ly}. If an FE file added it: the FE Files page."
+    return f"It was added by an FE file (the FE Files page brings it to {ly}) or by a data model (promote to {ly} brings it)."
 
 
 _MAP_GROUPS = ("pk", "uk", "check", "sequence", "index", "trigger", "view", "matview", "trigfunc")
@@ -5472,7 +5682,7 @@ def objects_map(p, viewer=False):
 
 
 def _obj_tables(d, text):
-    text, names = text.strip().lower(), {x for o in d["rows"] for x in o["tables"].split(", ") if x}
+    text, names = text.strip().lower(), {x for o in d["rows"] for x in o["tables"].split(", ") if x} | set(d.get("tabs", {}))
     hit = sorted((x for x in names if text in x.lower()), key=lambda x: (not x.lower().rpartition(".")[2].startswith(text.rpartition(".")[2]), len(x), x.lower()))
     return {"tables": hit[:30], "more": max(0, len(hit) - 30)}
 
@@ -5512,7 +5722,7 @@ def _obj_page(d, p, export=False, viewer=False):
     size = 100000 if export else {"25": 25, "50": 50, "100": 100, "200": 200, "500": 500}.get(p.get("size", "50"), 50)
     pages = max(1, -(-len(rows) // size))
     page = 1 if export else min(max(1, _qint(p.get("page")) or 1), pages)
-    keep = ["id"] + [c[0] for c in cols] + d["layers"]
+    keep = ["id", "real"] + [c[0] for c in cols] + d["layers"]
     return {"type": typ, "tabs": [{"k": k, "label": v[0]} for k, v in OBJ_TYPES.items()], "what": many,
             "cols": [{"k": k, "label": lab} for k, lab in cols + ([(ly, ly) for ly in d["layers"]] if export else [])], "layers": d["layers"], "counts": counts,
             "rows": [{k: r[k] for k in keep} for r in rows[(page - 1) * size: page * size]], "total": len(rows), "page": page, "pages": pages, "size": size,
@@ -5567,7 +5777,7 @@ def object_sql(p):
             same["layers"].append(ly)
         else:
             out.append({"layers": [ly], "sql": text})
-    return {"name": f"{o['schema']}.{o['name']}", "what": OBJ_TYPES[o["type"]][1], "parts": out}
+    return {"object": _obj_out(o, d["layers"]), "layers": d["layers"], "parts": out, "fix": _obj_fix(o, d["layers"], [ly.name for ly in _layers() if ly.objects == "report"])}
 
 
 def scripts():
@@ -5773,7 +5983,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.46
+    txt = """[+] Framework Version ------- SWEEP v8.47
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -6382,7 +6592,8 @@ def _demo_objects():
     if not extra:
         return d
     same, wait = [n for n, _, _, src in extra if src], [n for n, _, _, src in extra if not src]
-    return {"layers": d["layers"] + [n for n, *_ in extra], "rows": [{**r, **{n: r["diamond"] for n in same}, **{n: "?" for n in wait}} for r in d["rows"]],
+    return {"layers": d["layers"] + [n for n, *_ in extra], "parts": d["parts"], "rows": [{**r, **{n: r["diamond"] for n in same}, **{n: "?" for n in wait}} for r in d["rows"]],
+            "tabs": {f: {**st, **{n: st["diamond"] for n in same}, **{n: "?" for n in wait}} for f, st in d["tabs"].items()},
             "counts": {**d["counts"], **{(t, n): v for (t, ly), v in d["counts"].items() if ly == "diamond" for n in same}}, "per": {**d["per"], **{n: d["per"]["diamond"] for n in same}},
             "errors": {n: NOT_FILLED for n in wait}}
 
@@ -6406,6 +6617,8 @@ def _demo_main_objects():
             t = names[ti] if ti < len(names) else f"{names[ti % 12]}_{ti:03d}"
             f, k = f"{s}.{t}", t.split("_")[0]
             tracks[f] = {"VSAM"} if s == "bss00098" or ti % 6 == 5 else {"Oracle"}
+            for ly in layers:
+                out[ly].append({"type": "#name", "schema": s, "name": t, "tables": f})
             if ti % 12 != 11:
                 add("pk", s, f"pk_{t}", f, f"{k}_id")
             if ti % 5 < 3 and ti:
@@ -6450,6 +6663,18 @@ def demo_objects_board(p):
     return _obj_board(_demo_objects(), p.get("type"))
 
 
+def demo_objects_tree(p):
+    return _obj_tree(_demo_objects())
+
+
+def demo_objects_schema(p, viewer=False):
+    return _obj_schema(_demo_objects(), str(p.get("schema") or ""), viewer)
+
+
+def demo_objects_table(p, viewer=False):
+    return _obj_table(_demo_objects(), str(p.get("table") or ""), viewer)
+
+
 def demo_objects_tables(p):
     return _obj_tables(_demo_objects(), str(p.get("q") or ""))
 
@@ -6475,10 +6700,14 @@ def demo_object_sql(p):
     o = next((r for r in d["rows"] if r["id"] == p.get("id")), None)
     if o is None:
         return {"error": "This object is not in the list any more. Refresh the page."}
-    s, n = o["schema"], o["name"]
-    sql = {"view": f"CREATE VIEW {s}.{n} AS\n SELECT a.*\n   FROM {o['tables'].split(', ')[0]} a\n  WHERE a.status = 'A';", "index": f"CREATE INDEX {n} ON {o['tables']} USING {o['d1']};",
-           "trigger": f"CREATE TRIGGER {n} {o['d1']} ON {o['tables']}\n  FOR EACH ROW EXECUTE FUNCTION {o['d2']}();"}.get(o["type"], f"-- demo: {OBJ_TYPES[o['type']][1]}\n{s}.{n} {o['d1']} {o['d2']}".rstrip())
-    return {"name": f"{s}.{n}", "what": OBJ_TYPES[o["type"]][1], "parts": [{"layers": [ly for ly in d["layers"] if o[ly] == "yes"], "sql": sql}]}
+    s, n, tab, d1, d2 = o["schema"], o["name"], o["tables"], o["d1"], o["d2"]
+    key = {"pk": f"PRIMARY KEY ({d1})", "uk": f"UNIQUE ({d1})", "fk": f"FOREIGN KEY ({d1}) REFERENCES {d2}", "check": d1}
+    sql = f"ALTER TABLE {tab}\n  ADD CONSTRAINT {n} {key[o['type']]};" if o["type"] in key else {
+        "view": f"CREATE VIEW {s}.{n} AS\n SELECT a.*\n   FROM {tab.split(', ')[0]} a\n  WHERE a.status = 'A';", "matview": f"CREATE MATERIALIZED VIEW {s}.{n} AS\n SELECT a.status, count(*) AS n\n   FROM {tab.split(', ')[0]} a\n  GROUP BY a.status;",
+        "index": f"CREATE {'UNIQUE ' if d2 else ''}INDEX {n} ON {tab} USING {d1};", "trigger": f"CREATE TRIGGER {n} {d1} ON {tab}\n  FOR EACH ROW EXECUTE FUNCTION {d2}();",
+        "sequence": f"CREATE SEQUENCE {s}.{n} AS {d2};", "type": f"CREATE TYPE {s}.{n} AS ENUM ({', '.join(repr(x) for x in d2.split(', '))});",
+        "procedure": f"CREATE PROCEDURE {s}.{n}({d1})\n LANGUAGE plpgsql AS $$ BEGIN /* demo */ END $$;"}.get(o["type"], f"CREATE FUNCTION {s}.{n}({d1}) RETURNS {d2 or 'trigger'}\n LANGUAGE plpgsql AS $$ BEGIN /* demo */ END $$;")
+    return {"object": _obj_out(o, d["layers"]), "layers": d["layers"], "parts": [{"layers": [ly for ly in d["layers"] if o[ly] == "yes"], "sql": sql}], "fix": _obj_fix(o, d["layers"], [ly for ly in d["layers"] if ly not in LAYERS[:3]])}
 
 
 def demo_scripts():
@@ -6773,7 +7002,8 @@ def _api_get(path, q, who):
         if path == route:
             return _read(fn, q)
     for route, fn in (("/api/objects", "objects_page"), ("/api/objects/summary", "objects_summary"), ("/api/objects/sql", "object_sql"), ("/api/objects/board", "objects_board"),
-                      ("/api/objects/map", "objects_map"), ("/api/objects/tables", "objects_tables")):
+                      ("/api/objects/map", "objects_map"), ("/api/objects/tables", "objects_tables"), ("/api/objects/tree", "objects_tree"), ("/api/objects/schema", "objects_schema"),
+                      ("/api/objects/table", "objects_table")):
         if path == route:
             return _read(fn, q)
     if path == "/api/scripts":
@@ -7254,9 +7484,16 @@ def _v_objects_board(q, who):
     return {**d, "errors": {k: NA for k in d["errors"]}}
 
 
-def _v_objects_map(q, who):
-    d = _read("objects_map", _pick(q, "table"), viewer=True)
-    return {**d, "errors": {k: NA for k in d["errors"]}} if "errors" in d else d
+def _v_objects_of(name, *keys):
+    def f(q, who):
+        d = _read(name, _pick(q, *keys), viewer=True)
+        return {**d, "errors": {k: NA for k in d["errors"]}} if "errors" in d else d
+    return f
+
+
+def _v_objects_tree(q, who):
+    d = _read("objects_tree", _pick(q, "refresh"))
+    return {**d, "errors": {k: NA for k in d["errors"]}}
 
 
 def _v_objects_summary(q, who):
@@ -7317,8 +7554,9 @@ def _v_sheet(q, who):
     return api_get("/api/sheet", q, who)
 
 
-VIEWER_GET = {"/api/me": lambda q, who: me(who), "/api/overview": _v_overview, "/api/objects": _v_objects, "/api/objects/summary": _v_objects_summary, "/api/objects/board": _v_objects_board, "/api/objects/map": _v_objects_map,
-              "/api/objects/tables": lambda q, who: _read("objects_tables", _pick(q, "q")), "/api/scripts": _v_scripts,
+VIEWER_GET = {"/api/me": lambda q, who: me(who), "/api/overview": _v_overview, "/api/objects": _v_objects, "/api/objects/summary": _v_objects_summary, "/api/objects/board": _v_objects_board, "/api/objects/map": _v_objects_of("objects_map", "table"),
+              "/api/objects/tables": lambda q, who: _read("objects_tables", _pick(q, "q")), "/api/objects/tree": _v_objects_tree,
+              "/api/objects/schema": _v_objects_of("objects_schema", "schema"), "/api/objects/table": _v_objects_of("objects_table", "table"), "/api/scripts": _v_scripts,
               "/api/monitor": _v_monitor, "/api/overview_tables": _v_overview_tables, "/api/loadtime": _v_loadtime,
               "/api/datasets": _v_datasets, "/api/models": _v_models, "/api/lineage": _v_lineage, "/api/files": _v_files, "/api/sheet": _v_sheet}
 

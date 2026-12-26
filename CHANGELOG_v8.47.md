@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.47] - 2026-12-26
+
+### Changed (web UI)
+- **Objects Explorer: two simple views.**
+  - **By schema & table** (opens first): schemas and tables on the left, with a search and a filter *Something missing*. A schema shows its counts and its tables; a table shows everything that belongs to it: keys, checks, indexes, triggers, sequences, views, and the tables that point to it. *Map* opens the table map.
+  - **By object type**: the boxes per type, and one plain list with search, schema, track, All / Missing and CSV. The coloured map, the letters B S G D, the sort and the page size are gone.
+  - Every layer is a column with its full name: ✓, **missing**, or – (not in this layer).
+- The boxes always fill the width, in two rows. They move into more rows only when a number would not fit.
+
+### Added (web UI)
+- **One object in a window:** what it does in one plain sentence, the layers it is in, its SQL, and for a missing object which step creates it. Viewers see it without the SQL and the step.
+- The Table Explorer shows at the right of its tabs which layer you are looking at (*showing bronze*).
+- Tables without keys, indexes or other objects are listed in the Objects Explorer too.
+
 ## [8.46] - 2026-12-26
 
 ### Changed (web UI)

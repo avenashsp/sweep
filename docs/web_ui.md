@@ -21,7 +21,7 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | Promote & Purge | delta x layer matrix, promote, chain, extra layers, purge of stored deltas |
 | Loads & Deltas | load log, load time, delta registry, runs, rejects |
 | Data Overview | tables of all layers side by side, control tables |
-| Objects Explorer | keys, indexes, views, triggers and other objects per layer, what is missing, and a map of one table |
+| Objects Explorer | keys, indexes, views, triggers and other objects by schema and table or by type, and what is missing |
 | Table Explorer | all tables with their state; one table in all layers, its loads, columns and rejected rows; reset table |
 | FE Files | a board: which FE file is in which layer; check, apply, promote |
 | Data Models | run order, one model with its tables, run, add a script; lineage and column lineage |
@@ -132,7 +132,7 @@ Five tabs, for Admins only.
 - **Promote & Purge > PROMOTE & CHAIN**: the chain as a graph. Click a layer: the chain stops there. Click an arrow: only that one step is run (a promote); click it again to go back. The switches on **S3** and **Data models** leave out loading new files (`--skip-load`) and running the models (`--skip-models`); with silver as the last layer, the models switch means `--until models`. Each arrow shows how many deltas wait for the next layer, or that the step is running. The path, the exact command and the buttons Dry-run and Run chain / Promote are below the graph. Diamond needs the typed confirmation as before.
 - **Promote & Purge > Extra layers**: for each extra layer the last copy, the last promote and the buttons to promote from gold (typed confirmation). *Copy layer* copies gold or diamond into an extra layer: **Check first** changes nothing, **Start copy** runs in the background (Pipelines > Jobs & logs). When the target is not empty you type its database name, because everything in it is deleted. See [layers_and_promote.md](layers_and_promote.md), section 1a.
 - **Promote & Purge > PURGE DELTAS** (Admins): one delta = the rows that one load changed in one table; promote sends it to the next layer. The tab counts the deltas each layer keeps: *Ready to purge* (every later main layer has it, for at least `SWEEP_DELTA_RETENTION_DAYS` days), *Still needed* (a later layer does not have it yet) and *Too new*. **Dry-run** lists the deltas in the job log, **Purge…** deletes the ready ones of one layer or of all layers after a confirmation. Tables are never touched, nothing is purged automatically, and a purge cannot be undone. The **Purge overview** card on the Dashboard shows the same numbers as bars (at most one minute old; its refresh icon reads them again).
-- **Table Explorer** (8.45): all tables of the databases and manifests, grouped by schema (at most one minute old). Search and quick filters: failed, with rejects, not promoted (a later layer has not applied every delta), never loaded. The right side shows the chosen table in every layer: rows (estimates, *Count … exactly* counts one layer), and how many deltas a layer is behind. Click a layer to see its loads, columns and rejected rows. Rejected rows are counted by reason with a hint how to fix it.
+- **Table Explorer** (8.45): all tables of the databases and manifests, grouped by schema (at most one minute old). Search and quick filters: failed, with rejects, not promoted (a later layer has not applied every delta), never loaded. The right side shows the chosen table in every layer: rows (estimates, *Count … exactly* counts one layer), and how many deltas a layer is behind. Click a layer to see its loads, columns and rejected rows; *showing …* at the right of the tabs names the layer. Rejected rows are counted by reason with a hint how to fix it.
 - **Data Models > Models & dependency graph**: the run order as a line of circles. The order and the branches come from `depends_on` in the script headers; models above each other do not wait for each other. The colour is the last result: green ok, red failed, blue running, hollow = skipped or never run. Point at a circle to see what it waits for and what waits for it.
   - **Click a circle** for the tables the model reads (left) and writes (right), the last run and the reason of a failure. A read table that another model writes leads to that model.
   - **Run…** runs one model, **Run due models…** all that have something to do. *Run even if nothing changed* is `--force`; without it a model with nothing new is left out.
@@ -198,10 +198,13 @@ Five tabs, for Admins only.
 
 Extra layers are listed in a table below the chain; one without data shows *not filled yet*. Click a card or a layer on the Dashboard to open its page; click a row of *Database objects* to open that tab of the Objects Explorer (Schemas, Tables and Partitions open Data Overview).
 
-**Objects Explorer** (8.46): choose an object type at the top. *Where is something missing?* shows every schema and layer: green = complete, red = so many are missing, grey = none. A click filters the list. The dots in the list are the layers: filled = exists, red ✕ = missing.
+**Objects Explorer** (8.47) has two views:
 
-- Click a row to read the SQL (Admins). Click a table name to open the **table map**.
-- **Table map:** keys, unique constraints, checks and sequences are above the table, indexes, triggers and views below, parent tables on the left, child tables on the right. Click a linked table to go there. A dashed box is missing in a later layer, a pale box is not in the chosen layer.
+- **By schema & table:** choose a schema on the left for its counts and its tables (the ones with something missing first), or a table for everything that belongs to it: keys, checks, indexes, triggers, sequences, the views that read it and the tables that point to it. A click on a count opens the other view for this schema.
+- **By object type:** choose a type at the top; the list below has a search, the schema, the track, *All / Missing*, pages of 50 and CSV (Admins).
+- **Layers** are columns: ✓ = there, red **missing**, – = not in this layer. In the list of tables, *2 missing* counts the objects of that table.
+- **Click an object** for a window: what it does in one sentence, its layers and its SQL. For a missing object it names the step that normally creates it, for example `load-obj` with its stage, or `schema-obj`. In layers whose `objects` setting is `report` (diamond) SWEEP only reports views, functions and other schema objects; the owner of the layer creates them. Viewers see neither the SQL nor the step.
+- **Map** (on a table): keys, unique constraints, checks and sequences are above the table, indexes, triggers and views below, parent tables on the left, child tables on the right. Click a linked table to go there. A dashed box is missing in a later layer, a pale box is not in the chosen layer.
 
 How the numbers are made (from the PostgreSQL catalogs of each layer, read-only):
 
