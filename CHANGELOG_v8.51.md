@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [8.51] - 2026-12-27
 
+### Changed (web UI)
+- **Loads & Deltas > DELTA REGISTRY has a new look.** Cards on top count the deltas, the tables with a missing number and the tables where a layer is behind.
+  - *By table*: one line per table with a bar for each of its last 12 deltas (the height shows the rows; full copies, purged deltas and missing numbers look different) and how far every layer is. Tables with a problem come first.
+  - *By day*: the deltas of each day (IST), the biggest first.
+  - Click a bar or a line for the details of the delta: rows, layers, files, run. *All deltas* is the list with all filters and CSV.
+- **Loads & Deltas > REJECTS has a new look.** It opens with the number of rows that were not loaded, how many of them can be loaded again, and the reasons in plain words. Click a table to see its reasons with their counts; every table has its own **Reload…** button.
+  - Click a reason to see **the rejected rows as they were saved**, with row number, one column per table column and the refused value in red; 50 rows per page, with a search. Click a row to see it column by column. *All rows* is the list with all filters and CSV.
+  - These are real values of the source files: only Admins can open them, the audit log records who opened which table and reason (never the values), and the CSV has no values.
+
 ### Added (web UI)
 - **FE Files: the switch *Allow data statements* (`--allow-data`)** for Check, Apply and Promote, also into extra layers. It is off by default. The buttons open a window with the files that are due in their order, the switch, the command and a **Dry run**.
 - Files with data statements (INSERT, UPDATE, DELETE, COPY, TRUNCATE, MERGE) have the tag *data*, and the window says how many of them would be refused or would change rows.

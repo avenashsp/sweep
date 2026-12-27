@@ -182,8 +182,6 @@ def test_loadtime_groups(base):
 def test_overview_deltas_and_export(base):
     o = get(base, "/api/overview_tables").json()
     assert o["layers"] == list(ui.LAYERS) and any(t.get("diamond") is None for t in o["tables"])
-    assert get(base, "/api/delta_gaps").json()[0]["missing"]
-    assert set(get(base, "/api/delta_layers?schema=bss01104&table=ledger").json()) == set(ui.LAYERS)
     assert get(base, "/api/count?layer=bronze&schema=bcs&table=bank").json()["count"] > 0
     r = call(base, "/api/export?ds=load_log", H)
     assert r.status_code == 200 and r.raw.decode("utf-8-sig").splitlines()[0].startswith("Track")
@@ -633,7 +631,7 @@ def test_reset_counters(tmp_path, monkeypatch):
 def test_every_data_card_has_its_own_refresh_key():
     js = ui.APP_JS
     assert 'id="rb-page"' in ui.INDEX_HTML and "↻ Refresh<" not in js
-    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "gaps", "prof", "env", "users", "cert", "purge", "flow", "list", "detail"):
+    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "deltas", "rejects", "prof", "env", "users", "cert", "purge", "flow", "list", "detail"):
         assert f'data-rc="{key}"' in js, key
 
 
@@ -686,6 +684,94 @@ def test_monitor_counts_only_real_load_processes():
         assert not real(bad, "oracle_06_load_data")
 
 
+# ---------------------------------------------------------------- 8.51: delta registry and rejects
+def test_delta_board_days_and_one_delta(base):
+    d = get(base, "/api/deltas/board").json()
+    assert d["kpi"]["missing"] == d["counts"]["missing"] == 1 and d["kpi"]["behind"] == d["counts"]["behind"] > 0 and d["layers"] == list(ui.LAYERS)
+    first = d["tables"][0]                                      # problems first
+    assert (first["schema"], first["table"], first["missing"]) == ("bss01104", "ledger", 1) and 3 not in {x["seq"] for x in first["bars"]}
+    b = get(base, "/api/deltas/board?f=behind").json()["tables"]
+    assert len(b) == d["kpi"]["behind"] and all(any(v["behind"] for v in x["layers"].values()) for x in b)
+    assert {x["table"] for x in get(base, "/api/deltas/board?q=ledger").json()["tables"]} == {"ledger", "ledger_entry", "stg_genledger"}
+    assert get(base, "/api/deltas/board?layer=x").json() == {"error": "bad layer"}
+    days = get(base, "/api/deltas/days").json()
+    assert days["more"] and [x["day"] for x in days["days"]] == sorted({x["day"] for x in days["days"]}, reverse=True)
+    assert all(len(x["top"]) <= 8 and x["n"] >= len(x["top"]) and [r["rows"] for r in x["top"]] == sorted((r["rows"] for r in x["top"]), reverse=True) for x in days["days"])
+    one = get(base, "/api/deltas/one?schema=bss01104&table=ledger&seq=4").json()
+    assert one["rows_inserted"] + one["rows_updated"] == one["rows_total"] and [x["name"] for x in one["layers"]] == list(ui.LAYERS)
+    assert "error" in get(base, "/api/deltas/one?schema=bss01104&table=ledger&seq=3").json()
+    assert ui.delta_one({"schema": "a", "table": "b", "seq": "1; DROP"}) == {"error": "bad name"}
+
+
+def test_a_layer_is_behind_the_layer_it_is_filled_from():
+    row = lambda t: {"s": "a", "t": t, "n": 3, "last": 3, "first": 1, "missing": 0, "purged": 0, "failed": 0, "applied_at": ""}      # noqa: E731
+    regs = {"bronze": {("a", "t"): 3}, "silver": {("a", "t"): 3, ("a", "model"): 2}, "gold": {("a", "t"): 2, ("a", "model"): 1}, "diamond": None, "copy": {("a", "t"): 2}}
+    layers = [("bronze", False), ("silver", False), ("gold", False), ("diamond", False), ("copy", True)]
+    d = {x["table"]: x["layers"] for x in ui._delta_board({}, [row("t"), row("model")], regs, {"copy": {("a", "model")}}, layers, lambda show: {})["tables"]}
+    assert d["t"] == {"bronze": {"seq": 3, "behind": 0}, "silver": {"seq": 3, "behind": 0}, "gold": {"seq": 2, "behind": 1}, "diamond": "?", "copy": {"seq": 2, "behind": 0}}      # an extra layer follows gold
+    assert d["model"] == {"bronze": "", "silver": {"seq": 2, "behind": 0}, "gold": {"seq": 1, "behind": 1}, "diamond": "?", "copy": {"seq": 0, "behind": 1}}                   # a data model starts in silver
+
+
+def test_rejects_board_and_the_saved_rows(base, monkeypatch):
+    seen = []
+    monkeypatch.setattr(ui, "audit", lambda who, event, **kw: seen.append((event, kw)))
+    d = get(base, "/api/rejects/board").json()["tables"]
+    assert [x["rows"] for x in d] == sorted((x["rows"] for x in d), reverse=True) and "row_data" not in json.dumps(d) and not seen
+    t = d[0]
+    assert t["again"] == sum(x["rows"] for x in t["reasons"] if x["again"]) < t["rows"]
+    url = f"/api/rejects/rows?schema={t['schema']}&table={t['table']}&reason=BAD_VALUE"
+    r = get(base, url).json()
+    n = next(x["rows"] for x in t["reasons"] if x["reason"] == "BAD_VALUE")
+    assert r["total"] == n and len(r["rows"]) == 50 and r["pages"] == -(-n // 50) and [r["cols"][i]["name"] for i in r["rows"][0]["bad"]] == ["trade_dt"]
+    assert all(len(x["v"]) == len(r["cols"]) for x in r["rows"])
+    f = get(base, url + "&q=N/A").json()
+    assert 0 < f["total"] < n and all("N/A" in x["v"] for x in f["rows"])
+    assert seen == [("rejects_view", {"layer": "bronze", "table": f"{t['schema']}.{t['table']}", "reason": "BAD_VALUE", "page": 1})] * 2                   # who, which table and reason; never a value or the search text
+    assert get(base, "/api/rejects/rows?schema=x&table=y&reason=BAD_VALUE").json()["error"]
+    for bad in ({"schema": "a;b"}, {"table": "t'"}, {"reason": "x' OR 1"}, {"layer": "nope"}):
+        assert ui.reject_rows({"schema": "a", "table": "t", "reason": "CHECK", **bad}, "x") == {"error": "bad name"}
+    assert b"row_data" not in call(base, "/api/export?ds=rejects", H).raw and b"N/A" not in call(base, "/api/export?ds=rejects", H).raw      # the CSV has no values
+
+
+def test_the_request_log_never_has_the_searched_text(capsys):
+    h = ui.Handler.__new__(ui.Handler)
+    h.client_address = ("10.0.0.1", 1)
+    h.log_message('"%s" %s %s', "GET /api/rejects/rows?schema=a&q=4111-1111 HTTP/1.1", "200", "-")
+    h.log_message('"%s" %s %s', "GET /api/data?q=ledger HTTP/1.1", "200", "-")
+    err = capsys.readouterr().err
+    assert "4111" not in err and '"GET /api/rejects/rows HTTP/1.1" 200' in err and "q=ledger" in err
+
+
+@pytest.mark.parametrize("detail, wrong", [
+    ("code, n", "code n"), ("code = 'it''s id'; trade_dt = 'n (id)'", "code trade_dt"), ("n", "n"), ("fk_acc -> s.parent(id)", "acc"), ("ck_code", "code n"), ("ck_unknown", ""), (None, ""),
+    ("PK column id is NULL / empty / blank", "id"), ("key pk_t (id,seq)", "id seq"), ("key ak (code) is used by another row", "code"), ("already in the table: (id, seq)", "id seq"),
+    ("createdby has 44 characters, the limit is 40 (never truncated)", "createdby")])
+def test_the_refused_columns_are_read_from_the_detail(detail, wrong):
+    names = {"code", "trade_dt", "id", "n", "seq", "acc", "key", "is", "createdby"}
+    assert ui._wrong_columns(detail, names, {"fk_acc": ["acc"], "ck_code": ["code", "n"]}) == set(wrong.split())
+
+
+def test_saved_rows_keep_every_value_as_it_is():
+    rows = [{"row_no": "7", "uri": "f", "detail": "n", "rejected_at": "2026-12-01 23:00:00", "row_data": '{"zz": "x", "created_at": "2026-12-01 23:00:00", "n": 12345678901234567890.10, "Id": null, "j": {"a": 1}}'},
+            {"row_no": "8", "uri": "f", "detail": "key k (id)", "rejected_at": "", "row_data": None}]
+    d = ui._reject_table(rows, [{"name": "Id", "type": "integer"}, {"name": "n", "type": "numeric"}, {"name": "created_at", "type": "timestamp"}, {"name": "gone", "type": "text"}], {}, 1, 2, 1)
+    assert [c["name"] for c in d["cols"]] == ["Id", "n", "created_at", "zz", "j"]                # the order of the table, then the columns only the file has
+    assert d["rows"][0]["v"][:4] == [None, "12345678901234567890.10", "2026-12-01 23:00:00", "x"] and d["rows"][0]["bad"] == [1] and d["rows"][1]["v"] is None
+    out = ui.ist_times(d, 0)
+    assert out["rows"][0]["v"] == d["rows"][0]["v"] and out["rows"][0]["rejected_at"] == "2026-12-02 04:30:00"      # only the time of the reject is shown in IST
+    assert ui._reject_table([{**rows[0], "row_data": json.dumps({"n": "y" * 5000})}], [], {}, 1, 1, 0)["rows"][0]["v"][0].endswith("(5,000 characters)")
+
+
+def test_loads_page_has_the_new_views():
+    js = ui.APP_JS
+    names = js.split("const RJN = {")[1].split("};")[0]
+    from engine.core.sweep_audit import REJECT_TOO_LONG
+    from engine.pipeline.sweep_rejects import NOT_RETRIED
+    assert all(f"{r}: [" in names for r in {*sum(NOT_RETRIED.values(), ()), REJECT_TOO_LONG, "BAD_VALUE", "NOT_NULL", "CHECK", "FK_MISSING", "ALT_KEY_CONFLICT", "KEY_EXISTS", "DUPLICATE_KEY"})
+    assert "for Admins only" in js and all(x in js for x in ("By table", "By day", "All deltas", "Overview", "All rows"))
+    assert not {p for p in ui.VIEWER_GET if p.startswith(("/api/deltas", "/api/rejects"))}
+
+
 # ---------------------------------------------------------------- 8.21: load-rejects and reset-table
 def test_load_rejects_is_built_for_both_tracks_and_is_not_a_pipeline_step(base):
     for track in ("oracle", "vsam"):
@@ -726,7 +812,7 @@ def test_reject_and_gap_queries_run(pg_db):
     orig = ui._ro
     try:
         ui._ro = lambda layer, sql, *a: seen.setdefault("rows", c.query_db_dicts(sql))
-        assert [r["table"] for r in ui.delta_gaps({"layer": "bronze"})] == ["u"]
+        assert {r["t"]: (r["n"], r["first"], r["last"], r["missing"]) for r in ui._ro("bronze", ui._BOARD_SQL)} == {"t": ("2", "7", "8", "0"), "u": ("2", "1", "3", "1")}      # after a reset the numbers before it do not count
     finally:
         ui._ro = orig
 

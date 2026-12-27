@@ -339,6 +339,23 @@ def test_table_explorer_shows_every_table_and_its_way_through_the_layers(env, we
     assert [h["rows_inserted"] for h in p["history"]] == [1, 2] and p["history"][0]["total"] == 2
     assert p["rejects"]["total"] == 2 and {(x["reason"], x["rows"], x["again"]) for x in p["rejects"]["reasons"]} == {("BAD_VALUE", 2, True), ("CHECK", 1, True)}
     assert "row_data" not in str(p) and web.rejects_of({"schema": "app", "table": "t"}) == p["rejects"]
+    b = web.deltas_board({})
+    x = {x["table"]: x for x in b["tables"]}["t"]
+    assert (b["kpi"]["deltas"], b["kpi"]["behind"], x["last"], x["missing"], [y["seq"] for y in x["bars"]]) == (2, 1, 2, 0, [1, 2])
+    assert {n: (v["seq"], v["behind"]) for n, v in x["layers"].items()} == {"bronze": (2, 0), "silver": (1, 1), "gold": (1, 1), "diamond": (1, 1)}      # the same as the Table Explorer
+    day = web.deltas_days({})["days"]
+    assert sum(y["n"] for y in day) == 2 and sum(y["rows"] for y in day) == 3 and web.deltas_days({"q": "nothing"})["days"] == []
+    one = web.delta_one({"schema": "app", "table": "t", "seq": "2"})
+    assert one["rows_total"] == 1 and "b.csv.gz" in one["source_uris"] and [y["seq"] for y in one["layers"]] == [2, 1, 1, 1]
+    assert "not in the registry" in web.delta_one({"schema": "app", "table": "t", "seq": "9"})["error"]
+    (j,) = web.rejects_board({})["tables"]
+    assert (j["table"], j["rows"], j["again"], [(y["reason"], y["rows"]) for y in j["reasons"]]) == ("t", 2, 2, [("BAD_VALUE", 2), ("CHECK", 1)])
+    assert web.rejects_board({"from": "2099-01-01"}) == {"tables": []} and web.rejects_board({"layer": "silver"}) == {"tables": []}
+    ask = {"schema": "app", "table": "t", "reason": "BAD_VALUE"}
+    r = web.reject_rows(ask, "me")
+    assert [c["name"] for c in r["cols"]] == ["id", "code", "n"] and r["total"] == 2 and sorted(y["v"][1] for y in r["rows"]) == ["lo,ng", "toolong"] and all(y["bad"] == [1] for y in r["rows"])
+    assert [y["v"][0] for y in web.reject_rows({**ask, "q": "TOOL"}, "me")["rows"]] == ["5"] and web.reject_rows({**ask, "q": "' OR 1=1 --"}, "me")["total"] == 0
+    assert web.reject_rows({**ask, "uri": r["rows"][0]["uri"], "row": r["rows"][0]["row_no"]}, "me")["total"] == 1
     s = web.table_page({"schema": "app", "table": "t", "layer": "silver"})
     assert s["history"][0]["uri"].startswith("promote://bronze/app.t#") and s["rejects"]["total"] == 0
     assert web.table_page({"schema": "app;x", "table": "t"}) == {"error": "bad table name"} and web.table_page({"schema": "app", "table": "t", "layer": "x"}) == {"error": "bad layer"}

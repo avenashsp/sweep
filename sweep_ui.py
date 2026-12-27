@@ -115,6 +115,18 @@ a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 @media(max-width:1250px){.ogt{--w:64px}.lx.x{margin:0 1px;font-size:11px}}@media(max-width:620px){.ogt{--w:48px;min-width:0}.ogt .hd{font-size:9.5px}.ogt>div,.ogt>button{padding:0 4px 0 11px}.lx.x{margin:0 6px}.lx.x i{display:none}.lx.x:before{content:"✕"}}
 .modal>.card.few{width:min(680px,95vw);max-width:none;max-height:92vh;overflow:auto;border-radius:16px;padding:22px 26px}.few h2{font-size:19px;margin:0 0 4px}.fwl{border:1px solid var(--line);border-radius:10px;margin:14px 0;max-height:270px;overflow-y:auto}.fwl>div{display:flex;gap:12px;align-items:center;padding:9px 13px;border-top:1px solid var(--line);font-size:13.5px}.fwl>div:first-child{border-top:0}.fwl .nb{min-width:30px;height:28px;border-radius:8px;background:var(--runbg);color:var(--run);font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center}.fwl .nb+span{flex:1;overflow-wrap:anywhere}.fwl .kdx{margin:0}
 .fws{display:flex;gap:13px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px;cursor:pointer}.fws.on{border-color:var(--warn);background:var(--warnbg)}.fws code{font:12px ui-monospace,Menlo,monospace;color:var(--mut)}.fws small{display:block;color:var(--mut);font-size:12.5px;margin-top:3px;line-height:1.45}
+.ldb{display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap}.ldb .ts{flex:1 1 220px}.ldb .sw2{flex:none}.l5k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.l5k .card{margin:0;padding:14px 18px}.l5k b{display:block;font-size:25px;line-height:1.15}.l5k span{color:var(--mut);font-size:13px}.l5k .bad b{color:var(--err)}.l5k .wrn b{color:var(--warn)}
+.dgr{min-width:calc(560px + var(--n)*88px)}.dsr{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr) repeat(var(--n),76px);gap:0 12px;align-items:center;padding:13px 16px;border-top:1px solid var(--line)}.dsr:first-child{border-top:0}.dsr.hd{font-size:12px;font-weight:700;color:var(--mut);padding:10px 16px;background:var(--card2)}.dsr.hd span:nth-child(n+3){text-align:center;text-transform:capitalize;overflow:hidden;text-overflow:ellipsis}.dnm b,.rtr b.mono,.r6l b,.dyr b{font-size:13.5px;overflow-wrap:anywhere}.dnm b span,.rtr b.mono span,.r6l b span,.dyr b span{font-weight:500}.dnm small{display:block;color:var(--mut);font-size:12.5px;margin-top:3px}
+.dst{display:flex;gap:5px;align-items:flex-end;height:70px}.dbr,.dbo{border:0;background:none;padding:0;font:inherit;color:inherit}.dbr{flex:0 1 44px;min-width:20px;display:flex;flex-direction:column;justify-content:flex-end;height:100%}button.dbr,.dbo{cursor:pointer}.dbr i{display:flex;align-items:flex-start;justify-content:center;background:var(--p2);border-radius:4px 4px 0 0;color:#fff;font-style:normal;font-size:12px;font-weight:700}button.dbr:hover i{filter:brightness(1.15)}.dbr small{text-align:center;font-size:11px;color:var(--mut);border-top:1px solid var(--line);padding-top:3px;white-space:nowrap}.dbo{color:var(--run);font-size:12px;font-weight:600;padding:0 6px 3px 0;white-space:nowrap}.dbo small{display:block;font-weight:400;font-size:11px}
+.dbr.f i{background:var(--err)}.dbr.g i{background:var(--errbg);border:1.5px dashed var(--err);border-bottom:0;color:var(--err);height:34px;align-items:center}.dbr.g small{color:var(--err);font-weight:700}.dbr.p i,.l5g i.p,.dyt i.p{background:none;border:1.5px solid var(--p2)}.dbr.p i{border-bottom:0}.dbr.c i,.l5g i.c,.dyt i.c{background:repeating-linear-gradient(135deg,var(--p2) 0 5px,color-mix(in srgb,var(--p2) 65%,var(--card)) 5px 10px)}.dbr.z i{background:var(--card2);color:var(--mut);height:26px;align-items:center}
+.dly{text-align:center;font-size:13px;font-weight:600;color:var(--mut)}.dly small{display:block;font-size:11.5px;font-weight:500;color:var(--mut)}.dly.ok5{color:var(--ok)}.dly.lag{color:var(--warn)}.l5g{display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--mut);padding:12px 16px;border-top:1px solid var(--line)}.l5g i{display:inline-block;width:13px;height:13px;border-radius:3px;margin-right:6px;vertical-align:-2px;background:var(--p2)}.l5g i.g{background:var(--errbg);border:1.5px dashed var(--err)}
+.dyc{display:grid;grid-template-columns:96px minmax(0,1fr);gap:0 20px;position:relative;padding-bottom:22px}.dyc:before{content:"";position:absolute;left:105px;top:0;bottom:0;width:2px;background:var(--line)}.dyd{text-align:right}.dyd b{display:block;font-size:19px}.dyd small{color:var(--mut);font-size:12.5px}.dyx{position:relative;padding-left:18px;min-width:0}.dyx:before{content:"";position:absolute;left:-16px;top:7px;width:12px;height:12px;border-radius:50%;background:var(--card);border:3px solid var(--p1)}.dyc.bad .dyx:before{border-color:var(--err)}.dyb{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:14px 16px}.dyh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13.5px;margin-bottom:10px}
+.dyr{display:grid;grid-template-columns:minmax(120px,250px) 44px minmax(0,1fr) 180px;gap:12px;align-items:center;width:calc(100% + 16px);padding:6px 8px;margin:0 -8px;border:0;border-radius:8px;background:none;font:inherit;font-size:13px;color:inherit;text-align:left;cursor:pointer}.dyr:hover{background:var(--hov)}.dyt i{display:block;height:12px;background:var(--p2);border-radius:0 4px 4px 0}.dyt i.f{background:var(--err)}.dyn{text-align:right}.dym{border:0;background:none;color:var(--run);font:inherit;font-size:13px;padding:8px 0 0;cursor:pointer}
+#rj-k:not(:empty){display:flex;flex-direction:column;gap:16px}.rcs .flr,.rcs .fl1{gap:12px}.rcd{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:13px 15px;font:inherit;color:inherit;text-align:left;cursor:pointer;min-width:0;white-space:nowrap;overflow:hidden}.rcd:hover{border-color:var(--run)}.rcd b{display:block;font-size:14px}.rcd code{font:11px ui-monospace,Menlo,monospace;color:var(--mut)}.rcv{font-size:22px;font-weight:700;margin:8px 0 2px}.rcd small{display:block;font-size:12px;margin-top:4px;color:var(--mut)}.rbt{height:12px;border-radius:4px;background:var(--line);overflow:hidden}.rbt i{display:block;height:100%;background:var(--p3);border-radius:4px}
+.rtr{display:grid;grid-template-columns:12px minmax(150px,250px) minmax(0,1fr) 80px 130px;gap:14px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);cursor:pointer}.rtr:first-child{border-top:0}.rtr:hover{background:var(--hov)}.rtr small{color:var(--mut);font-size:12.5px;display:block;margin-top:2px}.rtn{text-align:right;font-weight:700;font-size:14.5px}.rdt{background:var(--card2);border-top:1px solid var(--line);padding:6px 16px 10px 42px}.rgl{display:flex;gap:6px 12px;align-items:baseline;width:100%;border:0;border-top:1px solid var(--line);background:none;font:inherit;font-size:13.5px;color:inherit;text-align:left;padding:11px 8px;cursor:pointer}.rgl:first-child{border-top:0}.rgl:hover{background:var(--hov)}.rgl b{min-width:160px}.rgl code{font:11.5px ui-monospace,Menlo,monospace;color:var(--mut);min-width:140px}.rgn{margin-left:auto;font-weight:700;white-space:nowrap}.rgc{color:var(--mut);font-size:16px;line-height:1}
+.modal>.card.r6m{width:min(1320px,96vw);max-width:none;min-height:320px;max-height:min(860px,92vh);display:flex;flex-direction:column;overflow:hidden;border-radius:16px;padding:22px 26px 14px}.r6m h2{font-size:20px;margin:0}.r6m h2 code{font:12px ui-monospace,Menlo,monospace;color:var(--mut)}.r6b{flex:1 1 auto;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);gap:18px}.r6b.two{grid-template-columns:250px minmax(0,1fr)}.r6r{display:flex;flex-direction:column;min-height:0;min-width:0}.r6l{overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px}.r6l button{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;background:none;font:inherit;font-size:13px;color:inherit;text-align:left;padding:9px 10px;border-radius:7px;cursor:pointer}.r6l button:hover{background:var(--hov)}.r6l button.on{background:var(--runbg)}
+.r5t{overflow:auto;border:1px solid var(--line);border-radius:10px}.r5t th{position:sticky;top:0;background:var(--card2);z-index:1;padding:9px 12px;text-transform:none;letter-spacing:0;font-size:12px}.r5t td{padding:7px 12px;overflow-wrap:anywhere;white-space:pre-wrap}.r6t td,.r6t th{white-space:nowrap}.r6t td{font:13px ui-monospace,Menlo,monospace;max-width:340px;overflow:hidden;text-overflow:ellipsis}.r6t tr[data-o]{cursor:pointer}.r6t tr[data-o]:hover td{background:var(--hov)}.r6t .sk{position:sticky;left:0;background:var(--card);z-index:1;border-right:1px solid var(--line);font-weight:700}.r6t th.sk{z-index:2;background:var(--card2)}.r5t td.bdc,.r6t tr[data-o]:hover td.bdc{background:var(--errbg);color:var(--err);font-weight:700}.bdh{color:var(--err)}.nul{color:var(--mut);font-style:italic}
+@media(max-width:900px){.l5k{grid-template-columns:1fr 1fr}.r6b.two{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.r6l{max-height:130px}.dyr{grid-template-columns:minmax(0,1fr) auto}.dyr>.mut,.dyt{display:none}}@media(max-width:620px){.dyc{grid-template-columns:minmax(0,1fr);gap:6px}.dyc:before,.dyx:before{display:none}.dyx{padding:0}.dyd{text-align:left}.rtr{grid-template-columns:12px minmax(0,1fr) auto}.rtr .rbt{display:none}.rtr .btn{grid-column:2/-1}.rgl{flex-wrap:wrap}.rdt{padding-left:16px}.modal>.card.r6m{padding:16px}}
 .sw2{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.sw2 button{border:0;background:var(--card);color:var(--mut);padding:7px 12px;cursor:pointer;font:inherit;font-size:13px}.sw2 .on{background:var(--hov);color:var(--fg);font-weight:700}.sw2 button[style]{color:var(--lc)}
 .omap{position:relative;display:flex;flex-direction:column;gap:52px;padding:6px 0;min-width:880px}.omap>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.omr{display:flex;flex-wrap:wrap;gap:10px 12px;justify-content:center;min-height:4px}.omm{display:grid;grid-template-columns:minmax(0,230px) 300px minmax(0,230px);justify-content:space-between;align-items:center}.omm>div{display:flex;flex-direction:column;gap:12px;min-width:0}
 .bx{position:relative;z-index:1;border:2px solid var(--c);border-radius:10px;background:var(--card);padding:7px 12px;font:inherit;color:var(--fg);text-align:left;max-width:215px;min-width:120px;overflow-wrap:anywhere}.omm .bx{max-width:none;width:100%}button.bx{cursor:pointer}button.bx:hover{background:var(--hov)}.bx b{display:block;font-size:12.5px}.bx small{display:block;color:var(--mut);font-size:11.5px;margin-top:2px}.bx.mis{border-style:dashed}.bx.no{opacity:.5}.bx .err{font-weight:600}
@@ -402,33 +414,26 @@ async function resetDialog(table) {
   dryB.onclick = () => run(true); go.onclick = () => run(false);
   return m;
 }
-async function rejectsDialog(f) {          // the filters match parts of a name: look up which table and reasons they mean
-  let names = [f.schema + "." + f.table], only = null;
-  if (!f.exact) {
-    let d; try { d = await api("/api/data?" + new URLSearchParams({ ds: "reject_summary", layer: "bronze", size: 500, track: f.track, schema: f.schema || "", table: f.table, reason: f.reason || "" })); } catch (e) { return toast(e.message, true); }
-    if (d.error) return toast(d.error, true);
-    let rows = d.rows || []; const exact = rows.filter(r => r.table === f.table && (!f.schema || r.schema === f.schema)); if (exact.length) rows = exact;
-    names = [...new Set(rows.map(r => r.schema + "." + r.table))]; if (f.reason) only = new Set(rows.map(r => r.reason));
-    if (names.length !== 1) return toast(names.length ? `${names.length} tables match (${names.slice(0, 3).join(", ")}…): fill in the schema and the full table name` : "No rejected rows match these filters", true);
-  }
+async function rejectsDialog(f) {          // one table; f.reason = only this reason
+  const names = [f.schema + "." + f.table], only = f.reason ? new Set([f.reason]) : null;
   const at = names[0].indexOf("."); let x; try { x = await api("/api/rejects?" + new URLSearchParams({ schema: names[0].slice(0, at), table: names[0].slice(at + 1) })); if (x.error) throw new Error(x.error); } catch (e) { return toast(e.message, true); }
   const by = {}, never = new Set(); x.reasons.filter(r => !only || only.has(r.reason)).forEach(r => { by[r.reason] = r.rows; if (!r.again) never.add(r.reason); });
   const flat = x.reasons.reduce((s, r) => s + r.rows, 0) === x.total;          // no row has two reasons: the numbers can be added up
   const no = r => never.has(r) ? { DUP_IN_FILE: "duplicate in the file", PK_BLANK: "no key value", PK_SENTINEL: "no key value", ALL_NULL: "empty row" }[r] || "not possible" : "";
-  const R = Object.entries(by).sort((a, b) => !!no(a[0]) - !!no(b[0]) || b[1] - a[1]), can = R.filter(r => !no(r[0])).map(r => r[0]);
+  const R = Object.entries(by).sort((a, b) => !!no(a[0]) - !!no(b[0]) || b[1] - a[1]), can = R.filter(r => !no(r[0])).map(r => r[0]), every = p => !only && p.length === can.length;      // every reason of the table: no --reason needed
   if (!R.length) return toast("There are no rows to load again. Rows of a file that failed completely come back when the file is loaded again.", true);
   if (!can.length) return toast("None of these rows can be loaded again: " + R.map(r => r[0]).join(", "), true);
   const m = askDialog("Reload rejected rows of " + names[0], `<p class="mut" style="margin-bottom:10px">Choose the reasons whose cause you have fixed. Their rows are loaded again with the same checks as a normal load; rows that load leave the list, the others stay.</p>
     <table class="rrt"><tr><th style="width:34px"><input type="checkbox" data-all aria-label="All reasons"></th><th>All reasons</th><th class="n">Rows</th></tr>${R.map(([r, n]) => `<tr class="${no(r) ? "mut" : "click"}"><td>${no(r) ? "" : `<input type="checkbox" data-r="${esc(r)}" aria-label="${esc(r)}" ${f.reason ? "checked" : ""}>`}</td><td>${esc(r)}${no(r) ? ` <span style="font-size:12px">· ${no(r)}, cannot be loaded again</span>` : ""}</td><td class="n">${fmt(n)}</td></tr>`).join("")}</table>
     <div class="log" style="margin-top:10px" data-cmd></div>`, "Reload", async (dry, box) => {
-    const why = picked().length === can.length ? "" : picked().join(",");
+    const why = every(picked()) ? "" : picked().join(",");
     try { const r = await post("/api/action", { kind: "load_rejects", params: { track: f.track, table: names[0], reason: why, dry_run: dry } }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); box.remove(); document.dispatchEvent(new Event("jobstarted")); }
     catch (e) { toast(e.message, true); }
   });
   const boxes = [...m.querySelectorAll("[data-r]")], all = m.querySelector("[data-all]"), picked = () => boxes.filter(b => b.checked).map(b => b.dataset.r);
   const paint = () => { const p = picked(), n = p.reduce((a, r) => a + by[r], 0); all.checked = p.length === boxes.length; all.indeterminate = p.length > 0 && p.length < boxes.length;
     m.querySelector("[data-go]").disabled = m.querySelector("[data-dry]").disabled = !p.length; m.querySelector("[data-go]").textContent = p.length === 1 || (p.length && flat) ? `Reload ${fmt(n)}` : "Reload";
-    m.querySelector("[data-cmd]").textContent = p.length ? `python3 sweep.py ${f.track} load-rejects --layer bronze --tables ${names[0]}${p.length === can.length ? "" : " --reason " + p.join(",")}` : "Choose at least one reason."; };
+    m.querySelector("[data-cmd]").textContent = p.length ? `python3 sweep.py ${f.track} load-rejects --layer bronze --tables ${names[0]}${every(p) ? "" : " --reason " + p.join(",")}` : "Choose at least one reason."; };
   all.onchange = () => { boxes.forEach(b => { b.checked = all.checked; }); paint(); }; boxes.forEach(b => { b.onchange = paint; });
   m.querySelectorAll("tr.click").forEach(tr => tr.onclick = e => { if (e.target.tagName === "INPUT") return; const b = tr.querySelector("input"); b.checked = !b.checked; paint(); }); paint();
 }
@@ -496,7 +501,7 @@ const GO = {
   data: () => { Object.assign(OVS, { tab: "tables", q: "", schema: "", presence: "", page: 0 }); return "data"; },
   log: () => { Object.assign(LD, { tab: "log", src: "load_log", layer: "bronze", sel: null }); TS["ld-load_log"] = fresh(); return "loads"; },
   time: () => { Object.assign(LD, { tab: "time", by: "table", layer: "bronze", sel: null }); TS["ld-time-table"] = fresh(); return "loads"; },
-  rejects: () => { Object.assign(LD, { tab: "rejects", rej: "rejects", layer: "bronze", sel: null }); TS["ld-rejects"] = fresh(); return "loads"; },
+  rejects: () => { Object.assign(LD, { tab: "rejects", layer: "bronze", sel: null }); Object.assign(RJB, { v: "over", q: "", track: "", from: "", to: "", open: "", more: 0 }); return "loads"; },
   failed: t => { if (!isAdmin()) return GO.time(); const [s, n] = (t || "").split("."); Object.assign(LD, { tab: "log", src: "attempts", layer: "bronze", sel: null }); TS["ld-attempts"] = fresh(Object.assign({ status: "FAILED" }, n ? { schema: s, table: n } : {})); return "loads"; },
   jobs: () => { if (!isAdmin()) return "monitor"; PL.track = "jobs"; JP.only = null; JP.q = ""; JP.page = 1; return "pipeline"; },
   purge: () => { PT.tab = "purge"; return "promote"; },
@@ -1426,7 +1431,7 @@ function txPage() {
      <table class="rjt"><tr><th style="width:44%">Reason</th><th>Share</th><th class="n">Rows</th><th class="n">%</th></tr>${R.reasons.map(x => `<tr><td><b>${esc(x.reason)}</b> <span class="mut">${esc(x.detail)}</span><div class="mut" style="font-size:12px;margin-top:3px">${esc(HOW[x.reason] || "")}</div></td><td><div class="rjb"><div style="width:${100 * x.rows / rj}%"></div></div></td><td class="n"><b>${fmt(x.rows)}</b></td><td class="n mut">${100 * x.rows / rj < 1 ? "<1" : Math.round(100 * x.rows / rj)}%</td></tr>`).join("")}</table>${R.reasons.reduce((a, x) => a + x.rows, 0) > rj ? '<p class="mut" style="font-size:12px;margin-top:10px">A row that broke several rules counts under each reason.</p>' : ""}`;
   box.innerHTML = `<div class="tabs" style="margin-bottom:16px">${tabs.map(([k, n, c]) => `<div class="${TB.tab === k ? "on" : ""}" data-tab="${k}" role="button" tabindex="0">${n} <span class="mut" style="font-size:12px">${fmt(c)}</span></div>`).join("")}<span class="shw">showing <b style="color:var(${LCOL[d.layer] || "--fg"})">${esc(d.layer)}</b></span></div><div style="overflow-x:auto">${body}</div>`;
   box.querySelectorAll("[data-tab]").forEach(b => { b.onclick = () => { TB.tab = b.dataset.tab; txPage(); }; b.onkeydown = k => { if (k.key === "Enter") b.onclick(); }; });
-  if ($("#tb-rej")) $("#tb-rej").onclick = () => rejectsDialog({ track: R.track, schema: d.schema, table: d.table, exact: true });
+  if ($("#tb-rej")) $("#tb-rej").onclick = () => rejectsDialog({ track: R.track, schema: d.schema, table: d.table });
 }
 /* a load, reset or reload was started from this page: look again when it is probably done */
 document.addEventListener("jobstarted", () => { if (!$("#tx-h") || ME.demo) return; [4000, 12000, 30000].forEach(t => setTimeout(() => { if (!$("#tx-h") || document.querySelector(".modal")) return; if (RFN.list) RFN.list().catch(() => { }); txLoad(); }, t)); });
@@ -2062,17 +2067,127 @@ const layerSel = (id, cur) => `<span class="mut">Layer</span><select id="${id}">
 const segBtn = (items, cur, attr) => `<div style="display:inline-flex;gap:0">${items.map(([k, t]) => `<button class="btn ${k === cur ? "" : "g"}" style="border-radius:0" ${attr}="${k}">${t}</button>`).join("")}</div>`;
 
 /* ---- Loads & Deltas ---- */
-let LD = { tab: "log", layer: "bronze", src: "load_log", by: "table", rej: "rejects", sel: null };
+/* ---- Loads & Deltas > DELTA REGISTRY and REJECTS ---- */
+const DLB = { v: "table", q: "", f: "", page: 1, day: 1, d: null, n: 0 }, RJB = { v: "over", q: "", track: "", from: "", to: "", open: "", more: 0, d: null, n: 0 };
+const ldSeg = (a, cur, at) => `<span class="sw2" role="group" aria-label="View">${a.map(([k, t]) => `<button type="button" class="${k === cur ? "on" : ""}" ${at}="${k}" aria-pressed="${k === cur}">${t}</button>`).join("")}</span>`;
+const ldTab = (s, t) => `<b class="mono"><span class="mut">${esc(s)}.</span>${esc(t)}</b>`, some = (n, w) => `${fmt(n)} ${w}${n === 1 ? "" : "s"}`, mdhm = t => String(t || "").slice(5, 16);
+/* the pop-up of one delta: its rows, how far it got, its files and run */
+async function deltaPop(layer, schema, table, seq) {
+  const m = boxDialog(`Delta ${seq}`, '<div class="ck-run"><span class="spin"></span> Reading the delta…</div>', '<button class="btn g" data-all>All deltas of this table</button><button class="btn g" data-tx>Open in Table Explorer</button><button class="btn g" data-x>Close</button>'), box = m.querySelector("[data-body]"); m.firstElementChild.style.cssText = "width:min(780px,95vw);max-width:none;max-height:92vh;overflow:auto"; escClose(m);
+  m.querySelector("[data-tx]").onclick = () => { m.remove(); TB.sel = `${schema}.${table}`; TB.open.add(schema); TB.layer = layer; location.hash = "#tables"; };
+  m.querySelector("[data-all]").onclick = () => { m.remove(); DLB.v = "all"; TS["ld-deltas"] = fresh({ schema, table }); render(); };
+  let d; try { d = await api("/api/deltas/one?" + new URLSearchParams({ layer, schema, table, seq })); if (d.error) throw new Error(d.error); } catch (e) { box.innerHTML = errLine(e.message); return; }
+  const rst = d.status === "RESET", files = String(d.source_uris || "").split(/\s*[,;\n]\s*/).filter(Boolean), line = (k, v) => v ? `<tr><td class="mut" style="width:140px">${k}</td><td>${v}</td></tr>` : "";
+  box.innerHTML = `<h2 class="mono" style="font-size:19px;margin:0 0 8px;overflow-wrap:anywhere"><span class="mut" style="font-weight:500">${esc(schema)}.</span>${esc(table)}</h2><div style="font-size:15px">${rst ? "<b>The table was reset here.</b> The deltas before this number no longer count." : `<b>${some(d.rows_total, "row")}</b>${d.full_copy ? " as a full copy of the table" : `: ${fmt(d.rows_inserted)} inserted and ${fmt(d.rows_updated)} updated`}`} ${esc(String(d.applied_at || "").slice(0, 16))}</div>
+    <div class="olp">${d.layers.map(l => { const has = l.seq !== null && l.seq >= d.seq; return `<div class="${has ? "" : "o"}" style="${layVar(l.name)}"><i>${has ? "✓" : l.seq === null ? "?" : "–"}</i><b>${esc(l.name)}</b><small>${has ? "has it" : l.seq === null ? "not readable" : l.seq ? "is at delta " + fmt(l.seq) : "has no delta"}</small></div>`; }).join("")}</div>
+    <table>${line(files.length === 1 ? "File" : `Files (${fmt(files.length)})`, files.length ? files.slice(0, 30).map(s3f).join("<br>") + (files.length > 30 ? `<div class="mut">and ${fmt(files.length - 30)} more</div>` : "") : "")}${line("Run", `<span class="mono">${esc(d.run_id)}</span>`)}${line("First loaded into", esc(d.origin_layer || ""))}${line("Rows kept in", rst ? "" : d.purged ? "purged: the rows are no longer kept" : d.delta_table ? `<span class="mono">${esc(d.delta_table)}</span>` : "")}${line("Written", d.created_at && d.created_at !== d.applied_at ? `<span class="mono">${esc(d.created_at)}</span>` : "")}${line("Message", esc(d.message || ""))}</table>`;
+}
+function escClose(m) { const key = e => { if (!m.isConnected) return document.removeEventListener("keydown", key); if (e.key === "Escape" && [...document.querySelectorAll(".modal")].pop() === m) { document.removeEventListener("keydown", key); if (m.back && m.back()) { document.addEventListener("keydown", key); return; } m.remove(); } }; document.addEventListener("keydown", key); }
+function deltasTab() {
+  const view = ldSeg([["table", "▥ By table"], ["day", "◷ By day"], ["all", "☰ All deltas"]], DLB.v, "data-dv"), all = DLB.v === "all";
+  after(() => {
+    document.querySelectorAll("[data-dv]").forEach(e => e.onclick = () => { DLB.v = e.dataset.dv; render(); }); $("#ld-layer").onchange = e => { LD.layer = e.target.value; DLB.page = DLB.day = 1; render(); };
+    if (all) { const host = $("#ld-table"); RFN.table = () => host._draw && host._draw(true); mountTable(host, { id: "ld-deltas", ds: "deltas", endpoint: "/api/data", layer: () => LD.layer, onRow: r => deltaPop(LD.layer, r.schema, r.table, r.seq) }); return; }
+    let tm; $("#dl-q").oninput = e => { clearTimeout(tm); tm = setTimeout(() => { DLB.q = e.target.value.trim(); DLB.page = DLB.day = 1; dlLoad().catch(x => toast(x.message, true)); }, 300); }; RFN.deltas = () => dlLoad(true); dlLoad().catch(e => { if ($("#dl-b")) $("#dl-b").innerHTML = `<div class="card">${errLine(e.message)}</div>`; });
+  });
+  if (all) return `<div class="card" style="padding:12px 16px"><div class="ldb"><span class="mut" style="flex:1;font-size:13px">Every delta with all filters and CSV. Click a row for its details.</span>${layerSel("ld-layer", LD.layer)}${view}</div></div><div class="card" data-rc="table"><div id="ld-table"></div></div>`;
+  return `<div class="l5k" id="dl-k"></div><div class="card" data-rc="deltas" style="padding:12px 16px"><div class="ldb" style="padding-right:26px"><input id="dl-q" class="ts" placeholder="🔍 search schema or table…" value="${esc(DLB.q)}" spellcheck="false" aria-label="Search"><span class="chips" id="dl-c"></span>${layerSel("ld-layer", LD.layer)}${view}</div></div><div id="dl-b"><div class="card mut">Loading…</div></div>`;
+}
+async function dlLoad(strict) {
+  const n = ++DLB.n, day = DLB.v === "day", ask = x => api(x).then(d => { if (d.error) throw new Error(d.error); return d; }), P = { layer: LD.layer, q: DLB.q };
+  const [b, d] = await Promise.all([ask("/api/deltas/board?" + new URLSearchParams({ ...P, f: day ? "" : DLB.f, page: DLB.page })), day ? ask("/api/deltas/days?" + new URLSearchParams({ ...P, page: DLB.day })) : null]);
+  if (n !== DLB.n || !$("#dl-b")) return; const k = b.kpi, box = $("#dl-b"), kc = (v, t, c) => `<div class="card ${v && c || ""}"><b>${fmt(v)}</b><span>${t}</span></div>`;
+  $("#dl-k").innerHTML = kc(k.deltas, `delta${k.deltas === 1 ? "" : "s"} of ${some(k.tables, "table")}`) + kc(k.missing, `table${k.missing === 1 ? "" : "s"} with a missing number`, "bad") + kc(k.behind, `table${k.behind === 1 ? "" : "s"} where a layer is behind`, "wrn") + (k.failed ? kc(k.failed, `failed delta${k.failed === 1 ? "" : "s"}`, "bad") : kc(k.purged, `purged delta${k.purged === 1 ? "" : "s"}, rows no longer kept`));
+  $("#dl-c").innerHTML = day ? "" : [["", "All"], ["missing", "With a gap"], ["behind", "Behind"], ["failed", "Failed"]].filter(x => x[0] !== "failed" || b.counts.failed).map(([f, t]) => `<button class="chip ${DLB.f === f ? "on" : ""}" data-df="${f}">${t}<b>${fmt(b.counts[f])}</b></button>`).join("");
+  document.querySelectorAll("#dl-c [data-df]").forEach(e => e.onclick = () => { DLB.f = e.dataset.df; DLB.page = 1; dlLoad().catch(x => toast(x.message, true)); });
+  box.innerHTML = day ? dlDays(d) : dlTables(b);
+  box.querySelectorAll("[data-dq]").forEach(e => e.onclick = () => deltaPop(LD.layer, e.dataset.ds, e.dataset.dt, e.dataset.dq)); box.querySelectorAll("[data-dp]").forEach(e => e.onclick = () => { if (day) DLB.day = +e.dataset.dp; else DLB.page = +e.dataset.dp; dlLoad().catch(x => toast(x.message, true)); scrollTo(0, 0); });
+  box.querySelectorAll("[data-dd]").forEach(e => e.onclick = () => { DLB.v = "all"; TS["ld-deltas"] = { ...fresh(), from: e.dataset.dd, to: e.dataset.dd }; render(); });
+  box.querySelectorAll("[data-do]").forEach(e => e.onclick = () => { DLB.v = "all"; TS["ld-deltas"] = fresh({ schema: e.dataset.ds, table: e.dataset.dt }); render(); });
+}
+const dlTip = r => `Delta ${r.seq}: ${r.status === "RESET" ? "table reset" : some(r.rows, "row") + (r.full ? ", full copy" : "") + (r.purged ? ", purged" : "")} · ${String(r.applied_at || "").slice(0, 16)}`;
+function dlTables(b) {
+  if (!b.tables.length) return `<div class="card mut">${DLB.q || DLB.f ? "No tables match." : `There are no deltas in ${esc(LD.layer)} yet.`}</div>`;
+  const L = b.layers, max = Math.max(1, ...b.tables.flatMap(t => t.bars.map(x => x.rows))), tall = n => Math.max(5, Math.round(46 * Math.sqrt(n / max)));
+  const strip = t => { const by = new Map(t.bars.map(x => [x.seq, x])), from = Math.max(t.first || 1, t.last - b.bars + 1), low = Math.min(from, ...t.bars.map(x => x.seq)), out = [], at = `data-ds="${esc(t.schema)}" data-dt="${esc(t.table)}"`, old = t.n - t.bars.filter(x => x.status !== "RESET").length;
+    if (old > 0) out.push(`<button type="button" class="dbo" ${at} data-do title="Show all deltas of this table">+${fmt(old)}<small>older</small></button>`);
+    for (let s = low; s <= t.last; s++) { const r = by.get(s); if (r) out.push(r.status === "RESET" ? `<button type="button" class="dbr z" data-dq="${s}" ${at} title="${esc(dlTip(r))}"><i>⟲</i><small>${s}</small></button>` : `<button type="button" class="dbr ${r.status !== "SUCCESS" ? "f" : r.purged ? "p" : r.full ? "c" : ""}" data-dq="${s}" ${at} title="${esc(dlTip(r))}"><i style="height:${tall(r.rows)}px">${r.status !== "SUCCESS" ? "✕" : ""}</i><small>${s}</small></button>`); else if (s >= from) out.push(`<span class="dbr g" title="Delta ${s} is missing"><i>?</i><small>${s}</small></span>`); }
+    return `<div class="dst">${out.join("")}</div>`; };
+  const cell = (v, l) => v === "?" ? `<div class="dly" title="${esc(l)} could not be read">?</div>` : !v ? `<div class="dly" title="not in ${esc(l)}">–</div>` : v.behind ? `<div class="dly lag">${v.seq ? "at " + fmt(v.seq) : "none"}<small>${fmt(v.behind)} behind</small></div>` : `<div class="dly ok5">✓<small>${v.seq ? "delta " + fmt(v.seq) : ""}</small></div>`;
+  return `<div class="card" style="padding:0;overflow:hidden"><div style="overflow-x:auto"><div class="dgr" style="--n:${L.length}"><div class="dsr hd"><span>Table</span><span>The last ${b.bars} deltas · the height shows the number of rows</span>${L.map(l => `<span style="color:var(${LCOL[l] || "--fg"})" title="${esc(l)}">${esc(l)}</span>`).join("")}</div>
+    ${b.tables.map(t => { const last = t.bars[t.bars.length - 1]; return `<div class="dsr"><div class="dnm">${ldTab(t.schema, t.table)}<small>${last && last.status !== "RESET" ? `last ${esc(mdhm(last.applied_at))} · ${some(last.rows, "row")}` : `reset ${esc(mdhm(t.applied_at))}`}${t.missing ? ` · <span class="err">${some(t.missing, "number")} missing</span>` : ""}</small></div>${strip(t)}${L.map(l => cell(t.layers[l], l)).join("")}</div>`; }).join("")}</div></div>
+    <div class="l5g"><span><i></i>delta</span><span><i class="c"></i>full copy</span><span><i class="p"></i>purged, rows no longer kept</span><span><i class="g"></i>number is missing</span>${b.tables.some(t => t.bars.some(x => x.status === "RESET")) ? "<span>⟲ table was reset</span>" : ""}<span style="margin-left:auto">${b.pages > 1 ? `<button class="btn g" data-dp="${b.page - 1}" ${b.page > 1 ? "" : "disabled"}>‹ Prev</button> page ${fmt(b.page)} of ${fmt(b.pages)} <button class="btn g" data-dp="${b.page + 1}" ${b.page < b.pages ? "" : "disabled"}>Next ›</button>` : "Click a bar for its details"}</span></div></div>`;
+}
+function dlDays(d) {
+  if (!d.days.length) return `<div class="card mut">${DLB.q ? "No deltas match." : `There are no deltas in ${esc(LD.layer)} yet.`}</div>`; const max = Math.max(1, ...d.days.flatMap(x => x.top.map(r => r.rows)));
+  return d.days.map(x => { const D = new Date(x.day + "T00:00:00"), at = r => `data-ds="${esc(r.schema)}" data-dt="${esc(r.table)}"`; return `<div class="dyc ${x.failed ? "bad" : ""}"><div class="dyd"><b>${D.getDate()} ${D.toLocaleString("en", { month: "short" })}</b><small>${D.toLocaleString("en", { weekday: "long" })}</small></div><div class="dyx"><div class="dyb"><div class="dyh"><span><b>${some(x.n, "delta")}</b> · ${some(x.rows, "row")}${x.failed ? ` · <b class="err">${fmt(x.failed)} failed</b>` : ""}</span><span class="mut">${x.runs === 1 ? `run <span class="mono">${esc(x.run_id)}</span>` : some(x.runs, "run")}</span></div>
+    ${x.top.map(r => `<button type="button" class="dyr" data-dq="${r.seq}" ${at(r)} title="${esc(dlTip(r))}"><span>${ldTab(r.schema, r.table)}</span><span class="mut">#${fmt(r.seq)}</span><span class="dyt"><i class="${r.status !== "SUCCESS" ? "f" : r.full ? "c" : r.purged ? "p" : ""}" style="width:${Math.max(.6, 100 * r.rows / max)}%"></i></span><span class="dyn">${r.status !== "SUCCESS" ? '<b class="err">✕ failed</b>' : some(r.rows, "row")} <span class="mut">${esc(String(r.applied_at || "").slice(11, 16))}</span></span></button>`).join("")}${x.n > x.top.length ? `<button type="button" class="dym" data-dd="${esc(x.day)}">Show all ${fmt(x.n)} deltas of this day</button>` : ""}</div></div></div>`; }).join("")
+    + (d.page > 1 || d.more ? `<div style="display:flex;gap:10px;justify-content:center"><button class="btn g" data-dp="${d.page - 1}" ${d.page > 1 ? "" : "disabled"}>‹ Later days</button><button class="btn g" data-dp="${d.page + 1}" ${d.more ? "" : "disabled"}>Earlier days ›</button></div>` : "");
+}
+/* rejects: reason -> [name, what is wrong] */
+const RJN = { BAD_VALUE: ["Wrong value", "does not fit the column type"], NOT_NULL: ["Empty value", "a column must not be empty"], CHECK: ["Rule broken", "a rule (CHECK) of the table refuses it"], FK_MISSING: ["Parent row missing", "load the parent table first"], ALT_KEY_CONFLICT: ["Value already used", "another row has this unique value"], DUPLICATE_KEY: ["Key already there", "the table already has this key"], KEY_EXISTS: ["Newer row kept", "a newer file brought this key"],
+  DUP_IN_FILE: ["Duplicate in the file", "the last row with this key was used"], PK_BLANK: ["No key", "the row has no key value"], PK_SENTINEL: ["Placeholder key", "the key is only a placeholder"], ALL_NULL: ["Empty row", "nothing to load"], AUDIT_VALUE_TOO_LONG: ["Audit value too long", "createdby or modifiedby is too long"] };
+const rjn = r => RJN[r] || [r, ""];
+function rejectsTab() {
+  const view = ldSeg([["over", "▤ Overview"], ["all", "☰ All rows"]], RJB.v, "data-rv"), all = RJB.v === "all";
+  after(() => {
+    document.querySelectorAll("[data-rv]").forEach(e => e.onclick = () => { RJB.v = e.dataset.rv; render(); }); $("#ld-layer").onchange = e => { LD.layer = e.target.value; RJB.open = ""; render(); };
+    if (all) { const host = $("#ld-table"); RFN.table = () => host._draw && host._draw(true); mountTable(host, { id: "ld-rejects", ds: "rejects", endpoint: "/api/data", layer: () => LD.layer, onRow: r => rejectPop(r.reason, [{ schema: r.schema, table: r.table, track: r.track, rows: 0, again: false }], r) }); return; }
+    const load = () => rjLoad().catch(e => { if ($("#rj-b")) $("#rj-b").innerHTML = `<div class="card">${errLine(e.message)}</div>`; }); RFN.rejects = () => rjLoad(); load();
+    $("#rj-q").oninput = e => { RJB.q = e.target.value; RJB.more = 0; rjPaint(); }; $("#rj-t").onchange = e => { RJB.track = e.target.value; rjPaint(); }; $("#rj-f").onchange = e => { RJB.from = e.target.value; load(); }; $("#rj-u").onchange = e => { RJB.to = e.target.value; load(); };
+  });
+  if (all) return `<div class="card" style="padding:12px 16px"><div class="ldb"><span class="mut" style="flex:1;font-size:13px">Every rejected row with all filters and CSV (without the values). Click a row to see it.</span>${layerSel("ld-layer", LD.layer)}${view}</div></div><div class="card" data-rc="table"><div id="ld-table"></div></div>`;
+  return `<div id="rj-k"></div><div class="card" data-rc="rejects" style="padding:12px 16px"><div class="ldb" style="padding-right:26px"><input id="rj-q" class="ts" placeholder="🔍 search schema or table…" value="${esc(RJB.q)}" spellcheck="false" aria-label="Search"><select id="rj-t" title="Track">${[["", "Track: any"], ["oracle", "oracle"], ["vsam", "vsam"]].map(([v, t]) => `<option value="${v}" ${v === RJB.track ? "selected" : ""}>${t}</option>`).join("")}</select>${layerSel("ld-layer", LD.layer)}<span class="mut">from</span><input type="date" id="rj-f" value="${esc(RJB.from)}" aria-label="from"><span class="mut">to</span><input type="date" id="rj-u" value="${esc(RJB.to)}" aria-label="to">${view}</div></div><div id="rj-b"><div class="card mut">Loading…</div></div>`;
+}
+async function rjLoad() { const n = ++RJB.n, d = await api("/api/rejects/board?" + new URLSearchParams({ layer: LD.layer, from: RJB.from, to: RJB.to })); if (d.error) throw new Error(d.error); if (n !== RJB.n || !$("#rj-b")) return; RJB.d = d; rjPaint(); }
+function rjPaint() {
+  if (!RJB.d || !$("#rj-b")) return; const q = RJB.q.trim().toLowerCase(), T = RJB.d.tables.filter(t => (!q || `${t.schema}.${t.table}`.toLowerCase().includes(q)) && (!RJB.track || t.track === RJB.track)), sum = (l, f) => l.reduce((a, x) => a + f(x), 0), tot = sum(T, t => t.rows), can = sum(T, t => t.again), by = new Map(), bronze = LD.layer === LAYERS[0], any = RJB.q || RJB.track || RJB.from || RJB.to;
+  T.forEach(t => t.reasons.forEach(r => { const x = by.get(r.reason) || { rows: 0, again: r.again }; x.rows += r.rows; by.set(r.reason, x); })); const R = [...by].sort((a, b) => b[1].rows - a[1].rows), max = Math.max(1, ...T.map(t => t.rows)), show = T.slice(0, 50 + RJB.more), key = t => `${t.schema}.${t.table}`;
+  $("#rj-k").innerHTML = tot ? `<div class="card"><div class="ldb" style="gap:8px 26px"><div style="flex:1;min-width:240px"><div style="font-size:19px;font-weight:700">${some(tot, "row")} ${tot === 1 ? "was" : "were"} not loaded${bronze ? "" : " into " + esc(LD.layer)}</div><div class="mut" style="margin-top:3px">${bronze ? "They are kept in a list. Fix the cause, then load them again; the files are not read again." : "They were refused while promoting. Only the rejected rows of bronze can be loaded again from the list."}</div></div>${bronze ? `<div style="flex:0 1 420px;min-width:260px"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><span><b>${fmt(can)}</b> can be loaded again</span><span class="mut">${fmt(tot - can)} never</span></div><div class="rbt"><i style="width:${100 * can / tot}%;background:var(--p1)"></i></div></div>` : ""}</div></div>
+    <div class="rcs">${obFill(R.map(([r, x]) => `<button type="button" class="rcd fb" data-rr="${esc(r)}" title="Show the rows"><b>${esc(rjn(r)[0])}</b><code>${esc(r)}</code><div class="rcv">${fmt(x.rows)}</div><small>${bronze ? x.again ? "↻ " : "– " : ""}${esc(rjn(r)[1])}</small></button>`))}</div>` : "";
+  $("#rj-b").innerHTML = !tot ? `<div class="card">${any ? '<span class="mut">No rejected rows match.</span>' : `<span class="dot ok"></span>No rejected rows in ${esc(LD.layer)}.`}</div>` : `<div class="card" style="padding:0;overflow:hidden">${show.map(t => { const open = RJB.open === key(t); return `<div class="rtr" data-rt="${esc(key(t))}" role="button" tabindex="0" aria-expanded="${open}"><span class="mut">${open ? "▾" : "▸"}</span><div>${ldTab(t.schema, t.table)}<small>${esc(t.track)} · ${some(t.reasons.length, "reason")}</small></div><div class="rbt"><i style="width:${100 * t.rows / max}%"></i></div><div class="rtn">${fmt(t.rows)}</div>${bronze ? `<button type="button" class="btn g" data-rl="${esc(key(t))}" ${t.again ? "" : 'disabled title="None of these rows can be loaded again"'}>↻ Reload…</button>` : ""}</div>${open ? `<div class="rdt">${t.reasons.map(r => `<button type="button" class="rgl" data-rr="${esc(r.reason)}" data-rk="${esc(key(t))}" title="Show the rows"><b>${esc(rjn(r.reason)[0])}</b><code>${esc(r.reason)}</code><span class="mut">${esc(rjn(r.reason)[1])}</span><span class="rgn">${some(r.rows, "row")}</span><span class="rgc">›</span></button>`).join("")}</div>` : ""}`; }).join("")}
+    ${T.length > show.length ? `<div style="padding:12px 16px;border-top:1px solid var(--line)"><button class="btn g" id="rj-m">Show ${fmt(Math.min(50, T.length - show.length))} more of ${fmt(T.length - show.length)} tables</button></div>` : ""}</div>`;
+  const find = k => T.find(t => key(t) === k), rows = (r, k) => rejectPop(r, (k ? [find(k)] : T.filter(t => t.reasons.some(x => x.reason === r))).map(t => { const x = t.reasons.find(y => y.reason === r); return { schema: t.schema, table: t.table, track: t.track, rows: x.rows, again: x.again }; }).sort((a, b) => b.rows - a.rows));
+  document.querySelectorAll("#rj-k [data-rr],#rj-b [data-rr]").forEach(e => e.onclick = () => rows(e.dataset.rr, e.dataset.rk)); if ($("#rj-m")) $("#rj-m").onclick = () => { RJB.more += 50; rjPaint(); };
+  document.querySelectorAll("#rj-b [data-rl]").forEach(e => e.onclick = x => { x.stopPropagation(); const t = find(e.dataset.rl); rejectsDialog({ track: t.track, schema: t.schema, table: t.table }); });
+  document.querySelectorAll("#rj-b [data-rt]").forEach(e => { const f = () => { RJB.open = RJB.open === e.dataset.rt ? "" : e.dataset.rt; rjPaint(); const y = [...document.querySelectorAll("#rj-b [data-rt]")].find(z => z.dataset.rt === e.dataset.rt); if (y) y.focus({ preventScroll: true }); }; e.onclick = f; e.onkeydown = k => { if (k.target === e && (k.key === "Enter" || k.key === " ")) { k.preventDefault(); f(); } }; });
+  obFits($("#rj-k"));
+}
+/* the rows of one reason as load_rejects saved them; T = the tables that have it (more than one: choose on the left), at = only this row (clicked in the list of all rows) */
+function rejectPop(reason, T, at = null) {
+  const m = document.createElement("div"), W = { t: T[0], page: 1, q: "", one: -1, at, d: null, n: 0 }, [name, what] = rjn(reason), bronze = LD.layer === LAYERS[0], had = document.activeElement; m.className = "modal"; document.body.appendChild(m);
+  m.innerHTML = `<div class="card r6m" role="dialog" aria-label="${esc(name)}"><div style="display:flex;gap:14px;align-items:flex-start;margin-bottom:14px"><div style="flex:1;min-width:0"><h2>${esc(name)} <code>${esc(reason)}</code></h2><div class="mut" style="font-size:13.5px;margin-top:3px" data-h></div></div><button class="btn" data-rl>↻ Reload…</button><button class="btn g" data-x aria-label="Close">✕</button></div>
+    <div class="r6b ${T.length > 1 ? "two" : ""}">${T.length > 1 ? `<div class="r6l">${T.map((t, i) => `<button type="button" data-k="${i}">${ldTab(t.schema, t.table)}<span class="mut">${fmt(t.rows)}</span></button>`).join("")}</div>` : ""}<div class="r6r"><div class="ldb" data-bar style="margin-bottom:12px"></div><div class="r5t" data-g></div><p class="mut" style="font-size:12.5px;margin-top:12px" data-f></p></div></div></div>`;
+  const $m = s => m.querySelector(s), close = () => { m.remove(); if (had && had.isConnected) had.focus({ preventScroll: true }); }; $m("[data-x]").onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); }); const list = () => { W.one = -1; if (W.at) { W.at = null; load(); } else draw(); }; m.back = () => W.one >= 0 && (list(), true); escClose(m);
+  m.querySelectorAll("[data-k]").forEach(e => e.onclick = () => { Object.assign(W, { t: T[+e.dataset.k], page: 1, one: -1, q: "" }); load(); }); $m("[data-rl]").onclick = () => rejectsDialog({ track: W.t.track, schema: W.t.schema, table: W.t.table, reason });
+  const val = (v, bad) => `<td class="${bad ? "bdc" : ""} ${v === null ? "nul" : ""}">${v === null ? "empty" : esc(v)}</td>`, file = u => String(u || "").replace(/\/+$/, "").split("/").pop();
+  const draw = () => { const d = W.d, r = d.rows[W.one], C = d.cols, from = (d.page - 1) * d.size, card = m.firstElementChild; if (!r) card.style.minHeight = "";
+    $m("[data-h]").innerHTML = `<b style="color:var(--fg)">${some(d.total, "row")}</b> of <b class="mono" style="color:var(--fg)">${esc(W.t.schema)}.${esc(W.t.table)}</b>${what ? " · " + esc(what) : ""}`; m.querySelectorAll("[data-k]").forEach((e, i) => e.classList.toggle("on", T[i] === W.t)); $m("[data-rl]").hidden = !bronze || !W.t.again;
+    $m("[data-bar]").innerHTML = r ? `<button class="btn g" data-o="-1">‹ All rows</button><b style="font-size:15px">Row ${fmt(+r.row_no)}</b><span style="font-size:13px">${s3f(r.uri)}</span><span style="flex:1"></span><button class="btn g" data-s="-1" ${from + W.one > 0 ? "" : "disabled"}>‹ Previous row</button><button class="btn g" data-s="1" ${from + W.one + 1 < d.total ? "" : "disabled"}>Next row ›</button>`
+      : `<input class="ts" placeholder="🔍 search in the rows, the file or a row number…" value="${esc(W.q)}" spellcheck="false" aria-label="Search in the rows"><button class="btn g" data-p="-1" ${d.page > 1 ? "" : "disabled"}>‹ Prev</button><span class="mut" style="font-size:13px;white-space:nowrap">${d.total ? `${fmt(from + 1)}–${fmt(from + d.rows.length)} of ${fmt(d.total)}` : "no rows"}</span><button class="btn g" data-p="1" ${d.page < d.pages ? "" : "disabled"}>Next ›</button>`;
+    $m("[data-g]").innerHTML = r ? `${r.v ? `<table><tr><th style="width:240px">Column</th><th>Value in the file</th><th style="width:230px">Column type</th></tr>${C.map((c, i) => `<tr><td class="mono"><b>${esc(c.name)}</b></td>${val(r.v[i], r.bad.includes(i))}<td class="mono mut">${esc(c.type || "not in the table")}${r.bad.includes(i) ? ' <b class="err">← refused</b>' : ""}</td></tr>`).join("")}</table>` : '<p class="mut" style="padding:16px">The values of this row were not saved.</p>'}`
+      : d.rows.length ? `<table class="r6t"><tr><th class="n sk">Row</th>${C.map((c, i) => `<th class="${d.rows.some(x => x.bad.includes(i)) ? "bdh" : ""}" title="${esc(c.type)}">${esc(c.name)}</th>`).join("")}<th>Detail</th><th>File</th></tr>${d.rows.map((x, i) => `<tr data-o="${i}" tabindex="0"><td class="n sk">${fmt(+x.row_no)}</td>${x.v ? x.v.map((v, k) => val(v, x.bad.includes(k))).join("") : C.length ? `<td class="nul" colspan="${C.length}">values not saved</td>` : ""}<td class="mut">${esc(x.detail || "")}</td><td class="mut" title="${esc(x.uri)}">${esc(file(x.uri))}</td></tr>`).join("")}</table>` : '<p class="mut" style="padding:16px">No rows match.</p>';
+    $m("[data-f]").innerHTML = `🔒 Real values of the source file, for Admins only. ${r ? `${r.detail ? `Detail: ${esc(r.detail)}. ` : ""}Rejected ${esc(String(r.rejected_at || "").slice(0, 16))}.` : `${d.rows.some(x => x.bad.length) ? "Red marks the value that was refused. " : ""}Click a row to see it column by column.`}${d.empty || reason === "DUP_IN_FILE" ? ` SWEEP saves only a sample of the duplicates${d.empty ? `: ${some(d.empty, "row")} here without values` : ""}.` : ""}`;
+    m.querySelectorAll("[data-o]").forEach(e => { e.onclick = () => { if (e.tagName === "TR" && String(getSelection())) return; if (e.dataset.o === "-1") return list(); W.one = +e.dataset.o; draw(); $m("[data-g]").scrollTop = 0; }; e.onkeydown = k => { if (e.tagName === "TR" && k.key === "Enter") e.onclick(); }; }); m.querySelectorAll("[data-p]").forEach(e => e.onclick = () => { W.page = d.page + +e.dataset.p; load(); });
+    m.querySelectorAll("[data-s]").forEach(e => e.onclick = async () => { const n = W.one + +e.dataset.s; if (n >= 0 && n < d.rows.length) { W.one = n; draw(); } else { W.page = d.page + +e.dataset.s; W.one = -1; if (await load(true)) { W.one = +e.dataset.s > 0 ? 0 : W.d.rows.length - 1; draw(); } } });
+    if (!r) card.style.minHeight = card.offsetHeight + "px";      /* the window keeps its size while a row is shown */
+    const i = $m("[data-bar] input"); let tm; if (i) i.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { W.q = i.value; W.page = 1; if (await load()) { const x = $m("[data-bar] input"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } } }, 400); }; };
+  const load = async quiet => { const n = ++W.n, g = $m("[data-g]"); if (W.d) g.style.opacity = .5; else g.innerHTML = '<div class="ck-run" style="padding:16px"><span class="spin"></span> Reading the rows…</div>';
+    let d; try { d = await api("/api/rejects/rows?" + new URLSearchParams({ layer: LD.layer, schema: W.t.schema, table: W.t.table, reason, q: W.q.trim(), page: W.page, ...(RJB.v === "over" ? { from: RJB.from, to: RJB.to } : { any: 1 }), ...(W.at ? { row: W.at.row_no ?? "", uri: W.at.uri || "" } : {}) })); if (d.error) throw new Error(d.error); } catch (e) { if (n === W.n) { g.style.opacity = ""; g.innerHTML = `<div style="padding:16px">${errLine(e.message)}</div>`; } return false; }
+    if (n !== W.n || !m.isConnected) return false; W.d = d; g.style.opacity = ""; if (W.at && d.rows.length) W.one = 0; if (!quiet) draw(); return true; };
+  load(); $m("[data-x]").focus();
+}
+let LD = { tab: "log", layer: "bronze", src: "load_log", by: "table", sel: null };
 V.loads = async () => {
   const tabs = [["log", "Load log"], ["time", "Load time"], ["deltas", "Delta registry"], ["runs", "Runs"], ["rejects", "Rejects"]].filter(t => isAdmin() || t[0] === "time");
   if (!isAdmin()) { LD.tab = "time"; if (LD.by === "file") LD.by = "table"; }
+  const own = { deltas: deltasTab, rejects: rejectsTab }[LD.tab], bar = isAdmin() ? `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === LD.tab ? "on" : ""}" data-ldtab="${k}">${t}</div>`).join("")}</div>` : "";
   after(() => {
     document.querySelectorAll("[data-ldtab]").forEach(e => e.onclick = () => { LD.tab = e.dataset.ldtab; LD.sel = null; render(); });
-    $("#ld-layer").onchange = e => { LD.layer = e.target.value; LD.sel = null; render(); };
-    const body = $("#ld-body"), layer = () => LD.layer;
+    if (own) return; $("#ld-layer").onchange = e => { LD.layer = e.target.value; LD.sel = null; render(); };
+    const layer = () => LD.layer;
     document.querySelectorAll("[data-src]").forEach(b => b.onclick = () => { LD.src = b.dataset.src; render(); });
     document.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { LD.by = b.dataset.by; render(); });
-    document.querySelectorAll("[data-rej]").forEach(b => b.onclick = () => { LD.rej = b.dataset.rej; render(); });
     const host = $("#ld-table"); RFN.table = () => host._draw && host._draw(true);
     if (LD.tab === "log") mountTable(host, { id: "ld-" + LD.src, ds: LD.src, endpoint: "/api/data", layer });
     else if (LD.tab === "time") mountTable(host, { id: "ld-time-" + LD.by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by: LD.by }),
@@ -2080,28 +2195,15 @@ V.loads = async () => {
         return `<div class="row" style="margin-bottom:12px"><div class="card kpi"><h3>Files</h3><div class="v">${fmt(t.files)}</div></div><div class="card kpi"><h3>Rows</h3><div class="v">${big(t.rows)}</div></div>
           <div class="card kpi"><h3>Total load time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div><div class="s">${bytes(t.size_bytes)} loaded</div></div></div>
           <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(LD.by)}s (by total load time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${c.uri ? s3f(c.uri) + " · " : ""}${esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
-    else if (LD.tab === "deltas") {
-      const gaps = () => api("/api/delta_gaps?layer=" + LD.layer).then(g => { if (!$("#ld-gaps")) return; $("#ld-gaps").innerHTML = g.error ? errLine(g.error) : g.length ? `<span class="err">⚠ ${g.length} table(s) with missing delta sequence numbers</span><table>${g.slice(0, 8).map(x => `<tr><td class="mono">${esc(x.schema)}.${esc(x.table)}</td><td>seq ${esc(x.first_seq)}–${esc(x.last_seq)}</td><td class="err">${esc(x.missing)} missing</td></tr>`).join("")}</table>` : '<span class="ok">✔ No gaps: every table\'s delta sequence is complete.</span>'; }); RFN.gaps = gaps; gaps().catch(e => { if ($("#ld-gaps")) $("#ld-gaps").innerHTML = `<span class="err">⚠ ${esc(e.message)}</span>`; });
-      mountTable(host, { id: "ld-deltas", ds: "deltas", endpoint: "/api/data", layer, onRow: async r => {
-        const d = await api(`/api/delta_layers?schema=${encodeURIComponent(r.schema)}&table=${encodeURIComponent(r.table)}`);
-        $("#ld-detail").innerHTML = `<div class="card"><h3>Delta #${esc(r.seq)} · ${esc(r.schema)}.${esc(r.table)}</h3><div class="row"><div><table>${["run_id", "origin_layer", "status", "rows_inserted", "rows_updated", "rows_total", "full_copy", "purged", "delta_table", "created_at", "applied_at", "source_uris", "message"].map(k => `<tr><td class="mut">${k}</td><td class="mono">${k === "source_uris" ? String(r[k] || "").split(/\s*[,;\n]\s*/).filter(Boolean).map(u => `<div>${s3f(u)}</div>`).join("") : esc(r[k] ?? "")}</td></tr>`).join("")}</table></div>
-          <div><h3>Same table in each layer</h3><table><tr><th>Layer</th><th class="n">Deltas</th><th class="n">Last seq</th><th>Last applied</th></tr>${LAYERS.map(l => `<tr><td>${l}</td><td class="n">${esc((d[l] || {}).deltas ?? "—")}</td><td class="n">${esc((d[l] || {}).max_seq ?? "—")}</td><td class="mono">${esc((d[l] || {}).last_applied || (d[l] || {}).error || "")}</td></tr>`).join("")}</table></div></div></div>`; } });
-    } else if (LD.tab === "runs") mountTable(host, { id: "ld-runs", ds: "runs", endpoint: "/api/data", layer });
-    else {
-      const id = "ld-" + LD.rej, b = $("#rej-go");
-      const state = () => { const f = (TS[id] || {}).f || {}, ok = LD.layer === "bronze" && f.track && f.table; b.disabled = !ok; b.title = ok ? "" : LD.layer !== "bronze" ? "Rejected rows are loaded into bronze: choose the bronze layer" : "Choose a track and a table in the filters first"; };
-      mountTable(host, { id, ds: LD.rej, endpoint: "/api/data", layer }).then(state);
-      ["input", "change", "click"].forEach(ev => host.addEventListener(ev, () => setTimeout(state, 0)));
-      b.onclick = () => rejectsDialog(TS[id].f);
-    }
+    else mountTable(host, { id: "ld-runs", ds: "runs", endpoint: "/api/data", layer });
   });
+  if (own) return bar + own();
   const sub = LD.tab === "log" ? segBtn([["load_log", "Files (load logs)"], ["attempts", "All attempts (history)"]], LD.src, "data-src")
     : LD.tab === "time" ? `<span class="mut">Group by</span>${segBtn([["file", "File"], ["table", "Table"], ["schema", "Schema"]].filter(x => isAdmin() || x[0] !== "file"), LD.by, "data-by")}`
-    : LD.tab === "rejects" ? segBtn([["rejects", "Rejected rows"], ["reject_summary", "Summary by reason"]], LD.rej, "data-rej") + ' <button class="btn" id="rej-go" disabled>↻ Reload rejected rows</button>' : "";
-  return `${isAdmin() ? `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === LD.tab ? "on" : ""}" data-ldtab="${k}">${t}</div>`).join("")}</div>` : ""}
-  <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut" style="font-size:12px">${isAdmin() ? "Logs live in each layer's own database. Rejected rows are listed without their row values." : "How long the loads took, per table or schema."}</span><span class="tr">${layerSel("ld-layer", LD.layer)}${sub}</span></div>
-  ${LD.tab === "deltas" ? '<div class="card" data-rc="gaps"><div id="ld-gaps" style="padding-right:28px"><span class="mut">Checking sequences…</span></div></div>' : ""}
-  <div class="card" data-rc="table"><div id="ld-table"></div></div><div id="ld-detail"></div>`;
+    : "";
+  return `${bar}
+  <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut" style="font-size:12px">${isAdmin() ? "Logs live in each layer's own database." : "How long the loads took, per table or schema."}</span><span class="tr">${layerSel("ld-layer", LD.layer)}${sub}</span></div>
+  <div class="card" data-rc="table"><div id="ld-table"></div></div>`;
 };
 
 /* ---- Data Overview ---- */
@@ -4537,7 +4639,7 @@ def _table_list():
 
 
 def table_rejects(layer, schema, table):
-    """Rejected rows of a table by reason. A row that broke several rules counts once per reason and once in the total. row_data is never read."""
+    """Rejected rows of a table by reason. A row that broke several rules counts once per reason and once in the total. The rows themselves: reject_rows."""
     from engine.pipeline.sweep_rejects import NOT_RETRIED
     where = f"FROM {CTL_SCHEMA}.load_rejects WHERE target_schema = {_lit(schema)} AND target_table = {_lit(table)} AND COALESCE(file_status, 'LOADED') = 'LOADED'"
     rows = _ro(layer, f"SELECT reason, min(COALESCE(track, 'oracle')) AS track, count(DISTINCT (uri, row_no)) AS n, min(left(detail, 160)) AS detail {where} GROUP BY 1 ORDER BY 3 DESC, 1", 60000)
@@ -4551,6 +4653,80 @@ def rejects_of(p):
     if not (_IDENT.match(schema) and _IDENT.match(table)):
         return {"error": "bad table name"}
     return table_rejects(_layers()[0].name, schema, table)
+
+
+def rejects_board(p):
+    """REJECTS > Overview: rejected rows per table and reason in one layer. A row that broke several rules counts under each reason and once in the total of its table."""
+    from engine.pipeline.sweep_rejects import NOT_RETRIED
+    layer = p.get("layer") or "bronze"
+    if layer not in layer_names():
+        return {"error": "bad layer"}
+    never = " OR ".join(f"(tr = {_lit(tr)} AND reason IN ({', '.join(_lit(x) for x in sorted(v))}))" for tr, v in NOT_RETRIED.items() if v) or "false"
+    rows = _ro(layer, f"WITH r AS (SELECT COALESCE(track, 'oracle') AS tr, target_schema AS s, target_table AS t, reason, uri, row_no FROM {CTL_SCHEMA}.load_rejects WHERE COALESCE(file_status, 'LOADED') = 'LOADED'{_day_where('rejected_at', p)}) "
+                      f"SELECT s, t, reason, grouping(reason) AS total, min(tr) AS track, count(DISTINCT (uri, row_no)) AS n, count(DISTINCT (uri, row_no)) FILTER (WHERE NOT ({never})) AS again FROM r GROUP BY GROUPING SETS ((s, t, reason), (s, t))", 60000)
+    by = {}
+    for x in rows:
+        o = by.setdefault((x["s"], x["t"]), {"schema": x["s"], "table": x["t"], "track": "", "rows": 0, "again": 0, "reasons": []})
+        if x["total"] == "1":
+            o.update(track=x["track"], rows=_int(x["n"]), again=_int(x["again"]))
+        else:
+            o["reasons"].append({"reason": x["reason"], "rows": _int(x["n"]), "again": x["reason"] not in NOT_RETRIED.get(x["track"], ())})
+    for o in by.values():
+        o["reasons"].sort(key=lambda x: (-x["rows"], x["reason"]))
+    return {"tables": sorted(by.values(), key=lambda o: (-o["rows"], o["schema"], o["table"]))}
+
+
+REJECT_PAGE, _REASON = 50, re.compile(r"[A-Z][A-Z0-9_]{0,60}")
+
+
+def _wrong_columns(detail, names, cons):
+    """The columns a rejected row was refused for, read from the detail text of the loaders: `a, b` | `a = 'value'; b = 'value'` | `PK column a is ...` | `key k (a,b) ...` |
+    the name of a constraint (`fk -> parent(id)`). Quoted values are never searched. names: the columns in lower case, cons: {constraint: [columns]}"""
+    text = re.sub(r"'(?:[^']|'')*'", " ", str(detail or "").partition(" -> ")[0])
+    word = r"[A-Za-z_$][\w$]*"
+    for found in ([w for part in re.findall(r"\(([^()]*)\)", text) for w in re.findall(word, part)], re.findall(rf"PK column ({word})", text), re.findall(rf"(?:^|[;,])\s*({word})", text)):
+        out = {c.lower() for w in found for c in [w, *cons.get(w.lower(), ())]} & names
+        if out:
+            return out
+    return set()
+
+
+def _reject_table(rows, cols, cons, page, total, empty):
+    """The saved rows as a table: the columns in the order of the database table, then the ones that only the file has."""
+    data = [json.loads(x["row_data"], parse_int=str, parse_float=str) if x["row_data"] else None for x in rows]
+    keys = {k: None for d in data if isinstance(d, dict) for k in d}
+    order = [c["name"] for c in cols if c["name"] in keys]
+    order += [k for k in keys if k not in set(order)]
+    typ, at = {c["name"]: c["type"] for c in cols}, {k.lower(): i for i, k in enumerate(order)}
+    text = lambda v: None if v is None else v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)      # noqa: E731
+    cut = lambda v: v if v is None or len(v) <= 4000 else v[:4000] + f" … ({len(v):,} characters)"      # noqa: E731
+    return {"cols": [{"name": k, "type": typ.get(k, "")} for k in order], "total": total, "empty": empty, "page": page, "pages": max(1, -(-total // REJECT_PAGE)), "size": REJECT_PAGE,
+            "rows": [{"row_no": x["row_no"], "uri": x["uri"], "detail": x["detail"], "rejected_at": x["rejected_at"], "v": [cut(text(d.get(k))) for k in order] if isinstance(d, dict) else None,
+                      "bad": sorted(at[c] for c in _wrong_columns(x["detail"], set(at), cons)) if isinstance(d, dict) else []} for x, d in zip(rows, data)]}
+
+
+def reject_rows(p, who):
+    """The rows of one table and reason exactly as load_rejects saved them, 50 at a time. Real values of the source files: Admins only (Viewers have no route), every read is in the audit log, without values."""
+    layer, schema, table, reason = p.get("layer") or "bronze", p.get("schema", ""), p.get("table", ""), p.get("reason", "")
+    if layer not in layer_names() or not (_IDENT.match(schema) and _IDENT.match(table)) or not _REASON.fullmatch(reason):
+        return {"error": "bad name"}
+    page, s = max(1, _qint(p.get("page")) or 1), _clean(p.get("q", ""))
+    audit(who, "rejects_view", layer=layer, table=f"{schema}.{table}", reason=reason, page=page)
+    w = (f"FROM {CTL_SCHEMA}.load_rejects WHERE target_schema = {_lit(schema)} AND target_table = {_lit(table)} AND reason = {_lit(reason)}{_day_where('rejected_at', p)}")
+    if p.get("any") != "1":                                     # like the overview: without the sample of files that failed completely
+        w += " AND COALESCE(file_status, 'LOADED') = 'LOADED'"
+    if p.get("uri"):                                           # one row, clicked in the list of all rows
+        w += f" AND uri = {_lit(p['uri'])} AND COALESCE(row_no::text, '') = {_lit(p.get('row', ''))}"
+    if s:
+        like = _lit("%" + s + "%")
+        w += f" AND (row_no::text = {_lit(s.replace(',', ''))} OR uri ILIKE {like} OR (jsonb_typeof(row_data) = 'object' AND EXISTS (SELECT 1 FROM jsonb_each_text(row_data) e WHERE e.value ILIKE {like})))"
+    cls = f"(SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = {_lit(schema)} AND c.relname = {_lit(table)})"
+    n, rows, cols, cons = _par(
+        lambda: _ro(layer, f"SELECT count(*) AS n, count(*) FILTER (WHERE row_data IS NULL) AS empty {w}", 60000),
+        lambda: _ro(layer, f"SELECT row_no, uri, left(detail, 600) AS detail, rejected_at::timestamp(0) AS rejected_at, row_data::text AS row_data {w} ORDER BY row_no, uri, id LIMIT {REJECT_PAGE} OFFSET {(page - 1) * REJECT_PAGE}", 60000),
+        lambda: _ro(layer, f"SELECT attname AS name, format_type(atttypid, atttypmod) AS type FROM pg_attribute WHERE attrelid = {cls} AND attnum > 0 AND NOT attisdropped ORDER BY attnum"),
+        lambda: _ro(layer, f"SELECT k.conname AS name, string_agg(a.attname, ',') AS cols FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = ANY(k.conkey) WHERE k.conrelid = {cls} GROUP BY 1"))
+    return _reject_table(rows, cols, {x["name"].lower(): x["cols"].split(",") for x in cons}, page, _int(n[0]["n"]), _int(n[0]["empty"]))
 
 
 def _quick_count(layer, schema, table):
@@ -5896,14 +6072,107 @@ def table_count(p):
     return {"count": _int(r[0]["n"]), "seconds": round(time.time() - t0, 1)}
 
 
-def delta_gaps(p):
-    layer = p.get("layer", "bronze")
+def _day_where(col, p):
+    """Conditions of the dates `from` and `to`, which the pages show in IST."""
+    c, w = f"({col} + interval '{IST - _db_offset()} seconds')", []
+    if _DATE.match(p.get("from", "")):
+        w.append(f"{c} >= {_lit(p['from'])}::date")
+    if _DATE.match(p.get("to", "")):
+        w.append(f"{c} < ({_lit(p['to'])}::date + 1)")
+    return "".join(" AND " + x for x in w)
+
+
+DELTA_BARS, DELTA_PAGE, DELTA_DAYS = 12, 25, 7
+_BOARD_SQL = f"""
+SELECT s, t, count(*) FILTER (WHERE status <> 'RESET') AS n, max(seq) AS last, min(seq) FILTER (WHERE seq >= z) AS first, max(seq) - min(seq) FILTER (WHERE seq >= z) + 1 - count(*) FILTER (WHERE seq >= z) AS missing,
+       count(*) FILTER (WHERE purged_at IS NOT NULL) AS purged, count(*) FILTER (WHERE status NOT IN ('SUCCESS', 'RESET')) AS failed, max(applied_at)::timestamp(0) AS applied_at
+  FROM (SELECT target_schema AS s, target_table AS t, seq, status, purged_at, applied_at, COALESCE(max(seq) FILTER (WHERE status = 'RESET') OVER (PARTITION BY target_schema, target_table), 0) AS z FROM {CTL_SCHEMA}.delta_registry) r
+ GROUP BY 1, 2"""
+
+
+def _delta_board(p, rows, regs, man, layers, bars):
+    """
+    One page of the tables with deltas. rows: the tables of the chosen layer (see _BOARD_SQL), regs: {layer: {(schema, table): last delta} or None when it could not be read},
+    man: {layer: tables its manifest names}, bars(tables): their last deltas. A layer is behind when the layer it is filled from (bronze; gold for an extra layer) has newer deltas.
+    """
+    main, q, f = [ly for ly, extra in layers if not extra], str(p.get("q") or "").strip().lower(), p.get("f") or ""
+    out = []
+    for x in rows:
+        k, st = (x["s"], x["t"]), {}
+        src = next((ly for ly in main if (regs[ly] or {}).get(k)), None)
+        for ly, extra in layers:
+            seq, base = regs[ly], (regs[main[2]] or {}).get(k, 0) if extra and len(main) > 2 else (regs[src] or {}).get(k, 0) if src else 0
+            n = None if seq is None else seq.get(k, 0)
+            later = extra or (src is not None and main.index(ly) > main.index(src))
+            st[ly] = "?" if n is None else {"seq": n, "behind": max(0, base - n) if later else 0} if n or (later and k in man.get(ly, ())) else ""
+        out.append({"schema": x["s"], "table": x["t"], **{c: _int(x[c]) for c in ("n", "last", "first", "missing", "purged", "failed")}, "applied_at": x["applied_at"], "layers": st,
+                    "behind": any(isinstance(v, dict) and v["behind"] for v in st.values())})
+    kpi = {"deltas": sum(x["n"] for x in out), "tables": len(out), "missing": sum(x["missing"] > 0 for x in out), "behind": sum(x["behind"] for x in out), "purged": sum(x["purged"] for x in out), "failed": sum(x["failed"] for x in out)}
+    hit = [x for x in out if q in f"{x['schema']}.{x['table']}".lower()]
+    pick = {"missing": lambda x: x["missing"] > 0, "behind": lambda x: x["behind"], "failed": lambda x: x["failed"] > 0}
+    counts = {"": len(hit), **{n: sum(bool(fn(x)) for x in hit) for n, fn in pick.items()}}
+    hit = sorted((x for x in hit if f not in pick or pick[f](x)), key=lambda x: (not (x["missing"] or x["failed"]), not x["behind"], x["schema"], x["table"]))
+    pages = max(1, -(-len(hit) // DELTA_PAGE))
+    page = min(max(1, _qint(p.get("page")) or 1), pages)
+    show = hit[(page - 1) * DELTA_PAGE: page * DELTA_PAGE]
+    b = bars(show) if show else {}
+    for x in show:
+        x["bars"] = b.get((x["schema"], x["table"]), [])
+    return {"kpi": kpi, "counts": counts, "tables": show, "total": len(hit), "page": page, "pages": pages, "layers": [ly for ly, _ in layers], "bars": DELTA_BARS}
+
+
+def deltas_board(p):
+    """DELTA REGISTRY > By table: the last deltas of each table in one layer, missing numbers, and how far every layer is."""
+    layer = p.get("layer") or "bronze"
     if layer not in layer_names():
         return {"error": "bad layer"}
-    return _ro(layer, "SELECT target_schema AS schema, target_table AS \"table\", min(seq) AS first_seq, max(seq) AS last_seq, count(*) AS deltas, "
-                      f"max(seq) - min(seq) + 1 - count(*) AS missing FROM {CTL_SCHEMA}.delta_registry r WHERE seq >= COALESCE((SELECT max(z.seq) FROM "
-                      f"{CTL_SCHEMA}.delta_registry z WHERE z.target_schema = r.target_schema AND z.target_table = r.target_table AND z.status = 'RESET'), 0) GROUP BY 1, 2 "
-                      "HAVING max(seq) - min(seq) + 1 <> count(*) ORDER BY 6 DESC LIMIT 200")
+    lay = _layers()
+    rows, *regs = _par(lambda: _ro(layer, _BOARD_SQL, 60000), *[lambda ly=ly: _safe(_ro, ly.name, _REG_SQL + " GROUP BY 1, 2", 60000) for ly in lay])
+
+    def bars(show):
+        v = ", ".join(f"({_lit(x['schema'])}, {_lit(x['table'])}, {x['last'] - DELTA_BARS})" for x in show)
+        got = _ro(layer, "SELECT r.target_schema AS s, r.target_table AS t, r.seq, r.rows_total, r.full_copy, r.purged_at IS NOT NULL AS purged, r.status, r.applied_at::timestamp(0) AS applied_at "
+                         f"FROM {CTL_SCHEMA}.delta_registry r JOIN (VALUES {v}) v(s, t, n) ON v.s = r.target_schema AND v.t = r.target_table AND r.seq > v.n ORDER BY 1, 2, 3")
+        out = {}
+        for x in got:
+            out.setdefault((x["s"], x["t"]), []).append({"seq": _int(x["seq"]), "rows": _int(x["rows_total"]), "full": x["full_copy"] in ("t", "true"), "purged": x["purged"] in ("t", "true"), "status": x["status"], "applied_at": x["applied_at"]})
+        return out
+    return _delta_board(p, rows, {ly.name: {(x["s"], x["t"]): _int(x["n"]) for x in g} if isinstance(g, list) else None for ly, g in zip(lay, regs)},
+                        {ly.name: _manifest_tracks(ly) for ly in lay}, [(ly.name, ly.extra) for ly in lay], bars)
+
+
+def deltas_days(p):
+    """DELTA REGISTRY > By day: the deltas of each day (IST), the biggest first."""
+    layer, s = p.get("layer") or "bronze", _clean(p.get("q", ""))
+    if layer not in layer_names():
+        return {"error": "bad layer"}
+    page = max(1, _qint(p.get("page")) or 1)
+    base = (f"(SELECT (applied_at + interval '{IST - _db_offset()} seconds')::date AS day, applied_at::timestamp(0) AS applied_at, run_id, target_schema AS schema, target_table AS \"table\", seq, rows_total, full_copy, purged_at IS NOT NULL AS purged, status "
+            f"FROM {CTL_SCHEMA}.delta_registry WHERE status <> 'RESET'" + (f" AND target_schema || '.' || target_table ILIKE {_lit('%' + s + '%')}" if s else "") + ") d")
+    days = _ro(layer, "SELECT day, count(*) AS n, sum(rows_total) AS rows, count(DISTINCT run_id) AS runs, max(run_id) AS run_id, count(*) FILTER (WHERE status <> 'SUCCESS') AS failed "
+                      f"FROM {base} GROUP BY 1 ORDER BY 1 DESC LIMIT {DELTA_DAYS + 1} OFFSET {(page - 1) * DELTA_DAYS}", 60000)
+    show = days[:DELTA_DAYS]
+    det = _ro(layer, f"SELECT * FROM (SELECT d.*, row_number() OVER (PARTITION BY day ORDER BY rows_total DESC, schema, \"table\", seq) AS rn FROM {base} WHERE day IN ({', '.join(_lit(x['day']) for x in show)})) x WHERE rn <= 8 ORDER BY day DESC, rn", 60000) if show else []
+    by = {}
+    for x in det:
+        by.setdefault(x["day"], []).append({**{k: x[k] for k in ("schema", "table", "status", "applied_at")}, "seq": _int(x["seq"]), "rows": _int(x["rows_total"]), "full": x["full_copy"] in ("t", "true"), "purged": x["purged"] in ("t", "true")})
+    return {"days": [{"day": x["day"], "n": _int(x["n"]), "rows": _int(x["rows"]), "runs": _int(x["runs"]), "run_id": x["run_id"], "failed": _int(x["failed"]), "top": by.get(x["day"], [])} for x in show],
+            "page": page, "more": len(days) > DELTA_DAYS}
+
+
+def delta_one(p):
+    """One delta with its files and run, and the last delta of its table in every layer."""
+    layer, schema, table, seq = p.get("layer") or "bronze", p.get("schema", ""), p.get("table", ""), str(p.get("seq", ""))
+    if layer not in layer_names() or not (_IDENT.match(schema) and _IDENT.match(table)) or not re.fullmatch(r"\d{1,18}", seq):
+        return {"error": "bad name"}
+    rows, at = _par(lambda: _ro(layer, "SELECT seq, run_id, origin_layer, rows_inserted, rows_updated, rows_total, full_copy, purged_at IS NOT NULL AS purged, status, delta_table, created_at::timestamp(0) AS created_at, applied_at::timestamp(0) AS applied_at, "
+                                       f"left(source_uris, 20000) AS source_uris, left(message, 600) AS message FROM {CTL_SCHEMA}.delta_registry WHERE target_schema = {_lit(schema)} AND target_table = {_lit(table)} AND seq = {seq}"),
+                    lambda: delta_layers(p))
+    if not rows:
+        return {"error": f"delta {seq} of {schema}.{table} is not in the registry of {layer}"}
+    x = rows[0]
+    return {"schema": schema, "table": table, "layer": layer, **x, **{k: _int(x[k]) for k in ("seq", "rows_inserted", "rows_updated", "rows_total")}, "full_copy": x["full_copy"] in ("t", "true"), "purged": x["purged"] in ("t", "true"),
+            "layers": [{"name": ly, "seq": _int(v.get("max_seq")) if "error" not in v else None, "applied_at": v.get("last_applied") or ""} for ly, v in at.items()]}
 
 
 def delta_layers(p):
@@ -6630,14 +6899,95 @@ def demo_table_count(p):
     return {"count": random.Random(p.get("table", "x")).randint(1000, 10**8), "seconds": 3.4}
 
 
-def demo_delta_gaps(p):
-    return [{"schema": "bss01104", "table": "ledger", "first_seq": "1", "last_seq": "4", "deltas": "3", "missing": "1"}]
+def _demo_deltas():
+    """({(schema, table): deltas}, {layer: last delta}) of the demo; gold and diamond are behind for some tables."""
+    by = {}
+    for x in _demo_rows("deltas"):
+        by.setdefault((x["schema"], x["table"]), []).append(x)
+    extra, regs = _demo_extra(), {ly: {} for ly in LAYERS}
+    for i, k in enumerate(sorted(by)):
+        n = max(x["seq"] for x in by[k])
+        regs["bronze"][k] = regs["silver"][k] = n
+        regs["gold"][k] = n - (i % 4 == 1)
+        regs["diamond"][k] = regs["gold"][k] - (i % 5 == 1)
+    for n, _, _, src in extra:
+        regs[n] = dict(regs[src]) if src else None
+    return by, regs, [(ly, False) for ly in LAYERS] + [(n, True) for n, *_ in extra]
 
 
-def demo_delta_layers(p):
-    return {**{n: {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 23:00:00"} if src else {"error": NOT_FILLED} for n, _, _, src in _demo_extra()},
-            "bronze": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 06:30:00"}, "silver": {"deltas": "4", "max_seq": "4", "last_applied": "2026-12-14 07:00:00"},
-            "gold": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 22:00:00"}, "diamond": {"deltas": "3", "max_seq": "3", "last_applied": "2026-12-13 23:00:00"}}
+def demo_deltas_board(p):
+    by, regs, layers = _demo_deltas()
+    layer = p.get("layer") or "bronze"
+    if layer not in regs:
+        return {"error": "bad layer"}
+    if regs[layer] is None:
+        return {"error": NOT_FILLED}
+    seen = {k: [x for x in l if x["seq"] <= regs[layer][k]] for k, l in by.items()}
+    rows = [{"s": k[0], "t": k[1], "n": len(l), "last": l[-1]["seq"], "first": l[0]["seq"], "missing": l[-1]["seq"] - l[0]["seq"] + 1 - len(l), "purged": sum(x["purged"] == "true" for x in l), "failed": 0, "applied_at": l[-1]["applied_at"]}
+            for k, l in seen.items()]
+    bars = lambda show: {k: [{"seq": x["seq"], "rows": x["rows_total"], "full": x["full_copy"] == "true", "purged": x["purged"] == "true", "status": "SUCCESS", "applied_at": x["applied_at"]} for x in seen[k][-DELTA_BARS:]]      # noqa: E731
+                         for k in [(y["schema"], y["table"]) for y in show]}
+    return _delta_board(p, rows, regs, {ly: seen for ly in regs}, layers, bars)
+
+
+def demo_deltas_days(p):
+    s, days, page = str(p.get("q") or "").strip().lower(), {}, max(1, _qint(p.get("page")) or 1)
+    for x in _demo_rows("deltas"):
+        if s in f"{x['schema']}.{x['table']}":
+            days.setdefault(x["applied_at"][:10], []).append(x)
+    show = sorted(days, reverse=True)[(page - 1) * DELTA_DAYS: page * DELTA_DAYS]
+    return {"page": page, "more": len(days) > page * DELTA_DAYS, "days": [
+        {"day": d, "n": len(days[d]), "rows": sum(x["rows_total"] for x in days[d]), "runs": 1, "run_id": days[d][0]["run_id"], "failed": 0,
+         "top": [{**{k: x[k] for k in ("schema", "table", "status", "applied_at", "seq")}, "rows": x["rows_total"], "full": x["full_copy"] == "true", "purged": x["purged"] == "true"} for x in sorted(days[d], key=lambda x: -x["rows_total"])[:8]]} for d in show]}
+
+
+def demo_delta_one(p):
+    by, regs, layers = _demo_deltas()
+    k = (p.get("schema"), p.get("table"))
+    x = next((x for x in by.get(k, []) if str(x["seq"]) == str(p.get("seq"))), None)
+    if x is None:
+        return {"error": "this delta is not in the registry"}
+    return {**x, "layer": p.get("layer") or "bronze", "full_copy": x["full_copy"] == "true", "purged": x["purged"] == "true", "created_at": x["applied_at"], "rows_inserted": x["rows_total"] - x["rows_updated"],
+            "layers": [{"name": ly, "seq": None if regs[ly] is None else regs[ly].get(k, 0), "applied_at": ""} for ly, _ in layers]}
+
+
+_DEMO_NEVER = ("DUP_IN_FILE", "ALL_NULL", "PK_BLANK", "PK_SENTINEL")
+
+
+def demo_rejects_board(p):
+    by = {}
+    for x in _demo_rows("reject_summary") if (p.get("layer") or "bronze") == "bronze" else []:
+        o = by.setdefault((x["schema"], x["table"]), {"schema": x["schema"], "table": x["table"], "track": x["track"], "rows": 0, "again": 0, "reasons": {}})
+        o["reasons"][x["reason"]] = o["reasons"].get(x["reason"], 0) + x["rows"]
+    for o in by.values():
+        o.update(rows=sum(o["reasons"].values()), again=sum(n for k, n in o["reasons"].items() if k not in _DEMO_NEVER),
+                 reasons=[{"reason": k, "rows": n, "again": k not in _DEMO_NEVER} for k, n in sorted(o["reasons"].items(), key=lambda x: -x[1])])
+    return {"tables": sorted(by.values(), key=lambda o: -o["rows"])}
+
+
+def demo_reject_rows(p, who):
+    o = next((o for o in demo_rejects_board({})["tables"] if (o["schema"], o["table"]) == (p.get("schema"), p.get("table"))), None)
+    total = next((x["rows"] for x in o["reasons"] if x["reason"] == p.get("reason")), 0) if o else 0
+    if not total:
+        return {"error": "there are no rejected rows of this reason"}
+    audit(who, "rejects_view", layer="bronze", table=f"{o['schema']}.{o['table']}", reason=p.get("reason"), page=max(1, _qint(p.get("page")) or 1))
+    bad = {"BAD_VALUE": "trade_dt", "NOT_NULL": "branch_id", "PK_BLANK": "id"}.get(p["reason"])
+    cols = [("id", "bigint"), ("customer_id", "bigint"), ("branch_id", "integer"), ("account_no", "character varying(20)"), ("status", "character(1)"), ("trade_dt", "date"), ("amount", "numeric(18,2)"), ("currency", "character(3)"), ("created_ts", "timestamp without time zone")]
+    rows = []
+    for i in range(total):
+        n = 880000 + i * 37
+        v = {"id": n, "customer_id": 40000 + n % 9000, "branch_id": 100 + n % 60, "account_no": f"ACC-{n * 3}", "status": "AC"[n % 2], "trade_dt": f"2026-11-{10 + n % 18}", "amount": f"{n % 5000}.{n % 90 + 10}", "currency": "USD", "created_ts": f"2026-12-1{n % 5} 08:{10 + n % 49}:00"}
+        if p["reason"] == "ALL_NULL":
+            v = dict.fromkeys(v)
+        elif bad:
+            v[bad] = ("2026-13-45", "31/02/2026", "N/A", "0000-00-00")[i % 4] if bad == "trade_dt" else None
+        rows.append({"row_no": 1200 + i * 131, "uri": f"s3://migration/{o['schema']}/{o['table']}_p{i % 2}.csv.gz", "detail": bad or "", "rejected_at": f"2026-12-15 0{5 + i % 3}:31:00", "row_data": json.dumps(v)})
+    s = str(p.get("q") or "").strip().lower()
+    if p.get("uri"):                                           # a row that was clicked in the list of all rows
+        rows = [{**rows[0], "row_no": p.get("row"), "uri": p["uri"]}]
+    rows = [x for x in rows if not s or s.replace(",", "") == str(x["row_no"]) or s in x["uri"].lower() or any(s in str(v).lower() for v in json.loads(x["row_data"]).values() if v is not None)]
+    page = min(max(1, _qint(p.get("page")) or 1), max(1, -(-len(rows) // REJECT_PAGE)))
+    return _reject_table(rows[(page - 1) * REJECT_PAGE: page * REJECT_PAGE], [{"name": a, "type": b} for a, b in cols], {}, page, len(rows), 0)
 
 
 def demo_datasets_meta():
@@ -7012,6 +7362,8 @@ def api_get(path, q, who):
 
 def _api_get(path, q, who):
     one = lambda k, d="": q.get(k, d)  # noqa: E731
+    if path == "/api/rejects/rows":
+        return _read("reject_rows", q, who)
     if path == "/api/spec":
         return spec_view()
     if path == "/api/users":
@@ -7067,7 +7419,7 @@ def _api_get(path, q, who):
     if path == "/api/datasets":
         return _read("datasets_meta")
     for route, fn in (("/api/data", "data_page"), ("/api/loadtime", "loadtime"), ("/api/overview_tables", "overview_tables"), ("/api/count", "table_count"),
-                      ("/api/delta_gaps", "delta_gaps"), ("/api/delta_layers", "delta_layers")):
+                      ("/api/deltas/board", "deltas_board"), ("/api/deltas/days", "deltas_days"), ("/api/deltas/one", "delta_one"), ("/api/rejects/board", "rejects_board")):
         if path == route:
             return _read(fn, q)
     for route, fn in (("/api/objects", "objects_page"), ("/api/objects/summary", "objects_summary"), ("/api/objects/sql", "object_sql"), ("/api/objects/board", "objects_board"),
@@ -7758,7 +8110,8 @@ class Handler(BaseHTTPRequestHandler):
     timeout = 300                          # a silent connection does not keep its thread for ever
 
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        line = re.sub(r"(/api/rejects/rows)\?\S*", r"\1", fmt % args)      # the text searched for in the rejected rows can be a real value
+        sys.stderr.write("%s - %s\n" % (self.address_string(), line))
 
     def _send(self, status, body=b"", ctype="application/json", extra=None):
         self.send_response(status)

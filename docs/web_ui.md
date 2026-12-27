@@ -87,9 +87,11 @@ python3 sweep_ui.py --bg
 |---|---|
 | Load log | one row per loaded file (`oracle_load_log` + `vsam_load_log`) or, with the toggle, every attempt (`load_history`) |
 | Load time | load time grouped **by file, by table or by schema**, with totals (files, rows, time, rows/s) and a chart of the 10 slowest |
-| Delta registry | `delta_registry`; a card warns about gaps in a table's delta sequence; click a row to compare that table across the four layers |
+| Delta registry | `delta_registry` **by table** (a bar for each of the last 12 deltas, missing numbers, how many deltas each layer is behind), **by day** (IST), or all deltas as a list with filters and CSV; click a bar or a line for the details of a delta. *Behind* is counted against the layer a table is filled from: bronze, or gold for an extra layer |
 | Runs | `load_audit` |
-| Rejects | rejected rows (reason, source row number, table; **never the row values**) and a summary by reason |
+| Rejects | **Overview**: rejected rows by reason and by table, with *Reload…* per table. Click a reason to see the rows as `load_rejects` saved them, the refused value in red. **All rows**: the list with filters and CSV (without values) |
+
+**The rows in Rejects are real values of the source files.** Only Admins can open them (the server refuses Viewers). The audit log records who opened which table and reason, never the values; the CSV and the log of the web server do not contain them either. Of the rows that are twice in a file (`DUP_IN_FILE`), SWEEP saves only a sample with values.
 
 **Data Overview** has two tabs. *Tables in all layers* lists every `schema.table` with estimated rows and size in bronze, silver, gold and diamond side by side, filter *missing in a layer*, and a click shows the columns/keys plus an **Exact count** button per layer (estimates come from PostgreSQL statistics and may be stale until ANALYZE). *Control tables* browses `promote_log`, `ddl_history`, `fe_ddl_log`, `model_run_log`, `object_log`, `schema_version` and the load tables. It is metadata only: there is no preview of table data.
 
@@ -238,7 +240,7 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 ## Reload rejected rows and reset a table
 
 * **Reload rejected rows** (Loads & Deltas > Rejects, or Table Explorer > REJECTED ROWS). SWEEP keeps every rejected row in a list in bronze (`sweep_ctl.load_rejects`). The reload takes rows from that list, not from S3, and checks them like a normal load: rows that pass go into bronze and leave the list (the next promote carries them on), the others stay. Fix the cause first.
-  The window lists the reasons with a switch each and the number of rows; reasons that can never be loaded again have no switch. A row that broke several rules counts under each reason and is loaded again as a whole. On the Rejects page, choose the bronze layer, a track and a table in the filters first. It is not a step of the Pipelines page.
+  The window lists the reasons with a switch each and the number of rows; reasons that can never be loaded again have no switch. A row that broke several rules counts under each reason and is loaded again as a whole. On the Rejects page every table of bronze has a *Reload…* button; the one in the window of a reason reloads only that reason. It is not a step of the Pipelines page.
 * **Table Explorer > Reset table.** The window shows for each layer the rows and log entries that would be deleted, tables that point to this one with a foreign key (they can only be emptied together, so you switch them on too), the files that would be loaded again, and what happens in plain words. Type the table name to confirm; the server checks it too. **Dry run** writes the same check into the job log.
 * **Pipelines > LAYERS > `reset-table`** is the same command as a form, for one table without linked tables; it starts with the dry run on.
 * Diamond can only be reset from the command line, and nothing is reset while a load or promote started from the UI is running.
