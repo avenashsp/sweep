@@ -191,7 +191,7 @@ input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag=
 label.f:has(input[data-flag="--force-truncate"]:checked),label.f:has(input[data-flag="--allow-ddl"]:checked){color:var(--err)}
 label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--reload"]:checked),label.f:has(input[data-flag="--fast-bulk"]:checked){color:var(--warn)}
 tr.sel td{background:var(--line)}.vpre div{min-height:1em}
-.sgbox{position:fixed;z-index:60;display:none;max-height:340px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}.sgi{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;cursor:pointer}.sgi.on,.sgi:hover{background:var(--line)}.sgi.off{opacity:.5}.sgn,.sgf{padding:6px 10px;color:var(--mut);font-size:12px}.sgf{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.sgf a{cursor:pointer;color:var(--run);white-space:nowrap}
+.sgbox{position:fixed;z-index:60;display:none;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}.sgl{overflow-y:auto;overscroll-behavior:contain}.sgi{display:flex;justify-content:space-between;align-items:center;gap:12px;height:34px;padding:0 10px;cursor:pointer}.sgi.on,.sgi:hover{background:var(--line)}.sgi.off{opacity:.5}.sgn,.sgf{padding:6px 10px;color:var(--mut);font-size:12px}.sgf{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.sgf .one{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.sgf a{cursor:pointer;color:var(--run);white-space:nowrap}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 /* every page: the search bar (.ts) fills the row up to the filters / paging (.tr) on its right; filters that do not fit get their own row and share its full width */
 .ts{flex:1000 1 280px;min-width:min(260px,100%);font-size:14px;padding:9px 12px}.tr{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
@@ -2353,14 +2353,19 @@ async function sgShow(el) {
   const multi = /^(tables|schemas)$/.test(kind), v = el.value, tok = (multi ? v.slice(v.lastIndexOf(",") + 1) : v).trim().toLowerCase();
   const list = /schema/.test(kind) ? nm.schemas : nm.tables;
   const trk = el.dataset.flag && PL.track === "vsam" ? "VSAM" : el.dataset.flag && PL.track === "oracle" ? "Oracle" : "", bare = x => tok.includes(".") ? 0 : x.name.includes(".") ? 1 : 0;
-  const hit = list.filter(x => (!tok || x.name.includes(tok)) && (!trk || String(x.src).includes(trk))).sort((a, b) => (b.active - a.active) || (bare(a) - bare(b)) || ((b.name.startsWith(tok) ? 1 : 0) - (a.name.startsWith(tok) ? 1 : 0)) || a.name.localeCompare(b.name)).slice(0, 12);
+  const hit = list.filter(x => (!tok || x.name.includes(tok)) && (!trk || String(x.src).includes(trk))).sort((a, b) => (b.active - a.active) || (bare(a) - bare(b)) || ((b.name.startsWith(tok) ? 1 : 0) - (a.name.startsWith(tok) ? 1 : 0)) || a.name.localeCompare(b.name)), all = hit.length; hit.length = Math.min(all, 500);
   if (!SG.box) { SG.box = document.createElement("div"); SG.box.className = "sgbox"; document.body.appendChild(SG.box); }
   SG.items = hit; SG.i = hit.length ? 0 : -1;
-  const r = el.getBoundingClientRect(), b = SG.box;
-  b.style.cssText = `display:block;left:${Math.max(4, r.left)}px;top:${r.bottom + 2}px;min-width:${Math.max(260, r.width)}px`;
+  const b = SG.box;
   const src = Object.entries(nm.sources || {}).map(([k, f]) => k + ": " + f).join(" · ");
-  b.innerHTML = (hit.length ? hit.map((x, i) => `<div class="sgi${i === SG.i ? " on" : ""}${x.active ? "" : " off"}" data-i="${i}"><span class="mono">${esc(x.name)}</span><span class="pill">${esc(x.src)}${x.active ? "" : " · inactive"}</span></div>`).join("") : `<div class="sgn">${tok ? "No match for “" + esc(tok) + "”" : "No names available"}</div>`)
-    + `<div class="sgf">${esc((nm.notes || []).join(" · ") || src || "")}<a data-sgr>↻ refresh</a></div>`;
+  b.innerHTML = `<div class="sgl">${hit.length ? hit.map((x, i) => `<div class="sgi${i === SG.i ? " on" : ""}${x.active ? "" : " off"}" data-i="${i}"><span class="mono">${esc(x.name)}</span><span class="pill">${esc(x.src)}${x.active ? "" : " · inactive"}</span></div>`).join("") : `<div class="sgn">${tok ? "No match for “" + esc(tok) + "”" : "No names available"}</div>`}</div><div class="sgf"><span ${all ? `class="one" title="${esc((nm.notes || []).join(" · ") || src)}"` : ""}>${all ? `<b>${fmt(all)} ${all === 1 ? "name" : "names"}</b>${all > 500 ? " · type to find more" : ""} · ` : ""}${esc((nm.notes || []).join(" · ") || src || "")}</span><a data-sgr>↻ refresh</a></div>`;
+  sgPlace();
+}
+function sgPlace() {                                           // 10 rows, below the field or above it, wherever they fit
+  const b = SG.box; if (!b || !SG.el || !SG.el.isConnected) return sgClose(); const r = SG.el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return sgClose();
+  b.style.cssText = `display:block;left:${Math.max(4, r.left)}px;width:${Math.min(innerWidth - 8, Math.max(260, r.width))}px`;
+  const l = b.querySelector(".sgl"), rest = b.offsetHeight - l.offsetHeight, one = b.querySelector(".sgi"), h = one ? one.offsetHeight : 34, want = Math.min(10, Math.max(1, SG.items.length)) * h, low = innerHeight - r.bottom - 8, high = r.top - 8, up = low < want + rest && high > low;
+  l.style.maxHeight = Math.min(want, Math.max(2 * h, (up ? high : low) - rest)) + "px"; if (up) b.style.bottom = innerHeight - r.top + 2 + "px"; else b.style.top = r.bottom + 2 + "px";
 }
 document.addEventListener("focusin", e => { if (sgKind(e.target)) sgShow(e.target); });
 document.addEventListener("input", e => { if (e.isTrusted && sgKind(e.target)) sgShow(e.target); });
@@ -2377,7 +2382,7 @@ document.addEventListener("mousedown", e => {
   if (t.closest && t.closest(".sgbox")) { e.preventDefault(); const it = t.closest(".sgi"); if (it) sgAccept(SG.items[+it.dataset.i]); else if (t.matches("[data-sgr]")) sgLoad(true).then(() => sgShow(SG.el)); return; }
   if (t !== SG.el) sgClose();
 });
-window.addEventListener("scroll", e => { if (!e.target.closest || !e.target.closest(".sgbox")) sgClose(); }, true);
+["scroll", "resize"].forEach(n => window.addEventListener(n, e => { if (SG.box && SG.box.style.display !== "none" && !(e.target.closest && e.target.closest(".sgbox"))) sgPlace(); }, true));
 document.addEventListener("input", e => { const t = e.target; if (t.dataset && t.dataset.filter) { FILT[t.dataset.filter] = t.value; applyFilter(t); } });
 
 async function render(quiet) {
@@ -2401,10 +2406,13 @@ async function render(quiet) {
   view.querySelectorAll("[data-stop]").forEach(b => { if (!b.onclick) b.onclick = async () => { if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); render(); } catch (e) { toast(e.message, true); } }; });
   applyFilters(); wire(); rfAdd(); rfStamp();
 }
-function applyTheme(t) { document.documentElement.dataset.theme = t; $("#theme").checked = t === "dark"; }
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t; const dark = t === "dark";
+  $("#theme").innerHTML = `<span>Switch to ${dark ? "Light" : "Dark"} Mode</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${dark ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' : '<path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/>'}</svg>`;
+}
 applyTheme(localStorage.getItem("sweep.theme") === "dark" ? "dark" : "light");          // light, until the person chooses dark (the older key "sweep-theme" also held themes that nobody chose)
 $("#rb-page").onclick = () => refresh();
-$("#theme").onchange = e => { applyTheme(e.target.checked ? "dark" : "light"); localStorage.setItem("sweep.theme", e.target.checked ? "dark" : "light"); };
+$("#theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; applyTheme(t); localStorage.setItem("sweep.theme", t); meOpen(false); $("#me-b").focus(); };
 /* user menu: opens on hover, on click / touch and with the keyboard; Esc or a click elsewhere closes it */
 const meOpen = on => { $("#me").classList.toggle("open", on); $("#me-b").setAttribute("aria-expanded", on); };
 $("#me-b").onclick = () => meOpen(!$("#me").classList.contains("open"));
@@ -2463,7 +2471,7 @@ INDEX_HTML = """<!doctype html>
 <main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
 <button class="rb" id="rb-page" title="Refresh this page" aria-label="Refresh this page"><span>↻</span></button>
 <div id="me" hidden><button id="me-b" aria-haspopup="true" aria-expanded="false"><span class="av"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.3 2.7-5 6-5s6 1.7 6 5z"/></svg></span><span id="me-n"></span></button>
-<div class="mm"><div class="mb"><div class="mi ro"><span class="mut">Role</span><span id="me-r"></span></div><label class="mi">Dark mode<input type="checkbox" id="theme"></label><div id="me-x"></div></div></div></div></header>
+<div class="mm"><div class="mb"><div class="mi ro"><span class="mut">Role</span><span id="me-r"></span></div><button class="mi" id="theme"></button><div id="me-x"></div></div></div></div></header>
 <div class="content" id="view">Loading…</div></main>
 <script src="/static/app.js"></script></body></html>
 """
@@ -5983,7 +5991,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.47
+    txt = """[+] Framework Version ------- SWEEP v8.48
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE

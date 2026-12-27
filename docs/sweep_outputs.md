@@ -14,9 +14,9 @@ Executes comprehensive diagnostics verifying local prerequisites, database conne
 Pre-flight environment and connectivity diagnostics:
 
 ===========================================================================
-SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v8.47)
+SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v8.48)
 ===========================================================================
-[+] Framework Version ----------- SWEEP v8.47
+[+] Framework Version ----------- SWEEP v8.48
 
 [+] Python Version -------------- 3.12.4 on linux
 [+] Module openpyxl ------------- AVAILABLE

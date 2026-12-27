@@ -878,3 +878,10 @@ def test_objects_explorer_has_two_views_and_the_table_explorer_names_its_layer()
     assert 'class="shw">showing <b' in js
     names = js[js.index("const OBT = {"):js.index("const obMis =")]
     assert set(re.findall(r"(\w+): \[", names)) == set(ui.OBJ_TYPES)              # every type has its words
+
+
+def test_the_menu_names_the_mode_it_switches_to_and_the_name_list_shows_ten_rows():
+    js = ui.APP_JS
+    assert '<button class="mi" id="theme"></button>' in ui.INDEX_HTML and 'Switch to ${dark ? "Light" : "Dark"} Mode' in js and "Dark mode<" not in ui.INDEX_HTML
+    place = js[js.index("function sgPlace()"):js.index('document.addEventListener("focusin", e => { if (sgKind')]
+    assert "Math.min(10," in place and "high > low" in place and ".slice(0, 12)" not in js      # ten rows, above the field when there is no room below

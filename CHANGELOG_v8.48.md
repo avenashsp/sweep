@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.48] - 2026-12-27
+
+### Fixed (web UI)
+- **The list of table and schema names is no longer cut off.** It shows 10 rows and opens above the field when there is no room below. It holds all matching names (up to 500, before 12) with their number at the bottom, and stays open when the page is scrolled.
+
+### Changed (web UI)
+- The user menu has a line **Switch to Light Mode** / **Switch to Dark Mode** instead of the dark mode switch.
+
 ## [8.47] - 2026-12-26
 
 ### Changed (web UI)
