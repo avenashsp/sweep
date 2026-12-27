@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.49] - 2026-12-27
+
+### Fixed (web UI)
+- **Settings: the table of the layer profiles has its full width again.** Since 8.47 it had the layout of the layer line in the object window, because both used the same style name.
+
+### Changed (web UI)
+- **Settings: LAYER PROFILES and DATABASES are one tab, DATABASES,** with the card Databases first and Layer profiles second. The database name is only shown in the first card.
+- **+ Add database** is only in Settings. *Promote & Purge > Extra layers* links there instead.
+- Adding, removing or copying into a database asks to save or cancel unsaved changes of the layer profiles first.
+
 ## [8.48] - 2026-12-27
 
 ### Fixed (web UI)

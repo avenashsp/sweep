@@ -27,7 +27,7 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | Data Models | run order, one model with its tables, run, add a script; lineage and column lineage |
 | Validate & Reconcile | verdicts and Excel reports |
 | File Explorer | view, upload, download, edit and delete files |
-| Settings | layer profiles, databases, environment, users, security |
+| Settings | databases and layer profiles, environment, users, security |
 
 **First start:** while the control tables (`sweep_ctl`) are missing in a database, the pages say *not set up yet*. The Dashboard shows a note with the button **Create control tables…**, which runs `python3 sweep.py migrate --all-layers` as a job. Other database problems are shown as errors.
 
@@ -101,11 +101,11 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 
 ## Settings
 
-Five tabs, for Admins only.
+Four tabs, for Admins only.
 
-**DATABASES** lists the four main layers and the extra layers with their state. **+ Add database** asks for a layer name and the name of an existing, empty database, tests the connection and offers to copy data into it. *Copy into…* opens Promote & Purge with that layer selected. *Remove* only takes the layer out of the settings; the database is never deleted. New layers appear on all pages without a restart.
+**DATABASES** has two cards. **Databases** lists the four main layers and the extra layers with their state. **+ Add database** asks for a layer name and the name of an existing, empty database, tests the connection and offers to copy data into it. *Copy into…* opens Promote & Purge with that layer selected. *Remove* only takes the layer out of the settings; the database is never deleted. New layers appear on all pages without a restart.
 
-**LAYER PROFILES** shows `settings/sweep_layers.json`. **✎ Edit** unlocks DDL, lock timeout, statement timeout and objects (`apply` = `schema-obj` creates the views and other objects of the layer, `report` = it only reports them). Layer names, their order and the manifest are not editable here; the database name is shown, it is set in ENVIRONMENT.
+**Layer profiles** (same tab) shows `settings/sweep_layers.json`. **✎ Edit** unlocks DDL, lock timeout, statement timeout and objects (`apply` = `schema-obj` creates the views and other objects of the layer, `report` = it only reports them). Layer names, their order and the manifest are not editable here; the database name is set in ENVIRONMENT.
 
 - A save validates the values and keeps a backup `sweep_layers.json.bak.<time>` (newest 30). A file changed since you opened it is refused (409).
 - Allowing DDL on diamond or gold asks once more.
@@ -130,7 +130,7 @@ Five tabs, for Admins only.
 - **☰** (top left) collapses the sidebar to icons and back; the choice is remembered. On a narrow window the menu slides in over the page.
 - **Pipelines** opens on step 1 of the chosen track. Run all steps / Run step are at the top right of the options card. Options are split in two columns: *Switches* and *Values*; the flag is printed beside the topic, e.g. **Schemas** `(--schemas)`. `--owners` is an alias of `--schemas` and is not shown.
 - **Promote & Purge > PROMOTE & CHAIN**: the chain as a graph. Click a layer: the chain stops there. Click an arrow: only that one step is run (a promote); click it again to go back. The switches on **S3** and **Data models** leave out loading new files (`--skip-load`) and running the models (`--skip-models`); with silver as the last layer, the models switch means `--until models`. Each arrow shows how many deltas wait for the next layer, or that the step is running. The path, the exact command and the buttons Dry-run and Run chain / Promote are below the graph. Diamond needs the typed confirmation as before.
-- **Promote & Purge > Extra layers**: for each extra layer the last copy, the last promote and the buttons to promote from gold (typed confirmation). *Copy layer* copies gold or diamond into an extra layer: **Check first** changes nothing, **Start copy** runs in the background (Pipelines > Jobs & logs). When the target is not empty you type its database name, because everything in it is deleted. See [layers_and_promote.md](layers_and_promote.md), section 1a.
+- **Promote & Purge > Extra layers**: for each extra layer the last copy, the last promote and the buttons to promote from gold (typed confirmation). A database is added in Settings > DATABASES; the card links there. *Copy layer* copies gold or diamond into an extra layer: **Check first** changes nothing, **Start copy** runs in the background (Pipelines > Jobs & logs). When the target is not empty you type its database name, because everything in it is deleted. See [layers_and_promote.md](layers_and_promote.md), section 1a.
 - **Promote & Purge > PURGE DELTAS** (Admins): one delta = the rows that one load changed in one table; promote sends it to the next layer. The tab counts the deltas each layer keeps: *Ready to purge* (every later main layer has it, for at least `SWEEP_DELTA_RETENTION_DAYS` days), *Still needed* (a later layer does not have it yet) and *Too new*. **Dry-run** lists the deltas in the job log, **Purge…** deletes the ready ones of one layer or of all layers after a confirmation. Tables are never touched, nothing is purged automatically, and a purge cannot be undone. The **Purge overview** card on the Dashboard shows the same numbers as bars (at most one minute old; its refresh icon reads them again).
 - **Table Explorer** (8.45): all tables of the databases and manifests, grouped by schema (at most one minute old). Search and quick filters: failed, with rejects, not promoted (a later layer has not applied every delta), never loaded. The right side shows the chosen table in every layer: rows (estimates, *Count … exactly* counts one layer), and how many deltas a layer is behind. Click a layer to see its loads, columns and rejected rows; *showing …* at the right of the tabs names the layer. Rejected rows are counted by reason with a hint how to fix it.
 - **Data Models > Models & dependency graph**: the run order as a line of circles. The order and the branches come from `depends_on` in the script headers; models above each other do not wait for each other. The colour is the last result: green ok, red failed, blue running, hollow = skipped or never run. Point at a circle to see what it waits for and what waits for it.

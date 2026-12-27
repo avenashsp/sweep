@@ -99,7 +99,7 @@ header h1{font-size:18px}.sp{flex:1}.content{padding:20px 24px;display:flex;flex
 .ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.run{color:var(--run)}.mut{color:var(--mut)}
 .pill.ok{background:var(--okbg)}.pill.err{background:var(--errbg)}.pill.warn{background:var(--warnbg)}.pill.run{background:var(--runbg)}
 .btn{padding:7px 14px;border-radius:7px;background:var(--btn);color:#fff;font-weight:600;border:0;cursor:pointer;font-size:13px}.btn.g{background:var(--card);color:var(--fg);border:1px solid var(--line)}.btn.d{background:#b62324}.btn:disabled{opacity:.45;cursor:not-allowed}
-.fgrid{display:grid;gap:10px}
+.fgrid{display:grid;gap:10px}#xl-add{color:var(--run);font-weight:600}
 a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .oc{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:var(--card);cursor:pointer;text-align:left;color:var(--fg);font:inherit;white-space:nowrap;overflow:hidden;min-width:0}.oc:hover{border-color:var(--run)}.oc.on{border-color:var(--run);box-shadow:inset 0 0 0 1px var(--run);background:var(--runbg)}.otp{display:flex;align-items:center;gap:9px;margin-bottom:9px}
 .oc .ic{flex:none;width:30px;height:30px;border-radius:9px;background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--run)}.oc.on .ic{background:var(--card)}.oc .nn{font-size:21px;font-weight:700;line-height:1.1}.oc .l{font-size:13.5px;font-weight:600}.oc .st{margin-top:3px;font-size:12px;font-weight:700}
@@ -110,7 +110,7 @@ a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .ogt .rw{min-height:50px;cursor:pointer}.ogt .rw:hover{background:var(--hov)}.ogt .rw:focus-visible{outline-offset:-2px}.ogt .rw>div{padding:8px 12px 8px 0;min-width:0}.ogt .rw>div>b{font:600 13.5px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}.ogt .rw small{display:block;font-size:12.5px;color:var(--mut);margin-top:2px;overflow-wrap:anywhere}.ogt .rw.bd{box-shadow:inset 3px 0 0 var(--err)}
 .lx{text-align:center;font-size:15px;font-weight:700;color:var(--ok)}.lx i{font-style:normal}.lx.x{color:var(--err);font-size:11.5px;background:var(--errbg);border-radius:20px;padding:3px 0;margin:0 3px;white-space:nowrap}.lx.o{color:var(--mut);font-weight:400}
 .modal>.card.ops{width:min(720px,95vw);max-width:none;max-height:92vh;overflow:auto;border-radius:16px;padding:22px 26px}.ops .kd{font-size:12px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--mut);display:flex;justify-content:space-between;align-items:center}.ops h2{font:700 20px ui-monospace,Menlo,monospace;margin:4px 0 10px;overflow-wrap:anywhere}.ops h3{margin-bottom:6px}.ops .say{font-size:15px;line-height:1.55;overflow-wrap:anywhere}.ops .log{margin:0 0 16px;max-height:34vh}.ops .acts2{display:flex;gap:8px;flex-wrap:wrap}
-.lpt{display:flex;margin:22px 0 20px;overflow-x:auto}.lpt>div{flex:1;text-align:center;position:relative;min-width:76px}.lpt>div+div:before{content:"";position:absolute;top:17px;right:calc(50% + 20px);left:calc(-50% + 20px);height:3px;background:var(--line)}.lpt i{font-style:normal;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 7px;background:var(--lc);color:var(--card);font-weight:700;font-size:16px}.lpt .x i{background:var(--errbg);color:var(--err);border:2px dashed var(--err)}.lpt .o i{background:var(--card2);color:var(--mut);border:2px solid var(--line)}.lpt b{display:block;font-size:13.5px;text-transform:capitalize}.lpt small{color:var(--mut);font-size:12.5px}.lpt .x small{color:var(--err);font-weight:700}
+.olp{display:flex;margin:22px 0 20px;overflow-x:auto}.olp>div{flex:1;text-align:center;position:relative;min-width:76px}.olp>div+div:before{content:"";position:absolute;top:17px;right:calc(50% + 20px);left:calc(-50% + 20px);height:3px;background:var(--line)}.olp i{font-style:normal;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 7px;background:var(--lc);color:var(--card);font-weight:700;font-size:16px}.olp .x i{background:var(--errbg);color:var(--err);border:2px dashed var(--err)}.olp .o i{background:var(--card2);color:var(--mut);border:2px solid var(--line)}.olp b{display:block;font-size:13.5px;text-transform:capitalize}.olp small{color:var(--mut);font-size:12.5px}.olp .x small{color:var(--err);font-weight:700}
 .fxb{background:var(--errbg);border-radius:10px;padding:12px 15px;font-size:13.5px;line-height:1.5;margin-bottom:16px;overflow-wrap:anywhere}.fxb .err{font-weight:700}.tabs .shw{margin-left:auto;align-self:center;font-size:13px;color:var(--mut);white-space:nowrap}
 @media(max-width:1250px){.ogt{--w:64px}.lx.x{margin:0 1px;font-size:11px}}@media(max-width:620px){.ogt{--w:48px;min-width:0}.ogt .hd{font-size:9.5px}.ogt>div,.ogt>button{padding:0 4px 0 11px}.lx.x{margin:0 6px}.lx.x i{display:none}.lx.x:before{content:"✕"}}
 .sw2{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.sw2 button{border:0;background:var(--card);color:var(--mut);padding:7px 12px;cursor:pointer;font:inherit;font-size:13px}.sw2 .on{background:var(--hov);color:var(--fg);font-weight:700}.sw2 button[style]{color:var(--lc)}
@@ -1188,13 +1188,13 @@ async function drawExtra() {
   let d; try { d = await api("/api/databases"); if (d.error) throw new Error(d.error); } catch (e) { box.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
   const X = d.rows.filter(r => r.extra), opt = (l, cur) => l.map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
   if (!X.some(r => r.name === XL.to)) XL.to = X.length ? X[0].name : "";
-  const add = '<button class="btn g" id="xl-add">+ Add database</button>';
-  box.innerHTML = !X.length ? `<div class="toolbar"><span class="mut">No extra layers yet. Add a database, then copy gold or diamond into it.</span><span class="tr">${add}</span></div>` :
+  const add = '<a href="#settings" id="xl-add">Settings › DATABASES</a>';
+  box.innerHTML = !X.length ? `<span class="mut">No extra layers yet. Add a database in ${add}, then copy gold or diamond into it here.</span>` :
     `<table><tr><th>Layer</th><th>Database</th><th>Status</th><th>Copied from</th><th class="n">Rows copied</th><th>Last promote</th><th class="n">Promote from gold</th></tr>${X.map(r => `<tr><td>${dbName(r)}</td><td class="mono">${esc(r.database)}</td><td>${dbPill(r)}</td><td>${dbCopied(r)}</td><td class="n">${r.copied_from ? fmt(r.copied_rows) : "—"}</td><td>${dbLast(r)}</td>
       <td class="n" style="white-space:nowrap"><button class="btn g" data-xp="${esc(r.name)}" data-dry="1" ${r.state === "ready" ? "" : "disabled"}>Dry-run</button> <button class="btn" data-xp="${esc(r.name)}" ${r.state === "ready" ? "" : 'disabled title="Copy gold or diamond into it first"'}>Promote</button></td></tr>`).join("")}</table>
     <div class="toolbar" id="xl-copy" style="margin:16px 0 0"><b>Copy layer</b><span class="mut">From</span><select id="xl-f" aria-label="Copy from">${opt(["gold", "diamond"], XL.from)}</select><span class="mut">To</span><select id="xl-t" aria-label="Copy to">${opt(X.map(r => r.name), XL.to)}</select>
-      <span class="mut">Workers</span><input id="xl-w" type="number" min="1" max="64" value="4" style="width:70px" aria-label="Workers"><button class="btn g" id="xl-chk">Check first</button><button class="btn" id="xl-go">Start copy…</button><span class="tr">${add}</span></div>`;
-  $("#xl-add").onclick = addDatabase;
+      <span class="mut">Workers</span><input id="xl-w" type="number" min="1" max="64" value="4" style="width:70px" aria-label="Workers"><button class="btn g" id="xl-chk">Check first</button><button class="btn" id="xl-go">Start copy…</button></div><p class="mut" style="font-size:12px;margin-top:12px">To add another database, go to ${add}.</p>`;
+  $("#xl-add").onclick = () => { ST.tab = "dbs"; };
   if (!X.length) { XL.go = false; return; }
   $("#xl-f").onchange = e => { XL.from = e.target.value; }; $("#xl-t").onchange = e => { XL.to = e.target.value; };
   $("#xl-chk").onclick = () => copyDialog(XL.from, XL.to, 0, false); $("#xl-go").onclick = () => copyDialog(XL.from, XL.to, +$("#xl-w").value || 4, true);
@@ -1203,12 +1203,18 @@ async function drawExtra() {
 }
 async function databasesTab() {
   const d = await api("/api/databases");
-  after(() => { if (d.error) return; $("#db-add").onclick = addDatabase; const of = n => d.rows.find(r => r.name === n);
-    document.querySelectorAll("[data-dbc]").forEach(b => b.onclick = () => goCopy(b.dataset.dbc)); document.querySelectorAll("[data-dbr]").forEach(b => b.onclick = () => removeDatabase(of(b.dataset.dbr))); });
-  return `<div class="card" data-rc="dbs"><h3>Databases</h3>${d.error ? err(d) : `<div class="toolbar"><span class="mut">The four main layers, and any number of extra layers after diamond. Saved in <span class="mono">${esc(d.file)}</span>.</span><span class="tr"><button class="btn" id="db-add">+ Add database</button></span></div>
+  after(() => { drawDbs(d); RFN.dbs = async () => { const n = await api("/api/databases"); if (n.error) throw new Error(n.error); drawDbs(n); }; });      // its own refresh: the layer profiles below may be being edited
+  return '<div class="card" data-rc="dbs"><h3>Databases</h3><div id="dbs-b"></div></div>';
+}
+function drawDbs(d) {
+  const box = $("#dbs-b"), free = f => () => { if (LP.edit && lpCount()) { toast("Save or cancel your changes in Layer profiles first", true); $("#lp-save").scrollIntoView({ block: "center" }); } else f(); };
+  if (d.error) { box.innerHTML = err(d); return; }
+  box.innerHTML = `<div class="toolbar"><span class="mut">The four main layers, and any number of extra layers after diamond. Saved in <span class="mono">${esc(d.file)}</span>.</span><span class="tr"><button class="btn" id="db-add">+ Add database</button></span></div>
     ${d.problems.map(x => `<div class="warn" style="margin-bottom:8px">⚠ ${esc(x)}</div>`).join("")}<table><tr><th class="n" style="width:40px">No.</th><th>Layer</th><th>Database</th><th>Status</th><th>Copied from</th><th>Last promote</th><th></th></tr>${d.rows.map(r => `<tr><td class="n">${r.number}</td><td>${dbName(r)}</td><td class="mono">${r.database ? esc(r.database) : '<span class="mut">not set</span>'}</td><td>${dbPill(r)}</td><td>${r.extra ? dbCopied(r) : '<span class="mut">main layer</span>'}</td><td>${dbLast(r)}</td>
       <td class="n" style="white-space:nowrap">${r.extra ? `<button class="btn g" data-dbc="${esc(r.name)}">Copy into…</button> <button class="btn g" data-dbr="${esc(r.name)}">Remove</button>` : ""}</td></tr>`).join("")}</table>
-    <p class="mut" style="font-size:12px;margin-top:10px">Database names of existing layers are changed under Environment. Remove only takes the layer out of the settings; the database is never deleted.</p>`}</div>`;
+    <p class="mut" style="font-size:12px;margin-top:10px">Database names of existing layers are changed under Environment. Remove only takes the layer out of the settings; the database is never deleted.</p>`;
+  $("#db-add").onclick = free(addDatabase);
+  box.querySelectorAll("[data-dbc]").forEach(b => b.onclick = free(() => goCopy(b.dataset.dbc))); box.querySelectorAll("[data-dbr]").forEach(b => b.onclick = free(() => removeDatabase(d.rows.find(r => r.name === b.dataset.dbr))));
 }
 
 /* ---- purge of the stored deltas: the Purge deltas tab, and the Purge overview card of the dashboard (dashPurge) ---- */
@@ -1764,7 +1770,7 @@ function drawCheck(r) {
         : `<div class="ck-g"><div class="ck-h">${ck(bad ? st : "ok")} <b>${esc(g.title)}</b></div>${rows}</div>`;
     }).join("");
 }
-const EV = { edit: false, d: null, q: "" }, ST = { tab: "profiles" }, LP = { d: null, edit: false };
+const EV = { edit: false, d: null, q: "" }, ST = { tab: "dbs" }, LP = { d: null, edit: false };
 function envField(v) {
   const val = v.value, at = `data-env="${v.name}" data-orig="${esc(val)}" aria-label="${v.name}"`;
   if (v.kind === "switch") return `<label class="f"><input type="checkbox" ${at} ${val === "1" ? "checked" : ""}> <span class="mono">1 = on, 0 = off</span></label>`;
@@ -1823,7 +1829,7 @@ function drawLP() {
     if (!E) return `<span class="mono">${esc(v)}</span>`;
     return f === "objects" ? `<select ${at}>${["apply", "report"].map(o => `<option ${o === v ? "selected" : ""}>${o}</option>`).join("")}</select>` : `<input ${at} value="${esc(v)}" autocomplete="off" spellcheck="false">`; };
   $("#prof-t").innerHTML = `<div class="toolbar"><span class="mono mut">${esc(d.file || "sweep_layers.json")}</span>${E ? pill("EDITING", "warn") : pill("read-only", "")}<span class="tr">${d.error ? "" : E ? '<button class="btn" id="lp-save">Save</button><button class="btn g" id="lp-cancel">Cancel</button>' : '<button class="btn g" id="lp-edit" title="Unlock the fields to change them">✎ Edit</button>'}</span></div>${err(d)}
-    <table class="lpt"><tr><th>Layer</th><th title="Set in the Environment tab">Database</th>${LPF.map(([f, t]) => `<th title="${esc(LPH[f] || "")}">${t}</th>`).join("")}</tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td><td class="mono">${l.database ? esc(l.database) : '<span class="mut">not set</span>'}</td>${LPF.map(([f]) => `<td>${cell(l, f)}</td>`).join("")}</tr>`).join("")}</table>`;
+    <table class="lpt"><tr><th>Layer</th>${LPF.map(([f, t]) => `<th title="${esc(LPH[f] || "")}">${t}</th>`).join("")}</tr>${(d.layers || []).map(l => `<tr><td style="color:var(${LCOL[l.name]})"><b>${esc(l.name)}</b></td>${LPF.map(([f]) => `<td>${cell(l, f)}</td>`).join("")}</tr>`).join("")}</table>`;
   if ($("#lp-edit")) $("#lp-edit").onclick = () => { LP.edit = true; drawLP(); };
   if (!E) return;
   const mark = () => { document.querySelectorAll("[data-lp]").forEach(i => { i.closest("td").classList.toggle("dirty", lpVal(i) !== lpOrig(i)); if (i.type === "checkbox") i.nextElementSibling.textContent = i.checked ? "allowed" : "refused"; });
@@ -1855,12 +1861,12 @@ function openCheck(title, busy, url) {
     try { body.innerHTML = drawCheck(await post(url)); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } re.disabled = false; };
   re.onclick = run; run();
 }
-const STABS = [["profiles", "Layer profiles"], ["dbs", "Databases"], ["env", "Environment"], ["users", "Users"], ["https", "Security"]];
+const STABS = [["dbs", "Databases"], ["env", "Environment"], ["users", "Users"], ["https", "Security"]];
 V.settings = async () => {
-  const tab = ST.tab, pane = await { profiles: profilesTab, dbs: databasesTab, env: environmentTab, users: usersTab, https: httpsTab }[tab]();
+  const tab = ST.tab, pane = await { dbs: async () => (await Promise.all([databasesTab(), profilesTab()])).join(""), env: environmentTab, users: usersTab, https: httpsTab }[tab]();
   after(() => document.querySelectorAll("[data-sttab]").forEach(e => e.onclick = () => {
     if (e.dataset.sttab === tab) return;
-    if (((tab === "env" && EV.edit && Object.keys(envChanges()).length) || (tab === "profiles" && LP.edit && lpCount())) && !confirm("Discard your changes?")) return;
+    if (((tab === "env" && EV.edit && Object.keys(envChanges()).length) || (tab === "dbs" && LP.edit && lpCount())) && !confirm("Discard your changes?")) return;
     ST.tab = e.dataset.sttab; render(); }));
   return `<div class="tabs">${STABS.map(([k, t]) => `<div class="${k === tab ? "on" : ""}" data-sttab="${k}">${t}</div>`).join("")}</div>` + pane;
 };
@@ -2203,7 +2209,7 @@ async function obPop(id) {
       const mis = obMis(L, r), tabs = String(r.real || "").split(", ").filter(Boolean), here = $("#od") ? `${OB.s}.${OB.t}` : "", go = [...new Set(tabs.concat(r.type === "fk" ? [obRef(r)[0]] : []))].filter(t => t && t !== here), names = mis.map(l => `<b>${esc(l)}</b>`).join(", ").replace(/, (?=[^,]*$)/, " and ");
       c.setAttribute("aria-label", r.name);
       c.innerHTML = head(OBT[r.type][0]) + `<h2><span>${esc(r.schema)}.</span>${esc(r.name)}</h2><div class="say">${obSay(r)}</div>
-        <div class="lpt">${L.map(l => { const s = r[l]; return `<div class="${s === "yes" ? "" : s === "missing" ? "x" : "o"}" style="${layVar(l)}"><i>${s === "yes" ? "✓" : s === "missing" ? "✕" : s === "?" ? "?" : "–"}</i><b>${esc(l)}</b><small>${s === "yes" ? "there" : s === "missing" ? "missing" : s === "?" ? obNo(l) : "not in this layer"}</small></div>`; }).join("")}</div>
+        <div class="olp">${L.map(l => { const s = r[l]; return `<div class="${s === "yes" ? "" : s === "missing" ? "x" : "o"}" style="${layVar(l)}"><i>${s === "yes" ? "✓" : s === "missing" ? "✕" : s === "?" ? "?" : "–"}</i><b>${esc(l)}</b><small>${s === "yes" ? "there" : s === "missing" ? "missing" : s === "?" ? obNo(l) : "not in this layer"}</small></div>`; }).join("")}</div>
         ${mis.length ? `<div class="fxb"><span class="err">Missing in ${names}.</span>${x && x.fix ? " " + esc(x.fix) : ""}</div>` : ""}
         ${isAdmin() ? `<h3>SQL</h3>${!x ? '<p class="mut">Reading the SQL…</p>' : x.error ? errLine(x.error) : obParts(x.parts)}` : ""}
         <div class="acts2">${x && x.parts ? '<button class="btn g" data-cp>⧉ Copy SQL</button>' : ""}${go.slice(0, 3).map(t => `<button class="btn g" data-go="${esc(t)}">Open ${esc(t)}</button>`).join("")}${tabs.length && !$(".omap") ? `<button class="btn g" data-mp="${esc(tabs[0])}">◫ Table map</button>` : ""}</div>`;
@@ -5991,7 +5997,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.48
+    txt = """[+] Framework Version ------- SWEEP v8.49
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE

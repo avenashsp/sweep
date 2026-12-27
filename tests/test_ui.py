@@ -885,3 +885,27 @@ def test_the_menu_names_the_mode_it_switches_to_and_the_name_list_shows_ten_rows
     assert '<button class="mi" id="theme"></button>' in ui.INDEX_HTML and 'Switch to ${dark ? "Light" : "Dark"} Mode' in js and "Dark mode<" not in ui.INDEX_HTML
     place = js[js.index("function sgPlace()"):js.index('document.addEventListener("focusin", e => { if (sgKind')]
     assert "Math.min(10," in place and "high > low" in place and ".slice(0, 12)" not in js      # ten rows, above the field when there is no room below
+
+
+def _style_clashes(css, html):
+    """Class names that a table shares with other elements, or that give a table its own layout: 8.47 shrank a table of the Settings that way."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    layout = {m.group(1) for m in re.finditer(r"(?:^|[},])\s*\.([A-Za-z][\w-]*)\s*\{[^{}]*\bdisplay:", css)}
+    tags = {}
+    for m in re.finditer(r'<([a-z][a-z0-9]*)\b[^<>]*?class="([^"]*)"', html):
+        for c in re.findall(r"[A-Za-z][\w-]*", re.sub(r"\$\{[^}]*\}", " ", m.group(2))):
+            tags.setdefault(c, set()).add(m.group(1))
+    return sorted(c for c, t in tags.items() if "table" in t and (c in layout or t != {"table"}))
+
+
+def test_no_table_shares_its_style_name_with_something_else():
+    assert _style_clashes(".lpt{display:flex}", '<table class="lpt"><div class="lpt">') == ["lpt"]
+    assert _style_clashes(ui.STYLE_CSS, ui.APP_JS + ui.INDEX_HTML) == []
+
+
+def test_databases_and_layer_profiles_are_one_tab_and_a_database_is_added_there_only():
+    js = ui.APP_JS
+    assert 'const STABS = [["dbs", "Databases"], ["env", "Environment"], ["users", "Users"], ["https", "Security"]];' in js and "Promise.all([databasesTab(), profilesTab()])" in js
+    assert js.count("+ Add database") == 1 and js.index("+ Add database") > js.index("function drawDbs(")
+    extra = js[js.index("async function drawExtra()"):js.index("async function databasesTab()")]
+    assert 'href="#settings"' in extra and "addDatabase" not in extra
