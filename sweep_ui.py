@@ -205,7 +205,6 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 .ck-sum{display:flex;gap:8px;margin-bottom:12px}.ck-g{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px 12px;background:var(--card2)}.ck-h,.ck-g summary{display:flex;gap:8px;align-items:center;margin-bottom:4px;cursor:default}.ck-g summary{cursor:pointer}
 .ck-row{display:grid;grid-template-columns:30px 220px 1fr;gap:6px;align-items:center;padding:3px 0;border-top:1px solid var(--line);font-size:13px}.ck-row.sub{padding-left:28px}.ck-d{color:var(--mut);overflow-wrap:anywhere}
 .ck-run{display:flex;gap:10px;align-items:center;color:var(--mut)}.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--run);border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
-.env-info{margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
 aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf{display:none}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
 #burger{padding:5px 11px;font-size:16px}
@@ -213,7 +212,17 @@ aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.min
 #me{position:relative;flex:none}#me-b{display:flex;align-items:center;gap:9px;padding:4px 12px 4px 5px;border:1px solid var(--line);border-radius:99px;background:var(--card);cursor:pointer;color:var(--fg);font:600 13px Inter,system-ui,Segoe UI,Arial,sans-serif}#me-n{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#me .av{width:26px;height:26px;border-radius:50%;background:var(--btn);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
 #me .mm{display:none;position:absolute;right:0;top:100%;padding-top:8px;width:230px}#me:hover .mm,#me.open .mm,#me:has(.mm :focus-visible) .mm{display:block}#me .mb{background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:6px}#me .mi{display:flex;width:100%;justify-content:space-between;align-items:center;padding:9px 10px;border-radius:7px;font:13px Inter,system-ui,Segoe UI,Arial,sans-serif;background:none;border:0;color:var(--fg);text-align:left;cursor:pointer}#me .mi:not(.ro):hover{background:var(--hov)}#me .ro{border-bottom:1px solid var(--line);border-radius:0;margin-bottom:4px;cursor:default}
 @media(max-width:560px){.tabs{flex-wrap:wrap}#me-n,#hdr>.mut{display:none}#me-b{padding:4px}header{padding:0 12px;gap:8px}}
-.ev{padding:10px 6px;border-bottom:1px solid var(--line)}.ev.dirty{background:var(--warnbg);border-radius:6px}.ev .eh{display:flex;gap:8px;align-items:center;margin-bottom:6px;min-height:22px;flex-wrap:wrap}.ev .eh .btn{margin-left:auto;padding:1px 9px;font-size:12px}.ev .ed{font-size:12px;margin-top:4px}.evv{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-height:33px;overflow-wrap:anywhere}.ev input:not([type=checkbox]),.ev select{width:100%}
+#env-i{font-size:12.5px;color:var(--mut)}#env-b{display:flex;flex-direction:column;gap:16px}.eic{width:36px;height:36px;border-radius:10px;background:var(--runbg);color:var(--run);display:flex;align-items:center;justify-content:center;flex:none}.pen{position:absolute;top:12px;right:13px;color:var(--mut);font-size:13px;opacity:.6}
+.epic{display:grid;grid-template-columns:minmax(200px,270px) 70px minmax(0,1fr)}.arw{position:relative}.arw svg{position:absolute;inset:0;width:100%;height:100%}.arw b{position:absolute;right:0;top:50%;transform:translateY(-50%);color:var(--mut);font-size:17px;line-height:1}.es3{display:flex;flex-direction:column;gap:14px;justify-content:center}
+.ebx,.ecd,.edb,.ehd{font:inherit;color:inherit;text-align:left;cursor:pointer;min-width:0;position:relative}.ebx{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 16px;width:100%}.ebx:hover,.ecd:hover{border-color:var(--run)}.ebx:hover .pen,.ecd:hover .pen,.ehd:hover .pen{opacity:1;color:var(--run)}.epic .t1{font-size:12px;font-weight:700;color:var(--mut);display:flex;gap:8px;align-items:center}.ebx .t2{font:700 13.5px ui-monospace,Menlo,monospace;margin-top:7px;overflow-wrap:anywhere}.ebx .t3{font-size:12.5px;color:var(--mut);margin-top:4px}
+.eau{border:2px solid var(--run);border-radius:18px;padding:16px;min-width:0;background:color-mix(in srgb,var(--runbg) 45%,var(--card))}.ehd{display:flex;gap:14px;align-items:center;width:100%;margin-bottom:16px;background:none;border:0;padding:0 28px 0 0;border-radius:10px}.ehd .pen{top:2px;right:2px}.ehd>div{min-width:0}.ehd b.mono{font-size:14.5px;overflow-wrap:anywhere}.ehd:hover b.mono{color:var(--run)}.efx{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12.5px;color:var(--mut);margin-top:5px}.efx b{color:var(--fg);font-weight:600}
+.edbs{display:flex;align-items:center}.edbs>i{font-style:normal;color:var(--mut);padding:0 7px}.edbs.xt{flex-wrap:wrap;gap:10px}.edbs.xt .edb{flex:0 1 200px}.edb{flex:1;border:1px solid var(--line);border-top:4px solid var(--lc);border-radius:12px;background:var(--card);padding:11px 12px;text-align:center}.edb:hover{border-color:var(--lc)}.edb svg{color:var(--lc)}.edb .ln{font-weight:700;color:var(--lc);font-size:13px;text-transform:capitalize;margin-top:3px}.edb .dn{font:600 12.5px ui-monospace,Menlo,monospace;margin-top:4px;overflow-wrap:anywhere}
+.ecs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.ecl{display:grid;gap:16px;grid-template-rows:auto 1fr}.ecd{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:16px 18px 8px;display:block;align-self:stretch;width:100%}.ecs>.ecd{align-self:start}.ecd .hh{display:flex;gap:12px;align-items:center;margin-bottom:8px;padding-right:20px}.ecd .hh b{font-size:15px;display:block}.ecd .hh small{color:var(--mut);font-size:12.5px}.ecl .ecd{display:flex;flex-direction:column}
+.ekv{display:flex;justify-content:space-between;gap:14px;padding:8px 6px;margin:0 -6px;border-top:1px solid var(--line);font-size:13.5px}.ekv:hover{background:var(--hov)}.ekv>span:first-child{color:var(--mut)}.ekv>span:last-child{text-align:right;overflow-wrap:anywhere;min-width:0}.ekv b{font-weight:600}.ekv small{display:block;font-size:12px}.ekv .own,.efx .own{color:var(--run)}.ekv .own:before{content:"●";font-size:8px;vertical-align:2px;margin-right:6px}
+.modal>.card.eed{width:min(760px,95vw);max-width:none;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;border-radius:16px;padding:22px 26px 18px;margin:0}.eh2{display:flex;gap:14px;align-items:center;margin-bottom:16px}.eh2>div{flex:1;min-width:0;font-size:13px}.eh2 h2{font-size:19px;margin:0}.efs{overflow:auto;margin:0 -14px;padding:0 14px}
+.efd{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:6px 22px;padding:13px 0;border-top:1px solid var(--line);align-items:center}.efd.dirty{background:var(--warnbg);margin:0 -12px;padding:13px 12px;border-radius:8px}.efd .a b{font-size:14px}.efd .a code{font:11.5px ui-monospace,Menlo,monospace;color:var(--mut);display:block;margin-top:1px}.efd .a small{display:block;color:var(--mut);font-size:12.5px;margin-top:4px;line-height:1.45;overflow-wrap:anywhere}.efd .a small.warn{color:var(--warn)}
+.efd .c{display:flex;align-items:center;gap:8px}.efd .c input:not([type=checkbox]),.efd .c select{flex:1;min-width:0;width:100%}.efd .c .u{color:var(--mut);font-size:12.5px;white-space:nowrap}.efd .df{font-size:12px;color:var(--mut);margin-top:5px;min-height:16px;overflow-wrap:anywhere}.efd .df button{border:0;background:none;color:var(--run);font:inherit;padding:0;cursor:pointer;text-decoration:underline}.eft{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line);padding-top:16px;align-items:center}.eft .mut{flex:1;font-size:12.5px}
+@media(max-width:1180px){.epic{grid-template-columns:minmax(0,1fr);gap:14px}.arw{display:none}.es3{flex-direction:row}}@media(max-width:760px){.ecs,.efd{grid-template-columns:minmax(0,1fr)}.es3{flex-direction:column}.edbs{flex-wrap:wrap;gap:10px}.edbs>i{display:none}.edb{flex:1 1 40%}.eft{flex-wrap:wrap}.eft .mut{flex:1 1 100%}}
 .lpt input:not([type=checkbox]),.lpt select{width:100%;min-width:90px}.lpt td.dirty{background:var(--warnbg)}
 #login{flex:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}#login .card{width:380px;max-width:100%;padding:28px}#login .logo{padding:0 0 4px;font-size:22px;text-align:center}#login label{display:block;font-size:12px;color:var(--mut);margin:14px 0 5px}#login input{width:100%;padding:10px 12px;font-size:14px}#login .btn{width:100%;margin-top:20px;padding:10px}#login .msg{min-height:20px;margin-top:12px;font-size:13px}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}@media(max-width:900px){.cols2{grid-template-columns:1fr}}
@@ -1609,7 +1618,7 @@ function colTab() {
   <div id="dm-info"></div><div class="card" id="cl-wrap" data-rc="colmap"><h3>Mapping table</h3><div class="toolbar"><input data-filter="#cl-wrap" placeholder="🔍 filter rows…" class="ts"></div><div id="cl-map"></div></div>`;
 }
 let DMS = { tab: "graph", st: null };
-/* ---- Data Models > Models & dependency graph: the run order as a line of circles; a click opens the model in a pop-up ---- */
+/* ---- Data Models > Models: the run order as a line of circles; a click opens the model in a pop-up ---- */
 const DMX = { d: null, q: "", f: "", n: 0 };
 const dmNo = m => (/^(?:dm)?0*(\d+)[_-]/i.exec(m.file) || [0, ""])[1], dmT = m => m.name.replace(/^dm\d+[_-]/i, "").replace(/_/g, " "), dmL = m => (dmNo(m) ? `DM${dmNo(m)} ` : "") + dmT(m);
 const DMS_ST = { SUCCESS: ["ok", "--p1", "ok"], FAILED: ["failed", "--err", "err"], RUNNING: ["running", "--p2", "run"], SKIPPED: ["skipped", "--p3", "warn"], "": ["never run", "--mut", ""] };
@@ -1629,7 +1638,7 @@ async function dmLoad(strict) {
   const n = ++DMX.n, d = await api("/api/models"); if (d.error) { if (strict) throw new Error(d.error); return; }
   if (n !== DMX.n || !$("#dm-b")) return; DMX.d = d; dmPaint();
 }
-const dmTabs = () => `<div class="tabs">${[["graph", "Models & dependency graph"], ["lineage", "Lineage"], ["columns", "Column lineage"]].map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>`;
+const dmTabs = () => `<div class="tabs">${[["graph", "Models"], ["lineage", "Table lineage"], ["columns", "Column lineage"]].map(([k, t]) => `<div class="${k === DMS.tab ? "on" : ""}" data-dmtab="${k}">${t}</div>`).join("")}</div>`;
 function dmGraph(d) {
   DMX.d = d;
   after(() => {
@@ -1755,7 +1764,7 @@ V.validate = async () => {
   <div class="card" data-rc="xl"><h3>Excel reports</h3>${err(rep)}${Array.isArray(rep) && rep.length ? `<table>${rep.map(r => `<tr><td class="mono">${esc(r.name)}</td><td class="n">${bytes(r.size)}</td><td class="n"><button class="btn" data-dl="/api/reports/download?name=${encodeURIComponent(r.name)}">⬇ Download</button></td></tr>`).join("")}</table>` : '<span class="mut">No reports yet. Run validate or reconcile; the verdict is in the job log and the Excel report.</span>'}</div>`;
 };
 
-/* ---- pre-flight and layers check pop-up; Settings: layer profiles and settings file editors (read-only until Edit is clicked), users, certificate ---- */
+/* ---- pre-flight and layers check pop-up; Settings: settings file and layer profile editors, users, certificate ---- */
 const CKI = { ok: "✓", err: "✕", warn: "!", skip: "–", info: "i" };
 const ck = (st, n) => `<span class="ck ${st}" title="${st}">${CKI[st] || "i"}</span>`;
 function drawCheck(r) {
@@ -1770,54 +1779,82 @@ function drawCheck(r) {
         : `<div class="ck-g"><div class="ck-h">${ck(bad ? st : "ok")} <b>${esc(g.title)}</b></div>${rows}</div>`;
     }).join("");
 }
-const EV = { edit: false, d: null, q: "" }, ST = { tab: "dbs" }, LP = { d: null, edit: false };
-function envField(v) {
-  const val = v.value, at = `data-env="${v.name}" data-orig="${esc(val)}" aria-label="${v.name}"`;
-  if (v.kind === "switch") return `<label class="f"><input type="checkbox" ${at} ${val === "1" ? "checked" : ""}> <span class="mono">1 = on, 0 = off</span></label>`;
-  if (v.kind === "secret") return `<input type="password" autocomplete="new-password" ${at} placeholder="${v.set ? "•••••••• (unchanged)" : "not set"}">`;
-  if (v.kind === "choice") return `<select ${at}>${(val && v.choices.includes(val) ? v.choices : [val, ...v.choices]).map(c => `<option value="${esc(c)}" ${c === val ? "selected" : ""}>${esc(c || "(not set)")}</option>`).join("")}</select>`;
-  return `<input ${at} value="${esc(val)}" placeholder="${v.default ? esc(v.default) + " (default)" : "not set"}" ${v.kind === "int" || v.kind === "float" ? 'inputmode="decimal"' : ""}>`;
+/* settings file (Settings > Environment): a picture of the connection and one card per topic; a click opens the settings of a topic in a window */
+const EV = { d: null, q: "", f: "" }, ST = { tab: "dbs" }, LP = { d: null, edit: false };
+const DBI = '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>', S3I = '<path d="M7 18a4.5 4.5 0 01-.5-9A6 6 0 0118 8.5a4.7 4.7 0 01-.5 9.5z"/>';
+const EVG = [["conn", "Database connection", "the server that all layers use", DBI], ["dbs", "Databases of the layers", "one database per layer", '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>'], ["aws", "AWS and S3", "where the source files are", S3I],
+  ["load", "Loading", "speed and size of the loads", '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'], ["vsam", "VSAM files", "how VSAM files are read", '<path d="M6 2h9l4 4v16H6zM14 2v5h5M9 12h7M9 16h7"/>'], ["time", "Timeouts and retries", "how long SWEEP waits and tries again", '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'],
+  ["prom", "Promote and deltas", "moving data to the next layer", '<path d="M4 17l6-6 4 4 6-8M15 7h5v5"/>'], ["more", "Other settings", "", '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>']];
+/* variable: [topic, readable name, unit, what 0 means]; the order here is the order on the page */
+const EVM = { PGHOST: ["conn", "Host"], PGPORT: ["conn", "Port"], PGUSER: ["conn", "User"], PGPASSWORD: ["conn", "Password"], PGSSLMODE: ["conn", "SSL mode"],
+  ORACLE_S3_BUCKET: ["aws", "Oracle files"], VSAM_S3_BUCKET: ["aws", "VSAM files"], AWS_REGION: ["aws", "Region for Python (boto3)"], AWS_DEFAULT_REGION: ["aws", "Region for the AWS CLI"],
+  ORACLE_WORKERS: ["load", "Oracle workers", "in parallel"], SWEEP_CHUNK_ROWS: ["load", "Rows per chunk", "rows", "never chunk"], SWEEP_CHUNK_MIN_MB: ["load", "Chunk files from", "MB"], SWEEP_DELTA_BATCH_ROWS: ["load", "Rows per batch", "rows", "one transaction per file"], SWEEP_DELTA_WORK_MEM: ["load", "Memory per batch"], SWEEP_STAGING: ["load", "Staging tables in"], SWEEP_STAGING_MIN_MB: ["load", "Cluster staging from", "MB"],
+  SWEEP_FAST_BULK: ["load", "Fast bulk load"], SWEEP_PLAIN_INSERT: ["load", "Insert first, check clashes after"], SWEEP_MAX_REJECTS: ["load", "Fail a file at", "rejected rows", "never"], SWEEP_ALT_KEY_TEMP_LIMIT_GB: ["load", "Temporary files limit", "GB", "no limit"],
+  VSAM_WORKERS: ["vsam", "VSAM workers", "in parallel"], VSAM_DELIM: ["vsam", "Delimiter"], VSAM_QUOTE: ["vsam", "Quote character"], VSAM_ENCODING: ["vsam", "Encoding"], VSAM_COMMON_SCHEMA_CASE: ["vsam", "Schema names in"], VSAM_TBL_COL: ["vsam", "Column names from"], VSAM_MAP_ACCEPT: ["vsam", "Accept a header match from"], VSAM_MAP_MIN: ["vsam", "Review a header match from"], SWEEP_AGILE_MODE: ["vsam", "Types and keys from"],
+  SWEEP_LOAD_TIMEOUT: ["time", "One file load", "s", "no limit"], SWEEP_PSQL_TIMEOUT: ["time", "One database call", "s", "no limit"], SWEEP_MODEL_TIMEOUT: ["time", "One data model", "s"], SWEEP_MERGE_LOCK_TIMEOUT: ["time", "Wait for the file lock", "s"], SWEEP_CONNECT_RETRIES: ["time", "Try to connect again", "times", "never"], SWEEP_FILE_RETRIES: ["time", "Restart a failed load", "times", "never"], SWEEP_FILE_RETRY_PAUSE: ["time", "Pause before a restart", "s"], SWEEP_STALL_WARN_MIN: ["time", "Warn when nothing moves for", "min", "never warn"],
+  SWEEP_DELTA_RETENTION_DAYS: ["prom", "Keep deltas for", "days"], SWEEP_PROMOTE_TRANSPORT: ["prom", "Copy rows by"], SWEEP_TRIGGER_MODE: ["prom", "Triggers during promote"] };
+const evM = v => EVM[v.name] || (/^PGDATABASE_/.test(v.name) ? ["dbs", v.layer || v.name] : ["more", v.name]), evOf = g => { const k = Object.keys(EVM), at = v => { const i = k.indexOf(v.name); return i < 0 ? 999 : i; }; return EV.d.vars.filter(v => evM(v)[0] === g).sort((a, b) => at(a) - at(b)); };
+const evDur = n => { const [u, w] = n && n % 3600 === 0 ? [3600, "hour"] : n && n % 60 === 0 ? [60, "minute"] : [1, "second"]; return `${fmt(n / u)} ${w}${n === u ? "" : "s"}`; };
+function evSay(v, value) {                                    // the value as a person says it: 21600 -> 6 hours, 0 -> no limit
+  const x = value === undefined ? v.value : value, [, , unit, zero] = evM(v), n = Number(x); if (v.kind === "secret") return v.set ? "••••••••" : "not set"; if (v.kind === "switch") return x === "1" ? "on" : "off"; if (x === "") return "not set";
+  if (!unit || !/^\d+$/.test(x)) return x; if (n === 0 && zero) return zero; return unit === "s" ? evDur(n) : unit === "min" ? evDur(n * 60) : `${fmt(n)} ${n === 1 ? unit.replace(/^(days|times|rows)$/, w => w.slice(0, -1)) : unit}`;
 }
-/* the search only hides rows, so unsaved changes of hidden rows are never lost */
-function showEnv() {
-  const q = EV.q.trim().toLowerCase(); let n = 0;
-  document.querySelectorAll("#env-body [data-row]").forEach(r => { const hit = !q || r.dataset.find.includes(q); n += hit; r.style.display = hit ? "" : "none"; });
-  $("#env-none").textContent = n ? "" : "No variables match.";
-}
+const evSame = (v, a, b) => a === b || ((v.kind === "int" || v.kind === "float") && a !== "" && b !== "" && Number(a) === Number(b)), evOwn = v => !!v.default && v.value !== "" && !["PGHOST", "PGUSER"].includes(v.name) && !evSame(v, v.value, v.default);
+const evIco = (g, s) => `<span class="eic">${svgI(EVG.find(x => x[0] === g)[3], s || 19)}</span>`;
+async function loadEnv() { const d = await api("/api/env"); if (d.error) throw new Error(d.error); EV.d = d; drawEnv(); }
 function drawEnv() {
-  const d = EV.d, box = $("#env-body"), noDef = ["PGHOST", "PGUSER"];
-  const row = v => `<div class="ev" data-row="${v.name}" data-find="${esc((v.name + " " + (v.layer || "") + " " + v.desc).toLowerCase())}"><div class="eh"><b class="mono">${v.name}</b>${v.layer ? ` <span style="color:var(${LCOL[v.layer]});font-weight:600">(${esc(v.layer)})</span>` : ""}${v.state === "missing" && d.missing.includes(v.name) ? '<span class="pill" title="Not in this file yet: this value applies and is written with the next save">not in the file yet</span>' : ""}${v.in_force ? `<span class="pill warn" title="the running UI process / shell has a different value">in force: ${esc(v.in_force)}</span>` : ""}${EV.edit && v.default && !noDef.includes(v.name) ? `<button class="btn g" data-def="${esc(v.default)}" title="Reset to the default: ${esc(v.default)}">↺ default</button>` : ""}</div>
-    ${EV.edit ? envField(v) : `<div class="mono evv">${v.kind === "secret" ? (v.set ? "••••••••" : '<span class="mut">not set</span>') : v.value ? esc(v.value) : '<span class="mut">not set</span>'}</div>`}<div class="mut ed">${esc(v.desc)}</div></div>`;
-  const sec = t => `<h4 class="fh">${esc(t)}</h4>${d.vars.filter(v => v.section === t).map(row).join("")}`, S = d.sections;
-  box.innerHTML = `<div class="env-info">${d.exists ? "" : pill("file does not exist yet — it is created from the sample when you save", "warn") + " "}<span class="mono mut">${esc(d.file)}</span>
-    ${EV.edit ? pill("EDITING", "warn") : pill("read-only", "")} <span class="mut">${d.backups} backup(s) kept</span></div>
-    ${d.others.length ? `<p class="mut" style="font-size:12px;margin:0 0 8px">Also set in this file, kept but not shown: <span class="mono">${esc(d.others.join(", "))}</span></p>` : ""}
-    <p class="mut" id="env-none"></p><div class="cols2"><div>${S.slice(0, -1).map(sec).join("")}</div><div>${sec(S[S.length - 1])}</div></div>`;
-  showEnv();
-  if (!EV.edit) { box.oninput = box.onchange = null; return; }
-  const mark = () => { box.querySelectorAll("[data-row]").forEach(r => { const i = r.querySelector("[data-env]"), b = r.querySelector("[data-def]"); r.classList.toggle("dirty", envChanged(i) !== undefined); if (b) b.disabled = envVal(i) === b.dataset.def; });
-    const n = Object.keys(envChanges()).length, s = $("#env-save"); s.disabled = !n && d.tidy; s.textContent = n ? `Save ${n} change${n > 1 ? "s" : ""}` : d.tidy ? "Save" : "Save (tidy up the file)"; };
-  box.oninput = box.onchange = mark;
-  box.querySelectorAll("[data-def]").forEach(b => b.onclick = () => { const i = b.closest("[data-row]").querySelector("[data-env]"); if (i.type === "checkbox") i.checked = b.dataset.def === "1"; else i.value = b.dataset.def; mark(); });
-  mark();
+  const d = EV.d, V = d.vars, get = n => V.find(v => v.name === n) || { value: "", kind: "text", name: n }, q = EV.q.trim().toLowerCase(), hit = v => !q || `${evM(v)[1]} ${v.name} ${v.layer || ""} ${v.desc}`.toLowerCase().includes(q), own = V.filter(evOwn), shown = v => hit(v) && (!EV.f || evOwn(v));
+  $("#env-c").innerHTML = [["", "All", V.filter(hit).length], ["own", "Changed from default", own.filter(hit).length]].map(([k, t, n]) => `<button class="chip ${EV.f === k ? "on" : ""}" data-ef="${k}">${t}<b>${n}</b></button>`).join(""); $("#env-i").innerHTML = `<span class="mono">${esc(d.file)}</span> · ${fmt(d.backups)} backup${d.backups === 1 ? "" : "s"}`;
+  document.querySelectorAll("#env-c [data-ef]").forEach(e => e.onclick = () => { EV.f = e.dataset.ef; drawEnv(); });
+  const say = (v, c) => `<b class="${c || ""} ${evOwn(v) ? "own" : ""} ${evSay(v) === "not set" ? "mut" : ""}">${esc(evSay(v))}</b>`, line = v => `<div class="ekv" data-ev="${v.name}" title="${esc(`${v.name}${v.kind === "secret" ? "" : " = " + v.value}\n${v.desc}`)}"><span>${v.layer ? `<span style="color:var(${LCOL[v.layer] || "--x"});font-weight:600">${esc(v.layer)}</span>` : esc(evM(v)[1])}</span><span>${say(v)}${v.in_force ? `<small class="warn">in force: ${esc(v.in_force)}</small>` : ""}</span></div>`;
+  const card = g => { const [, t, w] = EVG.find(x => x[0] === g), l = evOf(g).filter(shown); return l.length ? `<button type="button" class="ecd" data-eg="${g}"><span class="pen" aria-hidden="true">✎</span><div class="hh">${evIco(g)}<div><b>${t}</b><small>${w}</small></div></div>${l.map(line).join("")}</button>` : ""; };
+  const s3 = (n, t) => `<button type="button" class="ebx" data-eg="aws" data-ev="${n}"><span class="pen" aria-hidden="true">✎</span><div class="t1">${svgI(S3I, 17)}${t}</div><div class="t2">${esc(get(n).value || "not set")}</div><div class="t3">region ${esc(get("AWS_REGION").value || get("AWS_DEFAULT_REGION").value || "not set")}</div></button>`;
+  const db = v => `<button type="button" class="edb" data-eg="dbs" data-ev="${v.name}" style="--lc:var(${LCOL[v.layer] || "--x"})">${svgI(DBI, 22)}<div class="ln">${esc(v.layer || v.name)}</div><div class="dn ${v.value ? "" : "mut"}">${esc(v.value || "not set")}</div></button>`, D = evOf("dbs"), main = D.filter(v => LAYERS.indexOf(v.layer) < 4 && LAYERS.includes(v.layer)), more = D.filter(v => !main.includes(v)), arrow = '<i aria-hidden="true">→</i>', warn = V.filter(v => v.in_force && ["conn", "dbs", "aws"].includes(evM(v)[0]));
+  const pic = () => `<div class="card"><h3>Where the data comes from and where it goes</h3><div class="epic"><div class="es3">${s3("ORACLE_S3_BUCKET", "S3 · Oracle files")}${s3("VSAM_S3_BUCKET", "S3 · VSAM files")}</div><div class="arw" aria-hidden="true"><svg viewBox="0 0 70 200" preserveAspectRatio="none" fill="none" stroke="var(--line)" stroke-width="3"><path d="M2 50C35 50 30 100 60 100M2 150C35 150 30 100 60 100" vector-effect="non-scaling-stroke"/></svg><b>▸</b></div>
+    <div class="eau"><button type="button" class="ehd" data-eg="conn"><span class="pen" aria-hidden="true">✎</span>${evIco("conn", 22)}<div><div class="t1">AURORA POSTGRESQL</div><b class="mono">${esc(get("PGHOST").value || "not set")}</b><div class="efx">${[["PGPORT", "port"], ["PGUSER", "user"], ["PGPASSWORD", "password"], ["PGSSLMODE", "SSL"]].map(([n, t]) => `<span data-ev="${n}">${t} ${say(get(n))}</span>`).join("")}</div></div></button>
+      <div class="edbs">${main.map(db).join(arrow)}</div>${more.length ? `<div class="t1" style="margin:14px 0 7px">EXTRA LAYERS</div><div class="edbs xt">${more.map(db).join("")}</div>` : ""}</div></div>${warn.map(v => `<p class="warn" style="font-size:12.5px;margin-top:10px">⚠ ${v.name} was set in the shell that started the UI. In force: ${esc(v.in_force)}</p>`).join("")}</div>`;
+  const note = [d.exists ? "" : "The file does not exist yet. It is created from the sample with the first save.", d.missing.length && d.exists ? `${fmt(d.missing.length)} setting${d.missing.length === 1 ? " is" : "s are"} not in the file yet: the default shown here applies.` : "", d.commented ? `${fmt(d.commented)} variable${d.commented === 1 ? " is" : "s are"} commented out.` : "", d.dropped.length ? `Not used by SWEEP any more: ${d.dropped.join(", ")}.` : ""].filter(Boolean);
+  const cards = EVG.map(g => card(g[0])).filter(Boolean);
+  $("#env-b").innerHTML = ((!d.tidy || !d.exists) && note.length ? `<div class="setup"><div><b class="t">${d.exists ? "The file can be tidied up" : "Settings file"}</b><span>${esc(note.join(" "))}</span></div>${d.tidy ? "" : `<button class="btn g" id="env-tidy">${d.exists ? "Tidy up…" : "Create the file…"}</button>`}</div>` : "")
+    + (q || EV.f ? (cards.length ? `<div class="ecs">${cards.join("")}</div>` : '<div class="card mut">No settings match.</div>') : pic() + `<div class="ecs"><div class="ecl">${card("load")}${card("prom")}</div><div class="ecl">${card("vsam")}${card("time")}</div>${card("more")}</div>`)
+    + `<p class="mut" style="font-size:12.5px;margin:0" ${cards.length ? "" : "hidden"}>${own.length ? '<span style="color:var(--run);font-size:9px">●</span> changed from the default. ' : ""}Click a box to change it. Point at a line for the name of the variable.${d.others.length ? ` Also in this file, kept but not shown: <span class="mono">${esc(d.others.join(", "))}</span>` : ""}</p>`;
+  document.querySelectorAll("#env-b [data-eg]").forEach(e => e.onclick = x => { const v = x.target.closest("[data-ev]"); envEdit(e.dataset.eg, v ? v.dataset.ev : e.dataset.ev); }); if ($("#env-tidy")) $("#env-tidy").onclick = () => saveEnv({}).catch(e => toast(e.message, true));
+}
+function envField(v) {
+  const at = `data-env="${v.name}" data-orig="${esc(v.value)}" aria-label="${esc(evM(v)[1])}"`;
+  if (v.kind === "switch") return `<label class="f"><input type="checkbox" ${at} ${v.value === "1" ? "checked" : ""}> <span data-on></span></label>`;
+  if (v.kind === "secret") return `<input type="password" autocomplete="new-password" ${at} placeholder="${v.set ? "•••••••• (unchanged)" : "not set"}">`;
+  if (v.kind === "choice" && v.choices.length < 4 && v.choices.includes(v.value)) return `<span class="sw2" role="group" aria-label="${esc(evM(v)[1])}"><input type="hidden" ${at} value="${esc(v.value)}">${v.choices.map(c => `<button type="button" data-pick="${esc(c)}">${esc(c)}</button>`).join("")}</span>`;
+  if (v.kind === "choice") return `<select ${at}>${(v.choices.includes(v.value) ? v.choices : [v.value, ...v.choices]).map(c => `<option value="${esc(c)}" ${c === v.value ? "selected" : ""}>${esc(c || "(not set)")}</option>`).join("")}</select>`;
+  const u = { s: "seconds", min: "minutes" }[evM(v)[2]] || evM(v)[2]; return `<input ${at} value="${esc(v.value)}" placeholder="${v.default ? esc(v.default) + " (default)" : "not set"}" autocomplete="off" spellcheck="false" ${v.kind === "int" || v.kind === "float" ? 'inputmode="decimal"' : ""}>${u ? `<span class="u">${esc(u)}</span>` : ""}`;
 }
 const envVal = i => i.type === "checkbox" ? (i.checked ? "1" : "0") : i.value.trim();
 const envChanged = i => { const v = envVal(i); return v === (i.type === "checkbox" ? i.dataset.orig || "0" : i.dataset.orig) ? undefined : v; };
-function envChanges() { const c = {}; document.querySelectorAll("#env-body [data-env]").forEach(i => { const v = envChanged(i); if (v !== undefined) c[i.dataset.env] = v; }); return c; }
-async function loadEnv() { EV.edit = false; EV.d = await api("/api/env"); drawEnv(); drawEnvBar(); }
-function drawEnvBar() {
-  $("#env-edit").style.display = EV.edit ? "none" : ""; $("#env-save").style.display = $("#env-cancel").style.display = EV.edit ? "" : "none";
+const envChanges = m => { const c = {}; m.querySelectorAll("[data-env]").forEach(i => { const v = envChanged(i); if (v !== undefined) c[i.dataset.env] = v; }); return c; };
+function envEdit(g, name) {                                   // the settings of one topic
+  const [, title, what] = EVG.find(x => x[0] === g), L = evOf(g), m = document.createElement("div"), had = document.activeElement; m.className = "modal";
+  m.innerHTML = `<form class="card eed" role="dialog" aria-label="${esc(title)}" autocomplete="off"><div class="eh2">${evIco(g)}<div><h2>${title}</h2><span class="mut">${what}</span></div><button type="button" class="btn g" data-x aria-label="Close">✕</button></div>
+    <div class="efs">${L.map(v => `<div class="efd" data-row="${v.name}"><div class="a"><b ${v.layer ? `style="color:var(${LCOL[v.layer] || "--x"});text-transform:capitalize"` : ""}>${esc(evM(v)[1])}</b><code>${v.name}</code><small>${esc(v.desc)}</small>${v.state === "missing" && EV.d.missing.includes(v.name) && EV.d.exists ? '<small>Not in the file yet: this value applies and is written with the next save.</small>' : ""}${v.in_force ? `<small class="warn">Set in the shell that started the UI. In force: ${esc(v.in_force)}</small>` : ""}</div><div><div class="c">${envField(v)}</div><div class="df"></div></div></div>`).join("")}</div>
+    <div class="eft"><span class="mut">${EV.d.exists ? "A backup of the file is made first. " : ""}Steps that are already running keep their old values.</span><button type="button" class="btn g" data-x>Cancel</button><button class="btn" data-save>Save</button></div></form>`;
+  const count = () => Object.keys(envChanges(m)).length, close = () => { m.remove(); document.removeEventListener("keydown", key); if (had && had.isConnected) had.focus({ preventScroll: true }); }, ask = () => { if (!count() || confirm("Discard your changes?")) close(); }, key = e => { if (e.key === "Escape") { e.preventDefault(); ask(); } }, save = m.querySelector("[data-save]"), of = n => EV.d.vars.find(v => v.name === n);
+  const mark = () => { m.querySelectorAll("[data-row]").forEach(r => { const i = r.querySelector("[data-env]"), v = of(r.dataset.row), x = envVal(i), num = (v.kind === "int" || v.kind === "float") && x !== "", on = r.querySelector("[data-on]"), say = num ? evSay(v, x) : x, own = v.default && !["PGHOST", "PGUSER"].includes(v.name) && !evSame(v, x, v.default);
+      r.classList.toggle("dirty", envChanged(i) !== undefined); if (on) on.textContent = x === "1" ? "on" : "off"; r.querySelectorAll("[data-pick]").forEach(b => { b.classList.toggle("on", b.dataset.pick === x); b.setAttribute("aria-pressed", b.dataset.pick === x); });
+      r.querySelector(".df").innerHTML = [num && say !== x && (Number(x) >= 10000 || !say.startsWith(x)) ? "= " + esc(say) : "", own ? `default ${esc(v.kind === "switch" ? evSay(v, v.default) : v.default)} <button type="button" data-def="${esc(v.default)}">use it</button>` : ""].filter(Boolean).join(" · "); });
+    const n = count(); save.disabled = !n; save.textContent = n ? `Save ${n} change${n > 1 ? "s" : ""}` : "Save"; };
+  m.addEventListener("input", mark); m.addEventListener("change", mark); m.addEventListener("mousedown", e => { if (e.target === m) ask(); }); document.addEventListener("keydown", key); m.querySelectorAll("[data-x]").forEach(b => { b.onclick = ask; });
+  m.addEventListener("click", e => { const b = e.target.closest("[data-pick],[data-def]"); if (!b) return; const i = b.closest("[data-row]").querySelector("[data-env]"), x = b.dataset.pick === undefined ? b.dataset.def : b.dataset.pick; if (i.type === "checkbox") i.checked = x === "1"; else i.value = x; mark(); if (i.type !== "hidden") i.focus(); });
+  m.firstElementChild.onsubmit = async e => { e.preventDefault(); const c = envChanges(m); if (!Object.keys(c).length) return; save.disabled = true; try { if (await saveEnv(c)) close(); } catch (x) { toast(x.message, true); } mark(); };
+  document.body.appendChild(m); mark(); const row = name && m.querySelector(`[data-row="${name}"]`), i = (row || m).querySelector("[data-env]:not([type=hidden]),[data-pick].on"); if (row) row.scrollIntoView({ block: "nearest" }); if (i) { i.focus({ preventScroll: true }); if (row && i.select && i.type !== "checkbox") i.select(); }
 }
-async function saveEnv() {
-  const d = EV.d, ch = envChanges(), names = Object.keys(ch), path = d.file; if (!names.length && d.tidy) return;
-  const add = d.missing.filter(n => !names.includes(n)), also = [];
+async function saveEnv(ch) {                                  // true = saved; {} = only bring the file into its form
+  const d = EV.d, names = Object.keys(ch), of = n => d.vars.find(v => v.name === n), add = d.missing.filter(n => !names.includes(n)), also = [];
   if (d.commented) also.push(`- ${d.commented} commented-out variable(s) and all notes are removed`);
   if (add.length) also.push(`- ${add.length} missing variable(s) are added with the value shown`);
   if (d.dropped.length) also.push(`- removed, not used by SWEEP: ${d.dropped.join(", ")}`);
   if (d.others.length) also.push(`- kept at the bottom: ${d.others.join(", ")}`);
-  if (!confirm(`${names.length ? `Save ${names.length} change(s) to ${path}?\n\n${names.join(", ")}` : `Tidy up ${path}?`}${!d.tidy && also.length ? "\n\nThe file is also brought into its new form:\n" + also.join("\n") : ""}\n\n${d.exists ? "A backup of the file is made first. " : ""}Steps that are already running keep their old values.`)) return;
-  try { const r = await post("/api/env/save", { mtime: d.mtime, changes: ch }); toast((r.saved.length ? `Saved ${r.saved.length} change(s)` : "File tidied up") + (r.backup ? " · backup " + r.backup : "")); await loadEnv(); }
-  catch (e) { toast(e.message, true); }
+  const line = n => { const v = of(n); return `${evM(v)[1]} (${n})${v.kind === "secret" ? ": new password" : `: ${evSay(v)} → ${evSay(v, ch[n])}`}`; };
+  if (!confirm(`${names.length ? `Save to ${d.file}?\n\n${names.map(line).join("\n")}` : `${d.exists ? "Tidy up" : "Create"} ${d.file}?`}${!d.tidy && also.length ? `\n\n${names.length ? "The file is also brought into its new form" : "The file is brought into its new form"}:\n` + also.join("\n") : ""}\n\n${d.exists ? "A backup of the file is made first. " : ""}Steps that are already running keep their old values.`)) return false;
+  const r = await post("/api/env/save", { mtime: d.mtime, changes: ch }); toast((r.saved.length ? `Saved ${r.saved.length} change${r.saved.length === 1 ? "" : "s"}` : d.exists ? "File tidied up" : "File created") + (r.backup ? " · backup " + r.backup : "")); await loadEnv(); return true;
 }
 /* layer profiles: values of sweep_layers.json; layer names, their order and manifests are not editable, the database comes from the settings file */
 const LPF = [["allow_ddl", "DDL"], ["lock_timeout", "Lock timeout"], ["statement_timeout", "Statement timeout"], ["objects", "Objects"]];
@@ -1866,7 +1903,7 @@ V.settings = async () => {
   const tab = ST.tab, pane = await { dbs: async () => (await Promise.all([databasesTab(), profilesTab()])).join(""), env: environmentTab, users: usersTab, https: httpsTab }[tab]();
   after(() => document.querySelectorAll("[data-sttab]").forEach(e => e.onclick = () => {
     if (e.dataset.sttab === tab) return;
-    if (((tab === "env" && EV.edit && Object.keys(envChanges()).length) || (tab === "dbs" && LP.edit && lpCount())) && !confirm("Discard your changes?")) return;
+    if (tab === "dbs" && LP.edit && lpCount() && !confirm("Discard your changes?")) return;
     ST.tab = e.dataset.sttab; render(); }));
   return `<div class="tabs">${STABS.map(([k, t]) => `<div class="${k === tab ? "on" : ""}" data-sttab="${k}">${t}</div>`).join("")}</div>` + pane;
 };
@@ -1877,19 +1914,9 @@ async function profilesTab() {
   return '<div class="card" data-rc="prof"><h3>Layer profiles</h3><div id="prof-t"></div></div>';
 }
 async function environmentTab() {
-  const ef = await api("/api/env").catch(e => ({ error: e.message }));
-  after(() => {
-    if (ef.error) return;
-    RFN.env = async () => { if (EV.edit) throw editing("settings file is"); await loadEnv(); };
-    EV.d = ef; EV.edit = false; drawEnv(); drawEnvBar();
-    $("#env-q").oninput = e => { EV.q = e.target.value; showEnv(); };
-    $("#env-edit").onclick = () => { EV.edit = true; drawEnv(); drawEnvBar(); };
-    $("#env-cancel").onclick = () => { if (Object.keys(envChanges()).length && !confirm("Discard your changes?")) return; EV.edit = false; drawEnv(); drawEnvBar(); };
-    $("#env-save").onclick = saveEnv;
-  });
-  return `<div class="card" data-rc="env"><h3>Settings file</h3>${ef.error ? `<div class="err">⚠ ${esc(ef.error)}</div>` : `<div class="toolbar"><input id="env-q" placeholder="🔍 find a variable…" value="${esc(EV.q)}" class="ts"><span class="tr">
-    <button class="btn g" id="env-edit" title="Unlock the fields to change them">✎ Edit</button><button class="btn" id="env-save" style="display:none">Save</button><button class="btn g" id="env-cancel" style="display:none">Cancel</button></span></div>
-    <p class="mut" style="font-size:12px;margin:0 0 10px">One file for all layers. Read-only until you click Edit. Saving makes a timestamped backup, never shows passwords, and applies to jobs started afterwards.</p><div id="env-body"></div>`}</div>`;
+  const ef = await api("/api/env").catch(e => ({ error: e.message })); if (ef.error) return `<div class="card" data-rc="env"><h3>Settings file</h3><div class="err">⚠ ${esc(ef.error)}</div></div>`;
+  after(() => { EV.d = ef; RFN.env = loadEnv; drawEnv(); $("#env-q").oninput = e => { EV.q = e.target.value; drawEnv(); }; });
+  return `<div class="card" data-rc="env" style="padding:12px 16px"><div class="toolbar" style="margin:0;padding-right:26px"><input id="env-q" class="ts" placeholder="🔍 find a setting, for example timeout, S3 or SWEEP_STAGING…" value="${esc(EV.q)}" spellcheck="false" aria-label="Find a setting"><span class="tr"><span class="chips" id="env-c"></span><span id="env-i"></span></span></div></div><div id="env-b"></div>`;
 }
 
 /* ---- Users (admins) ---- */
@@ -5997,7 +6024,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.49
+    txt = """[+] Framework Version ------- SWEEP v8.50
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE

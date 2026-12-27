@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.50] - 2026-12-27
+
+### Changed (web UI)
+- **Settings > ENVIRONMENT has a new look.** A picture shows where the data comes from and where it goes: the S3 folders, the Aurora server and the database of each layer. Four cards below hold the other settings: Loading, VSAM files, Timeouts and retries, Promote and deltas.
+  - Settings have readable names and values, for example *Rows per chunk: 1,000,000 rows*, or *no limit* instead of 0. The search finds both the readable name and the variable.
+  - Click a box to change its settings in a window, with units, choices and the default value. A blue dot marks values that differ from the default; *Changed from default* shows only those.
+  - The file, its order, the checks and the backups are the same as before. The question before a save now names the old and the new value (never of a password).
+- **Data Models: the tabs are now MODELS, TABLE LINEAGE and COLUMN LINEAGE.**
+
 ## [8.49] - 2026-12-27
 
 ### Fixed (web UI)

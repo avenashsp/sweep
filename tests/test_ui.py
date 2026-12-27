@@ -909,3 +909,27 @@ def test_databases_and_layer_profiles_are_one_tab_and_a_database_is_added_there_
     assert js.count("+ Add database") == 1 and js.index("+ Add database") > js.index("function drawDbs(")
     extra = js[js.index("async function drawExtra()"):js.index("async function databasesTab()")]
     assert 'href="#settings"' in extra and "addDatabase" not in extra
+
+
+def test_every_setting_has_a_topic_and_a_readable_name():
+    js = ui.APP_JS
+    names = js[js.index("const EVM = {"):js.index("const evM = v =>")]
+    named = dict(re.findall(r'(\w+): \["(\w+)", "[^"]+"', names))
+    offered = {n for _, l in ui.ENV_SECTIONS for n in l if not n.startswith("PGDATABASE_")}
+    assert set(named) == offered                                                  # a new variable of the settings file needs its name here
+    topics = re.findall(r'\["(\w+)", "', js[js.index("const EVG = ["):js.index("/* variable: [topic")])
+    assert topics == ["conn", "dbs", "aws", "load", "vsam", "time", "prom", "more"] and set(named.values()) <= set(topics)
+    zero = set(re.findall(r'(\w+): \["\w+", "[^"]+", "[^"]+", "', names))              # "no limit" ... only where the description says what 0 means
+    desc = {v["name"]: v["desc"] for v in ui.env_catalog().values()}
+    assert {n for n in zero if "0 = " not in desc[n]} <= {"SWEEP_CONNECT_RETRIES"}
+
+
+def test_the_password_never_reaches_the_new_page_and_a_save_is_confirmed():
+    js = ui.APP_JS
+    edit = js[js.index("function envField(v)"):js.index("/* layer profiles: values")]
+    assert 'v.kind === "secret" ? ": new password"' in edit and "confirm(" in edit and '"/api/env/save", { mtime: d.mtime, changes: ch }' in edit
+    assert 'if (v.kind === "secret") return v.set ? "••••••••" : "not set"' in js
+
+
+def test_tab_names_of_data_models():
+    assert '["graph", "Models"], ["lineage", "Table lineage"], ["columns", "Column lineage"]' in ui.APP_JS
