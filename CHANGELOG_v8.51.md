@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.51] - 2026-12-27
+
+### Added (web UI)
+- **FE Files: the switch *Allow data statements* (`--allow-data`)** for Check, Apply and Promote, also into extra layers. It is off by default. The buttons open a window with the files that are due in their order, the switch, the command and a **Dry run**.
+- Files with data statements (INSERT, UPDATE, DELETE, COPY, TRUNCATE, MERGE) have the tag *data*, and the window says how many of them would be refused or would change rows.
+- With the switch on, Promote into diamond or an extra layer asks for the typed `CONFIRM PROMOTE`, because the files can change rows there. The server checks it too. A dry run never asks.
+
 ## [8.50] - 2026-12-27
 
 ### Changed (web UI)

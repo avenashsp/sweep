@@ -449,4 +449,8 @@ def test_the_board_of_the_web_ui_shows_the_states_of_the_engine(fwd, monkeypatch
     d = ui.fe()
     got = {f["file"]: (f["silver"], f["gold"]) for f in d["files"]}
     assert got == {"FE1_create_x.sql": ("APPLIED", "PENDING"), "FE2_alter_x.sql": ("CHANGED", "PENDING"), "FE3_alter_nope.sql": ("FAILED", "PENDING")}
+    assert d["data"] == [] and d["only"] == {}
+    fwd.write("FE4_fill_x.sql", "-- sweep:layers silver, gold\nWITH n AS (SELECT 1) INSERT INTO app.fe_x SELECT * FROM n;")
+    d = ui.fe()
+    assert d["data"] == ["FE4_fill_x.sql"] and d["only"] == {"FE4_fill_x.sql": ["silver", "gold"]}
     assert "nope" in d["info"]["FE3_alter_nope.sql"]["silver"]["message"] and d["info"]["FE1_create_x.sql"]["silver"]["at"] and d["errors"] == {}

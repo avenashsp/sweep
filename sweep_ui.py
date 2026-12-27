@@ -12,7 +12,7 @@ sweep_ui.py - the SWEEP web UI in ONE file (HTML, CSS, JS and server inside). Py
 https needs settings/sweep_certificate.pem and settings/sweep_key.pem; without them the UI does not start, and the message shows how to create them.
 Login: two roles. An Admin can use everything; a Viewer only reads the pages in VIEWER_GET (status, numbers, validate / reconcile reports), and the server
 refuses everything else. Users are in settings/ui_users.json (salted password hashes, not in git); sessions are in memory. --demo has no login.
-Also: a typed confirmation (CONFIRM PROMOTE when promoting data into diamond, the table name when resetting a table), a command whitelist with validated arguments (no shell,
+Also: a typed confirmation (CONFIRM PROMOTE when promoting data into diamond or changing data there with FE files, the table name when resetting a table), a command whitelist with validated arguments (no shell,
 no free text), a CSRF header, and an audit log of every action with the user and client IP (settings/logs/ui_audit.jsonl).
 Reads: the sweep_ctl tables of each layer (read-only) and the job registry. Actions: `python3 sweep.py ...` started as background jobs.
 """
@@ -113,6 +113,8 @@ a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .olp{display:flex;margin:22px 0 20px;overflow-x:auto}.olp>div{flex:1;text-align:center;position:relative;min-width:76px}.olp>div+div:before{content:"";position:absolute;top:17px;right:calc(50% + 20px);left:calc(-50% + 20px);height:3px;background:var(--line)}.olp i{font-style:normal;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 7px;background:var(--lc);color:var(--card);font-weight:700;font-size:16px}.olp .x i{background:var(--errbg);color:var(--err);border:2px dashed var(--err)}.olp .o i{background:var(--card2);color:var(--mut);border:2px solid var(--line)}.olp b{display:block;font-size:13.5px;text-transform:capitalize}.olp small{color:var(--mut);font-size:12.5px}.olp .x small{color:var(--err);font-weight:700}
 .fxb{background:var(--errbg);border-radius:10px;padding:12px 15px;font-size:13.5px;line-height:1.5;margin-bottom:16px;overflow-wrap:anywhere}.fxb .err{font-weight:700}.tabs .shw{margin-left:auto;align-self:center;font-size:13px;color:var(--mut);white-space:nowrap}
 @media(max-width:1250px){.ogt{--w:64px}.lx.x{margin:0 1px;font-size:11px}}@media(max-width:620px){.ogt{--w:48px;min-width:0}.ogt .hd{font-size:9.5px}.ogt>div,.ogt>button{padding:0 4px 0 11px}.lx.x{margin:0 6px}.lx.x i{display:none}.lx.x:before{content:"✕"}}
+.modal>.card.few{width:min(680px,95vw);max-width:none;max-height:92vh;overflow:auto;border-radius:16px;padding:22px 26px}.few h2{font-size:19px;margin:0 0 4px}.fwl{border:1px solid var(--line);border-radius:10px;margin:14px 0;max-height:270px;overflow-y:auto}.fwl>div{display:flex;gap:12px;align-items:center;padding:9px 13px;border-top:1px solid var(--line);font-size:13.5px}.fwl>div:first-child{border-top:0}.fwl .nb{min-width:30px;height:28px;border-radius:8px;background:var(--runbg);color:var(--run);font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center}.fwl .nb+span{flex:1;overflow-wrap:anywhere}.fwl .kdx{margin:0}
+.fws{display:flex;gap:13px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px;cursor:pointer}.fws.on{border-color:var(--warn);background:var(--warnbg)}.fws code{font:12px ui-monospace,Menlo,monospace;color:var(--mut)}.fws small{display:block;color:var(--mut);font-size:12.5px;margin-top:3px;line-height:1.45}
 .sw2{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.sw2 button{border:0;background:var(--card);color:var(--mut);padding:7px 12px;cursor:pointer;font:inherit;font-size:13px}.sw2 .on{background:var(--hov);color:var(--fg);font-weight:700}.sw2 button[style]{color:var(--lc)}
 .omap{position:relative;display:flex;flex-direction:column;gap:52px;padding:6px 0;min-width:880px}.omap>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.omr{display:flex;flex-wrap:wrap;gap:10px 12px;justify-content:center;min-height:4px}.omm{display:grid;grid-template-columns:minmax(0,230px) 300px minmax(0,230px);justify-content:space-between;align-items:center}.omm>div{display:flex;flex-direction:column;gap:12px;min-width:0}
 .bx{position:relative;z-index:1;border:2px solid var(--c);border-radius:10px;background:var(--card);padding:7px 12px;font:inherit;color:var(--fg);text-align:left;max-width:215px;min-width:120px;overflow-wrap:anywhere}.omm .bx{max-width:none;width:100%}button.bx{cursor:pointer}button.bx:hover{background:var(--hov)}.bx b{display:block;font-size:12.5px}.bx small{display:block;color:var(--mut);font-size:11.5px;margin-top:2px}.bx.mis{border-style:dashed}.bx.no{opacity:.5}.bx .err{font-weight:600}
@@ -187,7 +189,7 @@ input[type=checkbox]:checked{background:var(--ok);border-color:var(--ok)}
 input[type=checkbox]:checked::after{transform:translateX(16px);background:#fff}
 input[type=checkbox]:focus-visible{outline:2px solid var(--run);outline-offset:2px}
 input[type=checkbox][data-flag="--force-truncate"]:checked,input[type=checkbox][data-flag="--allow-ddl"]:checked{background:var(--err);border-color:var(--err)}
-input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag="--reload"]:checked,input[type=checkbox][data-flag="--fast-bulk"]:checked{background:var(--warn);border-color:var(--warn)}
+input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag="--reload"]:checked,input[type=checkbox][data-flag="--fast-bulk"]:checked,input[type=checkbox][data-flag="--allow-data"]:checked{background:var(--warn);border-color:var(--warn)}
 label.f:has(input[data-flag="--force-truncate"]:checked),label.f:has(input[data-flag="--allow-ddl"]:checked){color:var(--err)}
 label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--reload"]:checked),label.f:has(input[data-flag="--fast-bulk"]:checked){color:var(--warn)}
 tr.sel td{background:var(--line)}.vpre div{min-height:1em}
@@ -1433,6 +1435,25 @@ document.addEventListener("jobstarted", () => { if (!$("#tx-h") || ME.demo) retu
 const FEX = { sel: "", q: "", f: "", all: false };
 const feT = f => { const m = /^FE0*(\d+)_(.*)\.sql$/.exec(f) || [0, "?", f], w = m[2].split("_"), k = w[0].toLowerCase(), t = [w[0]].concat(w.slice(1)).join(" "); return { no: m[1], kind: ["create", "alter", "drop", "rename"].includes(k) ? k : "", title: t[0].toUpperCase() + t.slice(1) }; };
 const KDC = { create: ["--ok", "--okbg"], alter: ["--run", "--runbg"], drop: ["--err", "--errbg"], rename: ["--warn", "--warnbg"] }, feKd = k => k ? `<span class="kdx" style="color:var(${KDC[k][0]});background:var(${KDC[k][1]})">${k}</span>` : "";
+const FEDT = '<span class="kdx" style="color:var(--warn);background:var(--warnbg)" title="This file inserts or changes rows. It is refused without --allow-data">data</span>';
+/* apply, promote or check the FE files: the files that are due, the switch for data statements, dry run. to = "" is the check of everything that waits */
+function feRun(d, to, from) {
+  const ok = f => f[to] === "PENDING" || f[to] === "FAILED", chk = !to, first = LAYERS[1], L = chk ? d.files.filter(f => ["PENDING", "FAILED"].includes(f[first])) : d.files.filter(f => ok(f) && (!from || f[from] === "APPLIED")), data = d.data || [], n = L.length, nd = L.filter(f => data.includes(f.file)).length;
+  const prof = LAYERS.indexOf(to) > 3 ? "diamond" : to, not = f => !chk && ((d.only || {})[f.file] || [prof]).indexOf(prof) < 0, live = LAYERS.indexOf(to) >= 3, chg = chk ? [] : d.files.filter(f => f[to] === "CHANGED"), files = `${n} file${n === 1 ? "" : "s"}`, verb = from ? "Promote" : "Apply", m = document.createElement("div"), had = document.activeElement; m.className = "modal";
+  m.innerHTML = `<div class="card few" role="dialog"><h2>${chk ? "Check the files that wait" : `${verb} to ${esc(to)}`}</h2><div class="mut" style="font-size:13.5px">${chk ? "A rehearsal: every file runs and is rolled back, nothing is written. Layers where DDL is refused (see Settings) are skipped." : n ? `${files}, in this order. A file runs completely or not at all; after an error the later files wait.` : "No file is due."}</div>
+    ${n ? `<div class="fwl">${L.map(f => { const t = feT(f.file); return `<div title="${esc(f.file)}"><span class="nb">${esc(t.no)}</span><span>${esc(t.title)}${not(f) ? ` <small class="mut">not for ${esc(to)}: skipped</small>` : ""}</span>${data.includes(f.file) ? FEDT : ""}${feKd(t.kind)}</div>`; }).join("")}</div>` : '<div style="height:14px"></div>'}
+    ${chg.length ? `<p class="err" style="margin-bottom:12px;font-size:13px">⚠ ${esc(chg.map(f => f.file).join(", "))} changed after it was applied in ${esc(to)}. SWEEP refuses the run until the old text is back. Put corrections into a new file.</p>` : ""}
+    <label class="fws"><input type="checkbox" data-flag="--allow-data"><span><b>Allow data statements</b> <code>(--allow-data)</code><small>FE files are for structure only. Without this, a file with INSERT, UPDATE, DELETE, COPY, TRUNCATE or MERGE is refused. <b class="warn" data-nd></b></small></span></label>
+    <div data-ph hidden><p class="err" style="margin:0 0 6px"><b>This can change data in ${esc(to.toUpperCase())}, ${to === "diamond" ? "the live database" : "an extra layer"}.</b> Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input data-cf style="width:100%;margin-bottom:14px" autocomplete="off" aria-label="Confirmation"></div>
+    <div class="log" data-cmd style="margin-bottom:16px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn g" data-x>Cancel</button>${chk ? "" : `<button class="btn g" data-dry ${n ? "" : "disabled"}>Dry run</button>`}<button class="btn ${live ? "d" : ""}" data-go>${chk ? "Check" : `${verb} ${files}`}</button></div></div>`;
+  const $m = s => m.querySelector(s), sw = $m("[data-flag]"), go = $m("[data-go]"), cf = $m("[data-cf]"), base = chk ? { op: "check" } : from ? { op: "promote", from, to } : { op: "apply", layer: to };
+  const close = () => { m.remove(); document.removeEventListener("keydown", key); if (had && had.isConnected) had.focus({ preventScroll: true }); }, key = e => { if (e.key === "Escape") close(); };
+  const mark = () => { const on = sw.checked, ask = on && live; $m(".fws").classList.toggle("on", on); $m("[data-ph]").hidden = !ask; $m("[data-nd]").textContent = nd ? `${nd} of these files ${nd === 1 ? "has" : "have"} data statements and will ${chk ? on ? "be checked too" : "be refused" : on ? "change rows" : "be refused"}.` : on && n ? "None of these files has data statements." : ""; go.disabled = !chk && !n || ask && cf.value.trim() !== ME.confirm_phrase;
+    $m("[data-cmd]").textContent = "python3 sweep.py fe-ddl " + (chk ? "check" : from ? `promote --from ${from} --to ${to} --allow-ddl` : `apply --layer ${to}`) + (on ? " --allow-data" : ""); };
+  const run = async dry => { const b = dry ? $m("[data-dry]") : go; b.disabled = true; try { const r = await post("/api/action", { kind: "fe", params: { ...base, allow_data: sw.checked || undefined, dry_run: dry || undefined }, confirm: cf.value }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Pipelines > Jobs & logs)"); close(); document.dispatchEvent(new Event("jobstarted")); } catch (e) { toast(e.message, true); b.disabled = false; mark(); } };
+  m.addEventListener("input", mark); m.addEventListener("mousedown", e => { if (e.target === m) close(); }); document.addEventListener("keydown", key); $m("[data-x]").onclick = close; go.onclick = () => run(false); if ($m("[data-dry]")) $m("[data-dry]").onclick = () => run(true);
+  document.body.appendChild(m); mark(); $m("[data-x]").focus();
+}
 V.fe = async () => {
   const d = await api("/api/fe"); if (d.error) return err(d);
   const main = LAYERS.slice(1, 4).filter(l => d.layers.includes(l)), extra = d.layers.filter(l => !main.includes(l)), isIn = s => s === "APPLIED" || s === "CHANGED", at = f => { let n = 0; while (n < main.length && isIn(f[main[n]])) n++; return n; };
@@ -1448,10 +1469,10 @@ V.fe = async () => {
       $("#fe-c").innerHTML = flt.map(([k, n, f]) => `<button class="chip ${FEX.f === k ? "on" : ""}" data-ff="${k}">${esc(n)}<b>${F.filter(f).length}</b></button>`).join("");
       document.querySelectorAll("#fe-c [data-ff]").forEach(e => e.onclick = () => { FEX.f = e.dataset.ff; board(); }); document.querySelectorAll("[data-fe]").forEach(e => { e.classList.toggle("on", e.dataset.fe === FEX.sel); e.onclick = () => pick(e.dataset.fe, true); });
       const more = $("#fe-more"); if (more) more.onclick = () => { FEX.all = !FEX.all; board(); };
-      document.querySelectorAll("[data-fgo]").forEach(e => e.onclick = () => { const to = e.dataset.fgo, i = d.layers.indexOf(to); if (to === main[0]) runAction("fe", { op: "apply", layer: to }, `fe-ddl apply --layer ${to}`); else { const from = main.includes(to) ? main[main.indexOf(to) - 1] : "gold"; runAction("fe", { op: "promote", from, to }, `fe-ddl promote ${from} → ${to}`); } }); };
-    q.oninput = () => { FEX.q = q.value; board(); }; $("#fe-check").onclick = () => runAction("fe", { op: "check" }, "fe-ddl check", { readonly: true }); board(); paint(sql);
+      document.querySelectorAll("[data-fgo]").forEach(e => e.onclick = () => { const to = e.dataset.fgo; feRun(d, to, to === main[0] ? "" : main.includes(to) ? main[main.indexOf(to) - 1] : "gold"); }); };
+    q.oninput = () => { FEX.q = q.value; board(); }; $("#fe-check").onclick = () => feRun(d, "", ""); board(); paint(sql);
   });
-  const card = f => { const t = feT(f.file), b = bad(f), c = chg(f); return `<button type="button" class="fk ${b.length ? "bad" : ""}" data-fe="${esc(f.file)}" title="${esc(f.file)}"><span class="nb">${esc(t.no)}</span><div><div class="ftl">${esc(t.title)}</div>${feKd(t.kind)}${b.length ? ` <span class="err why">✕ failed in ${esc(b.join(", "))}</span>` : ""}${c.length ? ` <span class="warn why">⚠ changed after it was applied (${esc(c.join(", "))})</span>` : ""}</div></button>`; };
+  const card = f => { const t = feT(f.file), b = bad(f), c = chg(f); return `<button type="button" class="fk ${b.length ? "bad" : ""}" data-fe="${esc(f.file)}" title="${esc(f.file)}"><span class="nb">${esc(t.no)}</span><div><div class="ftl">${esc(t.title)}</div>${feKd(t.kind)}${(d.data || []).includes(f.file) ? " " + FEDT : ""}${b.length ? ` <span class="err why">✕ failed in ${esc(b.join(", "))}</span>` : ""}${c.length ? ` <span class="warn why">⚠ changed after it was applied (${esc(c.join(", "))})</span>` : ""}</div></button>`; };
   const cols = (ok, filtered) => [["Waiting", main[0] ? `not in ${main[0]} yet` : "", "--mut"]].concat(main.map((l, i) => ["In " + l, main[i + 1] ? "next: " + main[i + 1] : "done", LCOL[l]])).map(([t, sub, c], i) => { const all = F.filter(f => at(f) === i), l = all.filter(ok), last = i === main.length, to = main[i], cut = last && !FEX.all && !filtered && l.length > 5, e = errs[to];
     return `<div class="kc" style="--lc:var(${c})"><h4><span>${esc(t)}</span><span>${all.length}</span></h4><div class="mut" style="font-size:12px">${esc(sub)}</div>${last ? '<div class="fin ok">✓ finished</div>' : `<button class="btn ${to === "diamond" ? "d" : ""}" data-fgo="${esc(to)}" ${all.length && !e ? "" : "disabled"}>${i ? "Promote" : "Apply"} to ${esc(to)}…${all.length ? ` (${all.length})` : ""}</button>`}
       ${(cut ? l.slice(0, 4) : l).map(card).join("") || `<div class="mut" style="font-size:13px;padding:6px 2px">${filtered ? "no match" : "empty"}</div>`}${last && !filtered && l.length > 5 ? `<button class="btn g" id="fe-more" style="width:100%">${FEX.all ? "Show less" : `Show ${l.length - 4} more`}</button>` : ""}</div>`; }).join("");
@@ -1460,9 +1481,9 @@ V.fe = async () => {
     return `<h3 style="text-transform:none;letter-spacing:0;font-size:15px;color:var(--fg)"><span>FE${esc(t.no)} · ${esc(t.title)}</span><span class="mut mono" style="font-size:12px;font-weight:500;overflow-wrap:anywhere;min-width:0">${esc(f.file)}</span></h3><div class="fdt"><div>${d.layers.map(l => { const w = W[f[l]] || ["", f[l] === "not set up" ? "not set up yet" : /^not filled yet/.test(errs[l] || "") ? "not filled yet" : "could not be read"], x = info(f.file, l); return `<div class="fl3"><span class="dot ${w[0]}"></span><b style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</b><span class="${w[0] === "err" || w[0] === "warn" ? w[0] : "mut"}">${w[1]}${x.at && f[l] !== "PENDING" ? " " + esc(x.at.slice(0, 16)) : ""}</span></div>`; }).join("")}
       ${msg.map(([l, m]) => `<div class="${f[l] === "FAILED" ? "err" : "mut"}" style="font-size:12.5px;margin-top:10px;overflow-wrap:anywhere"><b>${esc(l)}:</b> ${esc(m)}</div>`).join("")}</div><pre class="log">${esc(s.sql || s.error || "")}</pre></div>`; };
   const lost = main.filter(l => errs[l]), x = extra.filter(l => !/^not filled yet/.test(errs[l] || ""));
-  return `${lost.length && lost.every(l => noSetup(errs[l])) ? setupCard() : lost.map(l => `<div class="card">${errLine(errs[l], l)}</div>`).join("")}<div class="card" data-rc="fe" style="padding:12px 16px"><div class="toolbar" style="margin:0"><input id="fe-q" class="ts" placeholder="🔍 search FE files…" value="${esc(FEX.q)}" spellcheck="false"><span class="tr"><span class="chips" id="fe-c"></span><button class="btn g" id="fe-check">Check pending (dry-run)</button></span></div></div>
+  return `${lost.length && lost.every(l => noSetup(errs[l])) ? setupCard() : lost.map(l => `<div class="card">${errLine(errs[l], l)}</div>`).join("")}<div class="card" data-rc="fe" style="padding:12px 16px"><div class="toolbar" style="margin:0"><input id="fe-q" class="ts" placeholder="🔍 search FE files…" value="${esc(FEX.q)}" spellcheck="false"><span class="tr"><span class="chips" id="fe-c"></span><button class="btn g" id="fe-check">Check pending…</button></span></div></div>
    ${F.length ? `<div class="kb" id="fe-bd"></div>` : '<div class="card mut">There are no FE files in the folder fe_ddl.</div>'}
-   ${x.length ? `<div class="card"><h3>Extra layers <span class="mut" style="text-transform:none">get the FE files from gold</span></h3>${x.map(l => { const n = F.filter(f => isIn(f[l])).length, w = F.filter(f => isIn(f.gold) && !isIn(f[l])).length; return `<div class="fdt" style="display:flex;gap:14px;align-items:center;padding:6px 0;flex-wrap:wrap"><b style="color:var(${LCOL[l]});min-width:110px">${esc(l)}</b><span class="mut" style="flex:1">${errs[l] ? errLine(errs[l]) : `${n} of ${F.length} applied`}</span><button class="btn g" data-fgo="${esc(l)}" ${errs[l] || !w ? "disabled" : ""}>Promote from gold${w ? ` (${w})` : ""}</button></div>`; }).join("")}</div>` : ""}
+   ${x.length ? `<div class="card"><h3>Extra layers <span class="mut" style="text-transform:none">get the FE files from gold</span></h3>${x.map(l => { const n = F.filter(f => isIn(f[l])).length, w = F.filter(f => isIn(f.gold) && !isIn(f[l])).length; return `<div class="fdt" style="display:flex;gap:14px;align-items:center;padding:6px 0;flex-wrap:wrap"><b style="color:var(${LCOL[l]});min-width:110px">${esc(l)}</b><span class="mut" style="flex:1">${errs[l] ? errLine(errs[l]) : `${n} of ${F.length} applied`}</span><button class="btn g" data-fgo="${esc(l)}" ${errs[l] || !w ? "disabled" : ""}>Promote from gold…${w ? ` (${w})` : ""}</button></div>`; }).join("")}</div>` : ""}
    <div class="card" id="fe-sql" hidden></div>`;
 };
 
@@ -2862,7 +2883,13 @@ def build(kind, p):
             a += ["--layer", _a_layer(p["layer"])]
         if op in ("apply", "promote") and not {p.get("layer"), p.get("to")}.isdisjoint(layer_names()[2:]):
             a.append("--allow-ddl")
-        mut = op in ("apply", "promote")
+        if op != "status":
+            _opt(a, p, "allow_data", "--allow-data", "flag")
+        if op in ("apply", "promote"):
+            _opt(a, p, "dry_run", "--dry-run", "flag")
+        mut = op in ("apply", "promote") and p.get("dry_run") is not True
+        # files that may change rows, into the live database or an extra layer: the same typed confirmation as promoting data
+        live = mut and p.get("allow_data") is True and not {p.get("layer"), p.get("to")}.isdisjoint({"diamond", *extra_names()})
         label = "fe-ddl " + op
     elif kind == "models":
         op = p.get("op", "run")
@@ -4633,7 +4660,7 @@ def table_detail(layer, schema, table):
 # ---------------------------------------------------------------- FE files
 def fe():
     """Every FE file with its state in each layer (the same states as the engine): APPLIED | PENDING | FAILED | CHANGED, or why the layer could not be read."""
-    from engine.evolution.sweep_fe_ddl import list_files
+    from engine.evolution.sweep_fe_ddl import classify_statement, list_files
     files = list_files()
     lay = _layers()[1:]
     logs = _par(*[lambda ly=ly: _safe(q, ly.name, "SELECT file_name, status, checksum, applied_by, applied_at::timestamp(0) AS at, round(duration_sec) AS sec, left(message, 600) AS message "
@@ -4653,7 +4680,8 @@ def fe():
             if x:
                 info.setdefault(f.name, {})[ly.name] = {"at": x["at"], "by": x["applied_by"], "sec": x["sec"], "message": x["message"]}
         out.append(row)
-    return {"files": out, "layers": [ly.name for ly in lay], "info": info, "errors": errors}
+    data = [f.name for f in files if any(classify_statement(s)[0] == "data" for s, _ in f.statements)]          # refused without --allow-data
+    return {"files": out, "layers": [ly.name for ly in lay], "info": info, "errors": errors, "data": data, "only": {f.name: list(f.layers) for f in files if len(f.layers) < 3}}
 
 
 def fe_sql(name):
@@ -6024,7 +6052,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.50
+    txt = """[+] Framework Version ------- SWEEP v8.51
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -6898,7 +6926,7 @@ def demo_fe():
         files.append({"file": n, **dict(zip(LAYERS[1:], s)), **{x: s[2] if src else "error" for x, _, _, src in _demo_extra()}})
         info[n] = {ly: {"at": f"2026-12-1{3 + i} 22:1{i}:00", "by": "sweep", "sec": 2, "message": 'ERROR: column "region" of relation "brokeraccountdetail" already exists' if x == "FAILED" else ""}
                    for i, (ly, x) in enumerate(zip(LAYERS[1:], s)) if x != "PENDING"}
-    return {"layers": list(layer_names()[1:]), "files": files, "info": info, "errors": {x: NOT_FILLED for x, _, _, src in _demo_extra() if not src}}
+    return {"layers": list(layer_names()[1:]), "files": files, "info": info, "errors": {x: NOT_FILLED for x, _, _, src in _demo_extra() if not src}, "data": [], "only": {}}
 
 
 def demo_fe_sql(name):
@@ -7089,7 +7117,8 @@ def api_post(path, body, who):
         except ActionError as e:
             raise HttpError(400, str(e))
         if live and mutating and body.get("confirm") != CONFIRM_PHRASE:
-            raise HttpError(412, f"type {CONFIRM_PHRASE!r} to confirm promoting data into {after[after.index('--to') + 1] if '--to' in after else 'diamond'}")
+            into = after[after.index("--to") + 1] if "--to" in after else after[after.index("--layer") + 1] if after[0] == "fe-ddl" else "diamond"
+            raise HttpError(412, f"type {CONFIRM_PHRASE!r} to confirm {'changing' if after[0] == 'fe-ddl' else 'promoting'} data {'in' if after[0] == 'fe-ddl' else 'into'} {into}")
         if after[:2] == ["layers", "reset-table"] and mutating:
             names_ = after[after.index("--tables") + 1]
             table = names_.split(",")[0]                          # the table that was chosen; the tables linked to it are listed in the window

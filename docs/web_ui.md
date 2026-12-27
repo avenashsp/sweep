@@ -40,7 +40,7 @@ The user menu at the top right holds the role, *Switch to Dark Mode* (or *Light*
 * **Actions:** each button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job, so `sweep.py status` / `monitor` see it.
   Dry run is on by default in the forms.
 * **Login** with two roles, see *Login: Admin and Viewer* below. Keep the port restricted in the security group as well.
-  Also: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into diamond (Promote `gold -> diamond`, Chain `--until diamond`; never for a dry run); validated arguments (no shell,
+  Also: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into diamond (Promote `gold -> diamond`, Chain `--until diamond`) or when FE files may change data there (`--allow-data`); never for a dry run; validated arguments (no shell,
   no free text); a CSRF header; log / report paths confined to the logs / reports folders; an audit log of every action with the user and client IP in
   `settings/logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
 
@@ -138,7 +138,7 @@ Four tabs, for Admins only.
   - **Run…** runs one model, **Run due models…** all that have something to do. *Run even if nothing changed* is `--force`; without it a model with nothing new is left out.
   - **Add script…** checks a new script and saves it in `data_models`. ✕ stops it (for example an unknown model in `depends_on`), ! is a warning. The script is not run by this.
   - ⚠ on a circle: the script has no `SWEEP_MODEL` header, or it reads a table of another model without waiting for it.
-- **FE Files**: every file is in the column of the last layer that has it. The button of a column applies or promotes **all files that are due** for the next layer, not only one. Click a file for its state per layer, the error message and the SQL. Extra layers get the files from gold and have their own card.
+- **FE Files**: every file is in the column of the last layer that has it. The button of a column applies or promotes **all files that are due** for the next layer, not only one. The button opens a window with these files, the command, a **Dry run** and the switch **Allow data statements** (`--allow-data`): without it a file that inserts or changes rows is refused; such files have the tag *data*. Click a file for its state per layer, the error message and the SQL. Extra layers get the files from gold and have their own card.
 - **Data Models > Table lineage**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). It shows source, S3, bronze, silver, model output, gold and diamond for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
 
 ## Column lineage and name suggestions

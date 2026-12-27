@@ -933,3 +933,26 @@ def test_the_password_never_reaches_the_new_page_and_a_save_is_confirmed():
 
 def test_tab_names_of_data_models():
     assert '["graph", "Models"], ["lineage", "Table lineage"], ["columns", "Column lineage"]' in ui.APP_JS
+
+
+def test_fe_files_with_data_statements_need_the_switch_and_a_confirmation_for_diamond(base):
+    build = lambda **p: ui.build("fe", p)  # noqa: E731
+    assert build(op="apply", layer="silver", allow_data=True)[:3] == (["fe-ddl", "apply", "--layer", "silver", "--allow-data"], False, True)
+    assert build(op="promote", **{"from": "silver", "to": "gold"}, allow_data=True)[:3] == (["fe-ddl", "promote", "--from", "silver", "--to", "gold", "--allow-ddl", "--allow-data"], False, True)
+    assert build(op="promote", **{"from": "gold", "to": "diamond"})[:3] == (["fe-ddl", "promote", "--from", "gold", "--to", "diamond", "--allow-ddl"], False, True)      # structure only: as before
+    a, live, mut, _ = build(op="promote", **{"from": "gold", "to": "diamond"}, allow_data=True, dry_run=True)
+    assert a[-2:] == ["--allow-data", "--dry-run"] and not live and not mut
+    assert build(op="check", allow_data=True)[:3] == (["fe-ddl", "check", "--allow-data"], False, False) and build(op="status", allow_data=True)[0] == ["fe-ddl", "status"]
+    assert "--allow-data" not in build(op="apply", layer="silver", allow_data="yes")[0]                      # only a real switch counts
+    into = {"op": "promote", "from": "gold", "to": "diamond", "allow_data": True}
+    r = post(base, "fe", into)
+    assert r.status_code == 412 and b"changing data in diamond" in r.raw and post(base, "fe", {"op": "apply", "layer": "diamond", "allow_data": True}).status_code == 412
+    assert post(base, "fe", into, confirm=ui.CONFIRM_PHRASE).status_code == 200 and post(base, "fe", {**into, "dry_run": True}).status_code == 200
+    assert post(base, "fe", {"op": "promote", "from": "silver", "to": "gold", "allow_data": True}).status_code == 200
+
+
+def test_fe_window_offers_allow_data_and_dry_run():
+    js = ui.APP_JS
+    win = js[js.index("function feRun(d, to, from)"):js.index("V.fe = async")]
+    assert 'data-flag="--allow-data"' in win and "data-dry" in win and "ME.confirm_phrase" in win
+    assert 'runAction("fe"' not in js                                              # every FE button goes through the window

@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.50)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.51)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -880,6 +880,6 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Settings | databases (extra layers) and layer profiles, settings file, users and the HTTPS certificate |
 
 Rules: every button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job (so `status` and `monitor` see it); dry run is on by
-default; promoting data into diamond (Promote to diamond, Chain until diamond) needs the typed confirmation `CONFIRM PROMOTE`; everybody logs in: Admins can use everything, Viewers
+default; promoting data into diamond (Promote to diamond, Chain until diamond) and FE files with `--allow-data` into diamond need the typed confirmation `CONFIRM PROMOTE`; everybody logs in: Admins can use everything, Viewers
 only read status, numbers and the validate / reconcile reports. Keep the port restricted in the security group as well. Details: [web_ui.md](web_ui.md).
 
