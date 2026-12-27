@@ -15,7 +15,7 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 
 | Page | What it is for |
 |---|---|
-| Dashboard | state of all layers, object counts, purge overview |
+| Dashboard | state of all layers, delta overview, object counts, purge overview |
 | Pipelines | tabs ORACLE, VSAM (the steps), LAYERS (migrate, manifests, views, reset-table), JOBS & LOGS, REPORTS |
 | Live Monitor | progress, speed, time left and workers of running loads |
 | Promote & Purge | delta x layer matrix, promote, chain, extra layers, purge of stored deltas |
@@ -199,6 +199,8 @@ Four tabs, for Admins only.
 ## Dashboard and Objects Explorer
 
 Extra layers are listed in a table below the chain; one without data shows *not filled yet*. Click a card or a layer on the Dashboard to open its page; click a row of *Database objects* to open that tab of the Objects Explorer (Schemas, Tables and Partitions open Data Overview).
+
+**Delta overview** (Admins): the deltas of bronze, how many came in on each of the last 14 days (IST), and for every layer how many tables are up to date or behind (counted as in Loads & Deltas > DELTA REGISTRY). Click a day for its deltas, a layer that is behind for its tables, the red line for the tables with a missing number.
 
 **Objects Explorer** (8.47) has two views:
 

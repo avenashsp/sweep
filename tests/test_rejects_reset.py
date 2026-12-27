@@ -343,6 +343,13 @@ def test_table_explorer_shows_every_table_and_its_way_through_the_layers(env, we
     x = {x["table"]: x for x in b["tables"]}["t"]
     assert (b["kpi"]["deltas"], b["kpi"]["behind"], x["last"], x["missing"], [y["seq"] for y in x["bars"]]) == (2, 1, 2, 0, [1, 2])
     assert {n: (v["seq"], v["behind"]) for n, v in x["layers"].items()} == {"bronze": (2, 0), "silver": (1, 1), "gold": (1, 1), "diamond": (1, 1)}      # the same as the Table Explorer
+    o = web.deltas_overview({})
+    assert {n["name"]: (n["ok"], n["behind"]) for n in o["layers"]} == {"bronze": (1, 0), "silver": (0, 1), "gold": (0, 1), "diamond": (0, 1)} and (o["deltas"], o["tables"], sum(n["n"] for n in o["days"])) == (2, 1, 2)
+    env.b("UPDATE sweep_ctl.delta_registry SET applied_at = date_trunc('day', applied_at) - interval '3 days' + interval '20 hours' WHERE seq = 1")      # 20:00 UTC is the next day in IST
+    off, web._DB_OFF["v"] = web._DB_OFF.get("v"), 0
+    first = next(n for n in web.deltas_overview({})["days"] if n["n"])["day"]
+    assert first == env.b("SELECT (applied_at::date + 1)::text FROM sweep_ctl.delta_registry WHERE seq = 1") and [r["seq"] for r in web.data_page({"ds": "deltas", "from": first, "to": first})["rows"]] == ["1"]
+    web._DB_OFF.pop("v") if off is None else web._DB_OFF.update(v=off)
     day = web.deltas_days({})["days"]
     assert sum(y["n"] for y in day) == 2 and sum(y["rows"] for y in day) == 3 and web.deltas_days({"q": "nothing"})["days"] == []
     one = web.delta_one({"schema": "app", "table": "t", "seq": "2"})
@@ -359,6 +366,8 @@ def test_table_explorer_shows_every_table_and_its_way_through_the_layers(env, we
     s = web.table_page({"schema": "app", "table": "t", "layer": "silver"})
     assert s["history"][0]["uri"].startswith("promote://bronze/app.t#") and s["rejects"]["total"] == 0
     assert web.table_page({"schema": "app;x", "table": "t"}) == {"error": "bad table name"} and web.table_page({"schema": "app", "table": "t", "layer": "x"}) == {"error": "bad layer"}
+    web.TAB_CACHE.clear()
+    assert web.tables()["errors"] == {}
     psql(env.dbs["gold"], "DROP SCHEMA sweep_ctl CASCADE")
     assert web.tables(refresh=True)["errors"] == {}                             # read a moment ago: the same answer
     web.TAB_CACHE.clear()

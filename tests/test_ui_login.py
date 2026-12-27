@@ -332,7 +332,7 @@ def test_only_admins_reset_the_counters(client, boss, monkeypatch):
 
 def test_purge_is_for_admins(client, boss):
     for path in ("/api/tables", "/api/tables/page?schema=bcs&table=bank", "/api/rejects?schema=bcs&table=bank", "/api/reset_check?table=bcs.bank", "/api/rejects/board",
-                 "/api/rejects/rows?schema=bcs&table=bank&reason=BAD_VALUE", "/api/deltas/board", "/api/deltas/days", "/api/deltas/one?schema=bcs&table=bank&seq=1"):
+                 "/api/rejects/rows?schema=bcs&table=bank&reason=BAD_VALUE", "/api/deltas/board", "/api/deltas/overview", "/api/deltas/days", "/api/deltas/one?schema=bcs&table=bank&seq=1"):
         assert client(path)[0] == 403 and boss(path)[0] == 200, path
     assert client("/api/promote/flow")[0] == 403 and boss("/api/promote/flow")[0] == 200
     assert client("/api/purge")[0] == 403 and client("/api/action", {"kind": "purge", "params": {}})[0] == 403 and boss("/api/purge")[0] == 200

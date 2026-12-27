@@ -163,6 +163,10 @@ a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .rt .ck{position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff}.rt.on .ck{background:#b62324;border-color:#b62324}
 h2.rsn{font-size:19px;margin:-4px 0 14px;overflow-wrap:anywhere}.rs{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}.rs>div{flex:1;min-width:0}.rs>.no{flex:none;width:22px;height:22px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}.rs label{display:flex;gap:10px;align-items:center}
 @media(max-width:1000px){.tx{grid-template-columns:minmax(0,1fr)}.txs{max-height:320px}}@media(max-width:620px){.rl{grid-template-columns:repeat(2,minmax(0,1fr))}.jn .rw{font-size:14px}}
+.dvo{display:grid;grid-template-columns:210px minmax(0,1.15fr) minmax(0,1fr);gap:20px 34px}.dvo b.v{font-size:34px;line-height:1.15;display:block;font-weight:700}.dve{font-size:12.5px;font-weight:600;margin-top:10px;cursor:pointer}.dve:hover{text-decoration:underline}.dvt{font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:10px}.dvg{display:flex;gap:16px;font-size:12px;font-weight:500}.dvg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.dvo>:nth-child(2){display:flex;flex-direction:column}.dvd{display:flex;gap:6px;flex:1;min-height:118px}.dvd>div{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;text-align:center}.dvd i{display:block;flex:none;background:var(--p2);border-radius:4px 4px 0 0}.dvd>[data-go]:hover i{filter:brightness(1.15)}.dvd small{font-size:11px;color:var(--mut);border-top:1px solid var(--line);padding-top:4px;white-space:nowrap}.dvd em{font-style:normal;font-size:11.5px;font-weight:600;margin-bottom:3px}
+.dvl{display:grid;grid-template-columns:var(--w) minmax(0,1fr) 88px;gap:0 12px;align-items:center;margin-bottom:11px;font-size:13px}.dvl:last-child{margin-bottom:0}.dvl>div>span{display:flex;gap:2px;height:20px}.dvl i{display:block;min-width:3px;font-style:normal;color:#fff;font-size:12px;font-weight:600;text-align:center;line-height:20px;overflow:hidden}.dvl i:first-child{border-radius:4px 0 0 4px}.dvl i:last-child{border-radius:0 4px 4px 0}.dvl i:only-child{border-radius:4px}.dvl[data-go]:hover i{filter:brightness(1.12)}.dvn{text-align:right;white-space:nowrap}.dvx{grid-column:2/-1;font-size:12px;overflow-wrap:anywhere}
+@media(max-width:1240px){.dvo{grid-template-columns:200px minmax(0,1fr)}.dvo>:last-child{grid-column:1/-1}}@media(max-width:760px){.dvo{grid-template-columns:minmax(0,1fr)}.dvo>*{min-width:0}.dvd{gap:3px}}
 .pgo{display:grid;grid-template-columns:220px 1fr;gap:32px;align-items:center}.pgo b.v{display:block;font-size:34px;line-height:1.15;font-weight:700}
 .pgl{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin-bottom:10px}.pgl i,.pgt i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .pgr{display:grid;grid-template-columns:64px 1fr 76px;gap:12px;align-items:center;padding:5px 0}.pgr>:last-child{text-align:right}.pgb{display:flex;gap:2px;height:22px}
@@ -505,6 +509,7 @@ const GO = {
   failed: t => { if (!isAdmin()) return GO.time(); const [s, n] = (t || "").split("."); Object.assign(LD, { tab: "log", src: "attempts", layer: "bronze", sel: null }); TS["ld-attempts"] = fresh(Object.assign({ status: "FAILED" }, n ? { schema: s, table: n } : {})); return "loads"; },
   jobs: () => { if (!isAdmin()) return "monitor"; PL.track = "jobs"; JP.only = null; JP.q = ""; JP.page = 1; return "pipeline"; },
   purge: () => { PT.tab = "purge"; return "promote"; },
+  delta: v => { const [k, x] = (v || "").split(":"); Object.assign(LD, { tab: "deltas", layer: LAYERS[0], sel: null }); Object.assign(DLB, { v: k === "day" ? "all" : "table", q: "", f: k === "day" ? "" : v, page: 1, day: 1 }); if (k === "day") TS["ld-deltas"] = { ...fresh({ status: "SUCCESS" }), from: x, to: x }; return "loads"; },
   layer: l => { if (!isAdmin() || l === "bronze") return GO.data(); PT.tab = "promote"; return "promote"; }, fe: () => "fe", models: () => "models",
   objects: k => { Object.assign(OB, OB0, { trail: [] }, k ? { type: k, view: "type" } : { view: "table" }); return "objects"; } };
 const goA = (k, v, what) => `data-go="${k}" data-v="${esc(v || "")}" role="link" tabindex="0" title="Open ${esc(what)}"`;
@@ -521,7 +526,18 @@ const dashFe = () => { const f = (DASH.scr || {}).fe; if (!f) return '<div class
   const a = Object.entries(f.applied), l = a.find(x => x[0] === LAYERS[3]) || a[a.length - 1]; return `<div class="v">${fmt(f.total)}</div><div class="s" title="applied: ${esc(a.map(([k, n]) => k + " " + (n === null ? "?" : n)).join(" · "))}">${l ? `${l[1] === null ? "?" : fmt(l[1])} applied in ${esc(l[0])}` : ""}</div>`; };
 const dashModels = () => { const m = (DASH.scr || {}).models; if (!m) return '<div class="v">…</div>'; if (m.error) return `<div class="err" style="font-size:12px">⚠ ${esc(m.error)}</div>`;
   return `<div class="v">${fmt(m.total)}</div><div class="s" title="last run: ${m.ok} success · ${m.failed} failed · ${m.never} never run">${m.unknown ? "last runs unknown" : (m.failed ? `<span class="err">${m.failed} failed</span> · ` : "") + `${m.ok} success`}</div>`; };
-const dashPaint = () => [["obj", dashObjects], ["fe", dashFe], ["dm", dashModels], ["purge", dashPurge]].forEach(([k, f]) => { const e = $("#dash-" + k); if (e) { e.innerHTML = f(); } });
+const dashPaint = () => [["obj", dashObjects], ["fe", dashFe], ["dm", dashModels], ["delta", dashDelta], ["purge", dashPurge]].forEach(([k, f]) => { const e = $("#dash-" + k); if (e) { e.innerHTML = f(); } });
+/* the Delta overview card: a day opens its deltas, a layer that is behind its tables */
+function dashDelta() {
+  const d = DASH.delta; if (!d) return '<span class="mut">Counting…</span>'; if (d.error) return errLine(d.error); if (!d.deltas) return '<span class="mut">No deltas yet.</span>';
+  const T = new Date(), day = x => { const y = new Date(x.slice(0, 10) + "T00:00:00"); return `${y.getDate()} ${y.toLocaleString("en", { month: "short" })}${y.getFullYear() === T.getFullYear() ? "" : " " + y.getFullYear()}`; }, max = Math.max(1, ...d.days.map(x => x.n)), top = d.days.findIndex(x => x.n === max), end = d.days.length - 1, go = (v, t) => `data-go="delta" data-v="${esc(v)}" role="link" tabindex="0" title="${esc(t)}"`;
+  const L = d.layers.filter(l => !String(l.error || "").startsWith("not filled yet")), all = Math.max(1, ...L.map(l => l.ok + l.behind)), num = n => n / all > .04 + .035 * fmt(n).length ? fmt(n) : "";
+  return `<div class="dvo"><div style="align-self:center"><b class="v">${fmt(d.deltas)}</b><div>delta${d.deltas === 1 ? "" : "s"} of ${some(d.tables, "table")}</div><div class="mut" style="font-size:12px;margin-top:4px">${d.applied_at ? `the last one ${day(d.applied_at)}, ${esc(d.applied_at.slice(11, 16))}` : ""}</div>
+    ${d.missing ? `<div class="err dve" ${go("missing", "Show them")}>✕ ${some(d.missing, "table")} with a missing number</div>` : ""}${d.failed ? `<div class="err dve" ${go("failed", "Show them")}>✕ ${some(d.failed, "failed delta")}</div>` : ""}</div>
+    <div><div class="dvt">Deltas per day, last ${d.days.length} days (${day(d.days[0].day)} to ${day(d.days[end].day)})</div><div class="dvd">${d.days.map((x, i) => `<div ${x.n ? go("day:" + x.day, `${day(x.day)}: ${some(x.n, "delta")}, ${some(x.rows, "row")}`) : `title="${esc(day(x.day))}: no deltas"`}>${x.n && (i === top || i === end) ? `<em>${fmt(x.n)}</em>` : ""}<i style="height:${x.n ? Math.max(3, Math.round(68 * x.n / max)) : 0}%"></i><small>${+x.day.slice(8)}</small></div>`).join("")}</div></div>
+    <div style="--w:${Math.min(17, Math.max(...L.map(l => l.name.length)) + 1)}ch"><div class="dvt" style="display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap"><span>Tables per layer</span><span class="dvg"><span><i style="background:var(--p1)"></i>up to date</span><span><i style="background:var(--p3)"></i>behind</span></span></div>
+    ${L.map(l => { const n = l.ok + l.behind; return `<div class="dvl" ${l.behind ? go("behind:" + l.name, `${l.name}: ${fmt(l.ok)} up to date, ${fmt(l.behind)} behind. Show the tables that are behind`) : `title="${esc(l.name)}: ${l.error ? "could not be read" : fmt(l.ok) + " up to date"}"`}><b style="color:var(${LCOL[l.name] || "--fg"});overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.name)}</b>${l.error ? `<span class="dvx">${errLine(l.error)}</span>` : `<div>${n ? `<span style="width:${100 * n / all}%">${l.ok ? `<i style="flex:${l.ok} 0 0;background:var(--p1)">${num(l.ok)}</i>` : ""}${l.behind ? `<i style="flex:${l.behind} 0 0;background:var(--p3)">${num(l.behind)}</i>` : ""}</span>` : ""}</div><span class="dvn">${l.behind ? `<b class="warn">${fmt(l.behind)} behind</b>` : n ? '<span class="ok">✓ all</span>' : '<span class="mut">no tables</span>'}</span>`}</div>`; }).join("")}</div></div>`;
+}
 async function dashLoad(what, url, strict) {
   let d; try { d = await api(url); } catch (e) { d = { error: e.message }; }
   if (d.error && strict) throw new Error(d.error);
@@ -536,8 +552,8 @@ V.overview = async () => {
     <div style="margin-top:8px;font-size:12px"><span class="dot ${l.last_promote ? sc(l.last_promote.status) : ""}"></span>${l.last_promote ? "last promote " + esc(l.last_promote.at) : "no promote yet"}</div>`}</div>`;
   const extraTable = L => `<table class="xlt"><tr><th>Layer</th>${ad ? "<th>Database</th>" : ""}<th>Status</th><th class="n">Rows</th><th class="n">Tables</th><th class="n">Schemas</th><th>Last promote</th></tr>${L.map(l => { const nf = l.error && l.error.startsWith("not filled yet"), v = x => l.error ? "—" : x;
     return `<tr class="go" ${goA("layer", l.name, ad ? "Promote & Purge" : "Data Overview")} style="--lc:var(${LCOL[l.name]})"><td><b style="color:var(--lc)">${esc(l.name)}</b></td>${ad ? `<td class="mono">${esc(l.database)}</td>` : ""}<td>${l.error ? nf ? pill("not filled yet", "") : `<span class="err" style="font-size:12px">${esc(l.error)}</span>` : pill("ready", "ok")}</td><td class="n"><b>${v(big(l.rows))}</b></td><td class="n">${v(fmt(l.tables))}</td><td class="n">${v(fmt(l.schemas))}</td><td>${l.last_promote ? `<span class="dot ${sc(l.last_promote.status)}"></span>${esc(l.last_promote.at)}` : "—"}</td></tr>`; }).join("")}</table>`;
-  const obj = s => dashLoad("obj", "/api/objects/summary" + (s ? "?refresh=1" : ""), s), scr = s => dashLoad("scr", "/api/scripts", s), pur = s => dashLoad("purge", "/api/purge" + (s ? "?refresh=1" : ""), s);
-  after(() => { if (!$("#dash-obj")) return; RFN.obj = () => obj(true); RFN.fe = RFN.dm = scrS; const s = RF === "*"; obj(s).catch(() => { /* shown in the card */ }); scr(false); if (ad) { RFN.purge = () => pur(true); pur(s).catch(() => { /* shown in the card */ }); } });
+  const obj = s => dashLoad("obj", "/api/objects/summary" + (s ? "?refresh=1" : ""), s), scr = s => dashLoad("scr", "/api/scripts", s), pur = s => dashLoad("purge", "/api/purge" + (s ? "?refresh=1" : ""), s), del = s => dashLoad("delta", "/api/deltas/overview", s);
+  after(() => { if (!$("#dash-obj")) return; RFN.obj = () => obj(true); RFN.fe = RFN.dm = scrS; const s = RF === "*"; obj(s).catch(() => { /* shown in the card */ }); scr(false); if (ad) { RFN.delta = () => del(true); del(s).catch(() => { /* shown in the card */ }); RFN.purge = () => pur(true); pur(s).catch(() => { /* shown in the card */ }); } });
   const scrS = () => scr(true), fresh1 = d.layers.filter(l => noSetup(l.error)).map(l => l.name);
   return `${fresh1.length ? setupCard(pgAnd(fresh1)) : ""}<div class="row">
    <div class="card kpi go" data-rc="k1" ${goA("data", "", "Data Overview")}><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables || 0)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables || 0)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables || 0)} failed</div></div>
@@ -546,6 +562,7 @@ V.overview = async () => {
    <div class="card kpi go" data-rc="k4" ${goA("time", "", ad ? "the load times" : "Load Times")}><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
    ${noSetup(k.error) ? "" : err(k)}<div class="card" data-rc="chain"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.filter(l => !l.extra).map(layerBox).join("")}</div>
     ${d.layers.some(l => l.extra) ? `<h3 style="margin:16px 0 8px">Extra layers <span class="mut" style="text-transform:none">copies of gold or diamond, updated from gold</span></h3>${extraTable(d.layers.filter(l => l.extra))}` : ""}</div>
+   ${ad ? `<div class="card go" data-rc="delta" ${goA("delta", "", "the delta registry")}><h3>Delta overview <span class="mut" style="text-transform:none">daily loads and how far each layer is</span></h3><div id="dash-delta">${dashDelta()}</div></div>` : ""}
    <div class="dg"><div class="card go obc" data-rc="obj" ${goA("objects", "", "Objects Explorer")}><h3>Database objects</h3><div id="dash-obj">${dashObjects()}</div></div>
    <div class="dc"><div class="fm"><div class="card kpi ${ad ? "go" : ""}" data-rc="fe" ${ad ? goA("fe", "", "FE Files") : ""}><h3>FE scripts</h3><div id="dash-fe">${dashFe()}</div></div><div class="card kpi go" data-rc="dm" ${goA("models", "", "Data Models")}><h3>Data model scripts</h3><div id="dash-dm">${dashModels()}</div></div></div>
    <div class="card go" data-rc="jobs" ${goA("jobs", "", ad ? "the jobs" : "Live Monitor")}><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
@@ -2098,11 +2115,11 @@ async function dlLoad(strict) {
   const [b, d] = await Promise.all([ask("/api/deltas/board?" + new URLSearchParams({ ...P, f: day ? "" : DLB.f, page: DLB.page })), day ? ask("/api/deltas/days?" + new URLSearchParams({ ...P, page: DLB.day })) : null]);
   if (n !== DLB.n || !$("#dl-b")) return; const k = b.kpi, box = $("#dl-b"), kc = (v, t, c) => `<div class="card ${v && c || ""}"><b>${fmt(v)}</b><span>${t}</span></div>`;
   $("#dl-k").innerHTML = kc(k.deltas, `delta${k.deltas === 1 ? "" : "s"} of ${some(k.tables, "table")}`) + kc(k.missing, `table${k.missing === 1 ? "" : "s"} with a missing number`, "bad") + kc(k.behind, `table${k.behind === 1 ? "" : "s"} where a layer is behind`, "wrn") + (k.failed ? kc(k.failed, `failed delta${k.failed === 1 ? "" : "s"}`, "bad") : kc(k.purged, `purged delta${k.purged === 1 ? "" : "s"}, rows no longer kept`));
-  $("#dl-c").innerHTML = day ? "" : [["", "All"], ["missing", "With a gap"], ["behind", "Behind"], ["failed", "Failed"]].filter(x => x[0] !== "failed" || b.counts.failed).map(([f, t]) => `<button class="chip ${DLB.f === f ? "on" : ""}" data-df="${f}">${t}<b>${fmt(b.counts[f])}</b></button>`).join("");
+  $("#dl-c").innerHTML = day ? "" : [["", "All"], ["missing", "With a gap"], ["behind", "Behind"], ["failed", "Failed"]].concat(DLB.f.startsWith("behind:") ? [[DLB.f, "Behind in " + DLB.f.slice(7)]] : []).filter(x => x[0] !== "failed" || b.counts.failed).map(([f, t]) => `<button class="chip ${DLB.f === f ? "on" : ""}" data-df="${esc(f)}">${esc(t)}<b>${fmt(b.counts[f])}</b></button>`).join("");
   document.querySelectorAll("#dl-c [data-df]").forEach(e => e.onclick = () => { DLB.f = e.dataset.df; DLB.page = 1; dlLoad().catch(x => toast(x.message, true)); });
   box.innerHTML = day ? dlDays(d) : dlTables(b);
   box.querySelectorAll("[data-dq]").forEach(e => e.onclick = () => deltaPop(LD.layer, e.dataset.ds, e.dataset.dt, e.dataset.dq)); box.querySelectorAll("[data-dp]").forEach(e => e.onclick = () => { if (day) DLB.day = +e.dataset.dp; else DLB.page = +e.dataset.dp; dlLoad().catch(x => toast(x.message, true)); scrollTo(0, 0); });
-  box.querySelectorAll("[data-dd]").forEach(e => e.onclick = () => { DLB.v = "all"; TS["ld-deltas"] = { ...fresh(), from: e.dataset.dd, to: e.dataset.dd }; render(); });
+  box.querySelectorAll("[data-dd]").forEach(e => e.onclick = () => { DLB.v = "all"; TS["ld-deltas"] = { ...fresh({ status: "SUCCESS" }), from: e.dataset.dd, to: e.dataset.dd }; render(); });
   box.querySelectorAll("[data-do]").forEach(e => e.onclick = () => { DLB.v = "all"; TS["ld-deltas"] = fresh({ schema: e.dataset.ds, table: e.dataset.dt }); render(); });
 }
 const dlTip = r => `Delta ${r.seq}: ${r.status === "RESET" ? "table reset" : some(r.rows, "row") + (r.full ? ", full copy" : "") + (r.purged ? ", purged" : "")} · ${String(r.applied_at || "").slice(0, 16)}`;
@@ -4662,7 +4679,7 @@ def rejects_board(p):
     if layer not in layer_names():
         return {"error": "bad layer"}
     never = " OR ".join(f"(tr = {_lit(tr)} AND reason IN ({', '.join(_lit(x) for x in sorted(v))}))" for tr, v in NOT_RETRIED.items() if v) or "false"
-    rows = _ro(layer, f"WITH r AS (SELECT COALESCE(track, 'oracle') AS tr, target_schema AS s, target_table AS t, reason, uri, row_no FROM {CTL_SCHEMA}.load_rejects WHERE COALESCE(file_status, 'LOADED') = 'LOADED'{_day_where('rejected_at', p)}) "
+    rows = _ro(layer, f"WITH r AS (SELECT COALESCE(track, 'oracle') AS tr, target_schema AS s, target_table AS t, reason, uri, row_no FROM {CTL_SCHEMA}.load_rejects WHERE COALESCE(file_status, 'LOADED') = 'LOADED'{''.join(' AND ' + x for x in _ist_days('rejected_at', p))}) "
                       f"SELECT s, t, reason, grouping(reason) AS total, min(tr) AS track, count(DISTINCT (uri, row_no)) AS n, count(DISTINCT (uri, row_no)) FILTER (WHERE NOT ({never})) AS again FROM r GROUP BY GROUPING SETS ((s, t, reason), (s, t))", 60000)
     by = {}
     for x in rows:
@@ -4712,7 +4729,7 @@ def reject_rows(p, who):
         return {"error": "bad name"}
     page, s = max(1, _qint(p.get("page")) or 1), _clean(p.get("q", ""))
     audit(who, "rejects_view", layer=layer, table=f"{schema}.{table}", reason=reason, page=page)
-    w = (f"FROM {CTL_SCHEMA}.load_rejects WHERE target_schema = {_lit(schema)} AND target_table = {_lit(table)} AND reason = {_lit(reason)}{_day_where('rejected_at', p)}")
+    w = (f"FROM {CTL_SCHEMA}.load_rejects WHERE target_schema = {_lit(schema)} AND target_table = {_lit(table)} AND reason = {_lit(reason)}{''.join(' AND ' + x for x in _ist_days('rejected_at', p))}")
     if p.get("any") != "1":                                     # like the overview: without the sample of files that failed completely
         w += " AND COALESCE(file_status, 'LOADED') = 'LOADED'"
     if p.get("uri"):                                           # one row, clicked in the list of all rows
@@ -5480,6 +5497,12 @@ def _clean(v, n=80):
     return str(v).replace("\x00", "").strip()[:n]
 
 
+def _ist_days(col, p):
+    """Conditions of the dates `from` and `to`: days in IST, as the pages show the times (the database has its own clock)."""
+    day = lambda d, n: f"({_lit(d)}::date + {n} - interval '{IST - _db_offset()} seconds')"      # noqa: E731
+    return [f"{col} {op} {day(p[k], n)}" for k, op, n in (("from", ">=", 0), ("to", "<", 1)) if _DATE.match(p.get(k, ""))]
+
+
 def build_where(ds, p):
     """WHERE clause of a dataset from the request parameters (search, f_<filter>, from, to). Only whitelisted columns are ever named."""
     w = []
@@ -5491,10 +5514,7 @@ def build_where(ds, p):
         if v:
             w.append(f'"{k}"::text ILIKE {_lit("%" + v + "%")}' if kind == "like" else f'"{k}"::text = {_lit(v)}')
     if ds.get("date"):
-        if _DATE.match(p.get("from", "")):
-            w.append(f'"{ds["date"]}" >= {_lit(p["from"])}::date')
-        if _DATE.match(p.get("to", "")):
-            w.append(f'"{ds["date"]}" < ({_lit(p["to"])}::date + 1)')
+        w += _ist_days(f'"{ds["date"]}"', p)
     return ("WHERE " + " AND ".join(w)) if w else ""
 
 
@@ -6072,16 +6092,6 @@ def table_count(p):
     return {"count": _int(r[0]["n"]), "seconds": round(time.time() - t0, 1)}
 
 
-def _day_where(col, p):
-    """Conditions of the dates `from` and `to`, which the pages show in IST."""
-    c, w = f"({col} + interval '{IST - _db_offset()} seconds')", []
-    if _DATE.match(p.get("from", "")):
-        w.append(f"{c} >= {_lit(p['from'])}::date")
-    if _DATE.match(p.get("to", "")):
-        w.append(f"{c} < ({_lit(p['to'])}::date + 1)")
-    return "".join(" AND " + x for x in w)
-
-
 DELTA_BARS, DELTA_PAGE, DELTA_DAYS = 12, 25, 7
 _BOARD_SQL = f"""
 SELECT s, t, count(*) FILTER (WHERE status <> 'RESET') AS n, max(seq) AS last, min(seq) FILTER (WHERE seq >= z) AS first, max(seq) - min(seq) FILTER (WHERE seq >= z) + 1 - count(*) FILTER (WHERE seq >= z) AS missing,
@@ -6090,13 +6100,12 @@ SELECT s, t, count(*) FILTER (WHERE status <> 'RESET') AS n, max(seq) AS last, m
  GROUP BY 1, 2"""
 
 
-def _delta_board(p, rows, regs, man, layers, bars):
+def _delta_state(rows, regs, man, layers):
     """
-    One page of the tables with deltas. rows: the tables of the chosen layer (see _BOARD_SQL), regs: {layer: {(schema, table): last delta} or None when it could not be read},
-    man: {layer: tables its manifest names}, bars(tables): their last deltas. A layer is behind when the layer it is filled from (bronze; gold for an extra layer) has newer deltas.
+    The tables with deltas and how far every layer is. rows: the tables of one layer (see _BOARD_SQL), regs: {layer: {(schema, table): last delta} or None when it could not be read},
+    man: {layer: tables its manifest names}. A layer is behind when the layer it is filled from (bronze; gold for an extra layer) has newer deltas.
     """
-    main, q, f = [ly for ly, extra in layers if not extra], str(p.get("q") or "").strip().lower(), p.get("f") or ""
-    out = []
+    main, out = [ly for ly, extra in layers if not extra], []
     for x in rows:
         k, st = (x["s"], x["t"]), {}
         src = next((ly for ly in main if (regs[ly] or {}).get(k)), None)
@@ -6107,9 +6116,25 @@ def _delta_board(p, rows, regs, man, layers, bars):
             st[ly] = "?" if n is None else {"seq": n, "behind": max(0, base - n) if later else 0} if n or (later and k in man.get(ly, ())) else ""
         out.append({"schema": x["s"], "table": x["t"], **{c: _int(x[c]) for c in ("n", "last", "first", "missing", "purged", "failed")}, "applied_at": x["applied_at"], "layers": st,
                     "behind": any(isinstance(v, dict) and v["behind"] for v in st.values())})
-    kpi = {"deltas": sum(x["n"] for x in out), "tables": len(out), "missing": sum(x["missing"] > 0 for x in out), "behind": sum(x["behind"] for x in out), "purged": sum(x["purged"] for x in out), "failed": sum(x["failed"] for x in out)}
+    return out
+
+
+def _is_behind(x, layer):
+    return isinstance(x["layers"].get(layer), dict) and x["layers"][layer]["behind"] > 0
+
+
+def _delta_kpi(out):
+    return {"deltas": sum(x["n"] for x in out), "tables": len(out), "missing": sum(x["missing"] > 0 for x in out), "behind": sum(x["behind"] for x in out), "purged": sum(x["purged"] for x in out), "failed": sum(x["failed"] for x in out)}
+
+
+def _delta_board(p, rows, regs, man, layers, bars):
+    """One page of the tables with deltas, the ones with a problem first (see _delta_state). bars(tables): their last deltas."""
+    out, q, f = _delta_state(rows, regs, man, layers), str(p.get("q") or "").strip().lower(), p.get("f") or ""
+    kpi = _delta_kpi(out)
     hit = [x for x in out if q in f"{x['schema']}.{x['table']}".lower()]
     pick = {"missing": lambda x: x["missing"] > 0, "behind": lambda x: x["behind"], "failed": lambda x: x["failed"] > 0}
+    if f.startswith("behind:"):                                # one layer, from the Delta overview card
+        pick[f] = lambda x: _is_behind(x, f[7:])
     counts = {"": len(hit), **{n: sum(bool(fn(x)) for x in hit) for n, fn in pick.items()}}
     hit = sorted((x for x in hit if f not in pick or pick[f](x)), key=lambda x: (not (x["missing"] or x["failed"]), not x["behind"], x["schema"], x["table"]))
     pages = max(1, -(-len(hit) // DELTA_PAGE))
@@ -6121,13 +6146,47 @@ def _delta_board(p, rows, regs, man, layers, bars):
     return {"kpi": kpi, "counts": counts, "tables": show, "total": len(hit), "page": page, "pages": pages, "layers": [ly for ly, _ in layers], "bars": DELTA_BARS}
 
 
+def _delta_read(layer):
+    """What _delta_state needs: (rows of the layer, last delta per table of every layer, tables of the manifests, layers, {layer: error})."""
+    lay = _layers()
+    rows, *regs = _par(lambda: _ro(layer, _BOARD_SQL, 60000), *[lambda ly=ly: _safe(_ro, ly.name, _REG_SQL + " GROUP BY 1, 2", 60000) for ly in lay])
+    return (rows, {ly.name: {(x["s"], x["t"]): _int(x["n"]) for x in g} if isinstance(g, list) else None for ly, g in zip(lay, regs)}, {ly.name: _manifest_tracks(ly) for ly in lay},
+            [(ly.name, ly.extra) for ly in lay], {ly.name: g["error"] for ly, g in zip(lay, regs) if isinstance(g, dict)})
+
+
+OVERVIEW_DAYS = 14
+
+
+def _delta_overview(state, days, today, layers, errors):
+    """The Delta overview card of the Dashboard. days: the latest days with deltas (IST), newest first; today: the last day of the chart."""
+    k, by, end = _delta_kpi(state), {x["day"]: x for x in days}, datetime.strptime(today, "%Y-%m-%d")
+    show = [(end - timedelta(days=i)).strftime("%Y-%m-%d") for i in reversed(range(OVERVIEW_DAYS))]
+    out = []
+    for ly, _ in layers:
+        n = sum(isinstance(x["layers"][ly], dict) for x in state)
+        b = sum(_is_behind(x, ly) for x in state)
+        out.append({"name": ly, "ok": n - b, "behind": b, **({"error": errors[ly]} if ly in errors else {})})
+    return {**{x: k[x] for x in ("deltas", "tables", "missing", "failed")}, "applied_at": days[0]["applied_at"] if days else "", "layers": out,
+            "days": [{"day": d, "n": _int(by[d]["n"]) if d in by else 0, "rows": _int(by[d]["rows"]) if d in by else 0} for d in show]}
+
+
+def deltas_overview(p):
+    """Dashboard > Delta overview: the deltas of the last 14 days (IST) in bronze, and how many tables are up to date in every layer."""
+    shift, first = f"interval '{IST - _db_offset()} seconds'", _layers()[0].name
+    (rows, regs, man, layers, errors), days, now = _par(
+        lambda: _delta_read(first),
+        lambda: _ro(first, f"SELECT (applied_at + {shift})::date AS day, count(*) AS n, sum(rows_total) AS rows, max(applied_at)::timestamp(0) AS applied_at FROM {CTL_SCHEMA}.delta_registry "
+                           f"WHERE status <> 'RESET' AND applied_at IS NOT NULL GROUP BY 1 ORDER BY 1 DESC LIMIT {OVERVIEW_DAYS}", 60000),
+        lambda: _ro(first, f"SELECT (localtimestamp + {shift})::date AS day"))
+    return _delta_overview(_delta_state(rows, regs, man, layers), days, now[0]["day"], layers, errors)
+
+
 def deltas_board(p):
     """DELTA REGISTRY > By table: the last deltas of each table in one layer, missing numbers, and how far every layer is."""
     layer = p.get("layer") or "bronze"
     if layer not in layer_names():
         return {"error": "bad layer"}
-    lay = _layers()
-    rows, *regs = _par(lambda: _ro(layer, _BOARD_SQL, 60000), *[lambda ly=ly: _safe(_ro, ly.name, _REG_SQL + " GROUP BY 1, 2", 60000) for ly in lay])
+    rows, regs, man, layers, _ = _delta_read(layer)
 
     def bars(show):
         v = ", ".join(f"({_lit(x['schema'])}, {_lit(x['table'])}, {x['last'] - DELTA_BARS})" for x in show)
@@ -6137,8 +6196,7 @@ def deltas_board(p):
         for x in got:
             out.setdefault((x["s"], x["t"]), []).append({"seq": _int(x["seq"]), "rows": _int(x["rows_total"]), "full": x["full_copy"] in ("t", "true"), "purged": x["purged"] in ("t", "true"), "status": x["status"], "applied_at": x["applied_at"]})
         return out
-    return _delta_board(p, rows, {ly.name: {(x["s"], x["t"]): _int(x["n"]) for x in g} if isinstance(g, list) else None for ly, g in zip(lay, regs)},
-                        {ly.name: _manifest_tracks(ly) for ly in lay}, [(ly.name, ly.extra) for ly in lay], bars)
+    return _delta_board(p, rows, regs, man, layers, bars)
 
 
 def deltas_days(p):
@@ -6915,6 +6973,24 @@ def _demo_deltas():
     return by, regs, [(ly, False) for ly in LAYERS] + [(n, True) for n, *_ in extra]
 
 
+def _demo_board_rows(by, reg):
+    """({table: its deltas}, rows like _BOARD_SQL) of one demo layer."""
+    seen = {k: [x for x in l if x["seq"] <= reg[k]] for k, l in by.items()}
+    return seen, [{"s": k[0], "t": k[1], "n": len(l), "last": l[-1]["seq"], "first": l[0]["seq"], "missing": l[-1]["seq"] - l[0]["seq"] + 1 - len(l), "purged": sum(x["purged"] == "true" for x in l), "failed": 0, "applied_at": l[-1]["applied_at"]}
+            for k, l in seen.items()]
+
+
+def demo_deltas_overview(p):
+    by, regs, layers = _demo_deltas()
+    seen, rows = _demo_board_rows(by, regs["bronze"])
+    days = {}
+    for x in sorted(_demo_rows("deltas"), key=lambda x: x["applied_at"]):
+        d = days.setdefault(x["applied_at"][:10], {"day": x["applied_at"][:10], "n": 0, "rows": 0})
+        d.update(n=d["n"] + 1, rows=d["rows"] + x["rows_total"], applied_at=x["applied_at"])
+    new = sorted(days.values(), key=lambda x: x["day"], reverse=True)
+    return _delta_overview(_delta_state(rows, regs, {ly: seen for ly in regs}, layers), new, new[0]["day"], layers, {ly: NOT_FILLED for ly in regs if regs[ly] is None})
+
+
 def demo_deltas_board(p):
     by, regs, layers = _demo_deltas()
     layer = p.get("layer") or "bronze"
@@ -6922,9 +6998,7 @@ def demo_deltas_board(p):
         return {"error": "bad layer"}
     if regs[layer] is None:
         return {"error": NOT_FILLED}
-    seen = {k: [x for x in l if x["seq"] <= regs[layer][k]] for k, l in by.items()}
-    rows = [{"s": k[0], "t": k[1], "n": len(l), "last": l[-1]["seq"], "first": l[0]["seq"], "missing": l[-1]["seq"] - l[0]["seq"] + 1 - len(l), "purged": sum(x["purged"] == "true" for x in l), "failed": 0, "applied_at": l[-1]["applied_at"]}
-            for k, l in seen.items()]
+    seen, rows = _demo_board_rows(by, regs[layer])
     bars = lambda show: {k: [{"seq": x["seq"], "rows": x["rows_total"], "full": x["full_copy"] == "true", "purged": x["purged"] == "true", "status": "SUCCESS", "applied_at": x["applied_at"]} for x in seen[k][-DELTA_BARS:]]      # noqa: E731
                          for k in [(y["schema"], y["table"]) for y in show]}
     return _delta_board(p, rows, regs, {ly: seen for ly in regs}, layers, bars)
@@ -7419,7 +7493,7 @@ def _api_get(path, q, who):
     if path == "/api/datasets":
         return _read("datasets_meta")
     for route, fn in (("/api/data", "data_page"), ("/api/loadtime", "loadtime"), ("/api/overview_tables", "overview_tables"), ("/api/count", "table_count"),
-                      ("/api/deltas/board", "deltas_board"), ("/api/deltas/days", "deltas_days"), ("/api/deltas/one", "delta_one"), ("/api/rejects/board", "rejects_board")):
+                      ("/api/deltas/board", "deltas_board"), ("/api/deltas/overview", "deltas_overview"), ("/api/deltas/days", "deltas_days"), ("/api/deltas/one", "delta_one"), ("/api/rejects/board", "rejects_board")):
         if path == route:
             return _read(fn, q)
     for route, fn in (("/api/objects", "objects_page"), ("/api/objects/summary", "objects_summary"), ("/api/objects/sql", "object_sql"), ("/api/objects/board", "objects_board"),

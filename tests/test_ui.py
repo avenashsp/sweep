@@ -631,7 +631,7 @@ def test_reset_counters(tmp_path, monkeypatch):
 def test_every_data_card_has_its_own_refresh_key():
     js = ui.APP_JS
     assert 'id="rb-page"' in ui.INDEX_HTML and "↻ Refresh<" not in js
-    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "deltas", "rejects", "prof", "env", "users", "cert", "purge", "flow", "list", "detail"):
+    for key in ("steps", "jobs", "files", "matrix", "models", "graph", "main", "table", "deltas", "rejects", "delta", "prof", "env", "users", "cert", "purge", "flow", "list", "detail"):
         assert f'data-rc="{key}"' in js, key
 
 
@@ -710,6 +710,37 @@ def test_a_layer_is_behind_the_layer_it_is_filled_from():
     d = {x["table"]: x["layers"] for x in ui._delta_board({}, [row("t"), row("model")], regs, {"copy": {("a", "model")}}, layers, lambda show: {})["tables"]}
     assert d["t"] == {"bronze": {"seq": 3, "behind": 0}, "silver": {"seq": 3, "behind": 0}, "gold": {"seq": 2, "behind": 1}, "diamond": "?", "copy": {"seq": 2, "behind": 0}}      # an extra layer follows gold
     assert d["model"] == {"bronze": "", "silver": {"seq": 2, "behind": 0}, "gold": {"seq": 1, "behind": 1}, "diamond": "?", "copy": {"seq": 0, "behind": 1}}                   # a data model starts in silver
+
+
+def test_delta_overview_card(base):
+    d, b = get(base, "/api/deltas/overview").json(), get(base, "/api/deltas/board").json()
+    assert {k: d[k] for k in ("deltas", "tables", "missing", "failed")} == {k: b["kpi"][k] for k in ("deltas", "tables", "missing", "failed")}
+    assert len(d["days"]) == 14 and [x["day"] for x in d["days"]] == sorted(x["day"] for x in d["days"]) and d["days"][-1]["day"] == d["applied_at"][:10]
+    assert [x["name"] for x in d["layers"]] == list(ui.LAYERS) and d["layers"][0]["behind"] == 0
+    for x in d["layers"]:                                       # a click on a layer opens exactly the tables it counts
+        t = get(base, f"/api/deltas/board?f=behind:{x['name']}").json()
+        assert t["counts"][f"behind:{x['name']}"] == t["total"] == x["behind"] and all(y["layers"][x["name"]]["behind"] for y in t["tables"])
+    day = d["days"][-2]
+    assert len(get(base, f"/api/data?ds=deltas&from={day['day']}&to={day['day']}&f_status=SUCCESS").json()["rows"]) == day["n"]
+    js = ui.APP_JS.split("V.overview = async")[1]
+    assert js.index('data-rc="chain"') < js.index('data-rc="delta"') < js.index('data-rc="obj"')      # below the medallion chain
+    assert "/api/deltas/overview" not in ui.VIEWER_GET
+
+
+def test_delta_overview_counts_days_and_layers():
+    state = [{"n": 2, "missing": 0, "behind": True, "purged": 0, "failed": 0, "layers": {"bronze": {"seq": 2, "behind": 0}, "silver": {"seq": 1, "behind": 1}, "gold": "?", "copy": ""}}]
+    d = ui._delta_overview(state, [{"day": "2026-03-02", "n": "2", "rows": "9", "applied_at": "2026-03-02 01:00:00"}, {"day": "2025-01-01", "n": "7", "rows": "1", "applied_at": ""}], "2026-03-05",
+                           [("bronze", False), ("silver", False), ("gold", False), ("copy", True)], {"gold": "no connection"})
+    assert [x["day"] for x in d["days"]][0::13] == ["2026-02-20", "2026-03-05"] and [(x["day"], x["n"], x["rows"]) for x in d["days"] if x["n"]] == [("2026-03-02", 2, 9)]
+    assert d["layers"] == [{"name": "bronze", "ok": 1, "behind": 0}, {"name": "silver", "ok": 0, "behind": 1}, {"name": "gold", "ok": 0, "behind": 0, "error": "no connection"}, {"name": "copy", "ok": 0, "behind": 0}]
+    assert ui._delta_overview([], [], "2026-03-05", [("bronze", False)], {})["applied_at"] == ""
+
+
+def test_date_filters_are_days_in_ist(monkeypatch):
+    monkeypatch.setattr(ui, "_db_offset", lambda: 0)
+    w = ui.build_where(ui.DATASETS["deltas"], {"from": "2026-12-16", "to": "2026-12-16"})
+    assert w == "WHERE \"applied_at\" >= ('2026-12-16'::date + 0 - interval '19800 seconds') AND \"applied_at\" < ('2026-12-16'::date + 1 - interval '19800 seconds')"
+    assert ui.build_where(ui.DATASETS["deltas"], {"from": "1; DROP", "to": ""}) == ""
 
 
 def test_rejects_board_and_the_saved_rows(base, monkeypatch):

@@ -210,6 +210,6 @@ def test_the_preview_lists_the_files_and_warns_about_several_files_and_running_w
         out = capsys.readouterr().out
         assert "is working right now" in out and "a load" in out
     finally:
-        psql(table.dbs["bronze"], "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE '%a load%' AND pid <> pg_backend_pid()")
+        psql(table.dbs["bronze"], "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND query LIKE '%a load%' AND pid <> pg_backend_pid()")
         other.wait(timeout=10)
     assert _reset() == 0 and table.b("SELECT count(*) FROM app.t") == "0"
