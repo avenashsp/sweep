@@ -34,7 +34,7 @@ SWEEP_MODEL = {
     "name": "dm08_program_bank_rate",
     "inputs": ['bcs.rate', 'bcs.cusipcusipgroup', 'bcs.cusip', 'bcs.bank', 'bcs.daysinyear', 'bcs.ratetier'],
     "outputs": ['bcs.program_bank_rate'],
-    "depends_on": ["dm07_program_bank_capacity"],
+    "depends_on": ["dm02_bank"],
     "delta_strategy": "update_in_place",
     "update_key": ['bank_id', 'cusip_id'],
     "timeout": 3600,

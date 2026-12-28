@@ -236,16 +236,13 @@ def reload_commands(kinds):
     return out
 
 
-def reset_table_cmd(tables_text, layers_text="bronze", reload=False, dry_run=False, allow_final=False, confirm=None, ask=input, run=subprocess.run):
-    """CLI of `layers reset-table`. Exit code 0 / 1 (failed) ; LayerError = refused, nothing was changed."""
+def reset_table_cmd(tables_text, layers_text="bronze", reload=False, dry_run=False, run=subprocess.run):
+    """CLI of `layers reset-table` (the web UI asks for the typed table name first). Exit code 0 / 1 (failed) ; LayerError = refused, nothing was changed."""
     tables = parse_tables(tables_text)
     chosen = {get_layer(x).name for x in split_list(layers_text or "bronze")}
     layers = [l for l in reversed(load_layers()) if l.name in chosen]            # diamond first: a failure half way leaves the layers it could be filled from
     if not layers:
         raise LayerError("--layers needs at least one layer")
-    final = [l.name for l in layers if l.final]
-    if final and not allow_final:
-        raise LayerError(f"{', '.join(final)} is a live database: changes made directly by the application would be lost. Add --allow-diamond to reset it")
     if reload and "bronze" not in chosen:
         raise LayerError("--reload loads the S3 files into bronze: bronze must be one of --layers (for another layer reset it and run promote)")
     kinds = tracks(tables, layers)
@@ -258,6 +255,9 @@ def reset_table_cmd(tables_text, layers_text="bronze", reload=False, dry_run=Fal
     for r in plan:
         size = f"about {r['rows']:,} row(s)" if r["rows"] else ("holds rows (not counted)" if r["filled"] else "already empty")
         print(f"  {r['layer']:<12} {r['table']:<44} {size}; sweep_ctl: " + (", ".join(f"{k} {v:,}" for k, v in r["removed"].items()) or "no entries"))
+    for l in layers:
+        if l.final:
+            print(f"  WARNING {l.name} is a live database: rows that the application added or changed in these tables are lost.")
     others = [l.name for l in chain() if l.name not in chosen]
     if "bronze" in chosen and others:
         print(f"  Not reset: {', '.join(others)}. Promote never deletes rows of a table with a key: rows missing from the new snapshot stay there, "
@@ -274,12 +274,6 @@ def reset_table_cmd(tables_text, layers_text="bronze", reload=False, dry_run=Fal
     if dry_run:
         print("Dry run: nothing was changed.")
         return 0
-    if confirm is None:
-        if ask is input and not sys.stdin.isatty():
-            raise LayerError(f"type the table name to confirm: --confirm {names}")
-        confirm = ask(f"Type {names} to empty it: ")
-    if ",".join(split_list(confirm)).lower() != names:
-        raise LayerError(f"the confirmation does not match {names}. Nothing was changed")
     for lay in layers:
         try:
             reset_layer(lay, tables, marker, False)

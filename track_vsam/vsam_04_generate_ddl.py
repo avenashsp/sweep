@@ -135,7 +135,7 @@ def main():
     except ValueError as e:
         logger.error(f"Invalid selection: {e}")
         sys.exit(2)
-    ensure_layer(args, logger, required=bool(args.execute), db=bool(args.execute), ddl_what="Step 04 (generate DDL)")
+    ensure_layer(args, logger, required=bool(args.execute), db=bool(args.execute))
     store = FragmentStore(layer_dir(VSAM_OUTPUTS_DIR / "ddl_fragments"))
 
     logger.info("=" * 75)

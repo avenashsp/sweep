@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.52] - 2026-12-28
+
+Fewer restrictions: SWEEP warns and goes on instead of stopping. Two things still stop it: a connected database that is not the database of the layer, and `layers copy` into a database that is not empty without `--replace`.
+
+### Removed
+- **Flags that only switched off a restriction:** `--allow-ddl`, `--allow-data`, `--ignore-pending-fe`, `--ignore-model-status`, `--skip-promote-check`, `--allow-diamond`, `--confirm` and `--force` of `fe-ddl`. Old scripts keep running: the flags are accepted and have no effect. `--force-truncate` (VSAM) stays, because it protects the rows of other companies.
+- **`allow_ddl` in `sweep_layers.json`.** Every layer has the same rules now: no time limit for a statement (gold and diamond had 30 minutes), 30 s for a lock (before 5 s), and `schema-obj` creates the objects in diamond too. An old `allow_ddl` value is ignored.
+- **Typed names on the command line** for `layers copy --replace` and `layers reset-table`. The web UI still asks.
+
+### Changed
+- **`--layer` is no longer needed for the Oracle and VSAM steps and `run-all`:** they work on bronze. `fe-ddl apply` works on silver without it.
+- **`chain` does not stop at a failure.** A failed file, table, FE file or model stays open for the next run, everything else moves on. The last lines list every stage with `OK`, `WARNING` or `FAILED`; the exit code is 1 when a stage failed.
+- **`promote`** names FE files that the target layer lacks, and models without a success on the current data, and goes on.
+- **More rows in the target than in the source are a warning,** for example a row an FE file added. Only missing or different rows are an error. The same holds for `layers reconcile` (new status `EXTRA_ROWS`), for other indexes and for rows in a default partition.
+- **`promote_mode=replace` works in every layer.** A model output table without a primary key is replaced as a whole instead of skipped.
+- **FE files:** files that change rows are applied like all others. The compatibility check warns (`WARN`) and no longer blocks a file. The limit of one hour per file is gone.
+- **FE files that drop or rename columns, or drop tables, need no pragma any more:** `promote` reads what the file did, also when a column was renamed twice.
+- **Data models:** pending FE files, pending deltas, missing output tables, output tables without a primary key, a missing result line and a missing DDL capture trigger are warnings. Only a model whose input table does not exist is not run.
+- **Data models wait only for the models whose tables they read:** DM04 and DM05 for DM03, DM06 for DM03 to DM05, DM07 and DM08 for DM02, DM09 for DM08. Before, each model waited for the one before it, so one failure stopped all later ones.
+
+### Changed (web UI)
+- **Pipelines, ORACLE and VSAM tabs** always work on bronze: the choice of a layer and the switch *Allow DDL* are gone. The LAYERS tab keeps its choice.
+- **FE Files:** no switch for data statements. Applying files that change rows in diamond asks for the typed confirmation.
+- **Data Models:** the run order shows the real dependencies, models that belong together stand in one line, models that wait for no other are below. A note lists the open points (*The models run anyway*).
+- **Validate & Reconcile:** the card *Last reconcile* shows the result of the last comparison and the tables that differ.
+- **Settings > Layer profiles** without the column *DDL*. **Confirmation windows** show the command that will run.
+
+### Fixed
+- The compatibility check of FE files now also reads names in quotes (`ALTER TABLE "bcs"."bank" ...`).
+
 ## [8.51] - 2026-12-27
 
 ### Added (web UI)

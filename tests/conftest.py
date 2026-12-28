@@ -83,7 +83,7 @@ def write_layers_file(path, databases, **overrides):
     layers = []
     for i, n in enumerate(names):
         entry = {"name": n, "upstream": names[i - 1] if i else None, "manifest": str(Path(path).parent / "manifest" / f"{n}_tables.csv"),
-                 "allow_ddl": n in ("bronze", "silver"), "trigger_mode": "auto", "lock_timeout": "5s", "statement_timeout": "0",
+                 "trigger_mode": "auto", "lock_timeout": "5s", "statement_timeout": "0",
                  "conflict_policy": "source_wins"}
         entry.update(overrides.get(n, {}))
         layers.append(entry)

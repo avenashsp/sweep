@@ -196,12 +196,21 @@ def discover(directory=None):
             by_name[m.name] = new
         for name in data.get("disabled") or []:
             models = [m for m in models if m.name != str(name).lower()]
-    return models
+    return add_read_dependencies(models)
 
 
 # -----------------------------------------------------------------------------
 # order (K3)
 # -----------------------------------------------------------------------------
+def add_read_dependencies(models):
+    """A model that reads the output table of a model with a lower number runs after it, also when its header does not say so (8.52)."""
+    for m in models:
+        for other in models:
+            if other.prefix < m.prefix and other.name not in m.depends_on and set(other.outputs) & set(m.inputs):
+                m.depends_on.append(other.name)
+    return models
+
+
 def order_models(models):
     """Topological order by depends_on; ties by numeric file prefix, then name. Unknown dependencies and cycles are errors."""
     by_name = {m.name: m for m in models}
@@ -359,7 +368,7 @@ def plan_model(model, models, full=False, force=False, ran_models=(), layer=None
 
 
 # -----------------------------------------------------------------------------
-# preconditions (K8) and the output guard (A3)
+# preconditions (K8) and the output check (A3): warnings since 8.52
 # -----------------------------------------------------------------------------
 def promote_problems(models, layer=None):
     """Bronze -> silver deltas of the input tables that are PENDING or FAILED (silver does not hold them yet)."""
@@ -389,37 +398,35 @@ def promote_problems(models, layer=None):
     return problems
 
 
-def check_preconditions(models, skip_promote_check=False, layer=None):
-    """Problems that stop the whole run before any model starts: (a) pending FE files, (b) pending / failed deltas, (c) inputs + guard, (d) outputs."""
+def check_preconditions(models, layer=None):
+    """
+    What is not in order before a run, as texts. Nothing here stops the models (8.52): (a) pending FE files, (b) pending / failed deltas of the inputs, (c) missing input
+    tables (only that model does not run, see execute_model), (d) missing output tables, (e) no DDL capture trigger.
+    """
     from engine.evolution.sweep_fe_ddl import pending_count
     layer = layer or silver_layer()
     problems = []
-    try:
-        verify_database(layer)                                                            # (c) the guard
-    except SystemExit:
-        problems.append(f"the connected database is not the {layer.name} database ({layer.database})")
-        return problems
+    pend = pending_count(layer.name)
+    if pend is None:
+        problems.append(f"the FE state of {layer.name} cannot be read (python3 sweep.py migrate --layer {layer.name})")
+    elif pend:
+        problems.append(f"{pend} FE file(s) are not applied in {layer.name} yet (python3 sweep.py fe-ddl apply --layer {layer.name})")
+    problems += promote_problems(models, layer)
+    made = {o for m in models for o in m.outputs}
+    for m in models:
+        for inp in m.inputs:
+            if inp not in made and not table_exists(*inp.split("."), layer):
+                problems.append(f"model {m.name}: input table {inp} does not exist in {layer.name}; this model cannot run")
+        for out in m.outputs:
+            if not table_exists(*out.split("."), layer):
+                problems.append(f"model {m.name}: output table {out} does not exist in {layer.name}")
     try:
         capture_ok = bool(query_db_dicts("SELECT 1 AS x FROM pg_event_trigger WHERE evtname = 'sweep_capture_ddl' AND evtenabled <> 'D'", dbname=layer.database))
     except RuntimeError:
         capture_ok = False
     if not capture_ok:
-        problems.append("(e) the DDL capture event trigger sweep_capture_ddl does not exist in " + layer.database + ": a data model's DDL could not be replayed in "
-                        "gold / diamond. Run `python3 sweep.py migrate --layer " + layer.name + "` as a user that may create event triggers (rds_superuser on Aurora)")
-    pend = pending_count(layer.name)
-    if pend is None:
-        problems.append(f"(a) the FE state of {layer.name} cannot be read: run `python3 sweep.py migrate --layer {layer.name}`")
-    elif pend:
-        problems.append(f"(a) {layer.name} has {pend} pending FE file(s): run `python3 sweep.py fe-ddl apply --layer {layer.name}` first")
-    if not skip_promote_check:
-        problems += [f"(b) {p}" for p in promote_problems(models, layer)]
-    for m in models:
-        for inp in m.inputs:
-            if not table_exists(*inp.split("."), layer):
-                problems.append(f"(c) model {m.name}: input table {inp} does not exist in {layer.name}")
-        for out in m.outputs:
-            if not table_exists(*out.split("."), layer):
-                problems.append(f"(d) model {m.name}: output table {out} does not exist in {layer.name}")
+        problems.append(f"the DDL capture trigger sweep_capture_ddl does not exist in {layer.database}: tables and columns that a data model creates are not carried to the "
+                        f"next layers (python3 sweep.py migrate --layer {layer.name}, as a user that may create event triggers: rds_superuser on Aurora)")
     return problems
 
 
@@ -468,6 +475,7 @@ def audit_post_step(model, layer, ddl, tag):
 
 
 def output_collisions(model, loaded):
+    """Output tables that the loaders fill too: a new delta of the source and the model then write to the same table (a warning)."""
     return [o for o in model.outputs if tuple(o.split(".")) in loaded]
 
 
@@ -544,9 +552,9 @@ def run_model_process(model, env, execute, mode, timeout, log_path):
 
 
 def verify_outputs(model, layer):
-    """K9: every output table exists and has a primary key, or is insert_only in the manifest. Returns a list of problems."""
+    """K9: (output tables that do not exist after the run = a failure, output tables without a primary key = a warning), two lists of texts."""
     manifest = {(r["schema"], r["table"]): r for r in manifest_rows(layer, include_disabled=True)}
-    problems = []
+    problems, keyless = [], []
     for out in model.outputs:
         schema, table = out.split(".")
         if not table_exists(schema, table, layer):
@@ -554,10 +562,9 @@ def verify_outputs(model, layer):
             continue
         pk = query_db_dicts(f"SELECT 1 AS x FROM pg_index WHERE indrelid = to_regclass({lit(q(schema) + '.' + q(table))}) AND indisprimary", dbname=_db(layer))
         mode = (manifest.get((schema, table)) or {}).get("promote_mode")
-        if not pk and mode != "insert_only":
-            problems.append(f"output table {out} has no primary key and is not promote_mode=insert_only in manifest/{layer.name}_tables.csv: "
-                            f"it cannot be promoted safely")
-    return problems
+        if not pk and mode not in ("insert_only", "replace"):
+            keyless.append(f"output table {out} has no primary key: promote replaces the whole table in the next layer")
+    return problems, keyless
 
 
 def record_run(layer, run_id, model, status, mode, started, exit_code, log_file, seqs, result, message, ddl_capture=None):
@@ -574,12 +581,16 @@ def execute_model(model, layer, plan, run_id, loaded):
     started = time.strftime("%Y-%m-%d %H:%M:%S%z")
     mode, seqs = plan["mode"], plan["seqs"]
     log_file = models_dir() / "logs" / f"{layer.database}_{model.name}_{get_timestamp()}.log"
-    clash = output_collisions(model, loaded)
-    if clash:                                                     # A3: output tables never share a name with a loaded table
-        msg = (f"output table(s) {', '.join(clash)} are also tables the loaders fill (Oracle / VSAM manifests or load logs): a model output "
-               f"must have its own name; nothing was written")
+    warnings = []
+    missing = [i for i in model.inputs if not table_exists(*i.split("."), layer)]
+    if missing:                                                   # only this model (and the models that read its tables) cannot run
+        msg = f"not run: input table(s) {', '.join(missing)} do not exist in {layer.name}"
         record_run(layer, run_id, model.name, "FAILED", mode, started, None, None, seqs, None, msg)
+        logger.error(f"model {model.name}: {msg}")
         return {"model": model.name, "status": "FAILED", "message": msg, "result": None}
+    clash = output_collisions(model, loaded)
+    if clash:
+        warnings.append(f"output table(s) {', '.join(clash)} are also filled by the loaders (Oracle / VSAM): the next delta of the source may change the rows of the model")
     env = model_env(model, layer, run_id, mode, plan["deltas"])
     timeout = model.timeout or float(os.environ.get("SWEEP_MODEL_TIMEOUT") or DEFAULT_TIMEOUT)
     logger.info(f"model {model.name}: starting ({mode} mode; {'; '.join(plan['reasons'])}); log {_rel(log_file)}")
@@ -598,7 +609,7 @@ def execute_model(model, layer, plan, run_id, loaded):
         tail = [l for l in out.strip().splitlines() if l.strip()][-3:]
         problems.append(f"exit code {code}: {' | '.join(tail)}"[:600])
     elif result is None:
-        problems.append(f"the script exited 0 but printed no `{RESULT_PREFIX} {{json}}` line")
+        warnings.append(f"the script printed no `{RESULT_PREFIX} {{json}}` line, its row counts are unknown")
     elif str(result.get("status", "SUCCESS")).upper() not in ("SUCCESS", "OK"):
         problems.append(f"the script reported status {result.get('status')}: {result.get('error') or result.get('message') or ''}")
     ddl = []
@@ -607,21 +618,23 @@ def execute_model(model, layer, plan, run_id, loaded):
             audit_post_step(model, layer, captured_ddl(layer, run_id, model), f"{run_id}:{model.name}")      # audit columns + trigger on every output / created / altered table
         ddl = captured_ddl(layer, run_id, model)                                                            # the model's DDL + the post-step (replayed by promote)
     except RuntimeError as e:
-        problems.append(f"audit post-step failed: {clip_error(e)}")
+        warnings.append(f"the audit columns of the output tables could not be checked: {clip_error(e)}")
     if not problems:
-        problems += verify_outputs(model, layer)
+        gone, keyless = verify_outputs(model, layer)
+        problems += gone
+        warnings += keyless
     status = "FAILED" if problems else "SUCCESS"
-    message = "; ".join(problems)
+    message = "; ".join(problems + [f"WARNING {w}" for w in warnings])
     record_run(layer, run_id, model.name, status, mode, started, code, _rel(log_file), seqs, result, message, ddl_capture=ddl)
-    logger.info(f"model {model.name}: {status} in {time.time() - t0:.1f}s" + (f" - {message}" if message else f" {json.dumps(result, sort_keys=True)}"))
+    logger.info(f"model {model.name}: {status} in {time.time() - t0:.1f}s" + (f" {json.dumps(result, sort_keys=True)}" if result and not problems else "") + (f" - {message}" if message else ""))
     return {"model": model.name, "status": status, "message": message, "result": result}
 
 
 # -----------------------------------------------------------------------------
 # the run (K4)
 # -----------------------------------------------------------------------------
-def run_models_cmd(models=None, with_deps=False, full=False, force=False, workers=1, dry_run=False, skip_promote_check=False, **_unused):
-    """`sweep.py models run`. Returns the exit code: 0 all fine, 1 a model failed or a precondition refused the run."""
+def run_models_cmd(models=None, with_deps=False, full=False, force=False, workers=1, dry_run=False, **_unused):
+    """`sweep.py models run`. Returns the exit code: 0 all fine, 1 a model failed or was skipped. Open points (check_preconditions) are warnings: the models run."""
     layer = silver_layer()
     try:
         everything = discover()
@@ -639,12 +652,13 @@ def run_models_cmd(models=None, with_deps=False, full=False, force=False, worker
             logger.warning(f"model {m.name}: {w}")
     run_id = current_run_id()
     with use_layer(layer):
-        problems = check_preconditions(chosen, skip_promote_check)
-        if problems:
-            logger.error("models run refused - nothing was started:")
-            for p in problems:
-                logger.error(f"  {p}")
+        try:
+            verify_database(layer)                                     # the only hard stop: the database must really be the one of this layer
+        except SystemExit:
+            logger.error(f"models: the connected database is not the {layer.name} database ({layer.database}); nothing was started")
             return 1
+        for p in check_preconditions(chosen, layer):
+            logger.warning(f"models: {p}")
         plans, results = {}, {}
         loaded = loaded_tables()
 

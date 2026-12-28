@@ -8,7 +8,9 @@ and applies them while staging the delta of the previous layer (the Step 06 load
   rename-column   the file column old_name loads into the table column new_name
   default-column  the file has no such column: the typed staging table gets the SQL expression (existing rows are never overwritten with it)
   skip-table      the table was dropped: its files are reported SKIPPED, not failed
-A source column that is not in the table and has no rule still FAILS (an unexpected source change is never hidden). Delta capture uses the
+The rules for a column or table that an FE file dropped, and for a renamed column, come from the file itself (8.52, derived_rules / fe-ddl apply); the
+pragmas are only needed for special cases, above all default-column.
+A source column that is not in the table, was not dropped by an FE file and has no rule still FAILS (an unexpected source change is never hidden). Delta capture uses the
 TABLE's column names, so the deltas from silver onwards already match the tables of the next layers.
 """
 from dataclasses import dataclass, field
@@ -19,14 +21,22 @@ FE_HELP = ("bronze mirrors the source: fix the source file or the table; a delib
             "(`-- sweep:ignore-column` / `rename-column`, see docs/fe_ddl.md), which `promote` applies")
 
 
+def derived_rules():
+    """The rules that follow from what the applied FE files dropped in the connected database: ignore-column and skip-table."""
+    from engine.evolution.sweep_fe_ddl import load_fe_changes
+    fe = load_fe_changes()
+    return ([("ignore-column", s, t, col, "", "") for (s, t), cols in fe.dropped_columns.items() if (s, t) not in fe.dropped_tables for col in cols]
+            + [("skip-table", s, t, "", "", "") for s, t in fe.dropped_tables])
+
+
 def load_rules():
-    """[(rule, schema, table, column, new_name, expression)] of the connected database ([] when the table does not exist yet)."""
+    """[(rule, schema, table, column, new_name, expression)] of the connected database, the derived ones included ([] when the table does not exist yet)."""
     try:
-        rows = query_db_dicts(f"SELECT rule, schema_name, table_name, column_name, new_name, expression FROM {CTL_SCHEMA}.fe_ddl_rules")
+        rows = query_db_dicts(f"SELECT rule, schema_name, table_name, column_name, new_name, expression FROM {CTL_SCHEMA}.fe_ddl_rules ORDER BY id")
     except RuntimeError:
         return []
     return [(r["rule"], r["schema_name"].lower(), r["table_name"].lower(), (r["column_name"] or "").lower(), (r["new_name"] or "").lower(),
-             r["expression"] or "") for r in rows]
+             r["expression"] or "") for r in rows] + derived_rules()
 
 
 @dataclass
@@ -52,9 +62,13 @@ def rules_for(rules, schemas, table):
         elif rule == "ignore-column":
             out.ignore.add(col)
         elif rule == "rename-column":
-            out.rename[col] = new
+            source = next((old for old, now in out.rename.items() if now == col), col)          # renamed a second time: a -> b, b -> c
+            out.rename[source] = new
         elif rule == "default-column":
             out.default[col] = expr
+    gone = {old for old, new in out.rename.items() if new in out.ignore}          # renamed and dropped later
+    out.ignore = (out.ignore - set(out.rename)) | gone          # a renamed column also counts as "dropped" under its old name
+    out.rename = {old: new for old, new in out.rename.items() if old not in gone}
     return out
 
 

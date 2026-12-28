@@ -91,7 +91,10 @@ def test_actions_are_whitelisted_and_validated():
     after, app, mut, _ = step("vsam", "load-data", **{"--layer": "bronze", "--workers": "4", "--dry-run": True, "--company": "AGILETIC, FDIC"})
     assert after[:2] == ["vsam", "load-data"] and "--dry-run" in after and not mut and not app
     assert after[after.index("--company") + 1] == "AGILETIC,FDIC"
-    assert step("vsam", "load-data", **{"--layer": "diamond"})[1:3] == (False, True)        # no typed confirmation for pipeline steps
+    assert step("vsam", "load-data")[0] == step("vsam", "load-data", **{"--layer": "bronze"})[0] == ["vsam", "load-data"]        # bronze needs no flag
+    for later in ("silver", "diamond"):
+        with pytest.raises(ui.ActionError, match="always work on bronze"):
+            step("vsam", "load-data", **{"--layer": later})
 
 
 def test_only_relevant_flags_per_track_and_step():
@@ -102,8 +105,7 @@ def test_only_relevant_flags_per_track_and_step():
     assert step("oracle", "load-data", **{"--layer": "bronze", "--fast-bulk": True})
     assert step("vsam", "load-obj", **{"--layer": "bronze", "--exclude-tables": "s.t"})
     assert step("oracle", "gate", **{"--rows": "500"}) and step("vsam", "type-gate", **{"--rows": "all"})
-    with pytest.raises(ui.ActionError):
-        step("oracle", "load-data")                                                         # layer is required
+    assert not {f["flag"] for k, fs in ui.FLAG_SPEC["fields"].items() if not k.startswith("layers ") for f in fs} & {"--layer", "--allow-ddl"}
     flags = {f["flag"] for f in ui.FLAG_SPEC["fields"]["vsam load-data"]}
     assert "--force-truncate" in flags and "--fast-bulk" not in flags and "--bg" not in flags
 
@@ -294,12 +296,11 @@ def test_env_save_on_disk(tmp_path, monkeypatch):
 def test_layer_profiles_edit(base, tmp_path, monkeypatch):
     real = ui.load_layers
     d = get(base, "/api/settings").json()
-    assert [ly["name"] for ly in d["layers"]] == list(ui.LAYERS) and d["layers"][3]["objects"] == "report"
+    assert [ly["name"] for ly in d["layers"]] == list(ui.LAYERS) and d["layers"][3] == {**d["layers"][0], "name": "diamond", "database": "demo_diamond", "upstream": "gold"}
     save = lambda ch, **k: post_json(base, "/api/layers/save", {"mtime": d["mtime"], "changes": ch, **k})        # noqa: E731
     for bad in ({}, {"nope": {"objects": "apply"}}, {"diamond": {"name": "x"}}, {"diamond": {"env_file": "/etc/passwd"}}, {"diamond": {"database": "x"}},
-                {"diamond": {"lock_timeout": "5 parsecs"}}, {"diamond": {"statement_timeout": "10"}}, {"diamond": {"allow_ddl": "yes"}}, {"diamond": {"objects": "drop"}}):
+                {"diamond": {"lock_timeout": "5 parsecs"}}, {"diamond": {"statement_timeout": "10"}}, {"diamond": {"allow_ddl": True}}, {"diamond": {"objects": "drop"}}):
         assert save(bad).status_code == 400, bad
-    assert save({"diamond": {"allow_ddl": True}}).status_code == 409                  # has to be confirmed
     assert get(base, "/api/settings").json() == d
     f = tmp_path / "sweep_layers.json"
     f.write_text((ui.ROOT / "settings" / "sweep_layers.json").read_text())
@@ -309,8 +310,8 @@ def test_layer_profiles_edit(base, tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "audit", lambda *a, **k: None)
     before = f.read_text()
     s = ui.settings()
-    r = ui.layers_save({"mtime": s["mtime"], "changes": {"silver": {"lock_timeout": "1min"}, "diamond": {"allow_ddl": True}}, "ddl_ok": True}, "t")
-    assert r["saved"] == ["diamond.allow_ddl", "silver.lock_timeout"] and (tmp_path / r["backup"]).read_text() == before
+    r = ui.layers_save({"mtime": s["mtime"], "changes": {"silver": {"lock_timeout": "1min"}, "diamond": {"statement_timeout": "2h"}}}, "t")
+    assert r["saved"] == ["diamond.statement_timeout", "silver.lock_timeout"] and (tmp_path / r["backup"]).read_text() == before
     a, b = before.splitlines(), f.read_text().splitlines()
     assert len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == 2              # only the two values changed, the layout stays
     with pytest.raises(PermissionError):
@@ -479,22 +480,22 @@ def test_real_files_listing_and_confinement(tmp_path, monkeypatch):
 
 def test_edited_command_is_parsed_without_a_shell():
     a, app, mut, _ = ui.build("command", {"track": "oracle", "step": "load-data",
-                                           "text": "python3 sweep.py oracle load-data --layer silver --tables 'bcs.bank, bcs.cusip' --workers=8 --dry-run"})
-    assert a == ["oracle", "load-data", "--layer", "silver", "--workers", "8", "--tables", "bcs.bank,bcs.cusip", "--dry-run"] or \
+                                           "text": "python3 sweep.py oracle load-data --layer bronze --tables 'bcs.bank, bcs.cusip' --workers=8 --dry-run"})
+    assert "--layer" not in a and a == ["oracle", "load-data", "--workers", "8", "--tables", "bcs.bank,bcs.cusip", "--dry-run"] or \
         (a[:2] == ["oracle", "load-data"] and "--dry-run" in a and "bcs.bank,bcs.cusip" in a and not app and not mut)
     for bad in ("python3 sweep.py oracle load-data --layer silver; rm -rf /", "python3 sweep.py oracle load-data --tables a.b | cat",
                 "python3 sweep.py oracle load-data --bogus", "python3 sweep.py vsam load-data --layer silver", "python3 sweep.py oracle load-data --workers",
-                "python3 sweep.py oracle load-data --dry-run=1", "python3 sweep.py oracle load-data --workers 999", "python3 sweep.py oracle load-data --layer 'x y'"):
+                "python3 sweep.py oracle load-data --dry-run=1", "python3 sweep.py oracle load-data --workers 999", "python3 sweep.py oracle load-data --layer 'x y'", "python3 sweep.py oracle load-data --layer silver", "python3 sweep.py oracle load-data --allow-ddl"):
         with pytest.raises(ui.ActionError):
             ui.build("command", {"track": "oracle", "step": "load-data", "text": bad})
-    _, app, mut, _ = ui.build("command", {"track": "oracle", "step": "load-data", "text": "oracle load-data --layer diamond"})
+    _, app, mut, _ = ui.build("command", {"track": "oracle", "step": "load-data", "text": "oracle load-data"})
     assert not app and mut                                 # only promote / chain into app ask for the typed confirmation
 
 
-def test_edited_command_on_app_needs_no_phrase(base):
-    body = {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer diamond"}}
+def test_edited_command_needs_no_phrase(base):
+    body = {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data"}}
     assert call(base, "/api/action", H, body).status_code == 200
-    ok = call(base, "/api/action", H, {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer silver --dry-run"}})
+    ok = call(base, "/api/action", H, {"kind": "command", "params": {"track": "oracle", "step": "load-data", "text": "python3 sweep.py oracle load-data --layer bronze --dry-run"}})
     assert ok.status_code == 200
 
 
@@ -541,13 +542,13 @@ def test_migrate_step_and_job_names():
     with pytest.raises(ui.ActionError):
         ui.build("command", {"track": "layers", "step": "migrate", "text": "python3 sweep.py layers migrate --layer silver"})
     jn = lambda k, p: ui.job_name(k, p, ui.build(k, p)[0], now=1797860301)
-    assert jn("step", {"track": "oracle", "step": "gen-ddl", "values": {"--layer": "bronze"}}) == "ORACLE_04_Genddl_Bronze_1797860301"
+    assert jn("step", {"track": "oracle", "step": "gen-ddl", "values": {}}) == "ORACLE_04_Genddl_Bronze_1797860301"
     assert jn("step", {"track": "vsam", "step": "inventory", "values": {}}) == "VSAM_02_Inventory_1797860301"
     assert jn("step", {"track": "oracle", "step": "extract", "values": {}}) == "ORACLE_01_Extract_1797860301"
     assert jn("step", {"track": "layers", "step": "migrate", "values": {"--all-layers": True}}) == "LAYERS_Migrate_AllLayers_1797860301"
     assert jn("promote", {"from": "bronze", "to": "silver"}) == "PROMOTE_Bronze_Silver_1797860301"
     assert jn("purge", {"layer": "bronze"}) == "PURGE_Bronze_1797860301" and jn("purge", {}) == "PURGE_All_1797860301"
-    assert jn("run_all", {"track": "oracle", "values": {"--layer": "silver"}}) == "ORACLE_RunAll_Silver_1797860301"
+    assert jn("run_all", {"track": "oracle", "values": {}}) == "ORACLE_RunAll_Bronze_1797860301"
     assert ui._NAME.match(jn("chain", {"until": "gold"}))
 
 
@@ -556,9 +557,7 @@ def test_typed_confirmation_only_for_promoting_into_app(base):
     assert post(base, "chain", {"until": "diamond"}, confirm="PROMOTE APP").status_code == 412
     assert post(base, "chain", {"until": "diamond"}, confirm=ui.CONFIRM_PHRASE).status_code == 200
     assert post(base, "chain", {"until": "gold"}).status_code == 200
-    assert post(base, "fe", {"op": "apply", "layer": "diamond"}).status_code == 200
-    assert post(base, "fe", {"op": "promote", "from": "gold", "to": "diamond"}).status_code == 200
-    assert ui.build("run_all", {"track": "oracle", "values": {"--layer": "diamond"}})[1] is False
+    assert ui.build("run_all", {"track": "oracle", "values": {}})[:2] == (["run-all", "--track", "oracle"], False)
 
 
 def test_step_states_are_per_layer_and_ignore_dry_runs(tmp_path):
@@ -820,7 +819,7 @@ def test_reset_table_needs_the_table_name_and_never_touches_app(base, monkeypatc
     p = {"track": "layers", "step": "reset-table", "values": v}
     assert post(base, "step", p).status_code == 412 and post(base, "step", p, confirm="account").status_code == 412
     r = post(base, "step", p, confirm="bss.account")
-    assert r.status_code == 200 and r.json()["command"].endswith("--layers bronze,silver --reload --confirm bss.account")
+    assert r.status_code == 200 and r.json()["command"].endswith("--layers bronze,silver --reload")
     assert post(base, "step", {**p, "values": {**v, "--dry-run": True}}).status_code == 200
     cmd = {"track": "layers", "step": "reset-table", "text": "python3 sweep.py layers reset-table --tables a.b"}
     assert post(base, "command", cmd).status_code == 412 and post(base, "command", cmd, confirm="a.b").status_code == 200
@@ -941,7 +940,7 @@ def test_reset_action_of_the_table_explorer(base, monkeypatch):
             ui.build("reset", {**p, **bad})
     assert post(base, "reset", p).status_code == 412 and post(base, "reset", p, confirm="bss.kid").status_code == 412 and post(base, "reset", {**p, "dry_run": True}).status_code == 200
     r = post(base, "reset", p, confirm="BSS.account")
-    assert r.status_code == 200 and r.json()["command"].endswith("--confirm bss.account,bss.kid")
+    assert r.status_code == 200 and r.json()["command"].endswith("--tables bss.account,bss.kid --layers bronze,silver --reload")
     monkeypatch.setitem(ui.STATE, "demo", False)
     monkeypatch.setattr(ui, "jobs", lambda: [{"name": "ORACLE_06_Loaddata_1", "alive": True}])
     assert post(base, "reset", {**p, "linked": []}, confirm="bss.account").status_code == 409
@@ -1052,24 +1051,27 @@ def test_tab_names_of_data_models():
     assert '["graph", "Models"], ["lineage", "Table lineage"], ["columns", "Column lineage"]' in ui.APP_JS
 
 
-def test_fe_files_with_data_statements_need_the_switch_and_a_confirmation_for_diamond(base):
+def test_fe_files_that_change_rows_need_a_confirmation_for_diamond_only(base, monkeypatch):
     build = lambda **p: ui.build("fe", p)  # noqa: E731
-    assert build(op="apply", layer="silver", allow_data=True)[:3] == (["fe-ddl", "apply", "--layer", "silver", "--allow-data"], False, True)
-    assert build(op="promote", **{"from": "silver", "to": "gold"}, allow_data=True)[:3] == (["fe-ddl", "promote", "--from", "silver", "--to", "gold", "--allow-ddl", "--allow-data"], False, True)
-    assert build(op="promote", **{"from": "gold", "to": "diamond"})[:3] == (["fe-ddl", "promote", "--from", "gold", "--to", "diamond", "--allow-ddl"], False, True)      # structure only: as before
-    a, live, mut, _ = build(op="promote", **{"from": "gold", "to": "diamond"}, allow_data=True, dry_run=True)
-    assert a[-2:] == ["--allow-data", "--dry-run"] and not live and not mut
-    assert build(op="check", allow_data=True)[:3] == (["fe-ddl", "check", "--allow-data"], False, False) and build(op="status", allow_data=True)[0] == ["fe-ddl", "status"]
-    assert "--allow-data" not in build(op="apply", layer="silver", allow_data="yes")[0]                      # only a real switch counts
-    into = {"op": "promote", "from": "gold", "to": "diamond", "allow_data": True}
+    monkeypatch.setitem(ui.STATE, "demo", True)
+    into = {"op": "promote", "from": "gold", "to": "diamond"}
+    d = ui.demo_fe()
+    assert any(f["file"] in d["data"] and f["diamond"] == "PENDING" for f in d["files"])
+    assert build(op="apply", layer="silver")[:3] == (["fe-ddl", "apply", "--layer", "silver"], False, True)
+    assert build(op="promote", **{"from": "silver", "to": "gold"})[:3] == (["fe-ddl", "promote", "--from", "silver", "--to", "gold"], False, True)
+    assert build(**into)[:3] == (["fe-ddl", "promote", "--from", "gold", "--to", "diamond"], True, True)
+    assert build(**into, dry_run=True)[:3] == (["fe-ddl", "promote", "--from", "gold", "--to", "diamond", "--dry-run"], False, False)
+    assert build(op="check")[:3] == (["fe-ddl", "check"], False, False) and build(op="status")[0] == ["fe-ddl", "status"]
     r = post(base, "fe", into)
-    assert r.status_code == 412 and b"changing data in diamond" in r.raw and post(base, "fe", {"op": "apply", "layer": "diamond", "allow_data": True}).status_code == 412
+    assert r.status_code == 412 and b"changing data in diamond" in r.raw and post(base, "fe", {"op": "apply", "layer": "diamond"}).status_code == 412
     assert post(base, "fe", into, confirm=ui.CONFIRM_PHRASE).status_code == 200 and post(base, "fe", {**into, "dry_run": True}).status_code == 200
-    assert post(base, "fe", {"op": "promote", "from": "silver", "to": "gold", "allow_data": True}).status_code == 200
+    assert post(base, "fe", {"op": "promote", "from": "silver", "to": "gold"}).status_code == 200
+    monkeypatch.setattr(ui, "demo_fe", lambda: {**d, "data": []})                                   # structure only: no phrase
+    assert build(**into)[1] is False and post(base, "fe", into).status_code == 200
 
 
-def test_fe_window_offers_allow_data_and_dry_run():
+def test_fe_window_offers_a_dry_run_and_has_no_switch():
     js = ui.APP_JS
     win = js[js.index("function feRun(d, to, from)"):js.index("V.fe = async")]
-    assert 'data-flag="--allow-data"' in win and "data-dry" in win and "ME.confirm_phrase" in win
+    assert "data-flag" not in win and "allow" not in win and "data-dry" in win and "ME.confirm_phrase" in win
     assert 'runAction("fe"' not in js                                              # every FE button goes through the window

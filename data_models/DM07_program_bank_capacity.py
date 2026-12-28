@@ -39,7 +39,7 @@ SWEEP_MODEL = {
     "name": "dm07_program_bank_capacity",
     "inputs": ['bcs.capacityplan', 'bcs.cusipcusipgroup', 'bcs.cusip', 'bcs.bank'],
     "outputs": ['bcs.program_bank_capacity'],
-    "depends_on": ["dm06_waterfall_customer_opt_out_bank"],
+    "depends_on": ["dm02_bank"],
     "delta_strategy": "update_in_place",
     "update_key": ['broker_id', 'bank_id'],
     "timeout": 3600,

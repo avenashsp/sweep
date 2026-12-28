@@ -175,7 +175,7 @@ def test_a_vsam_load_that_waits_on_a_lock_says_so(repo):  # noqa: F811
 
 # ---------------------------------------------------------------- reset-table --reload
 def _reset(**kw):
-    return rs.reset_table_cmd("app.t", "bronze", **{"confirm": "app.t", "reload": True, "run": lambda cmd, **k: subprocess.CompletedProcess(cmd, 0), **kw})
+    return rs.reset_table_cmd("app.t", "bronze", **{"reload": True, "run": lambda cmd, **k: subprocess.CompletedProcess(cmd, 0), **kw})
 
 
 @pytest.fixture()

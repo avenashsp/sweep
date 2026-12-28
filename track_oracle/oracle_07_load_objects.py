@@ -744,7 +744,7 @@ if __name__ == "__main__":
     add_targeting_args(parser)
     add_layer_arg(parser)
     args = parser.parse_args()
-    layer = ensure_layer(args, logger, ddl_what="Step 07 (keys, indexes, triggers)")
+    layer = ensure_layer(args, logger)
 
     stages = [args.stage] if args.stage != "all" else None
 

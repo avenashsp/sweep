@@ -4,16 +4,17 @@ sweep_fe_ddl.py - `sweep.py fe-ddl`: the forward-engineering (FE) SQL files, app
 which stays the raw mirror of the source; `promote` bridges the difference (the rules below are applied while bronze deltas enter silver).
 
 FE asks for tables to be created and Oracle / VSAM tables to be altered (add / drop / rename columns, retype ...). The changes are
-SQL files in `fe_ddl/` (STRUCTURE ONLY) named `FE<number>_<description>.sql`, applied in numeric order, once per database:
+SQL files in `fe_ddl/` named `FE<number>_<description>.sql`, applied in numeric order, once per database:
 
   * a file that was applied is IMMUTABLE (SHA-256 in sweep_ctl.fe_ddl_log); a changed file is refused - a correction is a new file;
   * ONE transaction per file (`-- sweep:no-transaction` for statements that cannot run in one); the catalog of the database is
     snapshotted before and after the file inside the same transaction and the difference is stored in sweep_ctl.fe_ddl_changes;
-  * data statements (INSERT / UPDATE / DELETE / COPY / TRUNCATE / MERGE, CREATE TABLE AS with data) are refused without --allow-data;
+  * a file may also change rows (INSERT / UPDATE / DELETE / COPY / TRUNCATE / MERGE, CREATE TABLE AS with data);
   * pragmas (`-- sweep:layers`, `ignore-column`, `rename-column`, `default-column`, `skip-table`, `no-transaction`) register the
-    rules `promote` reads from sweep_ctl.fe_ddl_rules of the target layer, so a bronze delta keeps loading into silver after the change;
+    rules `promote` reads from sweep_ctl.fe_ddl_rules of the target layer, so a bronze delta keeps loading into silver after the change. The rules for
+    dropped tables and columns and for `ALTER TABLE ... RENAME COLUMN` need no pragma (8.52);
   * the compatibility check compares, for every table the file touches, the SOURCE columns (Oracle: the Step 01 metadata; VSAM: the
-    Step 02 column map) with the table after the file and BLOCKs the apply when the next delta load would fail;
+    Step 02 column map) with the table after the file and WARNS when the next delta load would fail (8.52: it no longer blocks the file);
   * `fe-ddl promote` applies to the next layer the files the previous layer applied (the layers are separate databases).
 """
 import hashlib
@@ -149,7 +150,7 @@ def blank_strings(text):
 
 
 def classify_statement(stmt):
-    """('data' | 'transaction' | 'ddl', warnings). Data statements need --allow-data; destructive DDL only produces a warning."""
+    """('data' | 'transaction' | 'ddl', warnings). Destructive DDL only produces a warning."""
     code = blank_strings(stmt).strip()
     words = re.findall(r"[A-Za-z_]+", code.upper())
     first = words[0] if words else ""
@@ -173,8 +174,8 @@ def classify_statement(stmt):
         warns.append("destructive: ALTER ... DROP " + re.search(r"\bDROP\s+(COLUMN|CONSTRAINT)\b", code, re.I).group(1).lower())
     if first == "ALTER" and re.search(r"\bALTER\s+(COLUMN\s+)?\S+\s+(SET\s+DATA\s+)?TYPE\b", code, re.I):
         warns.append("type change: existing values must convert (a USING clause may be needed)")
-    if first == "ALTER" and re.search(r"\bRENAME\b", code, re.I):
-        warns.append("rename: loaders need a rename-column / skip-table rule for source files")
+    if first == "ALTER" and re.search(r"\bTABLE\b.*\bRENAME\s+TO\b", code, re.I | re.S):
+        warns.append("rename: the table gets no more rows from the source under its new name")
     return "ddl", warns
 
 
@@ -340,7 +341,8 @@ def pending_count(layer_name):
 # -----------------------------------------------------------------------------
 def candidate_tables(f):
     """(schema, table) names a file mentions (qualified names; unqualified ones are not resolved)."""
-    code = blank_strings("\n".join(s for s, _ in f.statements))
+    code = strip_comments("\n".join(s for s, _ in f.statements))                 # quoted identifiers stay (blank_strings would blank them), text literals go
+    code = re.sub(r"'(?:[^']|'')*'", "''", code)
     found = {(a.lower(), b.lower()) for a, b in re.findall(r'"?([A-Za-z_][\w$]*)"?\s*\.\s*"?([A-Za-z_][\w$]*)"?', code)}
     found |= {(r[1], r[2]) for r in f.rules}
     return found
@@ -357,13 +359,13 @@ def fk_parents(f):
     return sorted({(a.lower(), b.lower()) for a, b in _FK_REF.findall(code)})
 
 
-def check_fk_parent_keys(files, layer):
+def fk_parent_warnings(files, layer):
     """
     7.4.2: before pending FE files are applied to a layer, every table a FOREIGN KEY of a file references must have a primary / unique key in that layer
-    (a layer whose keys are not created yet - gold / diamond right after the DDL - cannot take the foreign key). Stops BEFORE anything runs, naming
+    (a layer whose keys are not created yet - gold / diamond right after the DDL - cannot take the foreign key). Returns one text per missing key, naming
     the file, the table and the command. A parent that does not exist yet is created by an earlier file or by this one: it is not checked.
     """
-    have = {}
+    have, out = {}, []
     for f in files:
         if layer.profile not in f.layers:
             continue
@@ -376,8 +378,9 @@ def check_fk_parent_keys(files, layer):
                 have[(s, t)] = (exists, keyed)
             exists, keyed = have[(s, t)]
             if exists and not keyed:
-                raise FeError(f"{f.name}: a FOREIGN KEY references {s}.{t}, which has no primary / unique key in {layer.name} yet. Nothing was applied. "
-                               f"Create the keys first: python3 sweep.py oracle load-obj --layer {layer.name} --stage pk [--allow-ddl]")
+                out.append(f"{f.name}: a FOREIGN KEY references {s}.{t}, which has no primary / unique key in {layer.name} yet. "
+                           f"Create the keys first: python3 sweep.py oracle load-obj --layer {layer.name} --stage pk")
+    return out
 
 
 def source_columns(candidates):
@@ -463,9 +466,8 @@ def _values(rows, width):
 def compat_sql(n, src_cols, rules):
     """
     Statements that run AFTER the file inside its transaction and emit one @@FECHK@@ line per touched table that is loaded from
-    source files: OK, or BLOCK with the reason (a) a source column is neither in the table nor covered by ignore-column / rename-column,
-    (b) a NOT NULL column without default is absent from the source and has no default-column rule, (c) the table was dropped and no
-    skip-table rule exists.
+    source files: OK, or WARN with the reason (a) a source column is not in the table, no FE file dropped it and no rule covers it,
+    (b) a NOT NULL column without default is absent from the source and has no default-column rule. A dropped table or column needs no rule.
     """
     src_rows = [(s, t, col) for (s, t), cols in sorted(src_cols.items()) for col in sorted(cols)]
     rule_rows = [(r[0], r[1], r[2], r[3] or "", r[4] or "", r[5] or "") for r in rules]
@@ -483,19 +485,15 @@ CREATE TEMP TABLE _touched{n} AS
 SELECT DISTINCT s.s, s.t FROM (SELECT DISTINCT s, t FROM _src{n}) s
   JOIN _fd{n} d ON d.schema = s.s AND d.tbl = s.t;
 CREATE TEMP TABLE _chk{n} AS
-SELECT t.s, t.t, 'BLOCK'::text AS status, 'table was dropped and no skip-table rule exists'::text AS reason
-  FROM _touched{n} t WHERE NOT EXISTS (SELECT 1 FROM _tg{n} g WHERE g.s = t.s AND g.t = t.t)
-    AND NOT EXISTS (SELECT 1 FROM _rl{n} r WHERE r.rule = 'skip-table' AND r.t = t.t AND r.s IN (t.s, '*'))
-UNION ALL
-SELECT t.s, t.t, 'BLOCK', 'source column ' || sc.col || ' is neither in the table nor covered by an ignore-column / rename-column rule'
+SELECT t.s, t.t, 'WARN'::text AS status, ('source column ' || sc.col || ' is not in the table: the next promote of this table fails. Add an ignore-column or rename-column rule')::text AS reason
   FROM _touched{n} t JOIN _src{n} sc ON sc.s = t.s AND sc.t = t.t
  WHERE EXISTS (SELECT 1 FROM _tg{n} g WHERE g.s = t.s AND g.t = t.t)
    AND NOT EXISTS (SELECT 1 FROM _tg{n} g WHERE g.s = t.s AND g.t = t.t AND g.col = sc.col)
-   AND NOT EXISTS (SELECT 1 FROM _rl{n} r WHERE r.rule = 'ignore-column' AND r.t = t.t AND r.col = sc.col AND r.s IN (t.s, '*'))
-   AND NOT EXISTS (SELECT 1 FROM _rl{n} r JOIN _tg{n} g ON g.s = t.s AND g.t = t.t AND g.col = r.newname
-                    WHERE r.rule = 'rename-column' AND r.t = t.t AND r.col = sc.col AND r.s IN (t.s, '*'))
+   AND NOT EXISTS (SELECT 1 FROM _fd{n} d WHERE d.kind = 'column' AND d.action = 'dropped' AND d.schema = t.s AND lower(d.object) = t.t || '.' || sc.col)
+   AND NOT EXISTS (SELECT 1 FROM {CTL_SCHEMA}.fe_ddl_changes d WHERE d.kind = 'column' AND d.action = 'dropped' AND lower(d.schema_name) = t.s AND lower(d.object_name) = t.t || '.' || sc.col)
+   AND NOT EXISTS (SELECT 1 FROM _rl{n} r WHERE r.rule IN ('ignore-column', 'rename-column') AND r.t = t.t AND r.col = sc.col AND r.s IN (t.s, '*'))
 UNION ALL
-SELECT t.s, t.t, 'BLOCK', 'NOT NULL column ' || g.col || ' without default is absent from the source and has no default-column rule'
+SELECT t.s, t.t, 'WARN', 'NOT NULL column ' || g.col || ' has no default and the source does not have it: the next promote of this table fails. Add a default, or a default-column rule'
   FROM _touched{n} t JOIN _tg{n} g ON g.s = t.s AND g.t = t.t
  WHERE g.nn AND NOT g.hd AND g.idn = '' AND g.gen = ''
    AND NOT EXISTS (SELECT 1 FROM _src{n} sc WHERE sc.s = t.s AND sc.t = t.t AND sc.col = g.col)
@@ -509,7 +507,7 @@ SELECT '@@FECHK@@' || json_build_object('schema', s, 't', t, 'status', status, '
     return "".join(out)
 
 
-def build_section(f, layer, n, *, src_cols, rules, apply_, force, allow_data, selector=None):
+def build_section(f, layer, n, *, src_cols, rules, apply_):
     """The SQL of one file inside an open transaction: snapshot, statements, snapshot, diff, compatibility check, optional bookkeeping."""
     s = [f"-- ===== {f.name}\nCREATE TEMP TABLE _t0_{n} AS SELECT clock_timestamp() AS t;\n", snapshot_sql(f"_fb{n}")]
     for stmt, ln in f.statements:
@@ -528,13 +526,11 @@ SELECT '@@FECHG@@' || json_build_object('kind', kind, 'action', action, 'schema'
     # (the FE file itself stays untouched; it runs in silver only). It runs after the diff, so the columns are not listed as FE changes.
     s.append(sweep_audit.ensure_for_query_sql(f"SELECT schema AS s, tbl AS t FROM _fd{n} WHERE kind IN ('table', 'column') AND action <> 'dropped' AND tbl IS NOT NULL", normalize=layer.name == "silver"))      # silver: an existing audit-named column is normalised
     s.append(compat_sql(n, src_cols, rules))
-    if not force and apply_:
-        s.append(f"DO $blk$ BEGIN IF EXISTS (SELECT 1 FROM _chk{n} WHERE status = 'BLOCK') THEN RAISE EXCEPTION 'FE_BLOCK: compatibility check failed for {f.name}'; END IF; END $blk$;\n")
     if apply_:
         s.append(f"""INSERT INTO {CTL_SCHEMA}.fe_ddl_changes (file_name, kind, action, schema_name, object_name, detail)
 SELECT {lit(f.name)}, kind, action, schema, object, detail FROM _fd{n};
 """)
-        for r in f.rules:
+        for r in rules_of(f):
             s.append(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_rules (file_name, rule, schema_name, table_name, column_name, new_name, expression) "
                      f"VALUES ({lit(f.name)}, {lit(r[0])}, {lit(r[1])}, {lit(r[2])}, {lit(r[3])}, {lit(r[4])}, {lit(r[5])});\n")
             s.append(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_changes (file_name, kind, action, schema_name, object_name, detail) VALUES "
@@ -576,15 +572,25 @@ def parse_markers(stdout):
     return changes, checks
 
 
-def refuse_data(f, allow_data):
-    """Structure-only: data statements are refused unless --allow-data."""
-    if allow_data:
-        return
-    for stmt, ln in f.statements:
-        if classify_statement(stmt)[0] == "data":
-            first = " ".join(strip_comments(stmt).split())[:70]
-            raise FeError(f"{f.name}:{ln}: FE files are STRUCTURE ONLY - this statement inserts or changes data: {first!r} "
-                           f"(--allow-data overrides; data belongs to the application in diamond, not to FE files)")
+def is_data_file(f):
+    """True when the file inserts or changes rows."""
+    return any(classify_statement(stmt)[0] == "data" for stmt, _ in f.statements)
+
+
+_RENAME = re.compile(r'^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?"?([\w$]+)"?\s*\.\s*"?([\w$]+)"?\s+RENAME\s+(?:COLUMN\s+)?"?([\w$]+)"?\s+TO\s+"?([\w$]+)"?\s*;?\s*$', re.I)
+
+
+def rules_of(f):
+    """The loader rules of a file: its pragmas, and a rename-column rule for every plain `ALTER TABLE schema.table RENAME [COLUMN] a TO b` (which wins over a pragma)."""
+    renames = []
+    for stmt, _ in f.statements:
+        m = _RENAME.match(strip_comments(stmt).strip())
+        if m:
+            s, t, a, b = (x.lower() for x in m.groups())
+            if a != "constraint":
+                renames.append(("rename-column", s, t, a, b, ""))
+    done = {r[:4] for r in renames}
+    return [r for r in f.rules if tuple(r[:4]) not in done] + renames
 
 
 def warnings_of(f):
@@ -599,7 +605,7 @@ def _run(script, layer, retries=LOCK_RETRIES):
     """Runs a script on the connected database; retries with backoff when a lock timeout hit (short lock_timeout on diamond)."""
     res = None
     for attempt in range(retries):
-        res = run_psql_script(script, options="-c statement_timeout=0", timeout=3600)
+        res = run_psql_script(script, options="-c statement_timeout=0", timeout=0)
         text = (res.stderr or "") + (res.stdout or "")
         if res.returncode == 0 or "lock timeout" not in text.lower():
             return res
@@ -609,10 +615,10 @@ def _run(script, layer, retries=LOCK_RETRIES):
     return res
 
 
-def apply_file(f, layer, *, dry_run, force=False, allow_data=False, selector=None):
+def apply_file(f, layer, *, dry_run):
     """
     Applies one file to the connected database (use_layer(layer) must be active). Returns a result dict:
-    {file, status: APPLIED|DRY_RUN|BLOCKED|FAILED|NOT_APPLICABLE, changes, checks, warnings, message}.
+    {file, status: APPLIED|DRY_RUN|FAILED|NOT_APPLICABLE, changes, checks, warnings, message}.
     """
     res = {"file": f.name, "status": "APPLIED", "changes": [], "checks": [], "warnings": warnings_of(f), "message": ""}
     if layer.profile not in f.layers:
@@ -623,35 +629,27 @@ def apply_file(f, layer, *, dry_run, force=False, allow_data=False, selector=Non
                      f"({lit(f.name)}, {f.order}, {lit(f.checksum)}, 'APPLIED', {lit('not applicable: ' + res['message'])}, 0) "
                      f"ON CONFLICT (file_name) DO UPDATE SET checksum = EXCLUDED.checksum, status = 'APPLIED', message = EXCLUDED.message, applied_at = now()")
         return res
-    refuse_data(f, allow_data)
-    rules = list({*registered_rules(), *f.rules})
+    rules = list({*registered_rules(), *rules_of(f)})
     src_cols = source_columns(candidate_tables(f))
     if f.no_transaction:
-        return _apply_no_transaction(f, layer, res, rules, src_cols, dry_run=dry_run, force=force)
-    body = build_section(f, layer, 0, src_cols=src_cols, rules=rules, apply_=not dry_run, force=force, allow_data=allow_data)
+        return _apply_no_transaction(f, layer, res, rules, src_cols, dry_run=dry_run)
+    body = build_section(f, layer, 0, src_cols=src_cols, rules=rules, apply_=not dry_run)
     script = ("\\set ON_ERROR_STOP on\n\\pset tuples_only on\n\\pset format unaligned\nBEGIN;\n" + timeout_options(layer) + body +
               ("ROLLBACK;\n" if dry_run else "COMMIT;\n"))
     out = _run(script, layer)
     res["changes"], res["checks"] = parse_markers(out.stdout)
-    blocks = [k for k in res["checks"] if k["status"] == "BLOCK"]
     if out.returncode != 0:
         err = clip_error(out.stderr or out.stdout or "psql failed")
-        if "FE_BLOCK" in err:
-            res.update(status="BLOCKED", message="compatibility check: " + "; ".join(f"{k['schema']}.{k['t']}: {k['reason']}" for k in blocks))
-        else:
-            res.update(status="FAILED", message=err)
-            if not dry_run:
-                _record_failure(f, err)
+        res.update(status="FAILED", message=err)
+        if not dry_run:
+            _record_failure(f, err)
         return res
     if dry_run:
         res["status"] = "DRY_RUN"
-        if blocks:
-            res["status"] = "BLOCKED" if not force else "DRY_RUN"
-            res["message"] = "compatibility check: " + "; ".join(f"{k['schema']}.{k['t']}: {k['reason']}" for k in blocks)
     return res
 
 
-def _apply_no_transaction(f, layer, res, rules, src_cols, *, dry_run, force):
+def _apply_no_transaction(f, layer, res, rules, src_cols, *, dry_run):
     if dry_run:
         res.update(status="DRY_RUN", message="no-transaction file: its statements cannot be rehearsed (they run outside a transaction)")
         return res
@@ -659,7 +657,7 @@ def _apply_no_transaction(f, layer, res, rules, src_cols, *, dry_run, force):
            (f"SET lock_timeout = {lit(layer.lock_timeout)};\n" if layer.lock_timeout and str(layer.lock_timeout) != "0" else "") +
            snapshot_sql("_fb0").replace("CREATE TEMP TABLE", "CREATE TEMP TABLE"))
     script = pre + "".join(f"{stmt}\n" for stmt, _ in f.statements)
-    body = build_section(f, layer, 0, src_cols=src_cols, rules=rules, apply_=True, force=True, allow_data=True)
+    body = build_section(f, layer, 0, src_cols=src_cols, rules=rules, apply_=True)
     # the statements already ran: take the diff / compatibility / bookkeeping part of the section only
     tail = body[body.index(snapshot_sql("_fa0")):]
     script += "CREATE TEMP TABLE _t0_0 AS SELECT clock_timestamp() AS t;\n" + tail
@@ -670,10 +668,6 @@ def _apply_no_transaction(f, layer, res, rules, src_cols, *, dry_run, force):
         res.update(status="FAILED", message=err)
         _record_failure(f, err)
         return res
-    blocks = [k for k in res["checks"] if k["status"] == "BLOCK"]
-    if blocks:
-        res.update(status="BLOCKED", message="applied (no-transaction file) but the compatibility check found: " +
-                   "; ".join(f"{k['schema']}.{k['t']}: {k['reason']}" for k in blocks))
     return res
 
 
@@ -686,7 +680,7 @@ def _record_failure(f, message):
         logger.error(f"could not record the failure of {f.name}: {e}")
 
 
-def dry_run_files(files, layer, *, force=False, allow_data=False):
+def dry_run_files(files, layer):
     """Rehearses several pending files in ONE transaction in order (a later file may depend on an earlier one), then rolls back."""
     results, sections = [], []
     rules0 = registered_rules()
@@ -696,13 +690,11 @@ def dry_run_files(files, layer, *, force=False, allow_data=False):
         if layer.profile not in f.layers:
             res.update(status="NOT_APPLICABLE", message=f"layers pragma ({', '.join(f.layers)}) does not include {layer.name}")
             continue
-        refuse_data(f, allow_data)
         if f.no_transaction:
             res["message"] = "no-transaction file: not rehearsed"
             continue
-        rules0 = list({*rules0, *f.rules})
-        sections.append((n, build_section(f, layer, n, src_cols=source_columns(candidate_tables(f)), rules=rules0, apply_=False, force=True,
-                                           allow_data=allow_data)))
+        rules0 = list({*rules0, *rules_of(f)})
+        sections.append((n, build_section(f, layer, n, src_cols=source_columns(candidate_tables(f)), rules=rules0, apply_=False)))
     if not sections:
         return results
     # one transaction; every section prints its own markers after a separator line so they can be told apart
@@ -720,9 +712,6 @@ def dry_run_files(files, layer, *, force=False, allow_data=False):
             buckets[current].append(line)
     for n, lines in buckets.items():
         results[n]["changes"], results[n]["checks"] = parse_markers("\n".join(lines))
-        blocks = [k for k in results[n]["checks"] if k["status"] == "BLOCK"]
-        if blocks:
-            results[n].update(status="BLOCKED", message="compatibility check: " + "; ".join(f"{k['schema']}.{k['t']}: {k['reason']}" for k in blocks))
     if out.returncode != 0:
         err = clip_error(out.stderr or out.stdout or "psql failed")
         failing = max(buckets) if buckets else sections[0][0]
@@ -812,7 +801,7 @@ def _selected_files(args, files):
 
 
 def cmd_apply(args):
-    layer = ensure_layer(args, logger, required=True, db=False, ddl_what="fe-ddl apply")
+    layer = ensure_layer(args, logger, default="silver", db=False)
     if layer.upstream is None:
         print(f"Error: {NOT_IN_BRONZE.format(name=layer.name)}")
         return 2
@@ -833,17 +822,18 @@ def cmd_apply(args):
             if not todo:
                 print(f"layer {layer.name}: no pending FE files")
                 return 0
-            check_fk_parent_keys(todo, layer)
+            for w in fk_parent_warnings(todo, layer):
+                logger.warning(w)
             if dry:
-                results = dry_run_files(todo, layer, force=getattr(args, "force", False), allow_data=getattr(args, "allow_data", False))
+                results = dry_run_files(todo, layer)
                 print_results(layer, results, sel)
-                return 1 if any(r["status"] in ("BLOCKED", "FAILED") for r in results) else 0
+                return 1 if any(r["status"] == "FAILED" for r in results) else 0
             results = []
             for f in todo:
-                r = apply_file(f, layer, dry_run=False, force=getattr(args, "force", False), allow_data=getattr(args, "allow_data", False))
+                r = apply_file(f, layer, dry_run=False)
                 results.append(r)
                 print_results(layer, [r], sel)
-                if r["status"] in ("BLOCKED", "FAILED"):
+                if r["status"] == "FAILED":
                     print(f"stopped at {f.name}: later files are not applied")
                     return 1
             return 0
@@ -861,8 +851,6 @@ def cmd_promote(args):
         if src.upstream is None:
             print(f"Error: {NOT_IN_BRONZE.format(name=src.name)}")
             return 2
-        from engine.pipeline.sweep_layers import require_ddl
-        require_ddl(tgt, args, logger, "fe-ddl promote")
         files = list_files()
         with use_layer(src):
             src_state = layer_state(src, files)
@@ -882,15 +870,16 @@ def cmd_promote(args):
             if not todo:
                 print(f"layer {tgt.name}: nothing to promote from {src.name}")
                 return 0
-            check_fk_parent_keys(todo, tgt)
+            for w in fk_parent_warnings(todo, tgt):
+                logger.warning(w)
             if dry:
-                results = dry_run_files(todo, tgt, force=getattr(args, "force", False), allow_data=getattr(args, "allow_data", False))
+                results = dry_run_files(todo, tgt)
                 print_results(tgt, results, sel)
-                return 1 if any(r["status"] in ("BLOCKED", "FAILED") for r in results) else 0
+                return 1 if any(r["status"] == "FAILED" for r in results) else 0
             for f in todo:
-                r = apply_file(f, tgt, dry_run=False, force=getattr(args, "force", False), allow_data=getattr(args, "allow_data", False))
+                r = apply_file(f, tgt, dry_run=False)
                 print_results(tgt, [r], sel)
-                if r["status"] in ("BLOCKED", "FAILED"):
+                if r["status"] == "FAILED":
                     print(f"stopped at {f.name}")
                     return 1
         return 0
@@ -900,7 +889,7 @@ def cmd_promote(args):
 
 
 def cmd_check(args):
-    """Dry-run of every pending file (and the compatibility check) in each layer; nothing is written. diamond / gold need --allow-ddl."""
+    """Dry-run of every pending file (and the compatibility check) in each layer; nothing is written."""
     if getattr(args, "layer", None) and get_layer(args.layer).upstream is None:
         print(f"Error: {NOT_IN_BRONZE.format(name=get_layer(args.layer).name)}")
         return 2
@@ -913,9 +902,6 @@ def cmd_check(args):
     sel = Selector.from_args(args)
     bad = 0
     for lay in layers:
-        if not lay.allow_ddl and not getattr(args, "allow_ddl", False):
-            print(f"== {lay.name}: skipped (allow_ddl=false: pass --allow-ddl to rehearse the pending files there)")
-            continue
         try:
             with use_layer(lay):
                 verify_database(lay)
@@ -924,14 +910,14 @@ def cmd_check(args):
                 if not todo:
                     print(f"== {lay.name}: no pending FE files")
                     continue
-                results = dry_run_files(todo, lay, force=True, allow_data=getattr(args, "allow_data", False))
+                results = dry_run_files(todo, lay)
         except (FeError, LayerError, SystemExit) as e:
             print(f"== {lay.name}: {e}")
             bad += 1
             continue
         print(f"== {lay.name}: {len(todo)} pending file(s)")
         print_results(lay, results, sel)
-        bad += sum(1 for r in results if r["status"] in ("BLOCKED", "FAILED"))
+        bad += sum(1 for r in results if r["status"] == "FAILED")
     return 1 if bad else 0
 
 

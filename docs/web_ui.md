@@ -25,7 +25,7 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | Table Explorer | all tables with their state; one table in all layers, its loads, columns and rejected rows; reset table |
 | FE Files | a board: which FE file is in which layer; check, apply, promote |
 | Data Models | run order, one model with its tables, run, add a script; lineage and column lineage |
-| Validate & Reconcile | verdicts and Excel reports |
+| Validate & Reconcile | validate a layer, compare two layers, the result of the last comparison, Excel reports |
 | File Explorer | view, upload, download, edit and delete files |
 | Settings | databases and layer profiles, environment, users, security |
 
@@ -40,7 +40,7 @@ The user menu at the top right holds the role, *Switch to Dark Mode* (or *Light*
 * **Actions:** each button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job, so `sweep.py status` / `monitor` see it.
   Dry run is on by default in the forms.
 * **Login** with two roles, see *Login: Admin and Viewer* below. Keep the port restricted in the security group as well.
-  Also: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into diamond (Promote `gold -> diamond`, Chain `--until diamond`) or when FE files may change data there (`--allow-data`); never for a dry run; validated arguments (no shell,
+  Also: the typed confirmation `CONFIRM PROMOTE` (enforced by the server, HTTP 412 otherwise), asked only when promoting data into diamond (Promote `gold -> diamond`, Chain `--until diamond`) or when FE files that change rows are applied there; never for a dry run; validated arguments (no shell,
   no free text); a CSRF header; log / report paths confined to the logs / reports folders; an audit log of every action with the user and client IP in
   `settings/logs/ui_audit.jsonl`. Secrets are never returned (Settings masks PASSWORD / SECRET / TOKEN / KEY variables).
 
@@ -99,7 +99,7 @@ Every table has search, dropdown filters, a date range, click-to-sort headers, a
 
 All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s statement timeout (Exact count: 120 s); filter and sort values are validated against a whitelist and quoted. Database reads are serialised by a lock because the engine switches layers through process-wide settings.
 
-**Switches.** Every on/off option is a sliding switch (Tab to focus, Space to toggle). Green = on. Risky flags change colour when on: `--force-truncate` and `--allow-ddl` red, `--full`, `--reload`, `--fast-bulk` amber. `--dry-run` is on by default and shows green.
+**Switches.** Every on/off option is a sliding switch (Tab to focus, Space to toggle). Green = on. Risky flags change colour when on: `--force-truncate` red, `--full`, `--reload`, `--fast-bulk` amber. `--dry-run` is on by default and shows green.
 
 ## Settings
 
@@ -107,10 +107,9 @@ Four tabs, for Admins only.
 
 **DATABASES** has two cards. **Databases** lists the four main layers and the extra layers with their state. **+ Add database** asks for a layer name and the name of an existing, empty database, tests the connection and offers to copy data into it. *Copy into…* opens Promote & Purge with that layer selected. *Remove* only takes the layer out of the settings; the database is never deleted. New layers appear on all pages without a restart.
 
-**Layer profiles** (same tab) shows `settings/sweep_layers.json`. **✎ Edit** unlocks DDL, lock timeout, statement timeout and objects (`apply` = `schema-obj` creates the views and other objects of the layer, `report` = it only reports them). Layer names, their order and the manifest are not editable here; the database name is set in ENVIRONMENT.
+**Layer profiles** (same tab) shows `settings/sweep_layers.json`. **✎ Edit** unlocks lock timeout, statement timeout and objects (`apply` = `schema-obj` creates the views and other objects of the layer, `report` = it only reports them). Layer names, their order and the manifest are not editable here; the database name is set in ENVIRONMENT.
 
 - A save validates the values and keeps a backup `sweep_layers.json.bak.<time>` (newest 30). A file changed since you opened it is refused (409).
-- Allowing DDL on diamond or gold asks once more.
 - The file is tracked in git: a `git pull` that also changes it stops with an error. Put your copy aside, pull, then enter your values again (or commit them).
 
 **ENVIRONMENT** edits `settings/sweep_settings.env`, the one settings file of all layers. The picture at the top shows the S3 folders (bronze only), the Aurora server and the database of each layer (`PGDATABASE_1` = bronze, `_2` = silver, `_3` = gold, `_4` = diamond); the cards below hold loading, VSAM files, timeouts and retries, promote and deltas. Values are shown as you say them (21600 seconds = 6 hours, 0 = no limit); point at a line for the variable and its real value. **Click a box** to change its settings in a window; *use it* puts the default back. The search finds readable names and variables, *Changed from default* shows only values that differ from the default.
@@ -140,7 +139,7 @@ Four tabs, for Admins only.
   - **Run…** runs one model, **Run due models…** all that have something to do. *Run even if nothing changed* is `--force`; without it a model with nothing new is left out.
   - **Add script…** checks a new script and saves it in `data_models`. ✕ stops it (for example an unknown model in `depends_on`), ! is a warning. The script is not run by this.
   - ⚠ on a circle: the script has no `SWEEP_MODEL` header, or it reads a table of another model without waiting for it.
-- **FE Files**: every file is in the column of the last layer that has it. The button of a column applies or promotes **all files that are due** for the next layer, not only one. The button opens a window with these files, the command, a **Dry run** and the switch **Allow data statements** (`--allow-data`): without it a file that inserts or changes rows is refused; such files have the tag *data*. Click a file for its state per layer, the error message and the SQL. Extra layers get the files from gold and have their own card.
+- **FE Files**: every file is in the column of the last layer that has it. The button of a column applies or promotes **all files that are due** for the next layer, not only one. The button opens a window with these files, the command, and a **Dry run**. Files that insert or change rows have the tag *data*; applying such a file in diamond asks for the typed confirmation. Click a file for its state per layer, the error message and the SQL. Extra layers get the files from gold and have their own card.
 - **Data Models > Table lineage**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). It shows source, S3, bronze, silver, model output, gold and diamond for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
 
 ## Column lineage and name suggestions
@@ -154,7 +153,7 @@ Four tabs, for Admins only.
 **Steps (ORACLE, VSAM, LAYERS)**
 
 - The steps are in a row at the top; the selected step has a thick green border, a running step is filled green and fades in and out. The line below the cards describes the selected step. The page remembers the last step of each tab in the browser.
-- **Option order**: layer, object stage, schemas, tables, workers, exclude tables, S3 file, S3 file name first, then the rest alphabetically. Text, number and drop-down fields are on the left, switches on the right.
+- **Option order**: layer (LAYERS tab only), object stage, schemas, tables, workers, exclude tables, S3 file, S3 file name first, then the rest alphabetically. Text, number and drop-down fields are on the left, switches on the right.
 - **Edit the command**: *Edit* in the command box turns it into a text field; *Run step* then runs exactly that text. No shell is used: the text must start with `python3 sweep.py <track> <step>` of the selected step, every flag has to be a flag of that step and every value is validated like the form's values. Anything else is refused with a message.
 - **LAYERS** has eight steps; dry run is on by default where the command has one. Only `reset-table` asks you to type something (the table name).
 
@@ -189,8 +188,8 @@ Four tabs, for Admins only.
 
 - `python3 sweep_ui.py --bg` starts the UI detached from the terminal (add `--port` / `--host` / `--demo` as usual); `--status` and `--stop` manage it. PID: `settings/logs/sweep_ui.pid`, output: `settings/logs/sweep_ui.out`. Stopping the UI does not stop jobs.
 - **On Windows** (for example to look at the demo): type `python` instead of `python3`, open `http://localhost:8000`. `--bg`, `--status` and `--stop` work the same.
-- The ORACLE and VSAM step cards show **running / completed / failed** for the layer chosen in "status for layer". The source is the job registry (jobs started from the UI or with `--bg`); commands run in a terminal without `--bg` are not shown. Steps without a `--layer` flag (extract, inventory, gate) count for every layer. A dry run never marks a step completed.
-- **×N on a step** is how many times it ran, from the same job registry: completed, failed, stopped and running runs of the chosen layer (LAYERS tab: all layers together). Dry runs are listed in the tooltip but not counted; run-all adds one to each step it started. A red dot means that at least one run failed. Click it to see only those runs in JOBS & LOGS. A `--bg` run that reuses a job name replaces the earlier entry, and the count starts again when `.sweep_bg_jobs.json` is deleted or not copied to a new folder.
+- The ORACLE and VSAM step cards show **running / completed / failed** for bronze: the steps of both tracks always work on bronze (8.52), so there is no choice of a layer. The source is the job registry (jobs started from the UI or with `--bg`); commands run in a terminal without `--bg` are not shown. A dry run never marks a step completed.
+- **×N on a step** is how many times it ran, from the same job registry: completed, failed, stopped and running runs (LAYERS tab: all layers together). Dry runs are listed in the tooltip but not counted; run-all adds one to each step it started. A red dot means that at least one run failed. Click it to see only those runs in JOBS & LOGS. A `--bg` run that reuses a job name replaces the earlier entry, and the count starts again when `.sweep_bg_jobs.json` is deleted or not copied to a new folder.
 - **Reset counters** (Admins, right end of the tab row) starts every ×N again, in all tabs and layers. Jobs, logs and step status are kept. Only runs started after the reset are counted. The reset time is in `.sweep_run_counters.json`; copy it together with `.sweep_bg_jobs.json` when you move to a new folder.
 - **Refresh icons (↻)**: the one in the top bar fetches the whole page again, the one on a card only that card. Filters, tabs, typed text and open details stay; the tooltip shows the time of the last update. An environment file that is being edited is not reloaded, and refreshing never starts a job or a check.
 - All times are shown in **IST**; log files are written in IST too.

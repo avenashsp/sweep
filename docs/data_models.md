@@ -5,7 +5,7 @@ its own subprocess and gives it only the silver credentials.
 
 ```
 python3 sweep.py models list                     # models in run order with inputs, outputs, dependencies
-python3 sweep.py models run [--models a,b] [--with-deps] [--full] [--force] [--workers N] [--dry-run] [--skip-promote-check]
+python3 sweep.py models run [--models a,b] [--with-deps] [--full] [--force] [--workers N] [--dry-run]
 python3 sweep.py models status                   # last run of every model and whether it is due
 python3 sweep.py chain [--until bronze|silver|models|gold|diamond] [--skip-models] [--models a,b] [--force-models]
 ```
@@ -68,25 +68,28 @@ Models run in numeric file prefix order, but a model always after the models in 
 
 When it **never succeeded**, or an input table received a **delta or an FE change** since its last SUCCESS, or an upstream model it depends on ran in this run. `--force` runs always, `--full` runs in full mode. A failed run **does not advance** its input sequences (they are stored only with a SUCCESS in `sweep_ctl.model_run_log`), so the next run sees the same deltas again. An input that is the output of another model, whose delta was purged, or that an FE file changed, is read **in full**.
 
-## 6. Preconditions (checked before any model starts)
+## 6. Open points before a run
+
+`models run` checks these points first and lists what it finds as **warnings**. The models run anyway (8.52):
 
 | | |
 |---|---|
-| (a) | no pending FE files in silver |
-| (b) | no PENDING or FAILED bronze -> silver delta for the input tables (`--skip-promote-check` skips this one only) |
-| (c) | the inputs exist in silver and the layer guard passes (the connected database is the silver database) |
-| (d) | the output tables exist |
-| (e) | the DDL capture event trigger `sweep_capture_ddl` exists (migration 3, needs `rds_superuser` on Aurora) |
+| FE files | FE files that silver has not applied yet |
+| Deltas | PENDING or FAILED bronze -> silver deltas of the input tables |
+| Outputs | output tables that do not exist |
+| DDL capture | the event trigger `sweep_capture_ddl` is missing (migration 3, needs `rds_superuser` on Aurora): tables and columns a model creates are then not carried to the next layers |
 
-A violation refuses the whole run and lists every problem. **Output guard:** an output table that is also a table the loaders fill (Oracle / VSAM manifests of bronze or silver, or a load log) makes **that model fail with a clear message and nothing is written**.
+Two things still stop work: a model whose **input table does not exist** is not run (`FAILED`, the models that read its tables are `SKIPPED`), and nothing runs when the connected database is not the silver database.
+
+An output table that the loaders fill too (Oracle / VSAM manifests of bronze or silver, or a load log) is a warning: the next delta of the source may change the rows of the model.
 
 ## 7. After a model exits 0
 
-The runner verifies every output table: it exists and has a **primary key** or is `promote_mode=insert_only` in the silver manifest; otherwise the run is `FAILED`. The runner then applies the **audit post-step** (the six canonical audit columns and `trg_sweep_audit` on every output table and every table the model created or altered) and stores the DDL it captured in `model_run_log.ddl_capture` (see the DDL capture section of 10). The outcome (status, mode, exit code, log file, input sequences, the result line, the captured DDL) is in `sweep_ctl.model_run_log`.
+The runner verifies every output table: it must exist, otherwise the run is `FAILED`. Without a **primary key** (and without `promote_mode=insert_only`) the run is a success with a warning, and promote replaces the whole table in the next layer. A missing `SWEEP_MODEL_RESULT` line is also only a warning. The runner then applies the **audit post-step** (the six canonical audit columns and `trg_sweep_audit` on every output table and every table the model created or altered) and stores the DDL it captured in `model_run_log.ddl_capture` (see the DDL capture section of 10). The outcome (status, mode, exit code, log file, input sequences, the result line, the captured DDL) is in `sweep_ctl.model_run_log`.
 
-## 8. Promote gate
+## 8. Promote
 
-`promote --from silver --to gold` refuses a `model_output` table whose producing model has no SUCCESS newer than the latest delta of its silver inputs (message names the model and the reason); `--ignore-model-status` overrides. `chain --skip-models` promotes without running the models (and without this check).
+`promote --from silver --to gold` warns about a `model_output` table whose producing model has no SUCCESS newer than the latest delta of its silver inputs (the message names the model and the reason) and copies the rows of its last successful run. `chain --skip-models` promotes without running the models.
 
 ## 9. Rules for adapting a script (R1 - R13)
 
@@ -113,8 +116,9 @@ The eleven real models are standalone scripts that also run under the runner. Ru
 source with its target and writes only the difference). The connection comes from the libpq environment (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`,
 `PGDATABASE`), overridable with `--host/--port/--user/--password/--db`. No host or password is hard-coded.
 
-**Numbered order.** The models run in the order of their number, DM01 first and DM11 last: the runner orders by the number and every header declares
-`depends_on` = the model before it, so the order also holds with `models run --workers N`, and a failed model blocks every model after it.
+**Order (8.52).** A model waits only for the models whose tables it reads: DM04 and DM05 for DM03, DM06 for DM03, DM04 and DM05, DM07 and DM08 for DM02, DM09 for
+DM08. DM01, DM02, DM03, DM10 and DM11 wait for no other model. Models that do not wait for each other start in the order of their number. A failed model skips only the
+models that read its tables. The headers declare this in `depends_on`; a table read from a model with a lower number is added automatically.
 
 | Model (name in `model_run_log`) | Output | Natural key | Strategy |
 |---|---|---|---|
@@ -154,10 +158,9 @@ Details and the rules for every layer: [audit_columns.md](audit_columns.md).
 A model may run DDL in silver (DM02: `ALTER TABLE bcs.bank ADD COLUMN bank_statement_mnemonic`). The runner starts every model with
 `PGOPTIONS='-c sweep.loader=fe_migration -c sweep.capture=<run_id>:<model>'`; the event trigger `sweep_capture_ddl` (migration 3, needs `rds_superuser`
 on Aurora) writes every DDL command of that session into `sweep_ctl.model_ddl_history`. After the run the runner applies the audit post-step to every
-output / created / altered table (also captured) and stores the list in `model_run_log.ddl_capture`. A run is refused (precondition (e)) when the event trigger does not exist.
+output / created / altered table (also captured) and stores the list in `model_run_log.ddl_capture`.
 
 `promote` then replays the table's DDL **before** it copies the rows: from the *source* catalog it generates idempotent statements (the table when missing,
 missing columns - NOT NULL only with a default -, primary / unique / check constraints and plain indexes by name, the audit trigger), runs them in the target
-and records them in the target's `model_run_log`, so the next hop replays them too. It never drops anything and is not counted as drift. On a layer with
-`allow_ddl=false` (gold, diamond) the replay needs **`promote --allow-ddl`** (also `chain --allow-ddl`); without it the promote reports the drift and names the flag.
+and records them in the target's `model_run_log`, so the next hop replays them too. It never drops anything and is not counted as drift.
 

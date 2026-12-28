@@ -523,8 +523,8 @@ def _changed(src_db, tables):
     return [f"{r['s']}.{r['t']}" for r in tables if r["oid"] not in now or (now[r["oid"]]["node"], now[r["oid"]]["cols"]) != (r["node"], r["cols"])]
 
 
-def copy_layer(from_layer, to_layer, workers=4, dry_run=False, replace=False, confirm=None, ask=input):
-    """`layers copy`. Returns the exit code."""
+def copy_layer(from_layer, to_layer, workers=4, dry_run=False, replace=False):
+    """`layers copy`. Returns the exit code. A target that is not empty needs `replace`; the web UI asks for the typed database name first."""
     src, tgt = get_layer(from_layer), get_layer(to_layer)
     for lay in (src, tgt):
         if not lay.database:
@@ -544,15 +544,6 @@ def copy_layer(from_layer, to_layer, workers=4, dry_run=False, replace=False, co
     if dry_run:
         print("The copy can start. Nothing was changed (check only).")
         return 0
-    if filled:
-        if confirm is None:
-            try:
-                confirm = ask(f"Everything in database {tgt.database} is deleted and replaced. Type its name to go on: ")
-            except EOFError:
-                confirm = ""
-        if (confirm or "").strip() != tgt.database:
-            print("Not confirmed. Nothing was changed.")
-            return 1
     return _run(src, tgt, workers, filled)
 
 

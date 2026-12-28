@@ -217,7 +217,7 @@ def test_vsam_end_to_end_with_the_command_line(repo):
 
 # ---------------------------------------------------------------- reset-table
 def _reset(tables="app.t", layers="bronze", **kw):
-    return rs.reset_table_cmd(tables, layers, **{"confirm": tables, **kw})
+    return rs.reset_table_cmd(tables, layers, **kw)
 
 
 CTL = ("SELECT (SELECT count(*) FROM sweep_ctl.oracle_load_log), (SELECT count(*) FROM sweep_ctl.load_rejects), (SELECT count(*) FROM sweep_ctl.load_history), "
@@ -234,10 +234,6 @@ def test_reset_bronze_and_reload_reaches_every_layer(env, capsys):
     env.load({"t": {"c.csv.gz": "id,code,n\n3,never,1\n4,p,1\n"}})             # a delta silver never sees
     assert _reset(dry_run=True) == 0 and env.b("SELECT count(*) FROM app.t") == "3"
     assert "load_rejects 2" in capsys.readouterr().out
-    for bad in ({"confirm": "app.x"}, {"confirm": ""}):
-        with pytest.raises(sl.LayerError):
-            _reset(**bad)
-    assert env.b("SELECT count(*) FROM app.t") == "3"
     assert _reset() == 0
     assert env.b("SELECT count(*) FROM app.t") == "0" and env.b("SELECT count(*) FROM app.other") == "1"
     assert env.b(CTL) == "1|0|1|0|1"                                            # only app.other is left
@@ -245,10 +241,10 @@ def test_reset_bronze_and_reload_reaches_every_layer(env, capsys):
     env.load({"t": {"d.csv.gz": "id,code,n\n1,z,1\n9,z,9\n"}})
     assert env.promote("bronze", "silver", dry_run=True)[1] == 0
 
-    def promote():                    # row 2 is only in the later layers: promote copies the data and the check at its end reports the gap
+    def promote():                    # row 2 is only in the later layers: promote copies the data and the check at its end warns about the extra row
         for a, b in zip(LAYERS, LAYERS[1:]):
             res, code = env.promote(a, b)
-            assert {r["table"]: r["status"] for r in res}["app.t"] == "SUCCESS" and code == (1 if a == "bronze" else 0), b
+            assert {r["table"]: r["status"] for r in res}["app.t"] == "SUCCESS" and code == 0, b
     promote()
     env.load({"t": {"e.csv.gz": "id,code,n\n9,y,9\n8,x,8\n"}})
     promote()
@@ -259,14 +255,13 @@ def test_reset_bronze_and_reload_reaches_every_layer(env, capsys):
 
 
 @pytest.mark.integration
-def test_reset_of_every_layer_and_of_a_later_layer_only(env):
+def test_reset_of_every_layer_and_of_a_later_layer_only(env, capsys):
     _detail(env)
     _key(env)
     env.load({"brokeraccountdetail": {"a.csv.gz": _csv(range(10))}})
     _promote_all(env)
-    with pytest.raises(sl.LayerError, match="allow-diamond"):
-        _reset(BAD, ",".join(LAYERS))
-    assert _reset(BAD, ",".join(LAYERS), allow_final=True) == 0
+    assert _reset(BAD, ",".join(LAYERS), dry_run=True) == 0 and "WARNING diamond is a live database" in capsys.readouterr().out
+    assert _reset(BAD, ",".join(LAYERS)) == 0
     assert {psql(env.dbs[l], f"SELECT count(*) FROM {BAD}") for l in LAYERS} == {"0"}
     env.load({"brokeraccountdetail": {"b.csv.gz": _csv(range(5, 17))}})
     _promote_all(env)
@@ -400,7 +395,7 @@ def test_reset_window_shows_what_goes_and_resets_linked_tables_together(env, web
     assert started == []
     act("app.t", linked=["app.kid", "app.kid2"])
     job, argv = started[0]
-    assert job.startswith("LAYERS_ResetTable_Bronze_") and argv[-6:] == ["--tables", "app.t,app.kid,app.kid2", "--layers", "bronze", "--confirm", "app.t,app.kid,app.kid2"]
+    assert job.startswith("LAYERS_ResetTable_Bronze_") and argv[-4:] == ["--tables", "app.t,app.kid,app.kid2", "--layers", "bronze"]
     assert _reset("app.t,app.kid,app.kid2") == 0                                # what the job runs
     assert env.b("SELECT (SELECT count(*) FROM app.t) + (SELECT count(*) FROM app.kid) + (SELECT count(*) FROM app.kid2) || '|' || (SELECT count(*) FROM app.other)") == "0|1"
     d = web.reset_check({"table": "app.t"})

@@ -48,18 +48,18 @@ Both transports (`program` and `stream`) run the block (it follows the data in t
 
 ## Audit columns and model DDL replay
 
-Promote copies the six canonical audit columns **as data** (a row keeps its `createdby_m` of `dcc_migration` / `fe_migration` and its dates), sets the session tag by track and never writes a literal into `createdby` / `createddate` / `modifiedby` / `modifieddate`. Before the rows of a table a data model changed in silver are copied, promote **replays the model's DDL** (table / columns / constraints / indexes / audit trigger, idempotent, never a drop) in the target; on gold / diamond this needs `--allow-ddl`. Details: [audit_columns.md](audit_columns.md) and [data_models.md](data_models.md).
+Promote copies the six canonical audit columns **as data** (a row keeps its `createdby_m` of `dcc_migration` / `fe_migration` and its dates), sets the session tag by track and never writes a literal into `createdby` / `createddate` / `modifiedby` / `modifieddate`. Before the rows of a table a data model changed in silver are copied, promote **replays the model's DDL** (table / columns / constraints / indexes / audit trigger, idempotent, never a drop) in the target. Details: [audit_columns.md](audit_columns.md) and [data_models.md](data_models.md).
 
 ## 1. Layer profiles - `settings/sweep_layers.json`
 
-`settings/sweep_layers.json` (no secrets) lists the layers in chain order with `name`, `upstream`, `manifest`, `allow_ddl`, `trigger_mode`, `lock_timeout`, `statement_timeout`, `conflict_policy`.
+`settings/sweep_layers.json` (no secrets) lists the layers in chain order with `name`, `upstream`, `manifest`, `trigger_mode`, `lock_timeout`, `statement_timeout`, `conflict_policy`.
 
 * **Settings file:** `settings/sweep_settings.env` is the one git-ignored file for all layers: host, port, user and password once, and the database name of each layer as `PGDATABASE_1` (bronze) to `PGDATABASE_4` (diamond). There are no default names; a job without one stops and names the variable.
 * **Older layer names in FE files:** files written with `-- sweep:layers silver,gold_backup,gold` or `silver,gold,app` keep working: SWEEP reads both as silver, gold, diamond. New files use the current names.
-* **`--layer` (a main or an extra layer) is REQUIRED** on every step that touches a database (Oracle 05-08, VSAM 05-08, `load-rejects`, VSAM 04 with `--execute`, `run-all`). `SWEEP_LAYER` may supply it - except for `diamond`, which must always be named explicitly with `--layer diamond`. Steps 01-03 (metadata only) are layer independent; Step 04 takes `--layer` to name its output folder (without it the scripts are written one level higher, where the later steps with `--layer` do not look).
+* **`--layer`** names the layer a command works on. The Oracle and VSAM steps and `run-all` work on **bronze** without it, `fe-ddl apply` on silver. The other commands that touch one layer need it. `SWEEP_LAYER` may supply it - except for `diamond`, which must always be named explicitly with `--layer diamond`. Steps 01-03 (metadata only) are layer independent; Step 04 uses the layer for its output folder.
 * **Database guard:** a step refuses to run (exit code 3) when `current_database()` is not the database configured for its layer, or when the database was set up as another layer. `migrate --layer X` records the layer once in `sweep_ctl.layer_identity`, so two swapped names in the settings file are found before anything changes.
 * **Per-layer outputs:** generated DDL goes to `outputs/.../<layer>/` (`pre_load/<layer>`, `post_load/<layer>`, `gen_ddl/<layer>`, `ddl_fragments/<layer>`); reports carry the database name.
-* **`allow_ddl=false` (gold, diamond):** Oracle 04, 05 and 07, VSAM 04, 05 and 06, `fe-ddl` and `chain` do not change the structure there (exit code 2) unless `--allow-ddl` is given explicitly. Schema changes there come only from controlled migrations by the Database team. Even with `--allow-ddl` a step only touches tables of the layer's manifest.
+* **All layers have the same rules (8.52).** The steps, `fe-ddl`, `promote` and `chain` may create and change tables in every layer, without a time limit for a statement and with 30 s for a lock (`lock_timeout`, `statement_timeout`). A step still only touches the tables of the layer's manifest. An `allow_ddl` value in an older `sweep_layers.json` has no effect.
 * **The load steps (Oracle 06, VSAM 07) fill bronze only:** `--layer silver|gold|diamond` is refused with the `promote` command to use instead.
 
 ## 1a. Extra layers after diamond
@@ -80,7 +80,7 @@ In the UI: *Settings > Databases* and *Promote & Purge > Extra layers*.
 * **What is copied:** schemas, extensions, types, tables with partitions, rows, sequence values, keys, indexes, foreign keys, views, functions, triggers, permissions and the SWEEP history (`sweep_ctl`). Not copied: stored deltas (`sweep_delta`), staging, publications, subscriptions and large objects.
 * **One point in time:** the whole copy reads one snapshot of the source, which stays in use. The rows are streamed from database to database; they never touch the disk of this machine. A long copy of a busy source keeps old row versions there until it ends, so prefer a quiet time.
 * **Conditions:** the source is filled, its last promote succeeded and no SWEEP job is writing to it. This machine needs `psql`, `pg_dump` and `pg_restore` at least as new as the server; `python3 sweep.py check` tests it.
-* **Only extra layers can be overwritten.** A target that is not empty needs `--replace` and the typed database name (`--confirm <database>` in jobs without a terminal). Everything in that database is deleted first.
+* **Only extra layers can be overwritten.** A target that is not empty needs `--replace`. Everything in that database is deleted first. In the web UI you type the database name to confirm.
 * **Afterwards** row counts and objects are compared with the source. Only then is the database marked as that layer. A copy that failed is never used by any other command: fix the reason and run it again with `--replace`.
 * **Rules:** an extra layer has the rules and the table list (`manifest/diamond_tables.csv`) of `diamond` and its upstream is `gold`. Different values go into an optional entry in `sweep_layers.json`, for example `{"name": "diamond_1", "statement_timeout": "2h"}`; the UI writes it in *Settings > Databases > Layer profiles*. The database name is only in the settings file.
 * **`chain` fills only the four main layers.** Update an extra layer by promote or by a new copy. `promote --purge` does not wait for extra layers; when deltas it still needs are gone, promote says so and you make a new copy.
@@ -108,8 +108,11 @@ A layer only ever touches the tables of **its own manifest** - tables the applic
 ### Validators: partitions, completeness, post-promote verification
 
 * **`Partitions` sheet** in the reports of Oracle step 08, `sweep.py validate` and `layers reconcile`: `parent, partition, rows_source, rows_target, indexes_source, indexes_target, status, note`, one row per partition child (from the `kind=partition` manifest rows plus any child found in a database). Counts are **exact** counts of the child table (the approximate `pg_class` numbers stay only in the quick summary and are labelled approximate). Status: `OK`, `ROWCOUNT_MISMATCH`, `MISSING_IN_TARGET`, `EXTRA_IN_TARGET`, `INDEX_MISMATCH` (index names and normalised definitions of the same partition in the upstream layer; the note lists missing / extra / different ones), `DEFAULT_PARTITION_ROWS` (a warning: rows in a DEFAULT partition mean a child partition is missing). A parent's count must equal the sum of its children (a row `(sum of children)` with `ROWCOUNT_MISMATCH` when it does not). Failures count like the table result: enforced for the Oracle and model-output tracks, informational for VSAM outside silver and for diamond (where the application adds rows: a target with more rows is not a mismatch there). Every summary lists **separate totals**: tables, partitioned parents, partitions, views, other objects (views are never row-counted). **Oracle step 08** compares the child set with `oracle_01_metadata_partitions.csv` (names through the Step 04 naming function) and also reports children that exist in PostgreSQL only / in the dump only.
-* **Manifest completeness** (`layers check`, item *manifest completeness*, FAIL when violated; `chain` runs the same function before every hop): (a) every enabled row (table, partitioned parent, partition, object) of the upstream layer is an enabled row of this layer's manifest - a deliberate exclusion is `enabled=false`, never an omission; (b) every enabled table / partitioned parent / partition of this layer's manifest exists in its database (in the chain only the ones the upstream layer also lists, so tables an FE file creates later do not block the hop); (c) every partitioned parent has all its manifest children in the database. A violation stops the chain before the hop and nothing is moved.
-* **Post-promote verification** after every `promote` (and so every chain hop): for the tables it applied, exact row counts source vs target per table and per partition for the Oracle and model-output tracks, the partitions' index sets, and no rows in a default partition. Any gap is listed (`GAP <table>: ...` in the log, `verification: ...` in the table's message) and the command exits **non-zero**; the data is not rolled back. diamond stays informational (the application changes it) and so does VSAM.
+* **Manifest completeness** (`layers check`, item *manifest completeness*, FAIL when violated; `chain` runs the same function before every hop and lists the differences as a warning): (a) every enabled row (table, partitioned parent, partition, object) of the upstream layer is an enabled row of this layer's manifest - a deliberate exclusion is `enabled=false`, never an omission; (b) every enabled table / partitioned parent / partition of this layer's manifest exists in its database (in the chain only the ones the upstream layer also lists, so tables an FE file creates later are not listed); (c) every partitioned parent has all its manifest children in the database. The hop still runs for all tables that both layers have.
+* **Post-promote verification** after every `promote` (and so every chain hop): for the tables it applied, exact row counts source vs target per table and per partition for the Oracle and model-output tracks, the partitions' index sets, and rows in a default partition.
+  * **Missing rows** (or a missing partition) are an error: `GAP <table>: ...` in the log, `verification: ...` in the table's message, exit code 1. The data is not rolled back.
+  * **More rows than in the source** (for example rows an FE file added), other indexes and rows in a default partition are a **warning**: `EXTRA <table>: ...`, exit code 0.
+  * diamond stays informational (the application changes it) and so does VSAM.
 * **Objects** (`layers check` item *objects*, a `Objects` sheet and a component in `validate`): eligible objects that `schema-obj` has not created and objects that exist but are not in the manifest, or were created although a dependency is not in the layer's manifest, are WARN (never a failure). In a layer with `"objects": "report"` nothing is created, they are only listed.
 
 ## 3. Capturing the delta while bronze loads
@@ -124,7 +127,7 @@ If the target table was **empty** before the load (a Day-1 style load) or `--ful
 
 ```
 python3 sweep.py promote --from <layer> --to <layer> [--tables a,b] [--schemas s1,s2] [--full] [--dry-run] [--workers N] [--transport auto|program|stream]
-                         [--staging auto|cluster|temp] [--ignore-pending-fe] [--ignore-model-status] [--allow-ddl]
+                         [--staging auto|cluster|temp]
 python3 sweep.py promote --status [--tables ...] [--schemas ...] [--limit N]
 python3 sweep.py promote --purge [--layer bronze|silver|gold] [--dry-run]
 ```
@@ -133,13 +136,13 @@ python3 sweep.py promote --purge [--layer bronze|silver|gold] [--dry-run]
 * **Transport:** the target `psql` runs `\copy _raw FROM PROGRAM 'psql -d <source> -c "COPY (...) TO STDOUT"'` (client side, no extension). If `FROM PROGRAM` cannot run, `--transport stream` (or `SWEEP_PROMOTE_TRANSPORT=stream`; `auto` falls back by itself) makes Python pipe the source `psql` into the target `psql`'s stdin - same staged script, same transaction. `postgres_fdw` was considered and not used: it needs an extension, a server object and user mappings in every database (DDL the Database team would have to grant on diamond).
 * **Same staged pipeline as the loads:** validation (`pg_input_is_valid`), rejects in `sweep_ctl.load_rejects`, only-if-different upsert, row-count check (`read = inserted + updated + unchanged + rejected + duplicates`), **one transaction per table**, `sweep_ctl.promote_log` row (run id, source / target layer, table, mode, inserted, updated, unchanged, rejected, status, timestamps). The target records **its own delta** for the next hop.
 * **Order and gating:** deltas are applied per table in **strict sequence order** (N+1 never before N; a gap is an error that asks for `--full`). A layer takes a table only if the previous layer applied that delta successfully; a failure stops that table's chain while other tables continue. **gold is the gate:** diamond only reads what gold applied. Re-running is idempotent and resumable.
-* **Modes:** `upsert` (changed rows only), `insert_only` (keyless: insert rows the target does not have; keyed: new keys only), `replace` (atomic `TRUNCATE` + `INSERT` in one transaction, for VSAM keyless tables in silver - **refused on diamond and gold**). A keyless **model output** table is skipped with a warning unless its manifest says `insert_only`. A keyless table with `upsert` is accepted for a **full copy into an empty target** (a plain insert; the keys come later from Step 07); with rows already in the target it fails (`... already has rows: use insert_only or replace`).
+* **Modes:** `upsert` (changed rows only), `insert_only` (keyless: insert rows the target does not have; keyed: new keys only), `replace` (atomic `TRUNCATE` + `INSERT` in one transaction). A keyless **model output** table is replaced as a whole, in diamond too: rows the application changed there are lost, so give such a table a primary key (or `insert_only` in the manifest). A keyless table with `upsert` is accepted for a **full copy into an empty target** (a plain insert; the keys come later from Step 07); with rows already in the target it fails (`... already has rows: use insert_only or replace`).
 * **Oracle tables without a key:** each delivery is the full table, so a full copy **replaces** it (`TRUNCATE` + `INSERT` in one transaction) in silver, **gold and diamond**. Only when neither layer has a unique index on the table; an empty source never empties the target.
 * **Insert-only table `brokeraccountdetail`:** plain inserts, no upsert; a row whose key is taken goes to `load_rejects` (`DUPLICATE_KEY`). A Day 2 delta (one batch of the load) is one transaction. The Day 1 full copy is committed in pieces of about `SWEEP_DELTA_BATCH_ROWS` rows and needs an empty target; run promote again after an interruption and it goes on after the last committed piece.
-* **Model outputs** (`track=model_output`): the data models of `data_models/` run in silver (`python3 sweep.py models run`, see [data_models.md](data_models.md)); then `promote --from silver --to gold`, then `--to diamond`. Upsert on the primary key of the **changed rows only** (`IS DISTINCT FROM`); never a replace or truncate. **`promote --from silver` refuses a model output** whose model has no SUCCESS newer than its latest silver input delta (`--ignore-model-status` overrides).
+* **Model outputs** (`track=model_output`): the data models of `data_models/` run in silver (`python3 sweep.py models run`, see [data_models.md](data_models.md)); then `promote --from silver --to gold`, then `--to diamond`. Upsert on the primary key of the **changed rows only** (`IS DISTINCT FROM`). When a model has no SUCCESS newer than its latest silver input delta, `promote --from silver` says so and promotes the rows of its last successful run.
 * **`--status`** prints the delta x layer matrix (`SUCCESS` / `FAILED` / `PENDING` / `BLOCKED`). **`--purge`** removes delta tables once **every** later layer applied them plus `SWEEP_DELTA_RETENTION_DAYS` (default 14); the registry rows stay. `--layer` limits it to one layer; a dry run lists the deltas of every table.
 * **`--full`** copies the whole source table (baseline or resynchronization) instead of the deltas.
-* **FE files and promote:** FE files run in silver (never in bronze) and move on with `fe-ddl promote`. A hop silver -> gold / gold -> diamond is refused while the target layer has pending FE files that the source layer already applied (`python3 sweep.py fe-ddl promote --from L --to L` first; `--ignore-pending-fe` overrides). **bronze -> silver applies the FE rules of silver** (`ignore-column`, `rename-column`, `default-column`, `skip-table`) while it stages the bronze delta; a bronze column that is missing in silver and has no rule is still schema drift. See [fe_ddl.md](fe_ddl.md).
+* **FE files and promote:** FE files run in silver (never in bronze) and move on with `fe-ddl promote`. When the target of a hop silver -> gold / gold -> diamond lacks FE files that the source layer already applied, `promote` names them and goes on: a table that needs them fails, the others move on. `chain` applies them first. **bronze -> silver applies the FE rules of silver** (`ignore-column`, `rename-column`, `default-column`, `skip-table`) while it stages the bronze delta. Columns and tables that an FE file dropped or renamed need no rule. A bronze column that is missing in silver for any other reason is still schema drift. See [fe_ddl.md](fe_ddl.md).
 * **`sweep_ctl.load_history`:** every load attempt - an S3 file (Oracle Step 06 / VSAM Step 07) or a promote hop - is one append-only row (run id, track, layer, source, uri, table, SUCCESS / FAILED, rows read / inserted / updated / unchanged / rejected / duplicates, `rows_before` on the first row of a table = its ledger baseline, S3 metadata), written **inside the load transaction**; a failed attempt gets a FAILED row of its own.
 
 ### Diamond safeguards (diamond is live)
@@ -153,7 +156,7 @@ python3 sweep.py promote --purge [--layer bronze|silver|gold] [--dry-run]
 ## 5. `chain`
 
 ```
-python3 sweep.py chain [--until bronze|silver|models|gold|diamond] [--skip-models] [--models a,b] [--force-models] [--skip-objects] [--allow-ddl]
+python3 sweep.py chain [--until bronze|silver|models|gold|diamond] [--skip-models] [--models a,b] [--force-models] [--skip-objects]
                        [--tracks oracle,vsam] [--skip-load] [--workers N] [--staging auto|cluster|temp] [--tables ...] [--schemas ...] [--dry-run]
 ```
 
@@ -166,7 +169,9 @@ load bronze from S3 (raw, no FE files) -> promote bronze -> silver -> fe-ddl app
   -> fe-ddl promote + promote (gold: deltas and model outputs together) -> fe-ddl promote + promote (diamond)
 ```
 
-It never goes past silver while silver has pending FE files. `--until models` stops after the models so the result can be reviewed; `--until gold` before diamond. `--skip-models` promotes without running the models. A failed model stops the chain: nothing is promoted to gold. FE files for gold / diamond are applied only with `--allow-ddl`.
+**A failure does not stop the chain (8.52).** A failed file, table, FE file or data model stays open and the next run tries it again; everything else moves on. The last lines of the log list every stage with `OK`, `WARNING` or `FAILED`; the exit code is 1 when a stage failed. Only a layer that cannot be used at all (wrong database, control tables missing, no manifest) ends the run.
+
+`--until models` stops after the models so the result can be reviewed; `--until gold` before diamond. `--skip-models` promotes without running the models.
 
 ## 6. `migrate`
 
@@ -217,7 +222,7 @@ The full runbook with every command is in the [end-to-end guide](end_to_end_guid
 1. Create the four databases, fill in `settings/sweep_settings.env`, run `python3 sweep.py check` and `python3 sweep.py migrate --all-layers`.
 2. Run Steps 01-04 of both tracks (Step 04 with `--layer`, once per layer), then `layers init-manifests`; review the lists and the model drafts and accept them (`layers accept-drafts --dry-run`, then without `--dry-run`).
 3. Bronze: tables (Steps 05), VSAM keys (Step 06), data (Oracle 06 with `--fast-bulk`, VSAM 07), Oracle keys and indexes (Step 07), `validate --layer bronze`.
-4. Silver, then gold, then diamond: tables, keys, FE files, `promote`, remaining objects, `layers schema-obj`, `validate --layer L`. Gold and diamond need `--allow-ddl` for the structure. In silver the data models run after the promote.
+4. Silver, then gold, then diamond: tables, keys, FE files, `promote`, remaining objects, `layers schema-obj`, `validate --layer L`. In silver the data models run after the promote.
 5. `python3 sweep.py layers check`, and `layers reconcile` where a layer was not filled by `promote`.
 6. Day 2: `python3 sweep.py chain --until gold`, review (`python3 sweep.py validate --layer gold`), then `python3 sweep.py chain --until diamond --skip-load` or `python3 sweep.py promote --from gold --to diamond`.
 
@@ -243,18 +248,18 @@ Empties a table and removes its entries from `sweep_ctl`, so the next load start
 
 ```bash
 python3 sweep.py layers reset-table --tables bss.account --dry-run             # what would go
-python3 sweep.py layers reset-table --tables bss.account                       # bronze only; asks you to type the table name
+python3 sweep.py layers reset-table --tables bss.account                       # bronze only
 python3 sweep.py oracle inventory && python3 sweep.py layers reset-table --tables bss.account --reload     # new snapshot
-python3 sweep.py layers reset-table --tables bss.account --layers bronze,silver,gold,diamond --allow-diamond
+python3 sweep.py layers reset-table --tables bss.account --layers bronze,silver,gold,diamond
 ```
 
 * **Removed per layer, in one transaction:** all rows, the table's delta table, and its rows in `oracle_load_log`, `vsam_load_log`, `load_rejects`, `load_history`, `delta_registry` and `promote_log`. `load_audit` and the DDL history stay.
 * **`--reload`** loads the files of the file map into bronze. Run `inventory` first for a new snapshot. Before anything is emptied the files are looked up in S3: no file in the map, or one that is missing, empty or not readable, stops the command. The preview lists every file with size and date; **all** of them are loaded, so move an old snapshot away first.
 * **Running work:** the preview warns when a SWEEP job or database session is active in the chosen layers. Wait for it if it loads or promotes the same table.
-* **Refused:** a table that another table references (name the child tables too; never `CASCADE`), tables written by a data model, diamond without `--allow-diamond`.
-* **Layers you do not reset** keep their rows. Promote brings the reload there, but never deletes: rows missing from the new snapshot stay, and the check at the end of promote reports the gap (exit code 1).
+* **Refused:** a table that another table references (name the child tables too; never `CASCADE`), tables written by a data model. Resetting diamond prints a warning: rows the application added or changed there are lost.
+* **Layers you do not reset** keep their rows. Promote brings the reload there, but never deletes: rows missing from the new snapshot stay, and the check at the end of promote lists them as extra rows (a warning).
 * **`brokeraccountdetail`** only gets inserts: reset every layer for a complete reload, or its rows are rejected as duplicates further on.
-* A VSAM file that feeds several schemas is loaded again as a whole. `--confirm <tables>` replaces the typed answer in scripts.
+* A VSAM file that feeds several schemas is loaded again as a whole. The command line does not ask; the web UI asks you to type the table name.
 * In the UI: **Table Explorer > Reset table** (shows what would be deleted, and offers tables linked by a foreign key to be reset together) or **Pipelines > LAYERS > reset-table** (one table). Never diamond.
 
 ## A delta that changes nothing

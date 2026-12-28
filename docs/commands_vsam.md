@@ -4,7 +4,7 @@ Complete command reference for the **VSAM Migration Track** of the SWEEP Unified
 
 **Good to know**
 
-* **Layers.** Steps 05-08 need `--layer`; Step 07 accepts only `--layer bronze`. Steps 04, 05 and 06 refuse gold and diamond without `--allow-ddl`. Step 04 writes its files to a folder per layer: run it once for every layer you build, with the same `--layer` as Steps 05 and 06. See [layers_and_promote.md](layers_and_promote.md).
+* **Layers.** The steps work on **bronze** and need no `--layer`: the later layers are filled by `promote`. `--layer silver|gold|diamond` is still possible for Steps 04, 05, 06 and 08, for example to build the tables of a later layer; Step 07 reads S3 and accepts only bronze. Step 04 writes its files to a folder per layer. See [layers_and_promote.md](layers_and_promote.md).
 * **Selection.** Step 01 accepts `--copybook`; the other steps accept `--tables`, `--schemas`, `--exclude-tables`; Steps 02, 03, 04, 07 and 08 also `--company`; Steps 02, 03 and 07 also `--file` / `--filename`. Every step accepts `--dry-run`. A run with a selection changes only its own entries in the output files. See [targeting_and_outputs.md](targeting_and_outputs.md).
 * **Types.** Bronze holds the data as the file has it; there is no date conversion. See the [datatype standard](#datatype-standard-copybook---postgresql).
 * **Keys** are written by a person and created by the optional Step 06.
@@ -305,7 +305,7 @@ python3 -m track_vsam.vsam_04_generate_ddl --layer bronze --execute
 ### Step 05: Apply Table DDL (`apply-ddl`)
 Deploys `sweep_meta.sql` (from the repository root: the control schemas `sweep_ctl`, `sweep_delta`, `sweep_stage`) and provisions all target schemas and **tables** in PostgreSQL from the Step 04 table fragments (`track_vsam/outputs/gen_ddl/<layer>/all_tables.sql`). Step 05 creates **no keys**: that is Step 06 (`load-obj`). Step 07 only loads data.
 
-Idempotent. `--tables`, `--schemas`, `--dry-run` and `--layer` work as for every step; diamond and gold refuse the step without `--allow-ddl`.
+Idempotent. `--tables`, `--schemas`, `--dry-run` and `--layer` work as for every step.
 
 ```bash
 # Apply table DDL across all schemas

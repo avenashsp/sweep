@@ -29,7 +29,7 @@ SWEEP_MODEL = {
     "name": "dm10_brokerglpair",
     "inputs": ["bss00098.stg_genledgeinterface_v", "bcs.broker"],
     "outputs": ["bcs.brokerglpair"],
-    "depends_on": ["dm09_program_bank_rate_tier"],
+    "depends_on": [],
     "delta_strategy": "insert_missing",
     "update_key": ["hogan_product_code", "total_number"],
     "timeout": 3600,

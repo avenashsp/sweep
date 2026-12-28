@@ -38,7 +38,7 @@ def main():
     add_layer_arg(parser)
     args = parser.parse_args()
     sel = selector_or_exit(args, logger)
-    layer = ensure_layer(args, logger, ddl_what="Step 05 (apply DDL)")
+    layer = ensure_layer(args, logger)
     store = FragmentStore(layer_dir(VSAM_OUTPUTS_DIR / "ddl_fragments"))
     known = [(sc, t) for sc in store.schemas() for t in store.tables(sc)]
     manifest_driven = layer is not None and layer.manifest_path.exists()      # only the tables of the layer's manifest

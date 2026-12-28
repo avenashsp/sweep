@@ -51,7 +51,7 @@ from engine.core.sweep_common import (
 from engine.core.sweep_common import ORACLE_OUTPUTS_DIR, layer_dir
 from engine.core.sweep_ddlfrag import SCHEMA_LEVEL, FragmentStore
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
-from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer, require_ddl
+from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer
 
 # script kinds in the order of the old per-schema file handles, and the suffix of each assembled script
 KINDS = ("tables", "pk", "alter", "idx", "fk", "val", "views", "trg")
@@ -1015,8 +1015,7 @@ if __name__ == "__main__":
     add_targeting_args(parser, schemas="--owners")
     add_layer_arg(parser)
     args = parser.parse_args()
-    layer = ensure_layer(args, logger, required=False, db=False)      # only names the output folder: no database is touched
-    require_ddl(layer, args, logger, "Step 04 (generate DDL)")
+    ensure_layer(args, logger, required=False, db=False)      # only names the output folder: no database is touched
 
     ok = generate_ddl(selector=selector_or_exit(args, logger))
     sys.exit(0 if ok else 1)

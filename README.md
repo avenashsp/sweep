@@ -53,7 +53,7 @@ python3 sweep.py vsam load-data --layer bronze --workers 4
 python3 -m track_vsam.vsam_07_load_data --layer bronze --workers 4      # same thing, without the CLI wrapper
 ```
 
-Every step exits `0` on success and non-zero on failure (`2` for an invalid selection or a missing / refused `--layer`, `3` when the connected database is not the layer's database).
+Every step exits `0` on success and non-zero on failure (`2` for an invalid selection or a missing `--layer`, `3` when the connected database is not the layer's database).
 
 The same work can be started from a browser with the [web UI](docs/web_ui.md): `python3 sweep_ui.py`.
 
@@ -96,9 +96,8 @@ python3 sweep.py layers copy --from diamond --to diamond_1 --dry-run   # check f
 python3 sweep.py promote --from gold --to diamond_1                # later: update the copy
 ```
 
-`--layer <name>` (or `SWEEP_LAYER`) is **required** on every step that touches a database: bronze, silver, gold, diamond or an extra layer. A step refuses to run when
-the connected database is not the one configured for that layer in `settings/sweep_settings.env`. diamond and gold refuse the steps that change the structure
-(Oracle 04, 05 and 07, VSAM 04, 05 and 06) without `--allow-ddl`.
+`--layer <name>` (or `SWEEP_LAYER`) names the layer: bronze, silver, gold, diamond or an extra layer. The Oracle and VSAM steps work on **bronze** without it, `fe-ddl apply` on
+silver. A step refuses to run when the connected database is not the one configured for that layer in `settings/sweep_settings.env`.
 
 ### Staging of big files and big promotes
 
@@ -193,4 +192,4 @@ python3 make_package.py               # fdicsweep_package_v<version>.docx in pac
 - [Sample outputs](docs/sweep_outputs.md)
 - [Web UI](docs/web_ui.md) (`python3 sweep_ui.py`, one file, no install)
 - Folder notes: [settings/](settings/README.md), [manifest/](manifest/README.md), [fe_ddl/](fe_ddl/README.md)
-- [Changelog](CHANGELOG_v8.51.md)
+- [Changelog](CHANGELOG_v8.52.md)

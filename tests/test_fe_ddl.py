@@ -110,7 +110,7 @@ def fwd(chain_env, tmp_path, monkeypatch):
 
         @staticmethod
         def args(layer="silver", **kw):
-            ns = dict(layer=layer, dry_run=False, allow_ddl=True, allow_data=False, force=False, file=None, filename=None, tables=None,
+            ns = dict(layer=layer, dry_run=False, file=None, filename=None, tables=None,
                       schemas=None, exclude_tables=None, from_layer=None, to_layer=None)
             ns.update(kw)
             return argparse.Namespace(**ns)
@@ -174,58 +174,46 @@ def test_dry_run_rolls_back_and_prints_the_catalog_diff_and_warnings(fwd, capsys
     assert changes == "column:added:customer.a,column:dropped:customer.qty,column:added:fe_new.id,table:added:fe_new"
 
 
-def test_data_statements_are_refused_unless_allow_data(fwd, capsys):
+def test_a_file_may_change_rows_and_every_layer_takes_fe_files(fwd, capsys):
     fwd.write("FE1_data.sql", "ALTER TABLE app.customer ADD COLUMN a int;\nUPDATE app.customer SET a = 1;\n")
-    assert fd.cmd_apply(fwd.args()) == 1
-    assert "STRUCTURE ONLY" in capsys.readouterr().out and _cols(fwd.env, "silver") == "id,name,qty,modifieddate"
-    assert fd.cmd_apply(fwd.args(allow_data=True)) == 0
+    fwd.write("FE2_silver_only.sql", "-- sweep:layers silver\nALTER TABLE app.customer ADD COLUMN b int;\n")
+    assert [fd.is_data_file(f) for f in fd.list_files()] == [True, False]
+    assert fd.cmd_apply(fwd.args(None)) == 0 and _cols(fwd.env, "silver").endswith("a,b")                    # no --layer: silver
     assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM app.customer WHERE a = 1") == "3"
-
-
-def test_layer_pragma_scopes_a_file_and_app_needs_allow_ddl(fwd, capsys):
-    fwd.write("FE1_vsam_only.sql", "-- sweep:layers silver\nALTER TABLE app.customer ADD COLUMN a int;\n")
-    assert fd.cmd_apply(fwd.args("silver")) == 0 and _cols(fwd.env, "silver").endswith("a")
-    assert fd.cmd_apply(fwd.args("gold")) == 0 and _cols(fwd.env, "gold") == "id,name,qty,modifieddate"      # not applicable there
-    assert "NOT_APPLICABLE" in capsys.readouterr().out
-    assert psql(fwd.env.dbs["gold"], "SELECT status || ':' || message FROM sweep_ctl.fe_ddl_log").startswith("APPLIED:not applicable")
+    for layer in ("gold", "diamond"):
+        assert fd.cmd_apply(fwd.args(layer)) == 0 and _cols(fwd.env, layer) == "id,name,qty,modifieddate,a"      # FE2 is not applicable there
+        assert "NOT_APPLICABLE" in capsys.readouterr().out
+        assert psql(fwd.env.dbs[layer], "SELECT status || ':' || message FROM sweep_ctl.fe_ddl_log WHERE file_name LIKE 'FE2%'").startswith("APPLIED:not applicable")
     assert fd.cmd_apply(fwd.args("silver")) == 0 and "no pending" in capsys.readouterr().out
-    with pytest.raises(SystemExit) as e:
-        fd.cmd_apply(fwd.args("diamond", allow_ddl=False))
-    assert e.value.code == 2
 
 
-def test_compatibility_check_blocks_and_rules_clear_the_blocks(fwd, capsys):
-    # (a) a source column is neither in the table nor covered
-    fwd.write("FE1_drop.sql", "ALTER TABLE app.customer DROP COLUMN qty;\n")
-    assert fd.cmd_apply(fwd.args()) == 1
-    out = capsys.readouterr().out
-    assert "BLOCKED" in out and "source column qty is neither in the table nor covered" in out and _cols(fwd.env, "silver") == "id,name,qty,modifieddate"
-    assert fd.cmd_apply(fwd.args(dry_run=True)) == 1 and "compatibility BLOCK" in capsys.readouterr().out
-    # ... covered by ignore-column
-    fwd.write("FE1_drop.sql", "-- sweep:ignore-column app.customer.qty\nALTER TABLE app.customer DROP COLUMN qty;\n")
+def test_the_compatibility_check_warns_and_dropped_or_renamed_columns_need_no_pragma(fwd, capsys):
+    import engine.pipeline.sweep_promote as sp
+    from engine.evolution.sweep_fe_rules import load_rules, rules_for
+    fwd.write("FE1_drop.sql", "ALTER TABLE app.customer DROP COLUMN qty;\nALTER TABLE app.customer RENAME COLUMN name TO n1;\n")
+    assert fd.cmd_apply(fwd.args(dry_run=True)) == 0 and "compatibility OK" in capsys.readouterr().out
     assert fd.cmd_apply(fwd.args()) == 0 and "compatibility OK" in capsys.readouterr().out
-    assert psql(fwd.env.dbs["silver"], "SELECT rule || ':' || column_name FROM sweep_ctl.fe_ddl_rules") == "ignore-column:qty"
-    assert psql(fwd.env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.fe_ddl_changes WHERE kind = 'rule'") == "1"
-    # (b) a new NOT NULL column without default is absent from the source
-    fwd.write("FE2_nn.sql", "ALTER TABLE app.customer ADD COLUMN must text NOT NULL DEFAULT 'x';\nALTER TABLE app.customer ALTER COLUMN must DROP DEFAULT;\n")
-    assert fd.cmd_apply(fwd.args()) == 1 and "NOT NULL column must without default is absent from the source" in capsys.readouterr().out
-    fwd.write("FE2_nn.sql", "-- sweep:default-column app.customer.must = 'x'\nALTER TABLE app.customer ADD COLUMN must text NOT NULL DEFAULT 'x';\n"
-                            "ALTER TABLE app.customer ALTER COLUMN must DROP DEFAULT;\n")
+    fwd.write("FE2_again.sql", 'ALTER TABLE "app"."customer" RENAME n1 TO full_name;\n')                     # renamed a second time
+    assert fd.cmd_apply(fwd.args()) == 0 and "compatibility OK" in capsys.readouterr().out
+    with sl.use_layer("silver"):
+        r = rules_for(load_rules(), "app", "customer")
+    assert r.rename == {"name": "full_name"} and "qty" in r.ignore and not r.skip
+    fwd.env.bronze_load("id,name,qty\n2,b2,20\n4,d,40\n")
+    assert sp.promote("bronze", "silver", transport="program")[1] == 0
+    assert psql(fwd.env.dbs["silver"], "SELECT string_agg(id || ':' || full_name, ',' ORDER BY id) FROM app.customer") == "1:a,2:b2,3:c,4:d"
+    # a new NOT NULL column without default is absent from the source: a warning
+    fwd.write("FE3_nn.sql", "ALTER TABLE app.customer ADD COLUMN must text NOT NULL DEFAULT 'x';\nALTER TABLE app.customer ALTER COLUMN must DROP DEFAULT;\n")
+    assert fd.cmd_apply(fwd.args()) == 0 and "compatibility WARN  app.customer: NOT NULL column must has no default" in capsys.readouterr().out
+    fwd.write("FE4_rule.sql", "-- sweep:default-column app.customer.must = 'x'\nCOMMENT ON COLUMN app.customer.must IS 'from the rule';\n")
     assert fd.cmd_apply(fwd.args()) == 0
-    # (c) the table was dropped
-    fwd.write("FE3_dropt.sql", "DROP TABLE app.customer;\n")
-    assert fd.cmd_apply(fwd.args()) == 1 and "table was dropped and no skip-table rule exists" in capsys.readouterr().out
-    assert psql(fwd.env.dbs["silver"], "SELECT to_regclass('app.customer') IS NOT NULL") == "t"
-    assert fd.cmd_apply(fwd.args(force=True)) == 0                                                       # --force overrides the block
-    assert psql(fwd.env.dbs["silver"], "SELECT to_regclass('app.customer') IS NULL") == "t"
-
-
-def test_rename_column_rule_covers_the_source_column(fwd, capsys):
-    fwd.write("FE1_rename.sql", "-- sweep:rename-column app.customer.name -> full_name\nALTER TABLE app.customer RENAME COLUMN name TO full_name;\n")
+    fwd.env.bronze_load("id,name,qty\n5,e,50\n")
+    assert sp.promote("bronze", "silver", transport="program")[1] == 0 and psql(fwd.env.dbs["silver"], "SELECT must FROM app.customer WHERE id = 5") == "x"
+    # a dropped table is skipped by promote
+    fwd.write("FE5_dropt.sql", "DROP TABLE app.customer;\n")
     assert fd.cmd_apply(fwd.args()) == 0
-    fwd.write("FE2_rename_missing.sql", "-- sweep:rename-column app.customer.qty -> quantity\nALTER TABLE app.customer RENAME COLUMN qty TO amount;\n")
-    assert fd.cmd_apply(fwd.args()) == 1                                                                 # the rename target does not exist
-    assert "source column qty" in capsys.readouterr().out
+    fwd.env.bronze_load("id,name,qty\n6,f,60\n")
+    results, code = sp.promote("bronze", "silver", transport="program")
+    assert code == 0 and results[0]["status"] == "SKIPPED"
 
 
 def test_skip_table_rule_and_new_tables_need_no_source(fwd):
@@ -264,7 +252,7 @@ def test_fe_files_never_run_in_bronze(fwd, capsys):
     assert psql(fwd.env.dbs["bronze"], "SELECT count(*) FROM sweep_ctl.fe_ddl_log") == "0"
     assert fd.cmd_promote(fwd.args(from_layer="bronze", to_layer="silver")) == 2 and "never applied in bronze" in capsys.readouterr().out
     assert _cols(fwd.env, "silver") == "id,name,qty,modifieddate"
-    assert fd.cmd_check(argparse.Namespace(layer="bronze", allow_ddl=True, allow_data=False, tables=None, schemas=None, exclude_tables=None,
+    assert fd.cmd_check(argparse.Namespace(layer="bronze", tables=None, schemas=None, exclude_tables=None,
                                            file=None, filename=None, dry_run=False)) == 2
     assert fd.cmd_status(argparse.Namespace(layer="bronze")) == 0 and "never applied in bronze" in capsys.readouterr().out
     assert fd.cmd_status(argparse.Namespace(layer=None)) == 0
@@ -280,10 +268,10 @@ def test_status_without_layer_is_read_only_and_names_the_layers_that_are_behind(
     assert fd.cmd_status(argparse.Namespace(layer=None)) == 0
     out = capsys.readouterr().out
     assert "== silver" in out and "applied 1, pending 0" in out and "== diamond" in out and "layers behind: gold, diamond" in out
-    assert fd.cmd_check(argparse.Namespace(layer=None, allow_ddl=False, allow_data=False, tables=None, schemas=None, exclude_tables=None,
+    assert fd.cmd_check(argparse.Namespace(layer=None, tables=None, schemas=None, exclude_tables=None,
                                            file=None, filename=None, dry_run=False)) == 0
     out = capsys.readouterr().out
-    assert "== gold: skipped (allow_ddl=false" in out and "== bronze" not in out
+    assert "== gold: 1 pending file(s)" in out and "== diamond: 1 pending file(s)" in out and "== bronze" not in out
     assert _cols(fwd.env, "gold") == "id,name,qty,modifieddate"                                    # check wrote nothing
 
 
@@ -296,16 +284,16 @@ def test_several_pending_files_are_rehearsed_in_one_transaction_in_order(fwd, ca
     assert fd.cmd_apply(fwd.args(file="FE2_b.sql")) == 1 and "must be applied first" in capsys.readouterr().out
 
 
-def test_data_promote_between_fe_layers_refuses_a_hop_while_the_target_has_pending_fe_files(fwd):
+def test_data_promote_between_fe_layers_warns_about_pending_fe_files_and_a_table_that_needs_them_fails(fwd, grab):
     import engine.pipeline.sweep_promote as sp
     fwd.env.bronze_load("id,name,qty\n2,b2,20\n")
     fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
     assert fd.cmd_apply(fwd.args("silver")) == 0
     assert sp.promote("bronze", "silver", transport="program")[1] == 0                                    # bronze has no FE files: no gate there
-    with pytest.raises(sl.LayerError, match="pending FE file.*FE1_a.sql.*fe-ddl promote --from silver --to gold"):
-        sp.promote("silver", "gold", transport="program")
-    assert psql(fwd.env.dbs["gold"], "SELECT name FROM app.customer WHERE id = 2") == "b"          # nothing applied
-    assert sp.promote("silver", "gold", transport="program", ignore_pending_fe=True)[1] == 0       # explicit override
+    said = grab(sp.logger)
+    results, code = sp.promote("silver", "gold", transport="program")
+    assert any("gold lacks 1 FE file(s) that silver applied: FE1_a.sql" in x and "fe-ddl promote --from silver --to gold" in x for x in said)
+    assert code == 0 and psql(fwd.env.dbs["gold"], "SELECT name FROM app.customer WHERE id = 2") == "b2", results     # the delta does not hold the new column
     assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold")) == 0
     assert sp.promote("silver", "gold", transport="program")[1] == 0                               # gate open now
 
@@ -323,21 +311,20 @@ def test_promote_applies_the_fe_rules_of_silver_to_the_bronze_delta(fwd):
     results, code = sp.promote("bronze", "silver", transport="program")
     assert code == 0 and results[0]["status"] == "SUCCESS", results
     assert psql(fwd.env.dbs["silver"], "SELECT string_agg(id || ':' || full_name || ':' || must, ',' ORDER BY id) FROM app.customer") == "1:a:old,2:b2:old,3:c:old,4:d:dflt"
-    assert sp.promote("silver", "gold", transport="program", ignore_pending_fe=True)[1] == 1       # gold lacks the FE files: drift is reported
+    assert sp.promote("silver", "gold", transport="program")[1] == 1       # gold lacks the FE files: drift is reported
     assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold")) == 0
     assert sp.promote("silver", "gold", transport="program")[1] == 0
     assert psql(fwd.env.dbs["gold"], "SELECT string_agg(id || ':' || full_name || ':' || must, ',' ORDER BY id) FROM app.customer") == "1:a:x,2:b2:old,3:c:x,4:d:dflt"
 
 
-def test_a_source_column_without_a_rule_is_still_schema_drift_and_skip_table_skips(fwd):
+def test_a_source_column_that_no_fe_file_dropped_is_still_schema_drift_and_skip_table_skips(fwd):
     import engine.pipeline.sweep_promote as sp
-    fwd.write("FE1_drop.sql", "ALTER TABLE app.customer DROP COLUMN qty;\n")
-    assert fd.cmd_apply(fwd.args("silver", force=True)) == 0                                              # the compatibility check is a rule-less BLOCK: forced here
+    psql(fwd.env.dbs["silver"], "ALTER TABLE app.customer DROP COLUMN qty")                                # by hand, not by an FE file
     fwd.env.bronze_load("id,name,qty\n2,b2,20\n")
     results, code = sp.promote("bronze", "silver", transport="program")
     assert code == 1 and "schema drift: column(s) qty" in results[0]["message"] and "ignore-column" in results[0]["message"]
     fwd.write("FE2_skip.sql", "-- sweep:skip-table app.customer\nDROP TABLE app.customer;\n")
-    assert fd.cmd_apply(fwd.args("silver", force=True)) == 0
+    assert fd.cmd_apply(fwd.args("silver")) == 0
     results, code = sp.promote("bronze", "silver", transport="program")
     assert code == 0 and results[0]["status"] == "SKIPPED" and "skip-table rule" in results[0]["message"]
 
@@ -351,10 +338,7 @@ def test_chain_loads_bronze_raw_promotes_to_silver_then_applies_fe_and_stops_at_
     assert _cols(fwd.env, "silver").endswith("a")
     assert psql(fwd.env.dbs["silver"], "SELECT name FROM app.customer WHERE id = 2") == "b2"
     assert _cols(fwd.env, "gold") == "id,name,qty,modifieddate"                                      # stopped at silver
-    # gold needs --allow-ddl for the pending FE file; without it the chain stops and says so
-    assert sp.run_chain(skip_models=True, transport="program") == 1
-    assert _cols(fwd.env, "gold") == "id,name,qty,modifieddate"
-    assert sp.run_chain(skip_models=True, transport="program", allow_ddl=True) == 0
+    assert sp.run_chain(skip_models=True, transport="program") == 0                                  # gold and diamond get the file and the rows, no flag needed
     assert _cols(fwd.env, "diamond").endswith("a") and psql(fwd.env.dbs["diamond"], "SELECT name FROM app.customer WHERE id = 2") == "b2"
     with pytest.raises(sl.LayerError, match="unknown --until"):
         sp.run_chain(until="nowhere")
@@ -366,7 +350,7 @@ def test_chain_applies_new_fe_files_in_silver_after_the_data_promote(fwd):
     assert fd.cmd_apply(fwd.args("silver")) == 0
     fwd.write("FE2_b.sql", "ALTER TABLE app.customer ADD COLUMN b int;\n")                              # a new file
     fwd.env.bronze_load("id,name,qty\n2,b2,20\n")
-    assert sp.run_chain(until="gold", skip_models=True, transport="program", allow_ddl=True) == 0
+    assert sp.run_chain(until="gold", skip_models=True, transport="program") == 0
     assert _cols(fwd.env, "silver").endswith("a,b") and _cols(fwd.env, "gold").endswith("a,b")     # silver first, then gold
     assert _cols(fwd.env, "diamond") == "id,name,qty,modifieddate" and _cols(fwd.env, "bronze") == "id,name,qty,modifieddate"
 

@@ -307,14 +307,11 @@ def model_ddl_replay_sql(src, schema, table, target_columns):
 def replay_model_ddl(src, tgt, mrow, opts):
     """
     Runs BEFORE the rows of a table are copied. When a data model changed the table in the source layer (DDL captured in model_run_log) the
-    idempotent replay is applied to the target first; it is DDL, so a layer with allow_ddl=false needs `promote --allow-ddl`. The replayed
+    idempotent replay is applied to the target first. The replayed
     statements are recorded in the target's model_run_log, so the next hop replays them too. Returns the number of statements applied.
     """
     schema, table = mrow["schema"], mrow["table"]
     if not model_ddl_captured(src, schema, table):
-        return 0
-    if not tgt.allow_ddl and not opts.get("allow_ddl"):
-        logger.warning(f"{schema}.{table}: a data model changed it in {src.name}; the DDL replay into {tgt.name} needs --allow-ddl (allow_ddl=false)")
         return 0
     have = [c for c, _ in table_columns(schema, table, tgt.database)]
     stmts = model_ddl_replay_sql(src, schema, table, have)
@@ -601,8 +598,6 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     if is_insert_only(table) and track == "oracle" and not opts["dry_run"]:
         return apply_insert_only(src, tgt, mrow, delta, opts, meta_cache)
     snapshot = is_snapshot(src, tgt, mrow, delta)
-    if mode == "replace" and not tgt.allow_ddl and not snapshot:
-        raise PromoteError(f"promote_mode=replace is refused on layer {tgt.name}: nothing is ever truncated or replaced there")
     tmeta, plan, raw_cols, resolution = resolve_move(src, tgt, mrow, delta, opts, meta_cache)
     header_cols = resolution.table_cols                                       # the table columns that are loaded (incl. default columns)
 
@@ -613,11 +608,13 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
         # for every track, a model_output row included (7.4.2)
         empty = delta["full"] and query_db_dicts(f"SELECT NOT EXISTS (SELECT 1 FROM {q(schema)}.{q(table)}) AS e")[0]["e"].lower() in ("t", "true")
         if not empty and track == "model_output":
-            raise PromoteError("SKIP keyless model output table: no primary key to upsert on (set promote_mode=insert_only in the manifest)")
-        if not empty:
+            logger.warning(f"{schema}.{table}: no primary key, the whole table is replaced in {tgt.name}" + (" (rows the application changed there are lost)" if tgt.final else ""))
+            mode = "replace"
+        elif not empty:
             raise PromoteError(f"{schema}.{table} has no key in {tgt.name} but promote_mode is upsert and the table already has rows: "
                                f"use insert_only or replace (or add the primary key first)")
-        mode = "insert_only"
+        else:
+            mode = "insert_only"
     keep_target = policy == "keep_target" or (mode == "insert_only" and keyed)
     replace = mode == "replace" or snapshot
     tgt_sql = f"{q(schema)}.{q(table)}"
@@ -921,29 +918,28 @@ def fe_pending_between(src, tgt):
 
 
 def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, workers=4, transport=None, force_full_without_delta=False,
-            ignore_pending_fe=False, ignore_model_status=False, allow_ddl=False, staging=None, staging_min_mb=None, schemas=None):
+            staging=None, staging_min_mb=None, schemas=None):
     """
     Moves data one hop (`schemas` / `tables` narrow it; every selected schema must be in the target manifest). Returns (results, exit_code). Tables are processed parent-first, level by level (all tables of a level
-    finish before the next level starts, workers in parallel inside a level); every table is its own transaction.
+    finish before the next level starts, workers in parallel inside a level); every table is its own transaction. FE files the target layer still lacks
+    and models without a success on the current data are named in the log, they do not stop the promote (8.52).
     """
     from track_oracle.oracle_06_order import plan_levels
     from engine.evolution.sweep_migrate import LATEST_VERSION
     src, tgt = check_hop(from_layer, to_layer)
     rows = select_rows(src, tgt, tables, schemas=schemas)
-    if not ignore_pending_fe and src.upstream is not None:   # schema first, then data: the FE files of an FE layer (silver ->) must be in the next layer. bronze has none
+    if src.upstream is not None:                       # FE files start in silver, bronze has none
         pending = fe_pending_between(src, tgt)
         if pending:
-            raise LayerError(f"{tgt.name} has {len(pending)} pending FE file(s) that {src.name} already applied: {', '.join(pending[:5])}"
-                             f"{' ...' if len(pending) > 5 else ''}. Run `python3 sweep.py fe-ddl promote --from {src.name} --to {tgt.name}"
-                             f"{' --allow-ddl' if not tgt.allow_ddl else ''}` first (--ignore-pending-fe overrides).")
-    if not ignore_model_status and src.name == "silver" and any(r["track"] == "model_output" for r in rows):   # K10: a model output is promoted only after its model succeeded on the current inputs
+            logger.warning(f"{tgt.name} lacks {len(pending)} FE file(s) that {src.name} applied: {', '.join(pending[:5])}{' ...' if len(pending) > 5 else ''}. A table that needs "
+                           f"them fails, the others move on (python3 sweep.py fe-ddl promote --from {src.name} --to {tgt.name})")
+    if src.name == "silver" and any(r["track"] == "model_output" for r in rows):
         import engine.evolution.sweep_models as sweep_models
         stale = sweep_models.stale_outputs(src)
-        blocked = [f"{r['schema']}.{r['table']}: {stale[r['schema'] + '.' + r['table']]}" for r in rows
-                   if r["track"] == "model_output" and f"{r['schema']}.{r['table']}" in stale]
-        if blocked:
-            raise LayerError("model output table(s) are not ready to promote: " + "; ".join(blocked)
-                             + ". Run `python3 sweep.py models run` (or pass --ignore-model-status).")
+        for r in rows:
+            t = f"{r['schema']}.{r['table']}"
+            if r["track"] == "model_output" and t in stale:
+                logger.warning(f"{t}: {stale[t]}; the rows of its last successful run are promoted")
     sconn, tconn = layer_conn(src), layer_conn(tgt)
     if not same_credentials(sconn, tconn):
         raise LayerError("source and target layer must use the same host, port, user and password for the cross-database transfer "
@@ -953,7 +949,7 @@ def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, worker
     for r in manifest_rows(tgt, kinds=("partition",)):
         pc.setdefault(r["parent"], []).append((r["schema"], r["table"]))
     opts = {"partition_children": pc, "run_id": current_run_id(), "full": full, "dry_run": dry_run, "transport": None, "force_full_without_delta": force_full_without_delta,
-            "allow_ddl": allow_ddl, "staging": staging, "staging_min_mb": staging_min_mb}
+            "staging": staging, "staging_min_mb": staging_min_mb}
     with use_layer(tgt):
         from engine.pipeline.sweep_layers import identity_problem, verify_database
         verify_database(tgt)
@@ -1001,19 +997,25 @@ def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, worker
     if not dry_run and results:                                    # post-promote verification: counts per table and partition, partition indexes, default partitions
         try:
             from engine.checks.sweep_reconcile import verify_hop
-            gaps = verify_hop(src, tgt, results)
+            gaps, extra = verify_hop(src, tgt, results)
         except (RuntimeError, LayerError) as e:
-            gaps = {"(verification)": [f"could not run: {clip_error(e)}"]}
+            gaps, extra = {"(verification)": f"could not run: {clip_error(e)}"}, {}
+        for table, found in sorted(extra.items()):             # e.g. rows an FE file added: nothing is missing
+            logger.warning(f"  EXTRA {table}: {found}")
+            for r in results:
+                if r["table"] == table:
+                    r["message"] = (r["message"] + "; " if r["message"] else "") + found
         if gaps:
             logger.error(f"post-promote verification {src.name} -> {tgt.name}: {len(gaps)} table(s) with gaps (the data was NOT rolled back):")
             for table, found in sorted(gaps.items()):
-                logger.error(f"  GAP {table}: {'; '.join(found)}")
+                logger.error(f"  GAP {table}: {found}")
                 for r in results:
                     if r["table"] == table:
-                        r["message"] = (r["message"] + "; " if r["message"] else "") + "verification: " + "; ".join(found)
+                        r["message"] = (r["message"] + "; " if r["message"] else "") + "verification: " + found
             code = EXIT_FAILED
         else:
-            logger.info(f"post-promote verification {src.name} -> {tgt.name}: counts, partitions and indexes match")
+            logger.info(f"post-promote verification {src.name} -> {tgt.name}: "
+                        + ("no row is missing, partitions and indexes match" if extra else "counts, partitions and indexes match"))
     return results, code
 
 
@@ -1172,7 +1174,7 @@ CHAIN_STAGES = ("bronze", "silver", "models", "gold", "diamond")
 
 def _fe_args(layer=None, **kw):
     import argparse
-    ns = dict(layer=layer, dry_run=False, allow_ddl=False, allow_data=False, force=False, file=None, filename=None, tables=None, schemas=None,
+    ns = dict(layer=layer, dry_run=False, file=None, filename=None, tables=None, schemas=None,
               exclude_tables=None, from_layer=None, to_layer=None)
     ns.update(kw)
     return argparse.Namespace(**ns)
@@ -1195,7 +1197,7 @@ def _objects_stage(layer, dry_run):
         logger.warning(f"chain: object {r['schema']}.{r['name']} ({r['object_type']}) {r['status']}: {r['message']}")
 
 
-def _key_stage(layer, allow_ddl, dry_run):
+def _key_stage(layer, dry_run):
     """7.4.2: the Oracle tables of a layer get their primary / unique keys (`oracle load-obj --stage pk`, run in-process) BEFORE the layer's FE files are
     applied: an FE file may create a table with a FOREIGN KEY to a table whose key does not exist yet (gold / diamond right after the DDL).
     Idempotent. Returns True when ok."""
@@ -1204,10 +1206,7 @@ def _key_stage(layer, allow_ddl, dry_run):
         return True
     from engine.pipeline.sweep_layers import verify_database
     try:
-        import argparse
-        from engine.pipeline.sweep_layers import require_ddl
         from track_oracle.oracle_07_load_objects import apply_post_load
-        require_ddl(layer, argparse.Namespace(allow_ddl=allow_ddl), logger, "the key stage of the chain")
         logger.info(f"chain: keys of {layer.name} before its FE files (oracle load-obj --layer {layer.name} --stage pk)")
         with use_layer(layer):
             verify_database(layer)
@@ -1217,17 +1216,16 @@ def _key_stage(layer, allow_ddl, dry_run):
         return False
 
 
-def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None, dry_run=False, skip_models=False, allow_ddl=False,
+def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None, dry_run=False, skip_models=False,
               models_args=None, skip_objects=False, staging=None, staging_min_mb=None, schemas=None):
     """
     The order of a Day-2 run (schema first, then data, per layer):
       load bronze from S3 (raw, no FE files ever) -> data promote bronze -> silver -> fe-ddl apply (silver) -> RUN THE DATA MODELS in silver ->
       fe-ddl promote + data promote (gold: Oracle deltas AND model outputs) -> fe-ddl promote + data promote (diamond)
     The FE rules of silver (ignore / rename / default / skip) are applied by the bronze -> silver promote.
-    It stops at the first failure. `until` is one of bronze, silver, models, gold, diamond. It never continues past silver while silver
-    has pending FE files (the models read the FE-changed tables). `skip_models` promotes without running the models.
-    FE files for gold / diamond are applied only with `allow_ddl` (they are DDL on live layers).
-    Returns the exit code.
+    A failure does not stop the run (8.52): what failed stays open and is tried again by the next run, everything else moves on. Only a layer that cannot be used
+    at all (wrong database, not migrated, no manifest) ends it. `until` is one of bronze, silver, models, gold, diamond. `skip_models` promotes without the models.
+    Returns the exit code: 0, or 1 when something failed. The last lines of the log list every stage with its result.
     """
     import engine.evolution.sweep_fe_ddl as fd
     layers = chain()
@@ -1235,49 +1233,45 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
     if until and until not in CHAIN_STAGES:
         raise LayerError(f"unknown --until {until!r}: choose one of {', '.join(CHAIN_STAGES)}{c.old_name_hint(until)}")
     stop_after = CHAIN_STAGES.index(until) if until else len(CHAIN_STAGES)
+    WORDS = {"ok": "OK", "warn": "WARNING", "err": "FAILED"}
+    done = []                                                 # [(state ok | warn | err, stage, what happened)]
+
+    def note(state, stage, text):
+        done.append((state, stage, text))
+        {"ok": logger.info, "warn": logger.warning, "err": logger.error}[state](f"chain: {stage}: {text}")
 
     def reached(stage):
         return CHAIN_STAGES.index(stage) <= stop_after
 
+    def finish():
+        bad = [d for d in done if d[0] == "err"]
+        logger.info(f"chain finished{' [DRY RUN]' if dry_run else ''}: " + ("no problems" if not bad else f"{len(bad)} stage(s) with failures; the next run tries them again"))
+        for state, stage, text in done:
+            logger.info(f"  {WORDS[state]:<7} {stage}: {text}")
+        return EXIT_FAILED if bad else 0
+
     for cmd in (load_cmds or []):
         logger.info(f"chain: loading {names[0]}: {' '.join(cmd)}")
-        if subprocess.run(cmd, cwd=str(c.BASE_DIR), env=os.environ.copy()).returncode != 0:
-            logger.error(f"chain stopped: the {names[0]} load failed")
-            return EXIT_FAILED
+        track = next((x for x in ("oracle", "vsam") if x in cmd), "files")
+        code = subprocess.run(cmd, cwd=str(c.BASE_DIR), env=os.environ.copy()).returncode
+        note("err" if code else "ok", f"load {names[0]} ({track})", "some files failed, see the load report; the loaded files move on" if code else "finished")
     if load_cmds and not skip_objects:
         _objects_stage(layers[0], dry_run)                    # bronze: after the loads
-    if not reached("silver"):
-        return 0
-    hops = list(zip(layers, layers[1:]))                      # bronze->silver, silver->gold, gold->diamond
-    for src, tgt in hops:
-        if tgt.name == "gold":
+    for src, tgt in zip(layers, layers[1:]):                  # bronze -> silver, silver -> gold, gold -> diamond
+        hop = f"{src.name} to {tgt.name}"
+        if src.name == "silver":
             if not skip_models and reached("models"):
                 code = _models_stage(models_args, dry_run)
-                if code != 0:
-                    logger.error("chain stopped: a data model failed (nothing was promoted to gold)")
-                    return code
+                note("err" if code else "ok", "data models", "some models failed or were skipped, see the log above" if code else "finished")
             if reached("models") and not skip_objects:
                 _objects_stage(src, dry_run)                  # silver: after the models ran, so views on model outputs are created in the same run
-            if not reached("gold"):
-                return 0
-            if not skip_models:
-                pend = fd.pending_count("silver")
-                if pend:
-                    logger.error(f"chain stopped: silver has {pend} pending FE file(s); apply them before the models run")
-                    return EXIT_FAILED
-        pending = fe_pending_between(src, tgt) if src.upstream is not None else []     # FE files start in silver
-        if pending:
-            if not tgt.allow_ddl and not allow_ddl:
-                logger.error(f"chain stopped: {len(pending)} FE file(s) must be applied to {tgt.name} ({', '.join(pending[:3])}); "
-                             f"run the chain with --allow-ddl in the quiet window")
-                return EXIT_FAILED
-            if not _key_stage(tgt, allow_ddl, dry_run):
-                logger.error(f"chain stopped: the key stage of {tgt.name} (oracle load-obj --stage pk) failed; its FE files were not applied")
-                return EXIT_FAILED
-            logger.info(f"chain: FE (fe-ddl) files {src.name} -> {tgt.name}")
-            if fd.cmd_promote(_fe_args(tgt.name, from_layer=src.name, to_layer=tgt.name, allow_ddl=allow_ddl or tgt.allow_ddl, dry_run=dry_run)) != 0:
-                logger.error(f"chain stopped: fe-ddl promote {src.name} -> {tgt.name} failed")
-                return EXIT_FAILED
+        if not reached(tgt.name):
+            break
+        if src.upstream is not None and fe_pending_between(src, tgt):                  # FE files start in silver
+            if not _key_stage(tgt, dry_run):
+                note("warn", f"keys of {tgt.name}", "could not be created before the FE files (oracle load-obj --stage pk)")
+            code = fd.cmd_promote(_fe_args(tgt.name, from_layer=src.name, to_layer=tgt.name, dry_run=dry_run))
+            note("err" if code else "ok", f"FE files of {tgt.name}", "not all of them could be applied, see the log above" if code else "applied")
         from engine.checks.sweep_reconcile import manifest_completeness       # the same completeness rules as `layers check`, before a hop starts
         try:
             with use_layer(tgt):
@@ -1285,36 +1279,22 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
         except (RuntimeError, LayerError) as e:
             problems = [f"could not be checked: {clip_error(e)}"]
         if problems:
-            logger.error(f"chain stopped before {src.name} -> {tgt.name}: manifest completeness ({len(problems)} problem(s)); nothing was moved:")
-            for pr in problems[:20]:
-                logger.error(f"  {pr}")
-            return EXIT_FAILED
-        results, code = promote(src.name, tgt.name, tables=tables, dry_run=dry_run, workers=workers, transport=transport,
-                                ignore_pending_fe=dry_run, ignore_model_status=skip_models or dry_run, allow_ddl=allow_ddl,
-                                staging=staging, staging_min_mb=staging_min_mb, schemas=schemas)
-        if code != 0:
-            logger.error(f"chain stopped at {tgt.name}: {src.name} -> {tgt.name} had failures (later layers are not touched)")
-            return code
-        if tgt.name != layers[1].name and not skip_objects:
+            note("warn", f"table list of {tgt.name}", f"{len(problems)} difference(s) to {src.name}: " + "; ".join(problems[:3]) + (" ..." if len(problems) > 3 else ""))
+        try:
+            results, code = promote(src.name, tgt.name, tables=tables, dry_run=dry_run, workers=workers, transport=transport,
+                                    staging=staging, staging_min_mb=staging_min_mb, schemas=schemas)
+        except LayerError as e:
+            note("err", hop, f"{e}. The later layers were not touched")
+            return finish()
+        bad = [r["table"] for r in results if r["status"] == "FAILED"]
+        moved = sum(1 for r in results if r["status"] in ("SUCCESS", "DRY_RUN"))
+        note("err" if code else "ok", hop, f"{moved} table(s) applied" + (f", {len(bad)} failed: {', '.join(bad[:5])}{' ...' if len(bad) > 5 else ''}" if bad else ", rows are missing after the check, see GAP above" if code else ""))
+        if src.upstream is not None and not skip_objects:
             _objects_stage(tgt, dry_run)                      # gold / diamond: after their promote
         if src.upstream is None:           # data reached the first FE layer (silver): now its FE files, schema AFTER the raw data of bronze
-            logger.info(f"chain: FE (fe-ddl) files of {tgt.name}")
-            if fd.cmd_apply(_fe_args(tgt.name, dry_run=dry_run, allow_ddl=allow_ddl or tgt.allow_ddl)) != 0:
-                logger.error(f"chain stopped: fe-ddl apply on {tgt.name} failed (nothing was promoted further)")
-                return EXIT_FAILED
-            pend = 0 if dry_run else fd.pending_count(tgt.name)
-            summary = "none" if not pend else f"{pend} pending - apply them before data modelling"
-            logger.info(f"chain: silver is ready for the data models; pending FE files in silver: {summary}")
-            if pend:
-                logger.error("chain stopped: silver has pending FE files; data modelling must not start")
-                return EXIT_FAILED
-            if until == "silver":
-                logger.info("chain stopped after silver (--until)")
-                return 0
-        elif until == tgt.name:
-            logger.info(f"chain stopped after {tgt.name} (--until)")
-            return 0
-    return 0
+            code = fd.cmd_apply(_fe_args(tgt.name, dry_run=dry_run))
+            note("err" if code else "ok", f"FE files of {tgt.name}", "not all of them could be applied, see the log above" if code else "no file is waiting")
+    return finish()
 
 
 def _models_stage(models_args, dry_run):

@@ -102,7 +102,7 @@ VSAM files always have a header row, but its names and column order differ from 
 - **Safe job control:** background jobs run in their own process group; `stop` verifies the PID still belongs to a SWEEP supervisor (no killing of re-used PIDs), terminates the whole group, and `--kill-db` only ends the database sessions of those jobs (each job has its own `application_name`, `sweep/<id>`); `--all-sessions` ends every SWEEP session after a typed confirmation. The job registry is updated under a file lock with atomic writes.
 - **Lookup failures never guess:** a failed "is the table empty?" or "does it have a PK?" query fails the file instead of falling back to a bulk append that could create duplicates.
 - **Audit trail on every row:** six canonical audit columns on every table of every layer (`createdby` / `modifiedby` = `SESSION_USER`, `createddate` / `modifieddate`, and the nullable `createdby_m` / `createddate_m` that tell tool-written rows - `dcc_migration` loaders, `fe_migration` models - from application rows). Updates change only `modifiedby` / `modifieddate`. See [audit_columns.md](audit_columns.md).
-- **Model DDL travels with the data:** DDL a data model runs in silver is captured and replayed by promote into gold and diamond before the rows (`--allow-ddl` on the live layers).
+- **Model DDL travels with the data:** DDL a data model runs in silver is captured and replayed by promote into gold and diamond before the rows.
 
 ### 8. Dual-Track Operational Monitoring
 - `python3 sweep.py monitor --layer L` adds the layer and database name, the last promote into the layer and the pending FE files to the header.
@@ -228,7 +228,7 @@ sweep/
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   ├── web_ui.md                # The web UI: pages, login, https
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.51.md           # Release changelog and version history (newest first)
+└── CHANGELOG_v8.52.md           # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`
@@ -275,4 +275,4 @@ Steps that touch a database need `--layer`.
 | Promote | `promote --from silver --to gold`, then `--to diamond` | deltas and model outputs |
 | Views | `python3 sweep.py layers schema-obj --layer L` | views and other schema-level objects of the layer |
 | Validate | `python3 sweep.py validate --layer L` | one report and a verdict per layer |
-| All of it | `python3 sweep.py chain [--until ...]` | stops at the first failure |
+| All of it | `python3 sweep.py chain [--until ...]` | a failure is listed at the end, everything else moves on |

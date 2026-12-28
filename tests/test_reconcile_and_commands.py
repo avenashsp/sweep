@@ -1,4 +1,5 @@
 """layers reconcile / check, `sweep.py migrate`, the promote CLI and the app DDL safeguards (needs PostgreSQL)."""
+import json
 import argparse
 import subprocess
 import sys
@@ -186,14 +187,13 @@ def test_chain_stops_at_the_first_failure_and_until_stops_early(chain_env):
         sp.run_chain(until="platinum")
 
 
-def test_app_refuses_ddl_steps_without_allow_ddl_and_stays_inside_its_manifest(chain_env, tmp_path):
+def test_a_later_layer_takes_ddl_steps_but_no_files_from_s3(chain_env, tmp_path):
     env = chain_env
     day1(env)
     import os
     envvars = {**os.environ, "SWEEP_LAYERS_FILE": str(sl.LAYERS_FILE), "PGDATABASE": env.dbs["diamond"]}
-    for module, extra in (("track_oracle.oracle_05_apply_ddl", []), ("track_oracle.oracle_07_load_objects", []), ("track_vsam.vsam_05_apply_ddl", [])):
-        r = subprocess.run([sys.executable, "-m", module, "--layer", "diamond", *extra], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
-        assert r.returncode == 2 and "allow_ddl=false" in (r.stdout + r.stderr), (module, r.stdout[-300:], r.stderr[-300:])
+    r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_05_apply_ddl", "--layer", "diamond", "--allow-ddl", "--dry-run"], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
+    assert r.returncode != 2 and "allow_ddl=false" not in (r.stdout + r.stderr), (r.stdout[-300:], r.stderr[-300:])        # the old flag is accepted and not needed
     r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_06_load_data", "--layer", "diamond"], cwd=c.BASE_DIR, env=envvars, capture_output=True, text=True)
     assert r.returncode == 2 and "promote --from gold --to diamond" in (r.stdout + r.stderr)    # S3 is read into bronze only
     r = subprocess.run([sys.executable, "-m", "track_oracle.oracle_08_validate", "--layer", "diamond", "--dry-run"], cwd=c.BASE_DIR, env=envvars,
@@ -267,6 +267,13 @@ def _objects_env(env, extra_ddl=""):
     env.everywhere("CREATE SCHEMA app; CREATE TABLE app.t (id int PRIMARY KEY, v text); INSERT INTO app.t VALUES (1, 'a');" + extra_ddl)
     for l in LAYERS:
         env.manifest(l, [{"schema": "app", "table": "t"}])
+
+
+def _report_only(layer):
+    """"objects": "report" for one layer of the test profile (the default is apply everywhere since 8.52)."""
+    data = json.loads(sl.LAYERS_FILE.read_text())
+    next(l for l in data["layers"] if l["name"] == layer)["objects"] = "report"
+    sl.LAYERS_FILE.write_text(json.dumps(data))
 
 
 def _run_objects(layer, **kw):
@@ -373,6 +380,7 @@ def test_a_report_only_layer_creates_nothing_and_lists_missing_and_extra_objects
     _objects_env(env, "CREATE VIEW app.app_made AS SELECT 1 AS x;")
     rows = [_obj("wanted", ["app.t"])]
     _ddl(rows[0], "CREATE OR REPLACE VIEW app.wanted AS SELECT id FROM app.t")
+    _report_only("diamond")
     sl.write_objects("diamond", rows)
     res = _run_objects("diamond")
     assert res["app.wanted"]["status"] == "MISSING" and res["app.app_made"]["status"] == "EXTRA"
@@ -547,7 +555,7 @@ def _complete(layer):
         return rc.manifest_completeness(sl.get_layer(layer))
 
 
-def test_manifest_completeness_a_b_c_and_chain_refuses_a_hop(chain_env, capsys):
+def test_manifest_completeness_a_b_c_and_chain_warns(chain_env, capsys, grab):
     env = chain_env
     _part_env(env)
     assert _complete("silver") == []
@@ -559,8 +567,9 @@ def test_manifest_completeness_a_b_c_and_chain_refuses_a_hop(chain_env, capsys):
     assert len(problems) == 1 and problems[0].startswith("(a) table app.extra_t is enabled in the bronze manifest but not in the silver manifest")
     assert rc.check_cmd("silver") == 1 and "[FAIL] manifest completeness" in capsys.readouterr().out
     import engine.pipeline.sweep_promote as sp
-    assert sp.run_chain(until="silver", transport="program") == sp.EXIT_FAILED                                           # chain refuses before the hop
-    assert psql(env.dbs["silver"], "SELECT count(*) FROM sweep_ctl.promote_log") == "0"                                   # nothing moved
+    said = grab(sp.logger)
+    assert sp.run_chain(until="silver", transport="program") == 0                                                        # a warning, the hop still runs
+    assert any("chain: table list of silver: 1 difference(s) to bronze: (a) table app.extra_t" in x for x in said)
     env.manifest("silver", rows + [{"schema": "app", "table": "extra_t", "enabled": "false"}])                           # a deliberate exclusion is written, not omitted
     assert _complete("silver") == []
     # (b) a manifest table that does not exist in the layer's database
@@ -588,5 +597,6 @@ def test_objects_warnings_missing_not_in_manifest_and_created_although_a_depende
     out = capsys.readouterr().out
     assert "[WARN] objects:" in out and "eligible but missing: app.wanted (view)" in out and "not in the manifest: app.unlisted (view)" in out
     assert "created although a dependency is not in the manifest: app.undue (view)" in out
+    _report_only("diamond")
     sl.write_objects("diamond", rows[:1])                                                                                    # a report-only layer says so
     assert rc.check_cmd("diamond") == 0 and "layer objects=report: nothing is created here" in capsys.readouterr().out

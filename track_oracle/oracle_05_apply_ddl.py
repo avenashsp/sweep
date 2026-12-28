@@ -202,7 +202,7 @@ if __name__ == "__main__":
     add_targeting_args(parser)
     add_layer_arg(parser)
     args = parser.parse_args()
-    layer = ensure_layer(args, logger, ddl_what="Step 05 (apply DDL)")
+    layer = ensure_layer(args, logger)
 
     ok = deploy_ddl(skip_meta=args.skip_meta, selector=selector_or_exit(args, logger), layer=layer)
     sys.exit(0 if ok else 1)

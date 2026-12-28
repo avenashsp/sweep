@@ -39,7 +39,7 @@ from engine.core.sweep_common import (
 )
 import engine.monitor.sweep_bg as sweep_bg
 from engine.core.sweep_targeting import add_targeting_args
-from engine.pipeline.sweep_layers import LayerError, add_layer_arg, ensure_layer, get_layer
+from engine.pipeline.sweep_layers import LayerError, add_layer_arg, ensure_layer, get_layer, retired_flags
 from engine.pipeline.sweep_loadpipe import add_staging_args
 from track_vsam.common_types import add_agile_arg
 
@@ -367,13 +367,13 @@ def _runall_targeting(args, module):
 
 
 def layer_flags(args):
-    """--layer / --allow-ddl for the steps that touch a database (the layer is passed down so every step guards its database)."""
-    out = []
+    """
+    --layer for the steps that touch a database (passed down so every step guards its database). Without --layer and SWEEP_LAYER the Oracle and VSAM steps
+    work on bronze: the later layers are filled by promote.
+    """
     if getattr(args, "layer", None):
-        out.extend(["--layer", args.layer])
-    if getattr(args, "allow_ddl", False):
-        out.append("--allow-ddl")
-    return out
+        return ["--layer", args.layer]
+    return [] if os.environ.get("SWEEP_LAYER") else ["--layer", "bronze"]
 
 
 def selectors_given(args):
@@ -631,9 +631,7 @@ def cmd_promote(args):
         if not args.from_layer or not args.to_layer:
             return _layer_error(LayerError("--from and --to are required (promote moves data one hop, e.g. --from bronze --to silver)"))
         results, code = sp.promote(args.from_layer, args.to_layer, tables=tables or None, full=args.full, dry_run=args.dry_run,
-                                   workers=args.workers, transport=args.transport, ignore_pending_fe=getattr(args, "ignore_pending_fe", False),
-                                   ignore_model_status=getattr(args, "ignore_model_status", False),
-                                   allow_ddl=getattr(args, "allow_ddl", False),
+                                   workers=args.workers, transport=args.transport,
                                    staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None),
                                    schemas=args.schemas)
         for r in results:
@@ -679,7 +677,7 @@ def cmd_chain(args):
     try:
         return sp.run_chain(until=args.until, load_cmds=load, workers=args.workers, transport=args.transport,
                             tables=[t for t in (args.tables or "").split(",") if t.strip()] or None, dry_run=args.dry_run,
-                            skip_models=args.skip_models, allow_ddl=args.allow_ddl, skip_objects=getattr(args, "skip_objects", False),
+                            skip_models=args.skip_models, skip_objects=getattr(args, "skip_objects", False),
                             staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None), schemas=args.schemas,
                             models_args={"models": [m for m in (args.models or "").split(",") if m.strip()] or None, "force": args.force_models,
                                          "workers": 1})
@@ -715,8 +713,7 @@ def cmd_models(args):
     if args.models_cmd == "status":
         return sm.models_status()
     if args.models_cmd == "run":
-        return sm.run_models_cmd(models=args.models, with_deps=args.with_deps, full=args.full, force=args.force, workers=args.workers,
-                                 dry_run=args.dry_run, skip_promote_check=args.skip_promote_check)
+        return sm.run_models_cmd(models=args.models, with_deps=args.with_deps, full=args.full, force=args.force, workers=args.workers, dry_run=args.dry_run)
     print("Usage: python3 sweep.py models {list,run,status} ...")
     return 2
 
@@ -746,14 +743,11 @@ def cmd_layers_extra(args):
         print(f"Removed layer {args.name.strip().lower()} from the settings (backup: {backup}). Its database was not touched.")
         return 0
     if args.bg:
-        from engine.pipeline.sweep_layers import LayerError, get_layer
-        if args.replace and (args.confirm or "").strip() != get_layer(args.to_layer).database:
-            raise LayerError(f"--bg cannot ask: add --confirm {get_layer(args.to_layer).database} to replace everything in that database")
         cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "layers", "copy", "--from", args.from_layer, "--to", args.to_layer, "--workers", str(args.workers),
-               *(["--replace", "--confirm", args.confirm] if args.replace else []), *(["--dry-run"] if args.dry_run else [])]
+               *(["--replace"] if args.replace else []), *(["--dry-run"] if args.dry_run else [])]
         sweep_bg.start_background_job(f"layers_copy_{args.to_layer}", cmd)
         return 0
-    return sc.copy_layer(args.from_layer, args.to_layer, workers=args.workers, dry_run=args.dry_run, replace=args.replace, confirm=args.confirm)
+    return sc.copy_layer(args.from_layer, args.to_layer, workers=args.workers, dry_run=args.dry_run, replace=args.replace)
 
 
 def cmd_layers(args):
@@ -789,7 +783,7 @@ def cmd_layers(args):
             return cmd_layers_extra(args)
         if args.layers_cmd == "reset-table":
             from engine.pipeline.sweep_reset import reset_table_cmd
-            return reset_table_cmd(args.tables, args.layers, args.reload, args.dry_run, args.allow_final, args.confirm)
+            return reset_table_cmd(args.tables, args.layers, args.reload, args.dry_run)
         print("Usage: python3 sweep.py layers {init-manifests,scan-models,accept-drafts,sync-manifests,schema-obj,cleanup-stage,reset-table,reconcile,check,add,remove,copy} ...")
         return 0
     except LayerError as e:
@@ -889,17 +883,14 @@ def main():
     p_prom.add_argument("--status", action="store_true", help="Print the delta x layer status matrix and exit")
     p_prom.add_argument("--purge", action="store_true", help="Delete the stored deltas that every later main layer applied at least SWEEP_DELTA_RETENTION_DAYS ago, and exit (tables are never touched)")
     p_prom.add_argument("--layer", help="With --purge: only the deltas of this layer (bronze, silver or gold; default: all three)")
-    p_prom.add_argument("--ignore-pending-fe", "--ignore-pending-fwd", action="store_true", help="Promote data even when the target layer has pending FE (fe-ddl) files")
-    p_prom.add_argument("--allow-ddl", action="store_true",
-                        help="Replay the DDL a data model ran in silver (new table / column / index) on a layer with allow_ddl=false (gold, diamond) before the rows are copied")
-    p_prom.add_argument("--ignore-model-status", action="store_true", help="Promote model output tables even when their model has no SUCCESS on the current inputs")
+    retired_flags(p_prom, "--ignore-pending-fe", "--ignore-pending-fwd", "--allow-ddl", "--ignore-model-status")
     p_prom.add_argument("--limit", type=int, default=10, help="Deltas per table shown by --status (default 10)")
 
-    p_chain = subparsers.add_parser("chain", help="Load bronze from S3, then promote silver -> gold -> diamond (stops at the first failure)")
+    p_chain = subparsers.add_parser("chain", help="Load bronze from S3, then silver (FE files, data models), gold and diamond; a failure is listed at the end, everything else moves on")
     p_chain.add_argument("--until", help="Stop after this stage: bronze, silver, models, gold or diamond (e.g. gold, to review before diamond)")
     p_chain.add_argument("--skip-models", action="store_true", help="Promote without running the data models")
     p_chain.add_argument("--skip-objects", action="store_true", help="Do not run `layers schema-obj` after each layer's data step (views and other objects)")
-    p_chain.add_argument("--allow-ddl", action="store_true", help="Also apply pending FE (fe-ddl) files to gold / diamond")
+    retired_flags(p_chain, "--allow-ddl")
     p_chain.add_argument("--tracks", default="oracle,vsam", help="Tracks to load into bronze: oracle, vsam or both (default both)")
     p_chain.add_argument("--skip-load", action="store_true", help="Do not load bronze (promote what bronze already holds)")
     p_chain.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel workers")
@@ -921,11 +912,10 @@ def main():
     def _fe_common(sp, layer_required=False):
         add_targeting_args(sp, file=True)
         add_layer_arg(sp)
-        sp.add_argument("--allow-data", action="store_true", help="Allow statements that insert or change data (FE files are structure only)")
-        sp.add_argument("--force", action="store_true", help="Apply even when the compatibility check reports a BLOCK")
+        retired_flags(sp, "--allow-data", "--force")
     f_st = f_sub.add_parser("status", help="Pending / applied / failed FE files per layer (read-only; silver, gold and diamond without --layer; bronze never has FE files)")
     _fe_common(f_st)
-    f_ap = f_sub.add_parser("apply", help="Apply the pending FE files of silver (gold / diamond: --allow-ddl) in order, one transaction per file; never bronze")
+    f_ap = f_sub.add_parser("apply", help="Apply the pending FE files of a layer (default: silver) in order, one transaction per file; never bronze")
     _fe_common(f_ap)
     f_pr = f_sub.add_parser("promote", help="Apply to the next layer the files the previous layer applied")
     _fe_common(f_pr)
@@ -949,8 +939,8 @@ def main():
     m_run.add_argument("--full", action="store_true", help="Run in full mode (every input is read in full)")
     m_run.add_argument("--force", action="store_true", help="Run even when nothing changed")
     m_run.add_argument("--workers", type=int, default=1, help="Independent models run in parallel (default 1)")
-    m_run.add_argument("--dry-run", action="store_true", help="Check the preconditions and show what would run; start nothing")
-    m_run.add_argument("--skip-promote-check", action="store_true", help="Do not refuse because a bronze -> silver delta of an input is pending / failed")
+    m_run.add_argument("--dry-run", action="store_true", help="Show the warnings and what would run; start nothing")
+    retired_flags(m_run, "--skip-promote-check")
     m_sub.add_parser("status", help="Last run of every model and whether it is due (read-only)")
 
     p_lay = subparsers.add_parser("layers", help="Layer manifests, model scan, reconcile and checks")
@@ -981,8 +971,8 @@ def main():
     l_rst.add_argument("--layers", default="bronze", help="Comma-separated layers to reset (default: bronze)")
     l_rst.add_argument("--reload", action="store_true", help="Load the files of the file map into bronze afterwards (run inventory first for a new snapshot)")
     l_rst.add_argument("--dry-run", action="store_true", help="Show what would be removed; change nothing")
-    l_rst.add_argument("--allow-diamond", "--allow-app", dest="allow_final", action="store_true", help="Needed to reset diamond, the live database")
-    l_rst.add_argument("--confirm", metavar="TABLES", help="The table name(s) again, instead of typing them when asked (for jobs without a terminal)")
+    retired_flags(l_rst, "--allow-diamond", "--allow-app")
+    retired_flags(l_rst, "--confirm", value=True)
     l_rec = l_sub.add_parser("reconcile", help="Row counts + key hash of the tables of two layers (Excel report, exit code)")
     l_rec.add_argument("--from", dest="from_layer", required=True)
     l_rec.add_argument("--to", dest="to_layer", required=True)
@@ -998,8 +988,8 @@ def main():
     l_cp.add_argument("--to", dest="to_layer", required=True, help="An extra layer")
     l_cp.add_argument("--dry-run", action="store_true", help="Check first: size, target, differences and what blocks the copy; change nothing")
     l_cp.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Tables (or parts of big tables) copied at the same time")
-    l_cp.add_argument("--replace", action="store_true", help="The target is not empty: delete everything in it first (asks for the database name)")
-    l_cp.add_argument("--confirm", metavar="DATABASE", help="The database name, instead of typing it when asked (for jobs without a terminal)")
+    l_cp.add_argument("--replace", action="store_true", help="The target is not empty: delete everything in it first")
+    retired_flags(l_cp, "--confirm", value=True)
     l_cp.add_argument("--bg", action="store_true", help="Run in the background")
     l_chk = l_sub.add_parser("check", help="Database reachable, PostgreSQL >= 16, privileges, sweep_ctl migrated, drift, sequences")
     l_chk.add_argument("--layer", help="Check one layer (default: all)")

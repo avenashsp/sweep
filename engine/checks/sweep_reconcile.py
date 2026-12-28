@@ -11,13 +11,16 @@ Day-1 was loaded into each database separately, so before the first chained delt
   check [--layer X]           database reachable, PostgreSQL >= 16, privilege to set session_replication_role, sweep_ctl
                               migrated, schema drift summary, sequence status.
 """
+import json
+import time
+
 from engine.core.sweep_common import (MIN_PG_VERSION, ORACLE_REPORTS_DIR, clip_error, generate_excel_report, get_logger, get_timestamp, lit, q,
                           query_db_dicts)
 from engine.pipeline.sweep_delta import TOOL_AUDIT_COLS
 from engine.evolution.sweep_fe_ddl import load_fe_changes
 from engine.pipeline.sweep_layers import LayerError, every_layer, get_layer, layer_conn, manifest_rows, same_credentials, use_layer
 from engine.core.sweep_targeting import Selector, SelectorError, parse_table_ref
-from engine.checks.sweep_validate import (FE_STATUSES, PART_DEFAULT_ROWS, PART_FAILURES, PART_OK, FeLog, _existing_tables, exact_counts, inventory, inventory_metrics, partition_comparison,
+from engine.checks.sweep_validate import (FE_STATUSES, PART_DEFAULT_ROWS, PART_MISSING, PART_OK, PART_ROWCOUNT, FeLog, _existing_tables, exact_counts, inventory, inventory_metrics, partition_comparison,
                             partition_failures)
 
 logger = get_logger("sweep_reconcile", "sweep_reconcile")
@@ -95,6 +98,9 @@ def superset_missing(src, tgt, schema, table, cols, key, exact):
 
 
 OK_STATUSES = ("MATCH",) + FE_STATUSES
+EXTRA_ROWS = "EXTRA_ROWS"          # the target has more rows and no key of the source is missing: a warning, never a failure (8.52)
+PASS_STATUSES = OK_STATUSES + (EXTRA_ROWS,)
+LAST_RECONCILE = "layers_reconcile_last.json"      # in the Oracle reports folder: what the web UI shows as "Last reconcile"
 
 
 def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
@@ -159,6 +165,11 @@ def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
             row["type_differences"] = "; ".join(f"{c} ({stypes[c]} vs {ttypes[c]})" for c in type_diff)
             row["audit_name_clash"] = "; ".join(f"{c} ({stypes[c]} vs {ttypes[c]})" for c in audit_clash)        # never a failure, but listed
             row["status"] = "MATCH" if row["rows_match"] and row["hash_match"] else "MISMATCH"
+            if not superset and tn > sn:
+                checked, missing = superset_missing(src, tgt, *key, common, keycols, exact)
+                row.update(keys_checked=checked, keys_missing=missing)
+                if not missing:
+                    row.update(status=EXTRA_ROWS, message=f"{tn - sn:,} more row(s) in {tgt.name}, e.g. added by an FE file; no {'' if exact else 'sampled '}key of {src.name} is missing")
             if row["status"] == "MATCH" and unexplained:
                 row["status"] = "TYPE_DIFFERENCE"
                 row["message"] = f"column type differs (not compared): {', '.join(unexplained)}"
@@ -193,28 +204,36 @@ STRICT_TRACKS = ("oracle", "model_output")        # row counts must be equal aft
 
 def verify_hop(src, tgt, results):
     """
-    Post-promote verification (7.0.0) of the tables a hop APPLIED (status SUCCESS): row count equality source vs target per table and per partition for
-    the strict tracks (Oracle, model outputs), the partitions' index sets, and no rows in a default partition. diamond is informational (the application
-    changes data there) and VSAM stays informational. Returns {table: [gap, ...]}; the data itself is never rolled back.
+    Post-promote verification (7.0.0) of the tables a hop APPLIED (status SUCCESS) for the strict tracks (Oracle, model outputs): exact row counts per table and
+    partition, the partitions' index sets, rows in a default partition. Returns (gaps, extra), both {table: text}:
+      gaps  = rows or a whole partition are MISSING in the target: the promote ends with exit code 1. The data itself is never rolled back.
+      extra = nothing is missing: more rows than in the source (e.g. rows an FE file added), other indexes, rows in a default partition. A warning only (8.52).
+    diamond is not compared (the application changes data there) and VSAM stays informational.
     """
     if tgt.final:
-        return {}
+        return {}, {}
     touched = [r["table"] for r in results if r["status"] == "SUCCESS" and r.get("track") in STRICT_TRACKS]
     if not touched:
-        return {}
+        return {}, {}
     pairs = [tuple(t.split(".", 1)) for t in touched]
-    gaps = {}
+    gaps, extra = {}, {}
     sc, tc = exact_counts(pairs, src.database), exact_counts(pairs, tgt.database)
     for t, p in zip(touched, pairs):
-        if sc.get(p) != tc.get(p):
-            gaps.setdefault(t, []).append(f"rows {sc.get(p)} in {src.name} -> {tc.get(p)} in {tgt.name}")
+        a, b = sc.get(p), tc.get(p)
+        if a == b:
+            continue
+        if a is not None and b is not None and b > a:
+            extra.setdefault(t, []).append(f"{b - a:,} more row(s) in {tgt.name} ({b:,}) than in {src.name} ({a:,}), e.g. added by an FE file")
+        else:
+            gaps.setdefault(t, []).append(f"rows {a} in {src.name} -> {b} in {tgt.name}")
     parents = {f"{r['schema']}.{r['table']}" for r in manifest_rows(tgt, kinds=("partitioned",))} & set(touched)
     if parents:
         kids = [(r["parent"], (r["schema"], r["table"])) for r in manifest_rows(tgt, kinds=("partition",))]
-        for p in partition_comparison(src.database, tgt.database, kids, parents):
-            if p["status"] in PART_FAILURES or p["status"] == PART_DEFAULT_ROWS:
-                gaps.setdefault(p["parent"], []).append(f"partition {p['partition']}: {p['status']} ({p['note']})")
-    return gaps
+        for p in partition_comparison(src.database, tgt.database, kids, parents, superset=True):
+            if p["status"] != PART_OK:
+                into = gaps if p["status"] in (PART_ROWCOUNT, PART_MISSING) else extra
+                into.setdefault(p["parent"], []).append(f"partition {p['partition']}: {p['status']} ({p['note']})")
+    return {t: "; ".join(x) for t, x in gaps.items()}, {t: "; ".join(x) for t, x in extra.items()}
 
 
 def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
@@ -227,8 +246,9 @@ def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
     with use_layer(tgt):
         felog = FeLog(load_fe_changes(tgt.database))
         rows = reconcile_tables(src, tgt, tables, exact, felog)
-    bad = [r for r in rows if r["status"] not in OK_STATUSES and r["enforced"]]
-    info = [r for r in rows if r["status"] not in OK_STATUSES and not r["enforced"]]
+    bad = [r for r in rows if r["status"] not in PASS_STATUSES and r["enforced"]]
+    info = [r for r in rows if r["status"] not in PASS_STATUSES and not r["enforced"]]
+    more = [r for r in rows if r["status"] == EXTRA_ROWS]
     with use_layer(tgt):
         prow, pbad, pinfo = partition_report(src, tgt, rows)
         totals = inventory_metrics(tgt.database, prefix="Target ")
@@ -238,7 +258,7 @@ def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
         if p["status"] != PART_OK:
             print(f"{p['status'] + (' (informational)' if p in pinfo else ''):<26} {p['parent']} / {p['partition']}  {p['rows_source']} -> {p['rows_target']}  {p['note']}")
     for r in rows:
-        mark = r["status"] if r["enforced"] or r["status"] in OK_STATUSES else r["status"] + " (informational)"
+        mark = r["status"] if r["enforced"] or r["status"] in PASS_STATUSES else r["status"] + " (informational)"
         print(f"{mark:<26} {r['table']:<50} {r.get('src_rows', '-'):>10} {r.get('tgt_rows', '-'):>10}  {r['message']}")
     report = ORACLE_REPORTS_DIR / f"{tgt.database.lower()}_layers_reconcile_{src.name}_to_{tgt.name}_{get_timestamp()}.xlsx"
     generate_excel_report(report, {
@@ -247,12 +267,19 @@ def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
                     {"Metric": "Tables compared", "Value": len(rows)}, {"Metric": "Partitions compared", "Value": len(prow)}, *totals,
                     {"Metric": "Mismatches (enforced)", "Value": len(bad)},
                     {"Metric": "Mismatches (informational)", "Value": len(info)},
+                    {"Metric": "Tables with extra rows only (warning)", "Value": len(more)},
                     {"Metric": "Differences explained by FE files", "Value": len(felog.rows)},
-                    {"Metric": "Verdict", "Value": "MATCH" if not bad else "DIFFERENT - do not chain deltas yet"}],
+                    {"Metric": "Verdict", "Value": "DIFFERENT" if bad else "MATCH, with extra rows" if more else "MATCH"}],
         "Tables": rows or [{"status": "no tables in common"}],
         "Partitions": prow or [{"status": "no partitioned tables compared"}],
         "FE_Changes": felog.sheet()})
-    logger.info(f"reconcile {src.name} -> {tgt.name}: {len(rows)} table(s), {len(bad)} enforced mismatch(es), {len(info)} informational; report {report}")
+    logger.info(f"reconcile {src.name} -> {tgt.name}: {len(rows)} table(s), {len(bad)} enforced mismatch(es), {len(info)} informational, {len(more)} with extra rows only; report {report}")
+    listed = [{"table": r["table"], "source": r.get("src_rows"), "target": r.get("tgt_rows"), "state": "warn" if r in more or not r["enforced"] else "err", "text": r["message"] or r["status"]}
+              for r in rows if r["status"] not in OK_STATUSES] + [
+        {"table": f"{p['parent']} / {p['partition']}", "source": p["rows_source"], "target": p["rows_target"], "state": "warn" if p in pinfo else "err", "text": p["note"] or p["status"]} for p in pbad + pinfo]
+    (ORACLE_REPORTS_DIR / LAST_RECONCILE).write_text(json.dumps({
+        "from": src.name, "to": tgt.name, "at": time.strftime("%Y-%m-%d %H:%M"), "exact": bool(exact), "tables": len(rows), "equal": sum(1 for r in rows if r["status"] in OK_STATUSES),
+        "report": report.name, "rows": sorted(listed, key=lambda x: (x["state"] != "err", x["table"]))[:200], "listed": len(listed)}), encoding="utf-8")
     return 1 if bad else 0
 
 
@@ -475,8 +502,8 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
             if not same_credentials(layer_conn(up), layer_conn(lay)):
                 raise LayerError("both layers must be reachable with the same host, port, user and password for the comparison")
             rec = reconcile_tables(up, lay, tables, exact, felog)
-            bad = [x for x in rec if x["status"] not in OK_STATUSES and x["enforced"]]
-            info = [x for x in rec if x["status"] not in OK_STATUSES and not x["enforced"]]
+            bad = [x for x in rec if x["status"] not in PASS_STATUSES and x["enforced"]]
+            info = [x for x in rec if x["status"] not in OK_STATUSES and x not in bad]
             sheets["Reconcile"] = rec or [{"status": "no tables in common"}]
             prow, pbad, pinfo = partition_report(up, lay, rec)
             sheets["Partitions"] = prow or [{"status": "no partitioned tables compared"}]

@@ -162,7 +162,7 @@ def test_sequences_advance_but_never_move_backwards(chain_env):
     assert psql(env.dbs["diamond"], "WITH x AS (INSERT INTO app.ident (v) VALUES ('app') RETURNING id) SELECT id FROM x") == "501"
 
 
-def test_replace_is_for_silver_and_refused_in_app(chain_env):
+def test_replace_works_in_every_layer(chain_env):
     env = chain_env
     ddl = "CREATE SCHEMA vs; CREATE TABLE vs.snap (a int, b text);"
     env.everywhere(ddl)
@@ -174,11 +174,10 @@ def test_replace_is_for_silver_and_refused_in_app(chain_env):
     results, code = env.promote("bronze", "silver")
     assert code == 0 and psql(env.dbs["silver"], "SELECT string_agg(a || ':' || b, ',' ORDER BY a) FROM vs.snap") == "1:x,2:y"     # old rows gone, atomically
     results, code = env.promote("silver", "gold")
-    assert code == 1 and "replace is refused on layer gold" in results[0]["message"]
-    assert psql(env.dbs["gold"], "SELECT count(*) FROM vs.snap") == "1"      # nothing was truncated
+    assert code == 0 and psql(env.dbs["gold"], "SELECT string_agg(a || ':' || b, ',' ORDER BY a) FROM vs.snap") == "1:x,2:y"
 
 
-def test_model_outputs_upsert_changed_rows_only_and_keyless_outputs_are_skipped(chain_env):
+def test_model_outputs_upsert_changed_rows_only_and_keyless_outputs_are_replaced(chain_env):
     env = chain_env
     ddl = ("CREATE SCHEMA models; CREATE TABLE models.summary (id int PRIMARY KEY, total int); CREATE TABLE models.keyless (a int, b int);")
     env.everywhere(ddl)
@@ -190,8 +189,9 @@ def test_model_outputs_upsert_changed_rows_only_and_keyless_outputs_are_skipped(
     psql(env.dbs["gold"], "INSERT INTO models.summary VALUES (1, 100), (2, 999), (5, 500); INSERT INTO models.keyless VALUES (9, 9)")       # 5 exists only in the target; the keyless target has rows
     results, code = env.promote("silver", "gold")
     by = {r["table"]: r for r in results}
-    assert code != 0 and by["models.summary"]["status"] == "SUCCESS" and by["models.keyless"]["status"] == "SKIPPED"      # row 5 only exists in the target: the verification flags it (7.0.0)
-    assert "verification: rows 3 in silver -> 4 in gold" in by["models.summary"]["message"]
+    assert code == 0 and by["models.summary"]["status"] == "SUCCESS" and by["models.keyless"]["status"] == "SUCCESS"      # row 5 only exists in the target: a warning (8.52)
+    assert "1 more row(s) in gold (4) than in silver (3)" in by["models.summary"]["message"]
+    assert psql(env.dbs["gold"], "SELECT string_agg(a || ':' || b, ',') FROM models.keyless") == "1:1"
     assert (by["models.summary"]["inserted"], by["models.summary"]["updated"], by["models.summary"]["unchanged"]) == (1, 1, 1)
     assert rows(env, "gold", "models.summary", "id, total") == "1:100,2:200,3:300,5:500"     # nothing deleted
     psql(env.dbs["diamond"], "INSERT INTO models.summary VALUES (1, 100), (2, 999), (3, 3), (5, 500)")  # app is in step; the application changed row 3
@@ -487,15 +487,19 @@ def test_an_invalid_partition_row_is_refused_by_promote(chain_env):
 
 
 # ================================================================ 7.0.0: post-promote verification
-def test_post_promote_verification_reports_a_gap_with_a_non_zero_exit_and_never_rolls_the_data_back(chain_env):
+def test_post_promote_verification_extra_rows_are_a_warning_and_missing_rows_an_error_without_rollback(chain_env):
     env = chain_env
     day1(env)
     psql(env.dbs["silver"], "INSERT INTO app.customer (id, name, qty) VALUES (99, 'only in silver', 1)")                 # silver holds a row bronze does not
     env.bronze_load(DELTA1)
     results, code = env.promote("bronze", "silver")
-    assert code != 0                                                                                                      # counts differ after the hop
-    assert results[0]["status"] == "SUCCESS" and "verification: rows 4 in bronze -> 5 in silver" in results[0]["message"]
-    assert rows(env, "silver") == "1:a:10,2:b2:20,3:c:30,4:d:40,99:only in silver:1"                                       # the data is applied and stays
+    assert code == 0 and results[0]["status"] == "SUCCESS" and "1 more row(s) in silver (5) than in bronze (4)" in results[0]["message"]
+    assert rows(env, "silver") == "1:a:10,2:b2:20,3:c:30,4:d:40,99:only in silver:1"
+    psql(env.dbs["silver"], "DELETE FROM app.customer WHERE id IN (1, 99)")                                               # now silver lacks a row
+    env.bronze_load("id,name,qty\n3,c3,30\n")
+    results, code = env.promote("bronze", "silver")
+    assert code != 0 and results[0]["status"] == "SUCCESS" and "verification: rows 4 in bronze -> 3 in silver" in results[0]["message"]
+    assert rows(env, "silver") == "2:b2:20,3:c3:30,4:d:40"                                                                  # the data is applied and stays
 
 
 def test_post_promote_verification_passes_when_counts_match_and_is_informational_for_app_and_vsam(chain_env):
@@ -525,7 +529,7 @@ def test_post_promote_verification_checks_the_partitions_and_their_indexes(chain
     psql(env.dbs["bronze"], "CREATE INDEX ix_part1_v ON app.part1 (v)")                                                   # silver's partition lacks this index
     env.bronze_load("id,d,v\n1,5,a\n2,15,b\n", table="part")
     results, code = env.promote("bronze", "silver")
-    assert code != 0 and "INDEX_MISMATCH" in results[0]["message"] and "app.part1" in results[0]["message"]
+    assert code == 0 and "INDEX_MISMATCH" in results[0]["message"] and "app.part1" in results[0]["message"]
     assert psql(env.dbs["silver"], "SELECT count(*) FROM app.part") == "2"                                                # the rows are there
 
 
@@ -538,7 +542,7 @@ def test_post_promote_verification_flags_rows_in_a_default_partition(chain_env):
         env.manifest(l, rows_)
     env.bronze_load("id,d,v\n1,5,a\n2,99,out of range\n", table="part")
     results, code = env.promote("bronze", "silver")
-    assert code != 0 and "DEFAULT_PARTITION_ROWS" in results[0]["message"]
+    assert code == 0 and "DEFAULT_PARTITION_ROWS" in results[0]["message"]                                               # a warning: no row is missing
 
 
 # ---------------------------------------------------------------- 7.0.0: a full copy into an EMPTY keyless table is a plain insert (the keys come later, from Step 07)

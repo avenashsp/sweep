@@ -41,7 +41,7 @@ SWEEP_MODEL = {
     "name": "dm11_ledger_config",
     "inputs": ['bcs.stg_transcodedescptrec_v', 'bss01001.stg_transcodedescptrec_v', 'bss01104.stg_transcodedescptrec_v', 'bss01105.stg_transcodedescptrec_v', 'bss01108.stg_transcodedescptrec_v', 'bss01110.stg_transcodedescptrec_v', 'bss01112.stg_transcodedescptrec_v', 'bss01115.stg_transcodedescptrec_v', 'bss01116.stg_transcodedescptrec_v'],
     "outputs": ['bcs.ledger_config', 'bss01001.ledger_config', 'bss01104.ledger_config', 'bss01105.ledger_config', 'bss01108.ledger_config', 'bss01110.ledger_config', 'bss01112.ledger_config', 'bss01115.ledger_config', 'bss01116.ledger_config'],
-    "depends_on": ["dm10_brokerglpair"],
+    "depends_on": [],
     "delta_strategy": "insert_missing",
     "update_key": ["broker_id", "tran_code"],
     "timeout": 3600,

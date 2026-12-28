@@ -35,7 +35,7 @@ SWEEP_MODEL = {
     "name": "dm02_bank",
     "inputs": ["bcs.stg_program_bank_primary_rec_v"],
     "outputs": ["bcs.bank"],
-    "depends_on": ["dm01_cusip"],
+    "depends_on": [],
     "delta_strategy": "update_in_place",
     "update_key": ["bankid"],
     "timeout": 3600,

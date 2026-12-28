@@ -59,7 +59,7 @@ SWEEP_MODEL = {
                "bss01110.stg_product_info_rec_type4_v", "bss01112.stg_product_info_rec_type4_v", "bss01115.stg_product_info_rec_type4_v",
                "bss01116.stg_product_info_rec_type4_v", "bcs.broker"],
     "outputs": ["bcs.waterfall"],
-    "depends_on": ["dm02_bank"],
+    "depends_on": [],
     "delta_strategy": "insert_missing",
     "update_key": ["waterfall_code", "broker_id"],
     "timeout": 3600,

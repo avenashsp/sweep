@@ -45,7 +45,7 @@ SWEEP_MODEL = {
     "name": "dm06_waterfall_customer_opt_out_bank",
     "inputs": ['bss01105.investoraccount', 'bss01105.stg_mxsopt_wrk_v', 'bss01105.stg_product_info_rec_type4_v', 'bss01105.cusip', 'bss01105.waterfall_customer', 'bss01110.investoraccount', 'bss01110.stg_mxsopt_wrk_v', 'bss01110.stg_product_info_rec_type4_v', 'bss01110.cusip', 'bss01110.waterfall_customer', 'bcs.waterfall', 'bcs.waterfall_program_bank'],
     "outputs": ['bss01105.waterfall_customer_opt_out_bank', 'bss01110.waterfall_customer_opt_out_bank'],
-    "depends_on": ["dm05_waterfall_customer"],
+    "depends_on": ["dm03_waterfall", "dm04_waterfall_program_bank", "dm05_waterfall_customer"],
     "delta_strategy": "insert_missing",
     "update_key": ["wcust_id", "wpb_id"],
     "timeout": 3600,

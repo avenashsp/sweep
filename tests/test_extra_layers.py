@@ -47,7 +47,7 @@ def test_an_extra_layer_follows_app(files):
     assert names == ["bronze", "silver", "gold", "diamond", "app_1", "uat"] and [l.name for l in sl.chain()] == names[:4]
     x, app = sl.get_layer("APP_1"), sl.get_layer("diamond")
     assert (x.database, x.number, x.upstream, x.downstream, x.extra, x.final, x.profile) == ("db_x", 5, "gold", None, True, True, "diamond")
-    assert x.manifest_path == app.manifest_path and x.objects_path == app.objects_path and x.allow_ddl is app.allow_ddl is False
+    assert x.manifest_path == app.manifest_path and x.objects_path == app.objects_path
     assert app.downstream is None and app.final and not app.extra and not sl.get_layer("gold").final and sl.get_layer("uat").number == 7
     assert c.layer_line_problems() == []
 
@@ -266,8 +266,6 @@ def test_what_blocks_a_copy(env, capsys):
     # not empty
     psql(tgt, "CREATE TABLE public.mine (a int)")
     assert copy("diamond", "app_1") == 1 and "needs --replace" in capsys.readouterr().out
-    for answer in ("", "yes", tgt.upper()):
-        assert copy("diamond", "app_1", replace=True, ask=lambda _: answer) == 1 and "Not confirmed" in capsys.readouterr().out
     assert psql(tgt, "SELECT count(*) FROM public.mine") == "0"              # untouched
     # a SWEEP job that writes
     s = sc.Session(src)
@@ -287,11 +285,11 @@ def test_replace_empties_the_target_first(env, grab):
     msgs = grab(sc.logger)
     tgt = env.dbs["app_1"]
     psql(tgt, "CREATE TABLE public.mine (a int); CREATE SCHEMA left_over; CREATE TABLE left_over.t (a int); CREATE FUNCTION public.f() RETURNS int LANGUAGE sql AS 'SELECT 1'")
-    assert copy("diamond", "app_1", replace=True, confirm=tgt) == 0, msgs
+    assert copy("diamond", "app_1", replace=True) == 0, msgs
     assert sc.database_state(tgt) == "filled" and psql(tgt, "SELECT to_regnamespace('left_over') IS NULL AND to_regclass('public.mine') IS NULL") == "t"
     psql(env.dbs["diamond"], "INSERT INTO app.customer VALUES (99, 'new', 1, now())")
     psql(tgt, "DELETE FROM app.customer")
-    assert copy("diamond", "app_1", replace=True, confirm=tgt) == 0 and rows(env, "app_1") == rows(env, "diamond")
+    assert copy("diamond", "app_1", replace=True) == 0 and rows(env, "app_1") == rows(env, "diamond")
     assert psql(tgt, "SELECT nspowner::regrole::text || has_schema_privilege('public', 'public', 'USAGE') FROM pg_namespace WHERE nspname = 'public'") == "pg_database_ownertrue"
 
 
@@ -308,7 +306,7 @@ def test_an_unfinished_copy_is_never_used(env, monkeypatch, grab):
     assert copy("diamond", "app_1") == 1 and "connection lost" in " ".join(msgs) and "--replace" in msgs[-1]
     assert "not filled yet" in sl.identity_problem(sl.get_layer("app_1"), dbname=env.dbs["app_1"])
     monkeypatch.setattr(sc, "_copy_piece", real)
-    assert copy("diamond", "app_1", replace=True, confirm=env.dbs["app_1"]) == 0
+    assert copy("diamond", "app_1", replace=True) == 0
 
 
 @pytest.mark.integration
@@ -330,7 +328,7 @@ def test_the_copy_is_one_point_in_time_and_notices_ddl(env, monkeypatch, grab):
     assert psql(env.dbs["app_1"], "SELECT (SELECT count(*) FROM app.a1) || ',' || (SELECT count(*) FROM app.a2)") == "1,1"
     once.clear()
     change["sql"] = "TRUNCATE app.a1"
-    assert copy("diamond", "app_1", replace=True, confirm=env.dbs["app_1"]) == 1 and any("app.a1" in m and "altered, truncated or dropped" in m for m in msgs)
+    assert copy("diamond", "app_1", replace=True) == 1 and any("app.a1" in m and "altered, truncated or dropped" in m for m in msgs)
 
 
 @pytest.mark.integration
@@ -358,10 +356,10 @@ def test_the_command_line(env, tmp_path):
         return subprocess.run([sys.executable, str(ROOT / "sweep.py"), *a], env=e, capture_output=True, text=True, timeout=120, **k)
     r = run("layers", "copy", "--from", "diamond", "--to", "app_1", "--workers", "2")
     assert r.returncode == 0, r.stdout + r.stderr
-    r = run("layers", "copy", "--from", "diamond", "--to", "app_1", "--replace", input="no\n")
-    assert r.returncode == 1 and "Type its name" in r.stdout and "Not confirmed" in r.stdout
-    r = run("layers", "copy", "--from", "diamond", "--to", "app_1", "--replace", "--bg")
-    assert r.returncode == 2 and "add --confirm" in r.stderr + r.stdout
+    r = run("layers", "copy", "--from", "diamond", "--to", "app_1")
+    assert r.returncode == 1 and "needs --replace" in r.stdout
+    r = run("layers", "copy", "--from", "diamond", "--to", "app_1", "--replace", "--confirm", "old scripts still run")
+    assert r.returncode == 0, r.stdout + r.stderr
     out = run("check").stdout
     assert re.search(r"PGDATABASE_5 \(app_1\) -+ SUCCESS", out) and re.search(r"pg_dump check -+ SUCCESS", out)
     assert "app_1 (" in run("migrate", "--all-layers", "--dry-run").stdout
@@ -402,7 +400,7 @@ def test_ui_add_copy_promote_and_remove(demo):
     assert (r["number"], r["state"], r["layers"]) == (5, "empty", [*NAMES, "app_1"])
     assert api("/api/databases")["rows"][4]["state"] == "empty" and "app_1" in api("/api/overview_tables")["errors"]
     # every list knows the new layer
-    assert [f for f in api("/api/spec")["fields"]["oracle validate"] if f["flag"] == "--layer"][0]["choices"] == [*NAMES, "app_1"]
+    assert [f for f in api("/api/spec")["fields"]["layers schema-obj"] if f["flag"] == "--layer"][0]["choices"] == [*NAMES, "app_1"]
     assert "app_1" in [f for f in api("/api/datasets")["datasets"]["promote_log"]["filters"] if f["k"] == "target_layer"][0]["options"]
     for path in ("/api/overview", "/api/settings", "/api/promote/matrix", "/api/fe", "/api/objects/summary", "/api/overview_tables"):
         assert "app_1" in json.dumps(api(path)["layers"]), path
@@ -418,13 +416,13 @@ def test_ui_add_copy_promote_and_remove(demo):
     assert api("/api/databases")["rows"][4]["copied_from"] == "diamond" and api("/api/copy_check", {"from": "gold", "to": "app_1"})["filled"] is True
     again = {"kind": "copy", "params": {"from": "diamond", "to": "app_1", "replace": True}}
     assert "demo_copy" in refused(412, "/api/action", again) and refused(412, "/api/action", {**again, "confirm": "app_1"})
-    assert api("/api/action", {**again, "confirm": "demo_copy"})["command"].endswith("--replace --confirm demo_copy")
+    assert api("/api/action", {**again, "confirm": "demo_copy"})["command"].endswith("--replace")
     # promote: from gold only, with the typed confirmation; a dry run without
     p = {"from": "gold", "to": "app_1"}
     assert "app_1" in refused(412, "/api/action", {"kind": "promote", "params": p})
     assert api("/api/action", {"kind": "promote", "params": {**p, "dry_run": True}})["started"] and api("/api/action", {"kind": "promote", "params": p, "confirm": ui.CONFIRM_PHRASE})["started"]
     refused(400, "/api/action", {"kind": "promote", "params": {"from": "diamond", "to": "app_1"}})
-    assert ui.build("fe", {"op": "promote", **p})[0][-1] == "--allow-ddl" and ui.job_name("copy", {"from": "diamond", "to": "app_1"}, [], 7) == "COPY_Diamond_App1_7"
+    assert ui.build("fe", {"op": "promote", **p})[0][-1] == "app_1" and ui.job_name("copy", {"from": "diamond", "to": "app_1"}, [], 7) == "COPY_Diamond_App1_7"
     with pytest.raises(ui.ActionError, match="command line"):
         ui.check_reset({"--tables": "a.b", "--layers": "bronze,app_1"})
     r = api("/api/databases/remove", {"name": "app_1"})
@@ -449,8 +447,6 @@ def test_ui_own_rules_of_an_extra_layer(files, monkeypatch):
     monkeypatch.setattr(ui, "audit", lambda *a, **k: None)
     s = ui.settings()
     assert s["layers"][4]["extra"] and s["layers"][4]["statement_timeout"] == s["layers"][3]["statement_timeout"]
-    with pytest.raises(PermissionError, match="confirmed"):
-        ui.layers_save({"mtime": s["mtime"], "changes": {"app_1": {"allow_ddl": True}}}, "t")
     ui.layers_save({"mtime": s["mtime"], "changes": {"app_1": {"statement_timeout": "2h"}}}, "t")
     assert json.loads(files.read_text())["layers"][-1] == {"name": "app_1", "statement_timeout": "2h"} and sl.get_layer("app_1").statement_timeout == "2h"
 
@@ -522,7 +518,7 @@ def test_a_copy_does_not_need_a_superuser(env, monkeypatch, grab):
             m.setenv("PGPASSWORD", "pw")
             assert psql(src, "SELECT current_user::text || (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)") == role + "false"
             assert copy("diamond", "app_1") == 0, "\n".join(msgs)
-            assert copy("diamond", "app_1", replace=True, confirm=tgt) == 0, "\n".join(msgs)
+            assert copy("diamond", "app_1", replace=True) == 0, "\n".join(msgs)
         assert psql(src, HASH.format("app.big")) == psql(tgt, HASH.format("app.big"))
         assert psql(tgt, "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname IN ('app', 'sweep_ctl')") == role
     finally:

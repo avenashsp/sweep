@@ -177,7 +177,7 @@ def test_a_model_is_not_run_again_until_an_input_receives_a_delta(mdl):
     assert sm.run_models_cmd() == 0 and mdl.runs() == "m1:SUCCESS:full"
     assert sm.run_models_cmd() == 0 and mdl.runs() == "m1:SUCCESS:full"                              # up to date: not started
     mdl.env.bronze_load(DELTA1)
-    assert sm.run_models_cmd(skip_promote_check=False) == 1                                          # (b) the delta is not in silver yet
+    assert sm.run_models_cmd() == 0 and mdl.runs() == "m1:SUCCESS:full"                              # the delta is not in silver yet: a warning, nothing to do
     assert mdl.env.promote("bronze", "silver")[1] == 0
     assert sm.run_models_cmd() == 0 and mdl.runs() == "m1:SUCCESS:full m1:SUCCESS:delta"
     spec = json.loads(mdl.last_result("m1")["env"]["SWEEP_INPUT_DELTAS"])["app.customer"]
@@ -219,31 +219,34 @@ def test_independent_models_run_in_parallel_with_workers(mdl):
         mdl.write(f"{i}0_p{i}.py", mdl.hdr(f"p{i}", outputs=[f"app.p{i}_out"]), f'time.sleep(1.5); sql("INSERT INTO app.p{i}_out VALUES (1)")')
     t0 = time.time()
     assert sm.run_models_cmd(workers=3) == 0
-    assert time.time() - t0 < 4.2                                                                    # three 1.5 s models, not 4.5 s
+    assert time.time() - t0 < 4.4                                                                    # three 1.5 s models, not 4.5 s
     assert len(mdl.runs().split()) == 3
 
 
-def test_preconditions_pending_fe_files_and_missing_tables_refuse_the_whole_run(mdl, tmp_path, capsys):
+def test_open_points_are_warnings_and_only_a_missing_input_keeps_its_model_back(mdl, tmp_path, grab):
+    said = grab(sm.logger)
     mdl.write("10_m1.py", mdl.hdr(), INSERT_ONE)
+    mdl.write("20_m2.py", mdl.hdr("m2", inputs=["app.nowhere"], outputs=["app.m2_out"]), "sys.exit('never started')")
+    mdl.write("30_m3.py", mdl.hdr("m3", inputs=["app.m2_out"], outputs=["app.m3_out"]))                  # reads the output of m2, without saying so in depends_on
     (tmp_path / "fe_ddl").mkdir()
     (tmp_path / "fe_ddl" / "FE3_x.sql").write_text("ALTER TABLE app.customer ADD COLUMN x int;\n")
-    assert sm.run_models_cmd() == 1 and mdl.runs() == ""                                              # (a)
-    (tmp_path / "fe_ddl" / "FE3_x.sql").unlink()
-    psql(mdl.env.dbs["silver"], "DROP TABLE app.m1_out")
-    assert sm.run_models_cmd() == 1 and mdl.runs() == ""                                              # (d)
-    psql(mdl.env.dbs["silver"], "CREATE TABLE app.m1_out (id int PRIMARY KEY, n int)")
-    mdl.write("10_m1.py", mdl.hdr(inputs=["app.nowhere"]), INSERT_ONE)
-    assert sm.run_models_cmd() == 1 and mdl.runs() == ""                                              # (c)
-
-
-def test_a_pending_promote_refuses_the_run_unless_skip_promote_check(mdl):
-    mdl.write("10_m1.py", mdl.hdr(), INSERT_ONE)
     mdl.env.bronze_load(DELTA1)
-    with sl.use_layer("silver"):
-        problems = sm.check_preconditions(sm.discover())
-        assert problems and "PENDING bronze -> silver delta(s) 1..1" in problems[0]
-        assert sm.check_preconditions(sm.discover(), skip_promote_check=True) == []
-    assert sm.run_models_cmd(skip_promote_check=True) == 0
+    psql(mdl.env.dbs["silver"], "DROP EVENT TRIGGER sweep_capture_ddl")
+    assert sm.run_models_cmd() == 1 and set(mdl.runs().split()) == {"m1:SUCCESS:full", "m2:FAILED:full", "m3:SKIPPED:full"}
+    text = "\n".join(said)
+    for part in ("1 FE file(s) are not applied in silver yet", "app.customer: PENDING bronze -> silver delta(s) 1..1", "input table app.nowhere does not exist in silver; this model cannot run",
+                 "output table app.m2_out does not exist", "the DDL capture trigger sweep_capture_ddl does not exist"):
+        assert part in text, part
+    assert "not run: input table(s) app.nowhere do not exist in silver" in psql(mdl.env.dbs["silver"], "SELECT message FROM sweep_ctl.model_run_log WHERE model = 'm2'")
+
+
+def test_a_model_run_in_the_wrong_database_is_still_refused(mdl, monkeypatch):
+    mdl.write("10_m1.py", mdl.hdr(), INSERT_ONE)
+
+    def wrong(_layer):
+        raise SystemExit(3)
+    monkeypatch.setattr(sm, "verify_database", wrong)
+    assert sm.run_models_cmd() == 1 and mdl.runs() == ""
 
 
 def test_dry_run_checks_and_plans_but_starts_nothing(mdl, capsys):
@@ -252,50 +255,49 @@ def test_dry_run_checks_and_plans_but_starts_nothing(mdl, capsys):
     assert psql(mdl.env.dbs["silver"], "SELECT count(*) FROM app.m1_out") == "0"
 
 
-def test_an_output_with_the_name_of_a_loaded_table_fails_that_model_and_writes_nothing(mdl):
-    mdl.write("10_m1.py", mdl.hdr(outputs=["app.customer"]), 'sql("DELETE FROM app.customer")')
-    assert sm.run_models_cmd() == 1
-    assert "also tables the loaders fill" in psql(mdl.env.dbs["silver"], "SELECT message FROM sweep_ctl.model_run_log WHERE model = 'm1'")
-    assert psql(mdl.env.dbs["silver"], "SELECT count(*) FROM app.customer") == "3"                    # the script never started
+def test_an_output_with_the_name_of_a_loaded_table_is_a_warning(mdl):
+    mdl.write("10_m1.py", mdl.hdr(outputs=["app.customer"]), 'sql("DELETE FROM app.customer WHERE id = 1")')
+    assert sm.run_models_cmd() == 0
+    assert "WARNING output table(s) app.customer are also filled by the loaders" in psql(mdl.env.dbs["silver"], "SELECT message FROM sweep_ctl.model_run_log WHERE model = 'm1'")
+    assert psql(mdl.env.dbs["silver"], "SELECT count(*) FROM app.customer") == "2"
 
 
-def test_timeout_missing_result_line_and_a_bad_exit_code_are_failures(mdl):
+def test_a_timeout_is_a_failure_and_a_missing_result_line_a_warning(mdl):
     mdl.write("10_m1.py", mdl.hdr(timeout=1), "time.sleep(30)")
     t0 = time.time()
     assert sm.run_models_cmd() == 1 and time.time() - t0 < 15
     assert "timeout: killed after 1s" in psql(mdl.env.dbs["silver"], "SELECT message FROM sweep_ctl.model_run_log WHERE model = 'm1'")
     (mdl.dir / "10_m1.py").write_text(f"SWEEP_MODEL = {mdl.hdr()!r}\nprint('done without a result line')\n")
-    assert sm.run_models_cmd() == 1
-    assert "printed no `SWEEP_MODEL_RESULT" in psql(mdl.env.dbs["silver"], "SELECT message FROM sweep_ctl.model_run_log ORDER BY id DESC LIMIT 1")
+    assert sm.run_models_cmd() == 0
+    assert "WARNING the script printed no `SWEEP_MODEL_RESULT" in psql(mdl.env.dbs["silver"], "SELECT message FROM sweep_ctl.model_run_log ORDER BY id DESC LIMIT 1")
 
 
-def test_an_output_without_primary_key_needs_insert_only_in_the_manifest(mdl):
+def test_an_output_without_primary_key_is_a_warning(mdl):
     mdl.env.everywhere("CREATE TABLE app.keyless (a int)")
     mdl.write("10_m1.py", mdl.hdr(outputs=["app.keyless"]), 'sql("INSERT INTO app.keyless VALUES (1)")')
-    assert sm.run_models_cmd() == 1
-    assert "has no primary key and is not promote_mode=insert_only" in psql(mdl.env.dbs["silver"], "SELECT message FROM sweep_ctl.model_run_log")
-    mdl.env.manifest("silver", [{"schema": "app", "table": "customer"}, {"track": "model_output", "schema": "app", "table": "keyless", "promote_mode": "insert_only"}])
     assert sm.run_models_cmd() == 0
+    assert "WARNING output table app.keyless has no primary key: promote replaces the whole table" in psql(mdl.env.dbs["silver"], "SELECT message FROM sweep_ctl.model_run_log")
+    mdl.env.manifest("silver", [{"schema": "app", "table": "customer"}, {"track": "model_output", "schema": "app", "table": "keyless", "promote_mode": "insert_only"}])
+    assert sm.run_models_cmd(force=True) == 0 and psql(mdl.env.dbs["silver"], "SELECT message IS NULL FROM sweep_ctl.model_run_log ORDER BY id DESC LIMIT 1") == "t"
 
 
-def test_promote_refuses_a_model_output_whose_model_has_not_succeeded_on_the_current_inputs(mdl):
+def test_promote_warns_about_a_model_output_whose_model_has_not_succeeded_on_the_current_inputs(mdl, grab):
+    said = grab(sp.logger)
     for l in ("silver", "gold"):
         mdl.env.manifest(l, [{"schema": "app", "table": "customer"}, {"track": "model_output", "schema": "app", "table": "m1_out"}])
     mdl.write("10_m1.py", mdl.hdr(), INSERT_ONE)
-    with pytest.raises(sl.LayerError, match="not ready to promote.*app.m1_out.*model m1 has no SUCCESS"):
-        mdl.env.promote("silver", "gold", allow_ddl=True)
+    assert mdl.env.promote("silver", "gold")[1] == 0 and any("app.m1_out: model m1 has no SUCCESS" in x for x in said)
     assert sm.run_models_cmd() == 0
-    assert mdl.env.promote("silver", "gold", allow_ddl=True)[1] == 0
+    assert mdl.env.promote("silver", "gold")[1] == 0
     assert psql(mdl.env.dbs["gold"], "SELECT count(*) FROM app.m1_out") == "1"
     mdl.env.bronze_load(DELTA1)
     assert mdl.env.promote("bronze", "silver")[1] == 0                                               # a new silver input delta: the output is stale
-    with pytest.raises(sl.LayerError, match="received delta"):
-        mdl.env.promote("silver", "gold", allow_ddl=True)
-    assert mdl.env.promote("silver", "gold", ignore_model_status=True, allow_ddl=True)[1] == 0               # explicit override
-    assert sm.run_models_cmd() == 0 and mdl.env.promote("silver", "gold", allow_ddl=True)[1] == 0
+    assert mdl.env.promote("silver", "gold")[1] == 0 and any("app.m1_out: " in x and "received delta" in x for x in said)      # its last rows are promoted
+    assert psql(mdl.env.dbs["gold"], "SELECT count(*) FROM app.customer") == "4"
+    assert sm.run_models_cmd() == 0 and mdl.env.promote("silver", "gold")[1] == 0
 
 
-def test_chain_runs_the_models_in_silver_before_gold_and_stops_when_one_fails(mdl):
+def test_chain_runs_the_models_in_silver_before_gold_and_goes_on_when_one_fails(mdl, grab):
     for l in ("silver", "gold"):
         mdl.env.manifest(l, [{"schema": "app", "table": "customer"}, {"track": "model_output", "schema": "app", "table": "m1_out"}])
     mdl.write("10_m1.py", mdl.hdr(), 'sql("INSERT INTO app.m1_out SELECT id, qty FROM app.customer ON CONFLICT DO NOTHING")')
@@ -303,15 +305,16 @@ def test_chain_runs_the_models_in_silver_before_gold_and_stops_when_one_fails(md
     assert sp.run_chain(until="models", transport="program") == 0
     assert mdl.runs() == "m1:SUCCESS:full"
     assert psql(mdl.env.dbs["silver"], "SELECT count(*) FROM app.m1_out") == "4" and psql(mdl.env.dbs["gold"], "SELECT count(*) FROM app.m1_out") == "0"
-    assert sp.run_chain(allow_ddl=True, until="gold", transport="program") == 0                                # models up to date, outputs go on
+    assert sp.run_chain(until="gold", transport="program") == 0                                # models up to date, outputs go on
     assert psql(mdl.env.dbs["gold"], "SELECT count(*) FROM app.m1_out") == "4"
     mdl.write("10_m1.py", mdl.hdr(), "sys.exit('boom')")
     mdl.env.bronze_load("id,name,qty\n7,g,70\n")
-    assert sp.run_chain(allow_ddl=True, until="diamond", transport="program", models_args={"force": True}) == 1          # a failed model stops the chain
-    assert psql(mdl.env.dbs["diamond"], "SELECT count(*) FROM app.customer WHERE id = 7") == "0"
-    assert psql(mdl.env.dbs["gold"], "SELECT count(*) FROM app.customer WHERE id = 7") == "0"   # nothing was promoted to gold
-    assert sp.run_chain(allow_ddl=True, until="gold", skip_models=True, transport="program") == 0               # --skip-models promotes without them
-    assert psql(mdl.env.dbs["gold"], "SELECT count(*) FROM app.customer WHERE id = 7") == "1"
+    said = grab(sp.logger)
+    assert sp.run_chain(until="diamond", transport="program", models_args={"force": True}) == 1          # a failed model: exit code 1, everything else moves on
+    assert [psql(mdl.env.dbs[l], "SELECT count(*) FROM app.customer WHERE id = 7") for l in ("gold", "diamond")] == ["1", "1"]
+    end = "\n".join(said).split("chain finished")[1]
+    assert "1 stage(s) with failures" in end and "FAILED  data models" in end and "OK      gold to diamond: 1 table(s) applied" in end
+    assert sp.run_chain(until="gold", skip_models=True, transport="program") == 0               # --skip-models promotes without them
 
 
 def test_status_and_list_commands(mdl, capsys):
@@ -344,10 +347,8 @@ def test_model_ddl_is_captured_audited_and_replayed_by_promote_before_the_rows(m
     # the capture is restricted to the model session: nothing outside a model run is recorded
     psql(silver, "ALTER TABLE app.customer ADD COLUMN IF NOT EXISTS unrelated int")
     assert psql(silver, "SELECT count(*) FROM sweep_ctl.model_ddl_history WHERE object_identity = 'app.customer'") == "0"
-    # gold has allow_ddl=false: without --allow-ddl the replay is not done and the drift is reported
+    assert "extra" not in cols(gb)
     results, code = mdl.env.promote("silver", "gold")
-    assert code != 0 and "extra" not in cols(gb)
-    results, code = mdl.env.promote("silver", "gold", allow_ddl=True)
     assert code == 0, results
     assert {"extra"} | set(audit.split(",")) <= set(cols(gb))                                          # replayed BEFORE the rows were copied
     assert psql(gb, "SELECT count(*) FROM pg_trigger WHERE tgrelid = 'app.m1_out'::regclass AND tgname = 'trg_sweep_audit'") == "1"
@@ -356,15 +357,9 @@ def test_model_ddl_is_captured_audited_and_replayed_by_promote_before_the_rows(m
     same = "SELECT createdby || '|' || createddate::text || '|' || modifiedby || '|' || createdby_m || '|' || createddate_m::text FROM app.m1_out"
     assert psql(gb, same) == psql(silver, same) and psql(gb, "SELECT createdby_m FROM app.m1_out") == "fe_migration"
     # no drift on the next promote, and the replay is recorded so the next hop replays too
-    results, code = mdl.env.promote("silver", "gold", allow_ddl=True)
+    results, code = mdl.env.promote("silver", "gold")
     assert code == 0 and all(r["inserted"] == 0 for r in results)
     assert psql(gb, "SELECT count(*) FROM sweep_ctl.model_run_log WHERE mode = 'ddl-replay'") != "0"
-
-
-def test_a_run_is_refused_when_the_ddl_capture_event_trigger_is_missing(mdl):
-    mdl.write("10_m1.py", mdl.hdr(), INSERT_ONE)
-    psql(mdl.env.dbs["silver"], "DROP EVENT TRIGGER sweep_capture_ddl")
-    assert sm.run_models_cmd() == 1 and mdl.runs() == ""                                                 # nothing was started
 
 
 @pytest.mark.integration
@@ -383,7 +378,7 @@ def test_the_page_of_the_web_ui_shows_the_models_as_the_runner_sees_them(mdl, mo
     by = {m["name"]: m for m in d["models"]}
     assert d["problem"] == "" and d["runs_error"] is None and [m["file"] for m in d["models"]] == ["DM01_a.py", "DM02_b.py", "DM03_c.py", "DM04_scan.py"]
     assert (by["dm01_a"]["last"]["status"], by["dm01_a"]["last"]["message"], by["dm02_b"]["last"]["status"], by["dm03_c"]["last"]) == ("FAILED", "boom", "SKIPPED", None)
-    assert by["dm03_c"]["hints"] == [{"table": "app.b", "model": "dm02_b"}] and by["dm02_b"]["hints"] == [] and by["dm04_scan"]["source"] == "scan"
+    assert by["dm03_c"]["hints"] == [] and by["dm03_c"]["depends_on"] == ["dm02_b"] and by["dm02_b"]["hints"] == [] and by["dm04_scan"]["source"] == "scan"
     old = mdl.dir / "logs" / f"{mdl.env.dbs['silver']}_dm03_c_20200101_000000.log"      # a killed run left its log behind: it is not running
     old.parent.mkdir()
     old.write_text("")

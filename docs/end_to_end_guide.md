@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.51)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.52)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -190,7 +190,7 @@ the next one run. `python3 sweep.py oracle run-all` / `vsam run-all` run the who
 
 Targeting flags that work on (almost) every step: `--tables a,b` (or `SCHEMA.TABLE`), `--schemas S1,S2` (aliases `--owners`, `--schema`),
 `--exclude-tables x,y`, `--dry-run`, `--bg`. Steps that touch a database also need `--layer <name>` (steps 05-08 of both tracks; the loads only accept `bronze`),
-and step 04 needs it to write its files to the right folder. `gold` and `diamond` refuse steps that make or change structure unless you add `--allow-ddl` (a safety lock).
+and step 04 uses it to write its files to the right folder. The Oracle and VSAM steps work on bronze when you leave it out.
 
 ### 4.2 Deltas: how only the changes travel
 
@@ -331,35 +331,35 @@ python3 sweep.py models status                           # SUCCESS / FAILED per 
 
 ### Phase E - Build GOLD, then DIAMOND
 
-These two layers do not allow DDL by default, so every structural step needs `--allow-ddl`. Do the **whole** sequence for gold, review,
+Do the **whole** sequence for gold, review,
 and only then for diamond.
 
 ```bash
 # gold
-python3 sweep.py oracle gen-ddl   --layer gold --allow-ddl             # Step 04 for gold
-python3 sweep.py oracle apply-ddl --layer gold --allow-ddl           # tables
-python3 sweep.py oracle load-obj  --layer gold --stage pk --allow-ddl
-python3 sweep.py fe-ddl promote  --from silver --to gold --allow-ddl   # the FE files silver applied
-python3 sweep.py promote --from silver --to gold --allow-ddl --dry-run  # then without --dry-run
-python3 sweep.py oracle load-obj  --layer gold --stage all --allow-ddl
+python3 sweep.py oracle gen-ddl   --layer gold             # Step 04 for gold
+python3 sweep.py oracle apply-ddl --layer gold           # tables
+python3 sweep.py oracle load-obj  --layer gold --stage pk
+python3 sweep.py fe-ddl promote  --from silver --to gold   # the FE files silver applied
+python3 sweep.py promote --from silver --to gold --dry-run  # then without --dry-run
+python3 sweep.py oracle load-obj  --layer gold --stage all
 python3 sweep.py layers schema-obj --layer gold                       # views
 python3 sweep.py layers reconcile --from silver --to gold
 python3 sweep.py validate --layer gold
 
 # diamond  (only after gold was reviewed)
-python3 sweep.py oracle gen-ddl   --layer diamond --allow-ddl
-python3 sweep.py oracle apply-ddl --layer diamond --allow-ddl
-python3 sweep.py oracle load-obj  --layer diamond --stage pk --allow-ddl
-python3 sweep.py fe-ddl promote  --from gold --to diamond --allow-ddl
-python3 sweep.py promote --from gold --to diamond --allow-ddl --dry-run    # then without --dry-run
-python3 sweep.py oracle load-obj  --layer diamond --stage all --allow-ddl
+python3 sweep.py oracle gen-ddl   --layer diamond
+python3 sweep.py oracle apply-ddl --layer diamond
+python3 sweep.py oracle load-obj  --layer diamond --stage pk
+python3 sweep.py fe-ddl promote  --from gold --to diamond
+python3 sweep.py promote --from gold --to diamond --dry-run    # then without --dry-run
+python3 sweep.py oracle load-obj  --layer diamond --stage all
 python3 sweep.py layers schema-obj --layer diamond                       # only reports: the Database team owns diamond
 python3 sweep.py layers reconcile --from gold --to diamond
 python3 sweep.py validate --layer diamond
 ```
 
 Order rule for gold and diamond: **DDL -> source views -> keys -> FE files -> data -> remaining objects (indexes, foreign keys) -> validate.**
-`--allow-ddl` on `promote` is what lets promote replay the DDL a data model ran in silver (new table/column/index) before it copies rows.
+Before it copies rows, `promote` replays the DDL a data model ran in silver (new table/column/index).
 
 ### Phase F - Day 1 finished: the final checks
 
@@ -427,7 +427,6 @@ Chain flags:
 | `--tracks oracle,vsam` | which track(s) to load into bronze (default both) |
 | `--skip-models` | promote without running the data models |
 | `--models a,b` / `--force-models` | run only those models / run them even if their inputs did not change |
-| `--allow-ddl` | also apply FE files to gold / diamond |
 | `--skip-objects` | do not create views and other schema-level objects |
 | `--tables a,b` | promote only these tables (does not limit the load) |
 | `--schemas S1,S2` | one schema all the way: limits the bronze loads and the promotes; when the schema belongs to one track only, add `--tracks` |
@@ -445,10 +444,10 @@ python3 sweep.py vsam   load-data --layer bronze --workers 4        #   and VSAM
 python3 sweep.py promote --from bronze --to silver                   # 2
 python3 sweep.py fe-ddl apply --layer silver                        # 3
 python3 sweep.py models run                                          # 4
-python3 sweep.py fe-ddl promote --from silver --to gold --allow-ddl
-python3 sweep.py promote --from silver --to gold --allow-ddl  # 5
-python3 sweep.py fe-ddl promote --from gold --to diamond --allow-ddl
-python3 sweep.py promote --from gold --to diamond --allow-ddl    # 6
+python3 sweep.py fe-ddl promote --from silver --to gold
+python3 sweep.py promote --from silver --to gold  # 5
+python3 sweep.py fe-ddl promote --from gold --to diamond
+python3 sweep.py promote --from gold --to diamond    # 6
 ```
 
 ### 6.5 After the chain
@@ -527,7 +526,7 @@ Rules:
 * Name = `FE<number>_<description>.sql`. Files are applied in **numeric** order (FE10 after FE2). A `.sql` file with another name is ignored with a warning.
 * **An applied file is immutable.** Its checksum is stored; if it changes later it is refused (`CHANGED`). Make a correction as a **new file**.
 * **One transaction per file**: any error rolls the whole file back and the file stays pending.
-* Files contain **structure only**. Data statements (INSERT/UPDATE/DELETE...) are refused unless `--allow-data`.
+* A file may also change rows (INSERT/UPDATE/DELETE...). It then changes them in every layer it runs in, diamond included.
 * FE files **never run in bronze**: bronze is the raw mirror. They run in **silver**, then move on to gold and diamond.
 
 ### 8.2 Pragmas (instructions to `promote`, written as SQL comments)
@@ -551,19 +550,18 @@ table (an unexpected change is never hidden). A new `NOT NULL` column without a 
 python3 sweep.py fe-ddl status [--layer silver]                 # APPLIED / PENDING / FAILED / CHANGED per layer
 python3 sweep.py fe-ddl check  [--layer silver]                 # read-only dry-run of every pending file + compatibility check
 python3 sweep.py fe-ddl apply  --layer silver [--file F] [--dry-run]
-python3 sweep.py fe-ddl promote --from silver --to gold --allow-ddl
-python3 sweep.py fe-ddl promote --from gold --to diamond --allow-ddl
+python3 sweep.py fe-ddl promote --from silver --to gold
+python3 sweep.py fe-ddl promote --from gold --to diamond
 ```
 
 * `apply` runs the pending files of silver in order. After each file the tool records what really changed (before/after catalog snapshot) in
   `sweep_ctl.fe_ddl_changes` and adds the six audit columns and the audit trigger to every table the file created or altered.
-* The **compatibility check** blocks a file when the next load would fail: (a) a source column is neither kept nor covered by a rule, (b) a
-  `NOT NULL` column without default is not in the source, (c) a table was dropped without a `skip-table` rule. `--force` applies it anyway
-  (rarely a good idea; add the missing pragma in a new file instead).
-* `fe-ddl promote` replays the files silver applied in the next layer (each layer is its own database). On gold and diamond it needs
-  `--allow-ddl`.
-* A **data promote** from silver to gold (or gold to diamond) is refused while the target layer still has pending FE files that
-  the source layer applied: apply them first (`--ignore-pending-fe` overrides, only for repairs).
+* The **compatibility check** warns when the next promote of a table would fail: (a) a source column is missing in the table although no FE file
+  dropped or renamed it, (b) a `NOT NULL` column without default is not in the source. The file is applied anyway. Dropped and renamed columns
+  and dropped tables need no pragma.
+* `fe-ddl promote` replays the files silver applied in the next layer (each layer is its own database).
+* A **data promote** from silver to gold (or gold to diamond) names FE files that the target layer still lacks and goes on. A table that
+  needs them fails until they are applied; `chain` applies them first.
 * A foreign key in an FE file needs the referenced table to have a primary/unique key in that layer; if not, the tool stops *before* running
   anything and tells you to run `oracle load-obj --layer <L> --stage pk`. The chain does this automatically.
 
@@ -609,10 +607,10 @@ python3 sweep.py models status                      # last run of each model and
 ```
 
 * A model runs only when it has **never succeeded**, or one of its input tables got a new delta or an FE change, or `--force`.
-* **Preconditions** (a run is refused otherwise): no pending FE files, no pending/failed bronze -> silver delta for the model's inputs, every input
-  and every output table exists, and the DDL capture event trigger exists. The output tables of DM01 and DM03-DM06 are **created by FE files** and
-  each needs a primary key (the runner checks this after the run).
-* A failed model blocks only the models that depend on it. Because of the numbered chain a failure stops everything after it.
+* **Open points are warnings, the models run anyway:** pending FE files, a pending/failed bronze -> silver delta of an input, a missing output
+  table, no DDL capture event trigger. Only a model whose **input table** does not exist is not run. The output tables of DM01 and DM03-DM06 are
+  **created by FE files** and should have a primary key: without one, promote replaces the whole table.
+* A failed model stops only the models that read its tables, for example DM04 stops DM06. The others run.
 * A model output must have its own name: it can never be a table the loaders fill (that would be overwritten). The one exception is a table
   listed in the silver manifest as `model_output` (`bcs.bank`).
 * In the chain, models run one at a time (`workers 1`).
@@ -620,9 +618,9 @@ python3 sweep.py models status                      # last run of each model and
 ### 9.3 How the results travel
 
 Model output tables are listed in the manifests with `track=model_output`. `promote --from silver --to gold` copies them like any
-table (upsert on the primary key, only changed rows). It **refuses** a model output whose model has no SUCCESS newer than the latest change of its
-inputs (`--ignore-model-status` overrides). If a model changed the structure in silver (a new column or table), promote **replays that DDL**
-in the next layer before copying rows (on gold/diamond this needs `--allow-ddl`).
+table (upsert on the primary key, only changed rows). When a model has no SUCCESS newer than the latest change of its
+inputs, promote says so and copies the rows of its last successful run. If a model changed the structure in silver (a new column or table), promote **replays that DDL**
+in the next layer before copying rows.
 
 Models write the six audit columns themselves (`createdby_m = 'fe_migration'`); see `docs/audit_columns.md`.
 
@@ -663,8 +661,8 @@ damage it. The rules the code enforces:
 | Rule | What it means in practice |
 |---|---|
 | **gold is the gate** | diamond only receives what gold applied successfully. Everything is rehearsed in gold first. |
-| **No deletes, no truncates** | promote only inserts and updates. One exception: an Oracle table **without a key** arrives as a full snapshot and is replaced (truncate + insert in one transaction) in every layer. Any other `replace` is refused on gold and diamond. |
-| **No DDL without `--allow-ddl`** | both layers have `allow_ddl=false`: steps that create tables/keys/indexes, and FE or model DDL replay, need `--allow-ddl`. |
+| **No deletes, no truncates** | promote only inserts and updates. One exception: an Oracle table **without a key** arrives as a full snapshot and is replaced (truncate + insert in one transaction) in every layer. `promote_mode=replace` in the manifest does the same for another table. |
+| **Typed confirmation in the web UI** | promoting data into diamond, FE files that change rows in diamond, and resetting a table must be confirmed by typing. The command line does not ask. |
 | **Only manifest tables** | tables the application created in diamond are not in the manifest, so they are never touched. |
 | **Schema drift fails the table** | a missing column stops that table with a clear message; there is no automatic ALTER. |
 | **Conflict policy per table** | `source_wins` overwrites a row with the same key only if different; `keep_target` only inserts new keys. |
@@ -719,18 +717,18 @@ Excel reports are in `track_oracle/reports/` (also those of `promote`, `validate
 | A command stopped with an error | Read the last lines of its log (`python3 sweep.py logs -n 100`) and the Excel report. Fix the cause, run the **same command again**: loads skip finished files, promote resumes. |
 | A file failed to load | The file was rolled back completely. Retry by re-running the load; transient stream/connection errors are retried automatically (2 times). Data problems are rejects (see `sweep_ctl.load_rejects`), not failures. |
 | Rows were rejected | See the reasons in the report. Fix the cause (type, missing parent row), then `python3 sweep.py oracle load-rejects --layer bronze --tables T` (or `vsam`), with `--dry-run` first. |
-| "No table DDL scripts found" / "DDL file not found" | Step 04 was not run for this layer: `gen-ddl --layer L` (gold, diamond: with `--allow-ddl`). |
+| "No table DDL scripts found" / "DDL file not found" | Step 04 was not run for this layer: `gen-ddl --layer L`. |
 | "No space left on device" during a big load or promote | Use cluster staging: `--staging cluster` (or leave `auto`). Remove leftovers with `python3 sweep.py layers cleanup-stage --layer X`. |
 | A background job runs too long / must stop | `python3 sweep.py stop` (add `--kill-db` to also end the database sessions of the stopped jobs; `--all-sessions` ends every SWEEP session on the server and asks first). |
 | `promote` says a table failed with schema drift | A column differs. If an FE change is meant, add the missing pragma in a **new** FE file (`ignore-column`, `rename-column`, `default-column`) and apply it; otherwise fix the source/DDL. |
-| `promote` refuses because of pending FE files | `python3 sweep.py fe-ddl status`; apply them (`fe-ddl apply` in silver, `fe-ddl promote ... --allow-ddl` for the next layer). |
+| `promote` warns: "lacks FE file(s)" | `python3 sweep.py fe-ddl status`; apply them (`fe-ddl apply` in silver, `fe-ddl promote` for the next layer) and promote again. |
 | `promote` refuses a model output | The model has no SUCCESS newer than its inputs: `python3 sweep.py models run`, or look at `models status` for the failure. |
-| A model is refused ("precondition") | Message names the cause: pending FE files, a pending bronze -> silver delta, a missing input/output table, or no DDL capture trigger. Fix that, run again. A model output table must be created by an FE file **with a primary key**. |
+| A model was not run | The message names the input table that does not exist, or the model it waits for. Fix that, run again. |
 | A model failed | Read `data_models/logs/<db>_<model>_<time>.log`. Fix the cause and run `models run` again (a failed model only blocks the models after it). |
 | Chain stopped at silver | There are pending FE files in silver or a model failed; nothing after silver was touched. Fix it and run `chain` again. |
 | Manifest completeness error | A table is enabled upstream but not in the next layer's manifest (or missing in its database). Add/enable the row, or set `enabled=false` on purpose. |
 | "database guard" (exit code 3) | The connected database is not the one configured for that layer: check `--layer` and the settings file. |
-| Exit codes | `0` success, `1` failure, `2` invalid selection or `--layer`/`--allow-ddl` missing, `3` wrong database for the layer. |
+| Exit codes | `0` success, `1` failure, `2` invalid selection or `--layer` missing, `3` wrong database for the layer. |
 | An XML value from Oracle looks broken | Oracle does not double the quotes inside XML fields; the loader repairs fields named `xmlnode` or of type `xml` automatically. |
 
 Never edit `sweep_ctl` tables or the delta tables by hand. If a table must be loaded again from scratch, use `reset-table`: it empties the table and removes its log
@@ -745,7 +743,7 @@ python3 sweep.py layers reset-table --tables bss.account --reload              #
 
 ## 14. Flag cheat sheet
 
-**Selection (most steps):** `--tables a,b` | `--schemas S1,S2` (`--owners`, `--schema`) | `--exclude-tables x` | `--dry-run` | `--bg` | `--layer L` | `--allow-ddl`
+**Selection (most steps):** `--tables a,b` | `--schemas S1,S2` (`--owners`, `--schema`) | `--exclude-tables x` | `--dry-run` | `--bg` | `--layer L`
 
 Every flag of every command: [flag_arguments.md](flag_arguments.md).
 
@@ -772,13 +770,13 @@ Every flag of every command: [flag_arguments.md](flag_arguments.md).
 | `--force-truncate` (VSAM) | allow replacing a populated keyless table in a partial run |
 
 **`promote`:** `--from`, `--to`, `--tables`, `--schemas`, `--full`, `--dry-run`, `--workers`, `--transport auto|program|stream`, `--staging`,
-`--status`, `--purge` (`--layer`), `--ignore-pending-fe`, `--allow-ddl`, `--ignore-model-status`
+`--status`, `--purge` (`--layer`)
 
 **`chain`:** see section 6.3.
 
-**`fe-ddl`:** `status | check | apply | promote`, with `--layer`, `--from`, `--to`, `--file`, `--dry-run`, `--allow-data`, `--force`, `--allow-ddl`
+**`fe-ddl`:** `status | check | apply | promote`, with `--layer`, `--from`, `--to`, `--file`, `--dry-run`
 
-**`models`:** `list | status | run`, with `--models`, `--with-deps`, `--full`, `--force`, `--workers`, `--dry-run`, `--skip-promote-check`
+**`models`:** `list | status | run`, with `--models`, `--with-deps`, `--full`, `--force`, `--workers`, `--dry-run`
 
 **`layers`:** `init-manifests | scan-models | accept-drafts | sync-manifests | schema-obj | cleanup-stage | reset-table | reconcile | check | add | remove | copy`
 
@@ -803,7 +801,7 @@ Every flag of every command: [flag_arguments.md](flag_arguments.md).
 5. Manifests: `layers init-manifests`, `scan-models`, `accept-drafts`, review `manifest/*.csv`, `layers check`
 6. Silver: `gen-ddl --layer silver`, `apply-ddl`, `load-obj` (Oracle `--stage pk`), `promote --from bronze --to silver`, `load-obj --stage all`, `schema-obj`, `reconcile`
 7. `fe-ddl apply --layer silver`, `models run`, `models status`
-8. gold (structure with `--allow-ddl`): `gen-ddl --layer gold`, `apply-ddl`, `load-obj --stage pk`, `fe-ddl promote`, `promote`, `load-obj --stage all`, `schema-obj`, `reconcile`, `validate`
+8. gold: `gen-ddl --layer gold`, `apply-ddl`, `load-obj --stage pk`, `fe-ddl promote`, `promote`, `load-obj --stage all`, `schema-obj`, `reconcile`, `validate`
 9. diamond: the same sequence, after gold was reviewed
 10. `promote --status` all SUCCESS; `validate` for the four layers
 
@@ -824,7 +822,7 @@ Every flag of every command: [flag_arguments.md](flag_arguments.md).
 | Path | Content |
 |---|---|
 | `sweep.py` | the one command line entry point |
-| `settings/sweep_layers.json` | the rules of the layers: names, upstream, manifest file, `allow_ddl`, lock/timeout settings (no secrets) |
+| `settings/sweep_layers.json` | the rules of the layers: names, upstream, manifest file, lock/timeout settings (no secrets) |
 | `settings/sweep_settings.env` | the one settings file: connection, database names, S3, global settings (git-ignored; copy the `.sample`) |
 | `manifest/*.csv` | manifests (tables and objects) |
 | `fe_ddl/` | FE SQL files |
@@ -880,6 +878,6 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Settings | databases (extra layers) and layer profiles, settings file, users and the HTTPS certificate |
 
 Rules: every button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job (so `status` and `monitor` see it); dry run is on by
-default; promoting data into diamond (Promote to diamond, Chain until diamond) and FE files with `--allow-data` into diamond need the typed confirmation `CONFIRM PROMOTE`; everybody logs in: Admins can use everything, Viewers
+default; promoting data into diamond (Promote to diamond, Chain until diamond) and FE files that change rows in diamond need the typed confirmation `CONFIRM PROMOTE`; everybody logs in: Admins can use everything, Viewers
 only read status, numbers and the validate / reconcile reports. Keep the port restricted in the security group as well. Details: [web_ui.md](web_ui.md).
 

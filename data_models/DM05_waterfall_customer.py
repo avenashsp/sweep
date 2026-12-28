@@ -64,7 +64,7 @@ SWEEP_MODEL = {
     "name": "dm05_waterfall_customer",
     "inputs": ['bss01104.investoraccount', 'bss01105.investoraccount', 'bss01108.investoraccount', 'bss01110.investoraccount', 'bss01112.investoraccount', 'bss01115.investoraccount', 'bss01116.investoraccount', 'bcs.waterfall'],
     "outputs": ['bss01104.waterfall_customer', 'bss01105.waterfall_customer', 'bss01108.waterfall_customer', 'bss01110.waterfall_customer', 'bss01112.waterfall_customer', 'bss01115.waterfall_customer', 'bss01116.waterfall_customer'],
-    "depends_on": ["dm04_waterfall_program_bank"],
+    "depends_on": ["dm03_waterfall"],
     "delta_strategy": "insert_missing",
     "update_key": ["waterfall_id", "investor_account_id"],
     "timeout": 3600,

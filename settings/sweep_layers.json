@@ -5,7 +5,6 @@
       "name": "bronze",
       "upstream": null,
       "manifest": "manifest/bronze_tables.csv",
-      "allow_ddl": true,
       "trigger_mode": "auto",
       "lock_timeout": "30s",
       "statement_timeout": "0",
@@ -15,7 +14,6 @@
       "name": "silver",
       "upstream": "bronze",
       "manifest": "manifest/silver_tables.csv",
-      "allow_ddl": true,
       "trigger_mode": "auto",
       "lock_timeout": "30s",
       "statement_timeout": "0",
@@ -25,20 +23,18 @@
       "name": "gold",
       "upstream": "silver",
       "manifest": "manifest/gold_tables.csv",
-      "allow_ddl": false,
       "trigger_mode": "auto",
-      "lock_timeout": "5s",
-      "statement_timeout": "30min",
+      "lock_timeout": "30s",
+      "statement_timeout": "0",
       "conflict_policy": "source_wins"
     },
     {
       "name": "diamond",
       "upstream": "gold",
       "manifest": "manifest/diamond_tables.csv",
-      "allow_ddl": false,
       "trigger_mode": "auto",
-      "lock_timeout": "5s",
-      "statement_timeout": "30min",
+      "lock_timeout": "30s",
+      "statement_timeout": "0",
       "conflict_policy": "source_wins"
     }
   ]

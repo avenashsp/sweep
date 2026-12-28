@@ -4,7 +4,7 @@ Complete command reference for the **Oracle Migration Track** of the SWEEP Unifi
 
 **Good to know**
 
-* **Layers.** Steps 05-08 need `--layer`; Step 06 accepts only `--layer bronze`. Steps 04, 05 and 07 refuse gold and diamond without `--allow-ddl`. Step 04 writes its files to a folder per layer and touches no database: run it once for every layer you build, with the same `--layer` as Steps 05 and 07. See [layers_and_promote.md](layers_and_promote.md).
+* **Layers.** The steps work on **bronze** and need no `--layer`: the later layers are filled by `promote`. `--layer silver|gold|diamond` is still possible for Steps 04, 05, 07 and 08, for example to build the tables of a later layer; Step 06 reads S3 and accepts only bronze. Step 04 writes its files to a folder per layer and touches no database. See [layers_and_promote.md](layers_and_promote.md).
 * **Selection.** Every step accepts `--tables`, `--schemas` / `--owners`, `--exclude-tables` and `--dry-run`; Steps 02, 03 and 06 also `--file` / `--filename`. A run with a selection changes only its own entries in the output files. See [targeting_and_outputs.md](targeting_and_outputs.md).
 * **FE files.** Bronze never has FE files, so Step 06 loads the raw files; an unknown column fails the file. Steps 05 and 07 report `FE_CHANGED` for objects an applied FE file dropped or changed. Step 08 counts differences that an FE file explains (`FE_ADDED` / `FE_CHANGED` / `FE_DROPPED`) as PASS. See [fe_ddl.md](fe_ddl.md).
 * **Views** and other schema-level objects are created by `python3 sweep.py layers schema-obj --layer L`, not by Step 07.

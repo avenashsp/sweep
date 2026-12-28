@@ -24,8 +24,8 @@ def test_shipped_profile_lists_the_four_layers_in_chain_order(layers_file):
     assert [l.database for l in layers] == ["db_bronze", "db_silver", "db_gold", "db_app"]
     assert [l.upstream for l in layers] == [None, "bronze", "silver", "gold"]
     assert [l.downstream for l in layers] == ["silver", "gold", "diamond", None]
-    assert [l.allow_ddl for l in layers] == [True, True, False, False]
-    assert layers[3].lock_timeout == "5s" and [l.number for l in layers] == [1, 2, 3, 4]
+    assert {(l.lock_timeout, l.statement_timeout, l.objects) for l in layers} == {("30s", "0", "apply")}      # the same rules everywhere, no time limit
+    assert [l.number for l in layers] == [1, 2, 3, 4]
     raw = json.loads((sl.BASE_DIR / "settings" / "sweep_layers.json").read_text())
     assert not any(k.lower() in ("password", "pgpassword", "secret", "user", "database", "env_file") for l in raw["layers"] for k in l)      # no secrets and no database names in the profile
 
@@ -106,18 +106,17 @@ def test_a_layer_without_a_database_name_is_refused(tmp_path, monkeypatch, grab)
     assert e.value.code == sl.EXIT_GUARD and "set PGDATABASE_4" in msgs[-1]
 
 
-def test_ddl_is_refused_on_app_unless_allowed_and_s3_loading_only_on_bronze(layers_file, grab):
+def test_old_flags_are_accepted_without_effect_and_s3_loading_only_on_bronze(layers_file, grab):
     msgs = grab(sl.logger)
-    app, silver, bronze = sl.get_layer("diamond"), sl.get_layer("silver"), sl.get_layer("bronze")
-    with pytest.raises(SystemExit) as e:
-        sl.require_ddl(app, argparse.Namespace(allow_ddl=False), what="Step 05")
-    assert e.value.code == sl.EXIT_NO_LAYER and "allow_ddl=false" in msgs[-1]
-    sl.require_ddl(app, argparse.Namespace(allow_ddl=True))
-    sl.require_ddl(silver, argparse.Namespace(allow_ddl=False))
-    sl.require_ddl(None, argparse.Namespace(allow_ddl=False))
-    sl.require_bronze(bronze)
+    ap = argparse.ArgumentParser()
+    sl.add_layer_arg(ap)
+    sl.retired_flags(ap, "--allow-ddl", "--force")
+    sl.retired_flags(ap, "--confirm", value=True)
+    assert ap.parse_args(["--layer", "gold", "--allow-ddl", "--force", "--confirm", "x"]).layer == "gold" and "--allow-ddl" not in ap.format_help()
+    assert sl.ensure_layer(argparse.Namespace(layer=None), default="silver", db=False).name == "silver"
+    sl.require_bronze(sl.get_layer("bronze"))
     with pytest.raises(SystemExit):
-        sl.require_bronze(silver)
+        sl.require_bronze(sl.get_layer("silver"))
     assert "promote --from bronze --to silver" in msgs[-1]
 
 
@@ -137,13 +136,11 @@ def test_manifest_roundtrip_validation_and_no_silent_overwrite(layers_file, tmp_
     assert sl.read_manifest("diamond") == []                                                  # no manifest file -> nothing is owned
 
 
-def test_restrict_to_manifest_keeps_only_listed_tables_and_app_needs_a_manifest(layers_file):
+def test_restrict_to_manifest_keeps_only_listed_tables(layers_file):
     sl.write_manifest("diamond", [{"track": "oracle", "schema": "s1", "table": "a", "promote_mode": "upsert", "conflict_policy": "source_wins", "enabled": True}])
     kept = sl.restrict_to_manifest(sl.get_layer("diamond"), [("s1", "a"), ("s1", "fe_created_table")])
     assert kept == [("s1", "a")]
-    with pytest.raises(SystemExit):
-        sl.restrict_to_manifest(sl.get_layer("gold"), [("s1", "a")])                # allow_ddl=false and no manifest
-    assert sl.restrict_to_manifest(sl.get_layer("silver"), [("s1", "a")]) == [("s1", "a")]  # no manifest, DDL allowed: warn only
+    assert sl.restrict_to_manifest(sl.get_layer("gold"), [("s1", "a")]) == [("s1", "a")]                 # no manifest: a warning only
 
 
 def test_use_layer_switches_the_psql_helpers_and_restores_them(layers_file):
@@ -313,7 +310,7 @@ def test_objects_manifest_roundtrip_validation_and_the_objects_key_default(layer
     with pytest.raises(sl.LayerError, match="unknown source 'x'"):
         sl.validate_object_rows([{**rows[0], "source": "x"}])
     assert sl.read_objects("diamond") == []                                                  # no file
-    assert [sl.get_layer(n).objects for n in ("bronze", "silver", "gold", "diamond")] == ["apply", "apply", "apply", "report"]      # the LAST layer only reports
+    assert [sl.get_layer(n).objects for n in ("bronze", "silver", "gold", "diamond")] == ["apply"] * 4
 
 
 def test_the_objects_key_is_read_and_validated(tmp_path, monkeypatch):

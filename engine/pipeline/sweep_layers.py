@@ -2,7 +2,7 @@
 """
 sweep_layers.py - the four medallion layers (bronze -> silver -> gold -> diamond), their databases and manifests, and the extra layers after diamond.
 
-  * sweep_layers.json lists the layers in chain order with their rules (upstream, manifest, allow_ddl, trigger_mode, lock/statement timeouts,
+  * sweep_layers.json lists the layers in chain order with their rules (upstream, manifest, trigger_mode, lock/statement timeouts,
     default conflict policy). The database names, host, user and password are in ONE git-ignored file, settings/sweep_settings.env (PGDATABASE_1 ... _4).
   * Extra layers (8.36): LAYER_<n>=<name> + PGDATABASE_<n>=<database> in the settings file, n > 4. They follow the rules and the manifest of diamond and are
     filled by `layers copy`, then by `promote --from gold`. An entry {"name": "diamond_1", ...} without "upstream" in sweep_layers.json changes single rules.
@@ -12,6 +12,7 @@ sweep_layers.py - the four medallion layers (bronze -> silver -> gold -> diamond
   * manifest/<layer>_tables.csv is the manifest of a layer: a layer only ever touches the tables listed in its own manifest
     (tables created by the application or the FE team are never touched).
 """
+import argparse
 import csv
 import json
 import os
@@ -40,7 +41,7 @@ OBJECTS_MODES = ("apply", "report")
 TRACKS = ("oracle", "vsam", "model_output")
 PROMOTE_MODES = ("upsert", "replace", "insert_only")
 CONFLICT_POLICIES = ("source_wins", "keep_target")
-EXTRA_FIELDS = ("allow_ddl", "trigger_mode", "lock_timeout", "statement_timeout", "conflict_policy", "objects")      # what an extra layer may change
+EXTRA_FIELDS = ("trigger_mode", "lock_timeout", "statement_timeout", "conflict_policy", "objects")      # what an extra layer may change
 EXIT_NO_LAYER = 2
 EXIT_GUARD = 3
 
@@ -55,12 +56,11 @@ class Layer:
     database: str = ""                   # from the settings file, never from sweep_layers.json
     upstream: str = None
     manifest: str = ""
-    allow_ddl: bool = True
     trigger_mode: str = "auto"
     lock_timeout: str = "30s"
     statement_timeout: str = "0"
     conflict_policy: str = "source_wins"
-    objects: str = ""                    # "apply" (schema-obj creates the layer's views and other objects) | "report" (only reports; default for the last layer)
+    objects: str = ""                    # "apply" (schema-obj creates the layer's views and other objects) | "report" (only reports them)
     downstream: str = field(default=None)
     base: str = ""                       # extra layer: the main layer whose rules and manifest it uses
 
@@ -139,15 +139,14 @@ def load_layers(path=None):
             layers[i - 1].downstream = l.name
         if l.objects and l.objects not in OBJECTS_MODES:
             raise LayerError(f"layer {l.name!r}: \"objects\" must be one of {', '.join(OBJECTS_MODES)} (got {l.objects!r})")
-    for i, l in enumerate(layers):
-        if not l.objects:                # default: every layer applies its objects except the LAST one (diamond = owned by the application): it only reports
-            l.objects = "report" if i == len(layers) - 1 else "apply"
+    for l in layers:
+        l.objects = l.objects or "apply"
     model = next((l for l in layers if l.name == c.MAIN_LAYERS[-1]), None)
     if model is None:
         return layers
     for name in [n for n in c.layer_numbers(values) if n not in names and n not in c.MAIN_LAYERS]:
         own = {k: v for k, v in single.get(name, {}).items() if k in EXTRA_FIELDS}
-        if own.get("objects", "report") not in OBJECTS_MODES:
+        if own.get("objects", "apply") not in OBJECTS_MODES:
             raise LayerError(f"layer {name!r}: \"objects\" must be one of {', '.join(OBJECTS_MODES)} (got {own['objects']!r})")
         layers.append(replace(model, name=name, database=c.layer_database(name, values), downstream=None, base=model.name, **own))
     return layers
@@ -266,9 +265,15 @@ def add_layer_arg(parser):
     if "--layer" not in {o for a in parser._actions for o in a.option_strings}:
         parser.add_argument("--layer", default=None,
                             help="Layer to work on: bronze, silver, gold, diamond or an extra layer (required for steps that touch a database)")
-    if "--allow-ddl" not in {o for a in parser._actions for o in a.option_strings}:
-        parser.add_argument("--allow-ddl", action="store_true",
-                            help="Allow DDL (tables, keys, indexes, views, triggers) on a layer with allow_ddl=false (gold, diamond)")
+    retired_flags(parser, "--allow-ddl")
+
+
+def retired_flags(parser, *flags, value=False):
+    """Flags of 8.51 and older that switched off a restriction which no longer exists (8.52): accepted, so old commands still run, without any effect."""
+    have = {o for a in parser._actions for o in a.option_strings}
+    for f in flags:
+        if f not in have:
+            parser.add_argument(f, help=argparse.SUPPRESS, **({} if value else {"action": "store_true"}))
 
 
 def _fail(message, code, log=None):
@@ -280,14 +285,13 @@ def current_database():
     return (c.query_db_rows("SELECT current_database()") or [""])[0].strip()
 
 
-def ensure_layer(args, log=None, *, required=True, db=True, ddl_what=None):
+def ensure_layer(args, log=None, *, required=True, db=True, default=None):
     """
-    Selects the layer for a step. Returns the Layer (None when no layer was given and none is required).
+    Selects the layer for a step: --layer, else SWEEP_LAYER, else `default` (the steps of the Oracle and VSAM tracks: bronze). Returns the Layer (None
+    when no layer was given and none is required).
     `db=True` also verifies the connected database is the one configured for the layer; a mismatch ends the process.
-    `ddl_what` names a step that changes the schema: it is refused (before the database is touched) on a layer with allow_ddl=false
-    unless --allow-ddl was given.
     """
-    name = (getattr(args, "layer", None) or os.environ.get("SWEEP_LAYER") or "").strip().lower()
+    name = (getattr(args, "layer", None) or os.environ.get("SWEEP_LAYER") or default or "").strip().lower()
     if not name:
         if required:
             _fail("--layer is required for steps that touch a database: choose one of "
@@ -304,8 +308,6 @@ def ensure_layer(args, log=None, *, required=True, db=True, ddl_what=None):
         _fail(f"internal error: environment was loaded for layer {c.LAYER!r} but --layer is {layer.name!r}", EXIT_GUARD, log)
     if db and not layer.database:
         _fail(no_database(layer), EXIT_GUARD, log)
-    if ddl_what:
-        require_ddl(layer, args, log, ddl_what)
     if db:
         verify_database(layer, log)
     return layer
@@ -351,14 +353,6 @@ def identity_problem(layer, dbname=None, migrating=False):
         return (f"{where} was filled by SWEEP 8.34 or older, where the layers had other names (gold_backup is now gold, gold is now diamond). "
                 f"Use new, empty databases with this version")
     return None
-
-
-def require_ddl(layer, args, log=None, what="this step"):
-    """Steps that change the schema refuse to run on diamond / gold unless --allow-ddl is given explicitly."""
-    if layer is not None and not layer.allow_ddl and not getattr(args, "allow_ddl", False):
-        _fail(f"{what} changes the schema, and layer {layer.name!r} has allow_ddl=false (schema changes there come only from "
-              f"controlled migrations by the Database team). Pass --allow-ddl explicitly if this is such a change.",
-              EXIT_NO_LAYER, log)
 
 
 def require_bronze(layer, log=None, what="Step 06"):
@@ -470,17 +464,13 @@ def write_manifest(layer, rows, *, force=False):
 
 def restrict_to_manifest(layer, pairs, log=None, what="DDL"):
     """
-    Keeps only the (schema, table) pairs the layer's manifest lists. A layer with allow_ddl=false needs a manifest; for the
-    others a missing manifest means "no restriction" (with a warning).
+    Keeps only the (schema, table) pairs the layer's manifest lists. A missing manifest means "no restriction" (with a warning).
     """
     pairs = list(pairs)
     if layer is None:
         return pairs
     listed = manifest_tables(layer)
     if not layer.manifest_path.exists():
-        if not layer.allow_ddl:
-            _fail(f"layer {layer.name!r} has no manifest ({layer.manifest_path}); {what} is limited to the tables of the manifest",
-                  EXIT_NO_LAYER, log)
         (log or logger).warning(f"layer {layer.name}: no manifest {layer.manifest_path}; {what} is not restricted to a table list")
         return pairs
     kept = [(s, t) for s, t in pairs if (str(s).lower(), norm_col(t)) in listed]

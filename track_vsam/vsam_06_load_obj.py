@@ -51,7 +51,7 @@ def main():
     add_layer_arg(parser)
     args = parser.parse_args()
     sel = selector_or_exit(args, logger)
-    layer = ensure_layer(args, logger, ddl_what="Step 06 (apply primary keys)")
+    layer = ensure_layer(args, logger)
     store = FragmentStore(layer_dir(VSAM_OUTPUTS_DIR / "ddl_fragments"))
     known = [(sc, t) for sc in store.schemas() for t in store.tables(sc) if store.read(sc, t, "pk").strip()]
     all_tables = [(sc, t) for sc in store.schemas() for t in store.tables(sc)]
