@@ -193,6 +193,9 @@ def test_agile_mode_flag_is_on_inventory_type_gate_gen_ddl_and_both_run_all_comm
         with_flag = [next((c for c in cmd if str(c).startswith("track_vsam.")), "") for cmd in commands if "--agile-mode" in cmd]
         assert sorted(with_flag) == ["track_vsam.vsam_02_inventory", "track_vsam.vsam_03_type_gate", "track_vsam.vsam_04_generate_ddl"], (argv, with_flag)
         assert bg_cmd[bg_cmd.index("--agile-mode") + 1] == "infer"
+        for cmd in commands:                                                                      # 8.55: `run-all --track all` stopped at step 5 without --layer
+            module = next((str(x).split(".")[1] for x in cmd if str(x).startswith("track_")), "")
+            assert module not in sweep.DB_STEPS or cmd[cmd.index("--layer") + 1] == "bronze", (argv, module)
 
 
 def test_agile_mode_env_is_used_by_the_steps_and_a_bad_value_exits_2(tmp_path):

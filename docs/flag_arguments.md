@@ -180,7 +180,7 @@ The tables below explain the flags that are special to a step. The flags `--tabl
 
 | Flag | Type | Default | Description | Example |
 | :--- | :--- | :--- | :--- | :--- |
-| `--stage STAGE` | choice | `all` | `all`, `pk` (primary and unique keys), `alter` (checks, NOT NULL), `index`, `fk` (foreign keys, not validated yet), `validate` (validates them), `triggers`. Views are created by `layers schema-obj` | `--stage pk` |
+| `--stage STAGE` | choice | `all` | `all`, `pk` (primary and unique keys), `alter` (checks, NOT NULL), `index`, `fk` (foreign keys, not validated yet), `validate` (validates them), `triggers`, `views` (views and sequences of the dump). Views are left out when `--tables` is given | `--stage pk` |
 | `--schemas SCHEMAS`| string | all schemas | Comma-separated schemas to build objects for | `--schemas bss01001` |
 | `--only-loaded` | flag | false | Only build objects for tables that have loaded data | `--only-loaded` |
 | `--bg` | flag | false | Run as detached background daemon *(CLI only)* | `python3 sweep.py oracle load-obj --bg` |

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-oracle_07_load_objects.py - Post-Ingestion table-level objects: Keys, Constraints, Indexes, and Triggers (views and other schema-level objects: `layers schema-obj`)
+oracle_07_load_objects.py - Post-Ingestion objects: Keys, Constraints, Indexes, Triggers, then Views and Sequences
 Enforces intelligent, idempotent object creation:
   1. Loads objects for ALL tables defined in post-load scripts (regardless of whether tables currently contain data).
   2. If the objects already exist in the PostgreSQL catalog, LEAVES THEM ALONE (skips execution).
@@ -10,6 +10,8 @@ Enforces intelligent, idempotent object creation:
      - Stage 3: Foreign Keys (NOT VALID - rapid attach without table scans) (fk_not_valid.sql)
      - Stage 4: Foreign Key Validation (Safe off-peak constraint validation) (fk_validate.sql)
      - Stage 5: Triggers and Trigger Functions (triggers.sql)
+     - Stage 6: Views and sequences of the Oracle dump (8.55; before: `layers schema-obj`). Not when single tables are chosen. A view that cannot be created is a
+       warning here, and a discrepancy in Step 08.
 
 Generates: track_oracle/reports/<db>_oracle_07_load_objects_report_<timestamp>.xlsx
 """
@@ -44,7 +46,7 @@ from engine.core.sweep_common import (
 )
 
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
-from engine.pipeline.sweep_layers import KINDS, add_layer_arg, ensure_layer, read_manifest
+from engine.pipeline.sweep_layers import KINDS, LayerError, add_layer_arg, ensure_layer, read_manifest, switched_off
 from engine.evolution.sweep_fe_ddl import fe_reason, load_fe_changes
 from track_oracle.oracle_07_parser import parse_sql_file_blocks, simplify_case_to_coalesce
 
@@ -275,8 +277,10 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
     fe = load_fe_changes()          # what applied FE files changed in this database
     # objects (indexes, constraints, triggers, ...) are applied to every table of the manifest INCLUDING the partition children (kind=partition);
     # the children carry no data of their own in a load or promote (the parent routes the rows), but they need their indexes attached to the parent's
+    # bronze gets everything except enabled=false, the other layers what their manifest lists
     listed = ({(r["schema"], r["table"]) for r in read_manifest(layer, kinds=KINDS)}
-              if (layer is not None and layer.manifest_path.exists()) else None)   # None = no restriction
+              if (layer is not None and layer.upstream is not None and layer.manifest_path.exists()) else None)   # None = no restriction
+    off = switched_off(layer) if layer is not None and layer.upstream is None else set()
     index_table = {}        # (schema, index name) -> table, from the CREATE INDEX statements seen so far (an ATTACH names only indexes)
 
     logger.info("Connecting to target database to evaluate tables and existing objects...")
@@ -349,7 +353,7 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
                 # --tables / --exclude-tables: only the selected tables' objects; schema-level objects (views) are
                 # left alone by a run that names tables
                 # a layer with a manifest only ever gets objects on the tables of that manifest
-                if listed is not None and obj_type != "SESSION" and (s_name.lower(), t_name.lower()) not in listed:
+                if obj_type != "SESSION" and (listed is not None and (s_name.lower(), t_name.lower()) not in listed or (s_name.lower(), t_name.lower()) in off):
                     continue
                 if sel.table_selectors:
                     if t_name and not sel.matches(s_name, t_name):
@@ -638,6 +642,11 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
                 "message": f"Applied: {applied_count}, Skipped Exists: {skipped_exists_count}, Skipped No Data: {skipped_no_data_count}, Failed: {failed_count}"
             })
 
+    # views and sequences (schema-level objects)
+    schema_results = []
+    if (stages_to_run is None or "views" in stages_to_run) and not sel.tables and not only_loaded:
+        schema_results = create_schema_objects(layer, sel)
+
     # every object action of the run (applied, failed and skipped ones) goes to sweep_ctl.object_log; a dry run logs nothing
     if not sel.dry_run:
         log_objects([{"object_type": a["object_type"], "schema": a["schema"], "name": a["object_name"], "table_schema": a["schema"], "table_name": a.get("table", ""),
@@ -689,6 +698,7 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
     sheets = {
         "Summary": summary_sheet,
         "Object_Actions": all_object_actions if all_object_actions else [{"Status": "No objects evaluated"}],
+        "Views_Sequences": [{k: r[k] for k in ("schema", "name", "object_type", "status", "message")} for r in schema_results] or [{"Status": "Not run"}],
         "Script_Summaries": all_script_results if all_script_results else [{"Status": "No scripts run"}],
         "PostgreSQL_Object_Counts": catalog_summary if catalog_summary else [{"Status": "Not queried"}]
     }
@@ -710,10 +720,34 @@ def apply_post_load(stages_to_run=None, schemas_filter=None, only_loaded=False, 
         ('objects skipped (exists)', total_skipped_exists),
         ('objects skipped (no data)', total_skipped_no_data),
         ('objects failed', total_failed),
+        ('views and sequences created', sum(1 for r in schema_results if r["status"] in ("APPLIED", "TRIAL_OK"))),
+        ('views and sequences not created', sum(1 for r in schema_results if r["status"] in NOT_CREATED)),
+        ('functions, types ... to write by hand', sum(1 for r in schema_results if r["status"] == "DISABLED")),
     ])
     _report_failed_objects(all_object_actions)
+    for r in schema_results:
+        if r["status"] in NOT_CREATED:
+            logger.warning(f"  not created: {r['schema']}.{r['name']} ({r['object_type']}): {r['message']}")
         
     return total_failed == 0
+
+
+NOT_CREATED = ("FAILED", "NOT_ELIGIBLE", "NO_DDL", "TRIAL_SKIPPED")
+
+
+def create_schema_objects(layer, sel):
+    """The views and sequences of the Oracle dump in `layer`: those of its object list, and those of the dump that no list has yet. Never fails the step."""
+    from engine.pipeline.sweep_layers import chain, read_objects
+    from engine.pipeline.sweep_objects import apply_objects, with_new_objects
+    layer = layer or chain()[0]
+    try:
+        rows, _new = with_new_objects(read_objects(layer, include_disabled=True))
+        rows = [r for r in rows if sel.matches_schema(r["schema"])]
+        logger.info(f"Views and sequences: {sum(1 for r in rows if r['enabled'])} to check ...")
+        return apply_objects(layer, dry_run=sel.dry_run, rows=rows)
+    except (LayerError, OSError, *DB_ERRORS) as e:
+        logger.warning(f"the views and sequences could not be processed: {clip_error(e)}")
+        return []
 
 
 def _report_failed_objects(actions):
@@ -738,8 +772,8 @@ def _report_failed_objects(actions):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="07_loadObjects.py - Staged Post-Load Object Creator")
-    parser.add_argument("--stage", choices=["all", "pk", "alter", "index", "fk", "validate", "triggers"], default="all",
-                        help="Stage: pk (PK/Unique), alter (Check & Alter constraints), index (Concurrent indexes), fk (Foreign keys), validate (FK validate), triggers (Triggers), all (default); views and other schema-level objects: `layers schema-obj`")
+    parser.add_argument("--stage", choices=["all", "pk", "alter", "index", "fk", "validate", "triggers", "views"], default="all",
+                        help="Stage: pk (PK/Unique), alter (Check & Alter constraints), index (Concurrent indexes), fk (Foreign keys), validate (FK validate), triggers (Triggers), views (views and sequences of the dump), all (default). Views are left out when --tables is given")
     parser.add_argument("--only-loaded", action="store_true", help="Only load objects for tables where data has been loaded (default: load for all tables)")
     add_targeting_args(parser)
     add_layer_arg(parser)

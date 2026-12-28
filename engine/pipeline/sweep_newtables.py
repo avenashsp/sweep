@@ -20,7 +20,7 @@ from pathlib import Path
 import engine.core.sweep_audit as sweep_audit
 import engine.core.sweep_common as c
 from engine.core.sweep_common import clip_error, get_logger, norm_col, q, query_db_dicts, run_psql
-from engine.pipeline.sweep_layers import KINDS, chain, manifest_rows, use_layer, write_manifest
+from engine.pipeline.sweep_layers import KINDS, LayerError, chain, manifest_rows, switched_off, use_layer, write_manifest
 
 logger = get_logger("sweep_newtables", to_file=False)
 
@@ -159,9 +159,9 @@ def extend_lists(new):
     Adds new tables, {(schema, table)}, to the table lists that exist: bronze gets all of them, the later layers the Oracle tables, silver also the VSAM tables a data model reads.
     A table that is listed already, enabled or not, stays as it is. Returns {layer: number of new rows}.
     """
-    from engine.pipeline.sweep_layer_cmds import _row, draft_manifests, vsam_destination_tables
+    from engine.pipeline.sweep_layer_cmds import draft_manifests
     layers = chain()
-    full = draft_manifests()[layers[0].name] if c.META_TABLES_CSV.exists() else [_row("vsam", s, t, k) for s, t, k in vsam_destination_tables()]
+    full = draft_manifests(need_oracle=False)[layers[0].name]
     draft = [r for r in full if (r["schema"], r["table"]) in new or tuple((r["parent"] or ".").split(".", 1)) in new]
     reads = set()
     if any(r["track"] == "vsam" for r in draft):
@@ -184,9 +184,53 @@ def extend_lists(new):
     return out
 
 
-def _kept_out(layer):
-    """{(schema, table)} that the list of a layer has with enabled=false."""
-    return {(r["schema"], r["table"]) for r in manifest_rows(layer, kinds=KINDS, include_disabled=True) if not r["enabled"]}
+def missing_lists():
+    """The layers of the chain without a table list."""
+    return [lay for lay in chain() if not lay.manifest_path.exists()]
+
+
+def ensure_lists(note, dry_run=False):
+    """
+    The table lists (manifest/<layer>_tables.csv) before a chain or a copy (8.55): the ones that do not exist are created like `layers init-manifests` and `accept-drafts` do it. A table that
+    is in bronze but in no list, because its track was loaded after the lists were made, is added. Every other row of an existing list stays as it is.
+    """
+    from engine.pipeline.sweep_layer_cmds import planned_lists
+    from engine.pipeline.sweep_objects import draft_objects
+    lack = missing_lists()
+    try:
+        if lack:
+            plan = planned_lists()
+            if not any(r["track"] != "model_output" for rows in plan.values() for r in rows):
+                return note("warn", "Table lists", "could not be created: neither the Oracle metadata nor the VSAM file list exists", "Run steps 1 to 3 of the tracks first.")
+            tables = {n: sum(1 for r in rows if r["enabled"] and r["kind"] != "partition") for n, rows in plan.items()}
+            left = sorted(f"{r['schema']}.{r['table']}" for r in plan.get("bronze", []) if r["track"] == "vsam" and "silver" in plan
+                          and (r["schema"], r["table"]) not in {(x["schema"], x["table"]) for x in plan["silver"]})
+            if not dry_run:
+                for lay in lack:
+                    write_manifest(lay, plan[lay.name])
+                draft_objects(chain())
+            note("ok", "Table lists", ("would be created: " if dry_run else "created: ") + ", ".join(f"{n} {k:,} table(s)" for n, k in tables.items())
+                 + (f"; {len(left):,} VSAM table(s) stay in bronze, no data model reads them" if left else ""), "To leave a table out, set enabled=false in manifest/<layer>_tables.csv."
+                 + (f" In bronze only: {', '.join(left[:10])}{' ...' if len(left) > 10 else ''}" if left else ""))
+        first = chain()[0]
+        if first.manifest_path.exists():
+            listed = {(r["schema"], r["table"]) for r in manifest_rows(first, kinds=KINDS, include_disabled=True)}
+            more = sorted((_known_oracle() | _known_vsam()) - listed)
+            more = sorted(set(more) & tables_in(first.database)) if more else []
+            if more:
+                if not dry_run:
+                    extend_lists(set(more))
+                note("ok", "Table lists", f"{len(more)} table(s) of bronze were in no list and {'would be' if dry_run else 'were'} added: {_short(more)}")
+    except (LayerError, RuntimeError, OSError, ValueError, KeyError) as e:
+        note("warn", "Table lists", f"could not be checked: {clip_error(e)}")
+
+
+def _known_vsam():
+    """{(schema, table)} of the VSAM tables, empty when this installation does not use the VSAM track."""
+    if not (c.VSAM_OUTPUTS_DIR / "vsam_02_load_matrix.csv").exists():
+        return set()
+    from engine.pipeline.sweep_layer_cmds import vsam_destination_tables
+    return {(s, t) for s, t, _k in vsam_destination_tables()}
 
 
 # -----------------------------------------------------------------------------
@@ -232,20 +276,29 @@ def _prepare_oracle(note, dry_run, inventory):
     from engine.core.sweep_ddlfrag import FragmentStore
     bronze = chain()[0]
     changed, now = _changed_files(c.ORACLE_INPUTS_DIR, ("*.sql", "*.ddl", "*.txt"), c.ORACLE_OUTPUTS_DIR, c.META_TABLES_CSV)
-    main = c.find_oracle_dump()
+    main, read = c.find_oracle_dump(), []
     for f in changed:
         inside, known = _dump_tables(f), _known_oracle()
         if dry_run:
-            fresh = sorted(inside - known - _kept_out(bronze))
-            note("ok", "New definitions (Oracle)", f"{f.name} would be read" + (f", {len(fresh)} new table(s) would be created: {_short(fresh)}" if fresh else ""))
+            fresh, views = sorted(inside - known - switched_off(bronze)), _new_views(bronze, f)
+            note("ok", "New definitions (Oracle)", f"{f.name} would be read" + (f", {len(fresh)} new table(s) would be created: {_short(fresh)}" if fresh else "")
+                 + (f", {len(views)} new view(s) would be created: {_names(views)}" if views else ""))
             continue
         if not inside:
+            read.append(f)                                          # e.g. a file with views only
             continue
         whole = f == main and known <= inside                       # a dump of everything replaces the metadata; one with only the new tables is added to it
         code = _step("oracle", "extract", "--file", str(f), *([] if whole else ["--tables", ",".join(f"{s}.{t}" for s, t in sorted(inside))]))
         if code:
             note("warn", "New definitions (Oracle)", f"{f.name} could not be read, see the log above")
             now.pop(f.name, None)
+        else:
+            read.append(f)
+    if read:
+        from engine.pipeline.sweep_objects import extend_object_lists
+        new = [f"{r['schema']}.{r['name']}" for r in extend_object_lists(read) if r["enabled"]]
+        if new:
+            note("ok", "New views and sequences (Oracle)", f"{len(new)} found: {_names(new)}", "They are created in every layer when their tables are there.")
     if changed and not dry_run:
         _seen(c.ORACLE_OUTPUTS_DIR, now)
     if inventory and not dry_run:
@@ -260,7 +313,7 @@ def _prepare_oracle(note, dry_run, inventory):
                 note("warn", "File list (Oracle)", f"{len(unknown)} file(s) belong to no known table and are left out: {', '.join(unknown[:5])}{' ...' if len(unknown) > 5 else ''}",
                      "Put the DDL of the new tables into track_oracle/inputs and run the chain again.")
     known = _known_oracle()
-    have, off = tables_in(bronze.database), _kept_out(bronze)
+    have, off = tables_in(bronze.database), switched_off(bronze)
     new = sorted(known - have - off)
     if new and not dry_run:
         lists = extend_lists(set(new))
@@ -297,6 +350,14 @@ def _prepare_oracle(note, dry_run, inventory):
         note("warn" if bad else "ok", "New columns (Oracle)", f"{len(done)} added in bronze: {', '.join(done[:8])}{' ...' if len(done) > 8 else ''}" + (f"; not added: {'; '.join(bad[:3])}" if bad else ""))
 
 
+def _new_views(bronze, dump):
+    """["schema.view"] of a dump file that the object list of bronze does not have (nothing is written)."""
+    from engine.pipeline.sweep_layers import read_objects
+    from engine.pipeline.sweep_objects import draft_oracle_objects
+    have = {(r["schema"], r["name"]) for r in read_objects(bronze, include_disabled=True)}
+    return sorted(f"{r['schema']}.{r['name']}" for r in draft_oracle_objects(write_files=False, dump=dump)[0] if (r["schema"], r["name"]) not in have) if bronze.objects_path.exists() else []
+
+
 def _metadata_columns():
     """{(schema, table): [column]} of the Oracle metadata (Step 01)."""
     import csv
@@ -311,7 +372,10 @@ def _metadata_columns():
 
 
 def _short(tables, without=()):
-    names = [f"{s}.{t}" for s, t in tables if f"{s}.{t}" not in without]
+    return _names([f"{s}.{t}" for s, t in tables if f"{s}.{t}" not in without])
+
+
+def _names(names):
     return ", ".join(names[:8]) + (f" and {len(names) - 8} more" if len(names) > 8 else "")
 
 
@@ -333,7 +397,7 @@ def _prepare_vsam(note, dry_run, inventory):
     if not matrix.exists():
         return
     from engine.pipeline.sweep_layer_cmds import vsam_destination_tables
-    have, off = tables_in(bronze.database), _kept_out(bronze)
+    have, off = tables_in(bronze.database), switched_off(bronze)
     new = sorted({(s, t) for s, t, _k in vsam_destination_tables()} - have - off)
     if not new:
         return
@@ -370,7 +434,7 @@ def waiting():
     fresh = _known_oracle()
     for f in _changed_files(c.ORACLE_INPUTS_DIR, ("*.sql", "*.ddl", "*.txt"), c.ORACLE_OUTPUTS_DIR, c.META_TABLES_CSV)[0]:
         fresh |= _dump_tables(f)
-    out += [f"{s}.{t}" for s, t in fresh - bronze - _kept_out(first)]
+    out += [f"{s}.{t}" for s, t in fresh - bronze - switched_off(first)]
     for lay in chain()[1:]:
         if lay.database and layer_fill(lay) == "filled":
             out += [f"{r['schema']}.{r['table']}" for r in missing_tables(lay, bronze=bronze) if r["kind"] != "partition"]

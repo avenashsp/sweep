@@ -465,13 +465,25 @@ def write_manifest(layer, rows, *, force=False):
     return path
 
 
+def switched_off(layer):
+    """{(schema, table)} that the manifest of a layer has with enabled=false."""
+    return {(r["schema"], r["table"]) for r in manifest_rows(layer, kinds=KINDS, include_disabled=True) if not r["enabled"]}
+
+
 def restrict_to_manifest(layer, pairs, log=None, what="DDL"):
     """
     Keeps only the (schema, table) pairs the layer's manifest lists. A missing manifest means "no restriction" (with a warning).
+    Bronze gets everything the source has: its manifest only leaves out rows with enabled=false (8.55), so a track that is loaded after the lists were made is complete.
     """
     pairs = list(pairs)
     if layer is None:
         return pairs
+    if layer.upstream is None and layer.manifest_path.exists():
+        off = switched_off(layer)
+        kept = [(s, t) for s, t in pairs if (str(s).lower(), norm_col(t)) not in off]
+        if len(kept) < len(pairs):
+            (log or logger).info(f"layer {layer.name}: {len(pairs) - len(kept)} table(s) have enabled=false in the manifest and are left alone")
+        return kept
     listed = manifest_tables(layer)
     if not layer.manifest_path.exists():
         (log or logger).warning(f"layer {layer.name}: no manifest {layer.manifest_path}; {what} is not restricted to a table list")

@@ -202,13 +202,27 @@ def test_viewers_get_no_errors_from_the_new_lists(monkeypatch):
 
 @pytest.mark.parametrize("typ, track, tables, report, words", [
     ("fk", "Oracle", "a.t", (), ("ORACLE > load-obj, layer gold, stage fk", "FE Files")), ("check", "Oracle", "a.t", (), ("stage alter",)), ("pk", "VSAM", "a.t", (), ("VSAM > load-obj, layer gold",)),
-    ("index", "VSAM", "a.t", (), ("FE file", "data model")), ("trigfunc", "Oracle", "a.t", ("gold",), ("stage triggers",)), ("pk", "", "a.t", (), ("data model",)), ("view", "Oracle", "a.t", (), ("LAYERS > schema-obj, layer gold",)),
-    ("view", "Oracle", "a.t", ("gold",), ("only reports", "owner of gold")), ("sequence", "Oracle", "", (), ("schema-obj",)), ("sequence", "Oracle", "a.t", (), ("created together with the table",))])
-def test_how_a_missing_object_is_created(typ, track, tables, report, words):
-    o = {"type": typ, "track": track, "tables": tables, "bronze": "yes", "silver": "yes", "gold": "missing", "diamond": "missing"}
+    ("index", "VSAM", "a.t", (), ("FE file", "data model")), ("trigfunc", "Oracle", "a.t", ("gold",), ("stage triggers",)), ("pk", "", "a.t", (), ("data model",)), ("view", "Oracle", "a.t", (), ("The next chain creates it in gold", "LAYERS > schema-obj, layer gold")),
+    ("view", "Oracle", "a.t", ("gold",), ("only reports", "owner of gold")), ("sequence", "Oracle", "", (), ("The next chain creates it in gold",)), ("sequence", "Oracle", "a.t", (), ("created together with the table",))])
+def test_how_a_missing_object_is_created(typ, track, tables, report, words, monkeypatch):
+    monkeypatch.setitem(ui.STATE, "demo", True)
+    o = {"type": typ, "schema": "a", "name": "x", "track": track, "tables": tables, "bronze": "yes", "silver": "yes", "gold": "missing", "diamond": "missing"}
     text = ui._obj_fix(o, ("bronze", "silver", "gold", "diamond"), report)
     assert all(w in text for w in words), text
     assert ui._obj_fix({**o, "gold": "yes", "diamond": "yes"}, ("bronze", "silver", "gold", "diamond"), report) == ""
+
+
+def test_the_reason_of_a_missing_view_comes_from_the_object_list(monkeypatch):
+    monkeypatch.setitem(ui.STATE, "demo", False)
+    listed = [{"object_type": "view", "schema": "a", "name": "v", "enabled": True, "note": ""}, {"object_type": "materialized_view", "schema": "a", "name": "mv", "enabled": False, "note": "not translated"}]
+    gone = []
+    monkeypatch.setattr(ui, "_objects_listed", lambda ly: listed)
+    monkeypatch.setattr(ui, "_ro", lambda ly, sql, ms=0: gone)
+    fix = lambda name: ui._obj_fix({"type": "view", "track": "", "tables": "", "schema": "A", "name": name, "bronze": "yes", "silver": "missing"}, ("bronze", "silver"))  # noqa: E731
+    assert fix("V").startswith("The next chain creates it in silver") and "Objects A.V" in fix("V") and "enabled=false in manifest/silver_objects.csv (not translated)" in fix("mv")
+    assert "not in the Oracle dump" in fix("by_hand")
+    gone.append({"action": "dropped"})
+    assert "An FE file dropped it in silver" in fix("v")
 
 
 def test_diamond_is_created_by_the_database_team():

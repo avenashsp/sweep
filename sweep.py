@@ -815,9 +815,9 @@ def cmd_run_all(args):
         ag = ["--agile-mode", args.agile_mode] if getattr(args, "agile_mode", None) else []
         extra = ["--force-truncate"] if getattr(args, "force_truncate", False) else []
         tbl = ["--tbl-col", args.tbl_col] if getattr(args, "tbl_col", None) else []
-        oracle_cmds = [step("oracle", m, *(["--workers", workers] if m == "oracle_06_load_data" else [])) for m in ORACLE_STEPS]
-        vsam_cmds = [step("vsam", m, *(["--workers", workers, *extra] if m == "vsam_07_load_data" else tbl + ag if m == "vsam_02_inventory" else ag if m in ("vsam_03_type_gate", "vsam_04_generate_ddl") else [])) for m in vsam_steps(args)]
-        bg_cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "run-all", "--track", "all", "--workers", str(workers), *extra, *ag, *tbl, *(["--skip-load-obj"] if getattr(args, "skip_load_obj", False) else []), *(["--rows", str(args.rows)] if getattr(args, "rows", None) else [])]
+        oracle_cmds = [step("oracle", m, *(["--workers", workers] if m == "oracle_06_load_data" else []), *runall_targeting(args, m)) for m in ORACLE_STEPS]
+        vsam_cmds = [step("vsam", m, *(["--workers", workers, *extra] if m == "vsam_07_load_data" else tbl + ag if m == "vsam_02_inventory" else ag if m in ("vsam_03_type_gate", "vsam_04_generate_ddl") else []), *runall_targeting(args, m)) for m in vsam_steps(args)]
+        bg_cmd = [sys.executable, str(BASE_DIR / "sweep.py"), "run-all", "--track", "all", "--workers", str(workers), *(["--layer", args.layer] if getattr(args, "layer", None) else []), *extra, *ag, *tbl, *(["--skip-load-obj"] if getattr(args, "skip_load_obj", False) else []), *(["--rows", str(args.rows)] if getattr(args, "rows", None) else [])]
         pipeline_or_bg("sweep_all_tracks", "Oracle + VSAM", oracle_cmds + vsam_cmds, bg_cmd, getattr(args, "bg", False))
 
 

@@ -73,7 +73,7 @@ The same work can be started from a browser with the [web UI](docs/web_ui.md): `
 
 ```bash
 python3 sweep.py migrate --all-layers                          # versioned sweep_ctl migrations (first thing on every database)
-python3 sweep.py layers init-manifests                         # draft manifest/<layer>_tables.csv for review
+python3 sweep.py layers init-manifests                         # optional: draft manifest/<layer>_tables.csv for review (chain creates missing lists itself)
 python3 sweep.py layers scan-models                             # draft the silver VSAM list and the model outputs from the data_models/ headers
 python3 sweep.py layers accept-drafts                          # take the reviewed drafts over into the manifests
 python3 sweep.py layers check                                  # reachable, PostgreSQL >= 16, migrated, drift, sequences
@@ -85,7 +85,7 @@ python3 sweep.py promote --from silver --to gold --dry-run
 python3 sweep.py fe-ddl status                                 # FE SQL files (fe_ddl/) applied / pending per layer
 python3 sweep.py fe-ddl apply --layer silver                   # FE files run in silver only; then: fe-ddl promote --from silver --to gold ...
 python3 sweep.py models run                                     # the data models (data_models/) in silver, when an input changed
-python3 sweep.py layers schema-obj --layer silver              # views and other schema-level objects of the layer
+python3 sweep.py layers schema-obj --layer silver              # repair: the views and sequences of one layer (normally done by Oracle step 7 and by chain)
 python3 sweep.py validate --layer silver                        # one report and a verdict per layer
 python3 sweep.py chain --until gold                     # everything above in one command: an empty layer is copied, a layer with data gets the deltas; review ...
 python3 sweep.py promote --from gold --to diamond          # ... then diamond (explicit; diamond is the live database)
@@ -126,7 +126,7 @@ metadata, per-table DDL fragments) and leaves every other entry untouched; a run
 | 7 | `load-obj` (keys, indexes, foreign keys, triggers) | `load-data` |
 | 8 | `validate` | `validate` |
 
-Views and other schema-level objects are created per layer by `layers schema-obj`.
+Views and sequences are created by Oracle Step 07 in bronze and by `chain` in the other layers; `layers schema-obj` repairs single ones.
 
 **VSAM keys.** Step 06 creates the primary keys named in the `korg_overrides` sheet or in the `pkey` column of the `copybook_mapping` sheet, for the tables you choose (`--tables`,
 `--exclude-tables`). Without it (`run-all --skip-load-obj`) every table stays keyless. A key the data cannot carry (duplicates / NULLs) is not applied. With a key only
@@ -192,4 +192,4 @@ python3 make_package.py               # fdicsweep_package_v<version>.docx in pac
 - [Sample outputs](docs/sweep_outputs.md)
 - [Web UI](docs/web_ui.md) (`python3 sweep_ui.py`, one file, no install)
 - Folder notes: [settings/](settings/README.md), [manifest/](manifest/README.md), [fe_ddl/](fe_ddl/README.md)
-- [Changelog](CHANGELOG_v8.54.md)
+- [Changelog](CHANGELOG_v8.55.md)

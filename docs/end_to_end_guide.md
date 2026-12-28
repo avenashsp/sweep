@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.54)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.55)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -220,7 +220,7 @@ When the cause is fixed, load only the rejected rows again: `python3 sweep.py or
 
 ## 5. DAY 1 - the first, full load
 
-Plan: prepare the metadata, build and load **bronze**, create the manifests, then let `chain` copy bronze to silver, silver to gold and gold to diamond.
+Plan: prepare the metadata, build and load **bronze**, then let `chain` create the table lists, copy bronze to silver, silver to gold and gold to diamond.
 Run each command, wait for it to end with exit code 0 (check the printed summary), then go on.
 
 > Tip: `python3 sweep.py oracle run-all --workers 4 --layer bronze` and `python3 sweep.py vsam run-all --workers 4 --layer bronze` run steps
@@ -266,7 +266,7 @@ python3 sweep.py vsam   load-data --layer bronze --workers 4 --bg
 python3 sweep.py monitor -w                              # watch; Ctrl+C leaves the dashboard, the load keeps running
 python3 sweep.py status                                  # until both jobs say FINISHED
 
-# 3. build keys, indexes, foreign keys AFTER the data (much faster than before)
+# 3. build keys, indexes, foreign keys AFTER the data (much faster than before), then the views and sequences of the Oracle dump
 python3 sweep.py oracle load-obj --layer bronze --stage all
 
 # 4. prove it
@@ -286,7 +286,11 @@ Notes:
 * VSAM: a keyless table is replaced by the snapshot; in a **partial** run (`--company`, `--tables`, `--limit-files`) replacing a table that
   already has rows needs `--force-truncate`.
 
-### Phase C - Create and review the manifests (once)
+### Phase C - The table lists (optional)
+
+The lists in `manifest/` say which tables each layer gets. **When there are none, the first `chain` creates them by itself:** bronze gets everything, silver all Oracle tables and the
+VSAM tables the data models read, gold and diamond all Oracle tables, and every later layer the tables the models write. `chain --dry-run` shows the numbers and which VSAM tables stay in
+bronze. Create the lists yourself only when you want to leave tables out **before** the first copy:
 
 ```bash
 python3 sweep.py layers init-manifests           # drafts manifest/<layer>_tables.csv for all four layers from the inventory
@@ -375,7 +379,7 @@ python3 sweep.py vsam   type-gate               # only if the VSAM keys/columns 
 **New tables and new columns** need no extra step either:
 
 1. Put the new DDL dump into `track_oracle/inputs/` (a dump of everything, or a small file with only the new tables), or the new copybook into `track_vsam/inputs/copybooks/`, and the data files into S3 as always.
-2. Run the chain. It reads the changed file, creates the new tables in bronze with keys and indexes, adds them to the table lists, loads them, and creates them in silver, gold and diamond before the rows move. A new **column** in the Oracle dump is added in every layer in the same way.
+2. Run the chain. It reads the changed file, creates the new tables in bronze with keys and indexes, adds them to the table lists, loads them, and creates them in silver, gold and diamond before the rows move. A new **column** in the Oracle dump is added in every layer in the same way, and so are new or changed **views** and new sequences.
 
 * A file in S3 that belongs to no known table is named as a warning: its DDL is missing.
 * A VSAM table goes to silver only when a data model reads it.
@@ -500,7 +504,7 @@ python3 sweep.py layers sync-manifests             # lists tables/partitions/obj
 * A model output table that is also an Oracle table of silver (for example `bcs.bank`, written by DM02) turns that silver row into
   `track=model_output` when accepted.
 * The **objects manifest** (`manifest/<layer>_objects.csv`) lists views, sequences, functions and other schema-level objects. They are never
-  promoted: each layer creates its own with `layers schema-obj --layer X`, and only when every table the object reads is in that layer's manifest
+  promoted: Oracle Step 07 creates them in bronze, the first copy takes them along, and `chain` creates new ones in every layer (`layers schema-obj --layer X` does it for one layer), only when every table the object reads is in that layer's manifest
   and exists there. With `"objects": "report"` in `sweep_layers.json` a layer only reports missing objects.
 
 ---
@@ -794,9 +798,9 @@ Every flag of every command: [flag_arguments.md](flag_arguments.md).
 1. `check`, `migrate --all-layers`, `layers check`
 2. Inputs in place: DDL dump, copybooks, mapping/overrides sheets, FE files
 3. Oracle `extract`, `inventory`, `gate`, `gen-ddl`; VSAM `extract`, `inventory`, `type-gate`, `gen-ddl` (Step 04 with `--layer bronze`); review the reports
-4. Bronze: `apply-ddl --layer bronze` (both tracks), VSAM `load-obj`, `load-data --layer bronze` (both tracks; Oracle with `--fast-bulk`), Oracle `load-obj --stage all`, `validate`
-5. Manifests: `layers init-manifests`, `scan-models`, `accept-drafts`, review `manifest/*.csv`, `layers check`
-6. `chain --until gold --skip-load`: copies bronze to silver, runs the FE files and the data models, copies silver to gold
+4. Bronze: `apply-ddl --layer bronze` (both tracks), VSAM `load-obj`, `load-data --layer bronze` (both tracks; Oracle with `--fast-bulk`), Oracle `load-obj --stage all` (keys, indexes, views), `validate`
+5. Only to leave tables out: `layers init-manifests`, `accept-drafts`, `enabled=false` in `manifest/*.csv`
+6. `chain --until gold --skip-load`: creates the table lists, copies bronze to silver, runs the FE files and the data models, copies silver to gold
 7. Correct failed FE statements and models, run the chain again; `validate --layer silver`, `validate --layer gold`
 8. `chain --until diamond --skip-load`
 9. `promote --status` all SUCCESS; `validate` for the four layers

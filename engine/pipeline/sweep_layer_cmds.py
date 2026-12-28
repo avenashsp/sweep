@@ -111,12 +111,13 @@ def _row(track, schema, table, keyed, enabled=True, kind="table", parent=""):
             "kind": kind, "parent": parent}
 
 
-def draft_manifests():
-    """{layer: [rows]} per the layout: bronze = all Oracle + every VSAM (active schema x table) pair; silver = all Oracle (VSAM / outputs come from review);
+def draft_manifests(need_oracle=True):
+    """{layer: [rows]} per the layout (need_oracle=False: without the Oracle metadata only the VSAM tables, for an installation that has no Oracle track): bronze = all Oracle + every VSAM (active schema x table) pair; silver = all Oracle (VSAM / outputs come from review);
     gold and diamond = all Oracle (model outputs come from review)."""
-    parts = oracle_partitions()
+    without = not need_oracle and not META_TABLES_CSV.exists()
+    parts = {} if without else oracle_partitions()
     ora = []
-    for s, t, k in oracle_tables():
+    for s, t, k in [] if without else oracle_tables():
         if (s, t) in parts:             # a partitioned parent + one row per child (same track, promote_mode and conflict_policy as the parent)
             ora.append(_row("oracle", s, t, k, kind="partitioned"))
             ora += [_row("oracle", s, child, k, kind="partition", parent=f"{s}.{t}") for child in parts[(s, t)]]
@@ -127,6 +128,23 @@ def draft_manifests():
     drafts = {}
     for name in layers:
         drafts[name] = list(ora) + (vsm if name == layers[0] else [])
+    return drafts
+
+
+def planned_lists():
+    """
+    {layer: [rows]} of the table lists that do not exist yet, as init-manifests and accept-drafts would write them (nothing is written): the drafts, silver also with the VSAM tables the
+    data models read, and every later layer with the tables they write.
+    """
+    drafts = {n: [dict(r) for r in rows] for n, rows in draft_manifests(need_oracle=False).items() if not get_layer(n).manifest_path.exists()}
+    first = chain()[0]
+    try:
+        _report, vsam_rows, out_rows = scan_models(write=False, bronze_rows=drafts.get(first.name))
+    except LayerError:                                    # no data models
+        vsam_rows, out_rows = [], []
+    for name, rows in drafts.items():
+        if name != first.name:
+            _accept(name, rows, vsam_rows, [r for r in out_rows if r["schema"]])
     return drafts
 
 
@@ -235,7 +253,7 @@ def scan_text(text):
     return {(s, t) for s, t in reads if ok(s, t)}, {(s, t) for s, t in writes if ok(s, t)}
 
 
-def scan_models(models_dir=None, write=True):
+def scan_models(models_dir=None, write=True, bronze_rows=None):
     """
     Reads the data-model Python scripts (default: data_models/) and drafts, for HUMAN review. A script with a SWEEP_MODEL header is
     described by its header (inputs / outputs); only a script without one falls back to scanning the SQL inside its strings:
@@ -285,7 +303,7 @@ def scan_models(models_dir=None, write=True):
             writes_by[k].add(rel)
 
     bronze = chain()[0]
-    bronze_rows = manifest_rows(bronze, include_disabled=True)
+    bronze_rows = manifest_rows(bronze, include_disabled=True) if bronze_rows is None else bronze_rows
     vsam_known = {(r["schema"], r["table"]) for r in bronze_rows if r["track"] == "vsam"}
     vsam_by_name = defaultdict(set)
     for s, t in vsam_known:
@@ -338,6 +356,47 @@ def _read_draft(path):
         return [r for r in csv.DictReader(fh) if (r.get("table") or "").strip()]
 
 
+def _accept(name, rows, vsam_draft, out_draft):
+    """Takes the drafts over into `rows`, the table list of layer `name` (changed in place). Returns [(action, "schema.table")]."""
+    idx = {(r["track"], r["schema"], r["table"]): r for r in rows}
+    by_table = defaultdict(list)
+    for r in rows:
+        by_table[(r["schema"], r["table"])].append(r)
+    actions = []
+
+    def accept(track, d):
+        schema, table = d["schema"].strip().lower(), d["table"].strip().lower()
+        key = (track, schema, table)
+        if key in idx:
+            if not idx[key]["enabled"]:
+                idx[key]["enabled"] = True
+                actions.append(("enabled", f"{track}: {schema}.{table}"))
+            return
+        others = by_table.get((schema, table), [])
+        if track == "model_output" and name == "silver" and any(o["track"] == "oracle" for o in others):
+            o = next(o for o in others if o["track"] == "oracle")
+            idx.pop(("oracle", schema, table), None)
+            o["track"], o["enabled"] = "model_output", True
+            idx[("model_output", schema, table)] = o
+            actions.append(("changed to model_output", f"{schema}.{table} (was an Oracle row)"))
+            return
+        if others:
+            actions.append(("kept (the table is already a row of track " + others[0]["track"] + ")", f"{schema}.{table}"))
+            return
+        new = {"track": track, "schema": schema, "table": table, "promote_mode": (d.get("promote_mode") or "upsert").strip().lower(),
+               "conflict_policy": (d.get("conflict_policy") or "source_wins").strip().lower(), "enabled": True, "kind": "table", "parent": ""}
+        rows.append(new)
+        idx[key] = new
+        by_table[(schema, table)].append(new)
+        actions.append(("added", f"{track}: {schema}.{table}"))
+
+    for d in vsam_draft if name == "silver" else []:
+        accept("vsam", d)
+    for d in out_draft:
+        accept("model_output", d)
+    return actions
+
+
 def accept_drafts(layers=None, dry_run=False):
     """
     Accepts the drafts of `layers scan-models` into the manifests (a .bak of every manifest is kept): enabled=true for the rows of
@@ -363,43 +422,7 @@ def accept_drafts(layers=None, dry_run=False):
             logger.warning(f"{layer.manifest_path} does not exist: run `layers init-manifests` first ({name} skipped)")
             continue
         rows = read_manifest(layer, include_disabled=True, kinds=KINDS)
-        idx = {(r["track"], r["schema"], r["table"]): r for r in rows}
-        by_table = defaultdict(list)
-        for r in rows:
-            by_table[(r["schema"], r["table"])].append(r)
-        actions = []
-
-        def accept(track, schema, table, mode, policy):
-            key = (track, schema, table)
-            if key in idx:
-                if not idx[key]["enabled"]:
-                    idx[key]["enabled"] = True
-                    actions.append(("enabled", f"{track}: {schema}.{table}"))
-                return
-            others = by_table.get((schema, table), [])
-            if track == "model_output" and name == "silver" and any(o["track"] == "oracle" for o in others):
-                o = next(o for o in others if o["track"] == "oracle")
-                idx.pop(("oracle", schema, table), None)
-                o["track"], o["enabled"] = "model_output", True
-                idx[("model_output", schema, table)] = o
-                actions.append(("changed to model_output", f"{schema}.{table} (was an Oracle row)"))
-                return
-            if others:
-                actions.append(("kept (the table is already a row of track " + others[0]["track"] + ")", f"{schema}.{table}"))
-                return
-            new = {"track": track, "schema": schema, "table": table, "promote_mode": mode, "conflict_policy": policy, "enabled": True, "kind": "table", "parent": ""}
-            rows.append(new)
-            idx[key] = new
-            by_table[(schema, table)].append(new)
-            actions.append(("added", f"{track}: {schema}.{table}"))
-
-        if name == "silver":
-            for d in vsam_draft:
-                accept("vsam", d["schema"].strip().lower(), d["table"].strip().lower(), (d.get("promote_mode") or "upsert").strip().lower(),
-                       (d.get("conflict_policy") or "source_wins").strip().lower())
-        for d in out_draft:
-            accept("model_output", d["schema"].strip().lower(), d["table"].strip().lower(), (d.get("promote_mode") or "upsert").strip().lower(),
-                   (d.get("conflict_policy") or "source_wins").strip().lower())
+        actions = _accept(name, rows, vsam_draft, out_draft)
         if actions and not dry_run:
             write_manifest(layer, rows, force=True)                       # keeps a .bak
         result[name] = actions

@@ -21,6 +21,8 @@ python3 sweep.py layers check                     # checks the lists against the
 You can also edit the lists as a table in the web UI: **File Explorer > manifest**. A list with a mistake is not saved; the message names the row. To leave a table out, set
 `enabled` to `false`; do not delete the row.
 
+**You do not have to create the lists:** when they are missing, the first `chain` drafts them and accepts the drafts. Create them yourself when you want to leave tables out before the first copy.
+
 The first `chain` copies a whole layer into the next empty one and leaves out what the list of that layer does not have. Later it adds **new tables** (from a new DDL dump or copybook)
 to the lists by itself and creates them in every layer; a row with `enabled=false` stays as it is.
 
@@ -47,7 +49,7 @@ to the lists by itself and creates them in every layer; a row with `enabled=fals
 Columns: `object_type` (view, materialized_view, sequence, function, procedure, trigger, type), `schema`, `name`, `reads`, `source` (oracle_dump, fe, model, manual), `enabled`, `note`.
 Example: `view,bss01001,v_active,bss01001.customer;bss01001.v_base,oracle_dump,true,`
 
-* **Views are never promoted.** Each layer creates its own with `python3 sweep.py layers schema-obj --layer X`, when everything in `reads` (separated by `;`) is in the lists of that
+* **Views are never promoted.** Oracle Step 07 creates them in bronze, `chain` in every other layer (`python3 sweep.py layers schema-obj --layer X` does it for one layer), when everything in `reads` (separated by `;`) is in the lists of that
   layer and exists in its database.
 * The translated SQL of an object is in `track_oracle/outputs/objects/<schema>/<name>.<type>.sql`.
 * Objects that cannot be translated (Oracle PL/SQL) are drafted with `enabled=false` and a note. Packages and synonyms are listed in `objects_untranslated.draft.csv`.

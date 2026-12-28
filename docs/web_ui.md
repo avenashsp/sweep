@@ -165,11 +165,11 @@ Four tabs, for Admins only.
 | Step | What it does |
 |---|---|
 | `migrate` | creates or updates the control tables of one or all layers |
-| `init-manifests` | drafts the table and object lists in `manifest/` |
+| `init-manifests` | drafts the table and object lists in `manifest/`; optional, the first chain creates missing lists itself |
 | `scan-models` | drafts the tables the data models read and write |
 | `accept-drafts` | adds the reviewed drafts to the lists |
 | `sync-manifests` | lists what is in a database but not in its list |
-| `schema-obj` | creates the views, sequences, functions and other objects of `manifest/<layer>_objects.csv` |
+| `schema-obj` | repair tool, normally not needed: Oracle step 7 and the chain create the views and sequences. Use it for one missing view (`schema.name` in Objects), to bring back a view an FE file dropped, or for a layer you build by hand |
 | `cleanup-stage` | drops leftover staging tables after a failed or killed load or promote |
 | `reset-table` | empties a table and its log entries, see the end of this page |
 
@@ -212,7 +212,7 @@ A main layer without tables says *empty, will be copied by the next chain*. Extr
 - **By schema & table:** choose a schema on the left for its counts and its tables (the ones with something missing first), or a table for everything that belongs to it: keys, checks, indexes, triggers, sequences, the views that read it and the tables that point to it. A click on a count opens the other view for this schema.
 - **By object type:** choose a type at the top; the list below has a search, the schema, the track, *All / Missing*, pages of 50 and CSV (Admins).
 - **Layers** are columns: ✓ = there, red **missing**, – = not in this layer. In the list of tables, *2 missing* counts the objects of that table.
-- **Click an object** for a window: what it does in one sentence, its layers and its SQL. For a missing object it names the step that normally creates it, for example `load-obj` with its stage, or `schema-obj`. In layers whose `objects` setting is `report` (diamond) SWEEP only reports views, functions and other schema objects; the owner of the layer creates them. Viewers see neither the SQL nor the step.
+- **Click an object** for a window: what it does in one sentence, its layers and its SQL. For a missing object it says how it is created: a view or sequence by the next chain, a key or index by `load-obj` with its stage. In layers whose `objects` setting is `report` (diamond) SWEEP only reports views, functions and other schema objects; the owner of the layer creates them. Viewers see neither the SQL nor the step.
 - **Map** (on a table): keys, unique constraints, checks and sequences are above the table, indexes, triggers and views below, parent tables on the left, child tables on the right. Click a linked table to go there. A dashed box is missing in a later layer, a pale box is not in the chosen layer.
 
 How the numbers are made (from the PostgreSQL catalogs of each layer, read-only):

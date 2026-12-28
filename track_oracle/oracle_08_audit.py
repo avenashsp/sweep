@@ -658,7 +658,7 @@ def compare_sequences(db_connected, discrepancies, meta, pg_cat, schemas_filter)
     return oracle_seqs, sequence_comparison
 
 
-def compare_views_and_triggers(db_connected, discrepancies, meta, pg_cat, schemas_filter):
+def compare_views_and_triggers(db_connected, discrepancies, meta, pg_cat, schemas_filter, left_out=()):
     # -------------------------------------------------------------------------
     # LEVEL 7: Views and Triggers Comparison
     # -------------------------------------------------------------------------
@@ -691,13 +691,15 @@ def compare_views_and_triggers(db_connected, discrepancies, meta, pg_cat, schema
             status = "DB_UNREACHABLE"
         elif in_ora and in_pg:
             status = "MATCH"
+        elif in_ora and not in_pg and ("MATERIALIZED" in vtype or (s, vname) in left_out):
+            status = "NOT_CREATED_BY_SWEEP"            # materialized views are not translated, others are switched off in the object list: no discrepancy
         elif in_ora and not in_pg:
             status = "MISSING_IN_PG"
             discrepancies.append({
                 "Object_Category": "VIEW", "Target_Schema": s, "Target_Table": "",
                 "Object_Name": vname, "Discrepancy_Type": "MISSING_VIEW_IN_PG",
                 "Oracle_Expected": f"{vtype} in Dump", "Postgres_Actual": "Missing in DB",
-                "Actionable_Recommendation": f"Deploy view from outputs/post_load/{s}_views.sql"
+                "Actionable_Recommendation": "Run Step 07 (oracle load-obj --stage views): its log says why the view is not created"
             })
         else:
             status = "EXTRA_IN_PG"

@@ -159,6 +159,15 @@ def load_or_extract_metadata(dump_file=None, owners_filter=None):
 # -----------------------------------------------------------------------------
 # Main Audit & Comparison Engine
 # -----------------------------------------------------------------------------
+def views_left_out():
+    """{(schema, view)} that the object list of bronze has with enabled=false."""
+    from engine.pipeline.sweep_layers import LayerError, chain, read_objects
+    try:
+        return {(r["schema"], r["name"]) for r in read_objects(chain()[0], include_disabled=True) if not r["enabled"] and r["object_type"] in ("view", "materialized_view")}
+    except (LayerError, OSError):
+        return set()
+
+
 def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter=None, dump_file=None):
     ts = get_timestamp()
     logger.info("=" * 80)
@@ -259,7 +268,8 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
 
     oracle_seqs, sequence_comparison = compare_sequences(db_connected, discrepancies, meta, pg_cat, schemas_filter)
 
-    oracle_triggers, oracle_views, views_triggers_comparison = compare_views_and_triggers(db_connected, discrepancies, meta, pg_cat, schemas_filter)
+    oracle_triggers, oracle_views, views_triggers_comparison = compare_views_and_triggers(
+        db_connected, discrepancies, meta, pg_cat, schemas_filter, views_left_out())
 
     # FE overlay (differences an applied FE file explains are FE_ADDED / FE_CHANGED / FE_DROPPED and count as PASS)
     fe = load_fe_changes() if db_connected else FeIndex()
@@ -328,7 +338,10 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
     total_seq_ora = len(oracle_seqs)
     total_seq_matched = sum(1 for sq in sequence_comparison if sq["status"] == "MATCH")
 
-    total_views_ora = len(oracle_views)
+    not_created = [f"{v['target_schema']}.{v['object_name']}" for v in views_triggers_comparison if v["status"] == "NOT_CREATED_BY_SWEEP"]
+    if not_created:
+        logger.info(f"{len(not_created)} view(s) are not created by SWEEP (materialized views are not translated, others have enabled=false in the object list): {', '.join(not_created[:10])}")
+    total_views_ora = len(oracle_views) - len(not_created)
     total_views_matched = sum(1 for v in views_triggers_comparison if "VIEW" in v["object_type"] and v["status"] == "MATCH")
 
     total_trgs_ora = len(oracle_triggers)

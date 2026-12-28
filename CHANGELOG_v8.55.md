@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.55] - 2026-12-28
+
+Fewer steps on day 1: views, sequences and table lists are created by themselves.
+
+**Update:** nothing to do.
+
+### Changed
+- **Oracle step 7 (`load-obj`) also creates the views and sequences** of the Oracle dump at its end. Before, step 8 reported every view as missing, because `schema-obj` had to run after it. With `--tables` the views are left out; `--stage views` creates only them. A view that cannot be created is a warning, and step 8 names it.
+- **`chain` creates the table lists when there are none** (`init-manifests` and `accept-drafts` in one). `chain --dry-run` shows the numbers and the VSAM tables that stay in bronze. Existing lists stay as they are. `layers copy` into a main layer does the same.
+- **A track that is loaded after the lists were made** is no longer left out: the bronze list only leaves out rows with `enabled=false`, and `chain` adds the missing tables to the lists.
+- **New and changed views and new sequences** of a later dump are created in every layer by `chain`, also from a small file with only views.
+- A view that an FE file dropped or changed is left alone. Before, the next chain created a dropped view again.
+- Step 8 no longer counts materialized views (not translated) and views with `enabled=false` as missing.
+- `layers schema-obj` is now a repair tool; its description in the LAYERS tab says when to use it.
+
+### Changed (web UI)
+- **Objects Explorer:** for a missing view it says that the next chain creates it, or why it is not created.
+- **Promote & Purge:** a note when the table lists do not exist yet.
+
+### Fixed
+- `run-all --track all` stopped at Oracle step 5 without `--layer`.
+- `oracle load-obj --stage views` was refused by the step.
+
 ## [8.54] - 2026-12-28
 
 Day 1 and day 2 with one command: `chain` copies an empty layer and promotes the deltas into a layer that has data.

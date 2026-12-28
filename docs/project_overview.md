@@ -52,7 +52,7 @@ New to the project? Start with the [end-to-end guide](end_to_end_guide.md). This
 To achieve maximum ingestion velocity, heavy database constraints and indexes are decoupled from data loading:
 - **Phase A (Pre-Load)**: Target tables are provisioned in PostgreSQL with column definitions and the six canonical audit columns (and their trigger), but *without* keys, indexes and foreign keys.
 - **Phase B (Streaming Load)**: Raw data streams into the unindexed tables at native Aurora storage speeds (up to 20,000+ rows/sec per worker).
-- **Phase C (Post-Load)**: Primary and unique keys, checks, indexes, foreign keys and triggers are built when the data is in (`oracle load-obj`). Views and other schema-level objects are created per layer by `layers schema-obj`.
+- **Phase C (Post-Load)**: Primary and unique keys, checks, indexes, foreign keys and triggers are built when the data is in (`oracle load-obj`). Views and sequences of the dump are created at the end of the same step, in the other layers by the copy and by `chain`.
 
 This is the first load (Day 1, `--fast-bulk`). Later deliveries (Day 2) run with the keys in place: tables with a key are upserted; a table without a key in Oracle is replaced by the full snapshot.
 
@@ -230,7 +230,7 @@ sweep/
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   ├── web_ui.md                # The web UI: pages, login, https
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.54.md           # Release changelog and version history (newest first)
+└── CHANGELOG_v8.55.md           # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`
@@ -275,6 +275,6 @@ Steps that touch a database need `--layer`.
 | FE files | `python3 sweep.py fe-ddl apply --layer silver`, then `fe-ddl promote --from silver --to gold` and `--from gold --to diamond` | structure, never in bronze |
 | Models | `python3 sweep.py models run` | the `data_models/` scripts in silver (only when an input changed) |
 | Promote | `promote --from silver --to gold`, then `--to diamond` | deltas and model outputs |
-| Views | `python3 sweep.py layers schema-obj --layer L` | views and other schema-level objects of the layer |
+| Views | by the copy and `chain`; `python3 sweep.py layers schema-obj --layer L` repairs single ones | views and sequences of the Oracle dump |
 | Validate | `python3 sweep.py validate --layer L` | one report and a verdict per layer |
 | All of it | `python3 sweep.py chain [--until ...]` | new tables and columns too; an empty layer gets a copy of the whole layer before it; a failure is listed at the end, everything else moves on |

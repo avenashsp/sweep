@@ -425,7 +425,9 @@ def test_the_chain_objects_stage_applies_and_never_fails_the_chain(chain_env):
     _ddl(good, "CREATE OR REPLACE VIEW app.ok AS SELECT id FROM app.t")
     _ddl(bad, "CREATE OR REPLACE VIEW app.bad AS SELECT nope FROM app.t")
     sl.write_objects("silver", [good, bad])
-    assert sp._objects_stage(sl.get_layer("silver"), False) is None                                               # a failed object is reported, nothing is raised
+    said = []
+    assert sp._objects_stage(lambda *a: said.append(a), sl.get_layer("silver"), False) is None      # a failed object is reported, nothing is raised
+    assert said[0][:3] == ("warn", "Views in silver", "1 view(s) and sequence(s) created or changed: app.ok, 1 could not be created: app.bad")
     assert psql(env.dbs["silver"], "SELECT count(*) FROM pg_views WHERE schemaname = 'app' AND viewname = 'ok'") == "1", \
         str([(l, psql(env.dbs[l], "SELECT count(*) FROM pg_views WHERE viewname = 'ok'"), env.dbs[l]) for l in LAYERS]) + " " + \
         psql(env.dbs["silver"], "SELECT coalesce(string_agg(name || ':' || status || ':' || coalesce(message, ''), ';'), 'no log') FROM sweep_ctl.object_log")

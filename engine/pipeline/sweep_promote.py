@@ -1263,8 +1263,8 @@ def _fe_order(src, tgt):
     return first, rest
 
 
-def _objects_stage(layer, dry_run):
-    """`layers schema-obj` for one layer inside the chain (7.0.0). Never fails the chain: a failed or ineligible object is only reported."""
+def _objects_stage(note, layer, dry_run):
+    """The views and other schema-level objects of one layer inside the chain (`layers schema-obj`, 7.0.0). Never fails the chain: a failed or ineligible object is only reported."""
     import engine.pipeline.sweep_objects as sweep_objects
     from engine.pipeline.sweep_layers import verify_database
     try:
@@ -1278,6 +1278,11 @@ def _objects_stage(layer, dry_run):
     logger.info(f"chain: objects of {layer.name} ({layer.objects}): {sweep_objects.summary_line(results)}")
     for r in bad[:10]:
         logger.warning(f"chain: object {r['schema']}.{r['name']} ({r['object_type']}) {r['status']}: {r['message']}")
+    made, failed = ([f"{r['schema']}.{r['name']}" for r in results if r["status"] == s] for s in ("APPLIED", "FAILED"))
+    few = lambda l: ", ".join(l[:5]) + (" ..." if len(l) > 5 else "")      # noqa: E731
+    if made or failed:
+        note("warn" if failed else "ok", f"Views in {layer.name}", ", ".join([f"{len(made)} view(s) and sequence(s) created or changed: {few(made)}"] * bool(made) + [f"{len(failed)} could not be created: {few(failed)}"] * bool(failed)),
+             "See the log for the reason. The next run tries them again." if failed else "")
 
 
 def _key_stage(layer, dry_run):
@@ -1371,7 +1376,7 @@ def _delta_hop(note, src, tgt, dry_run, skip_objects, options):
     else:
         note("ok", hop, text)
     if src.upstream is not None and not skip_objects:
-        _objects_stage(tgt, dry_run)                              # gold / diamond: after their promote; silver: after the models
+        _objects_stage(note, tgt, dry_run)                              # gold / diamond: after their promote; silver: after the models
     return True
 
 
@@ -1381,7 +1386,8 @@ def _copy_hop(note, src, tgt, fill, workers, dry_run):
     from engine.evolution.sweep_fe_run import _migrated
     hop = f"{_title(src)} to {tgt.name}"
     if dry_run:
-        note("ok", hop, f"{tgt.name} is empty: the whole layer would be copied" if fill == "empty" else "the copy that did not finish would go on")
+        n = len(manifest_rows(tgt))
+        note("ok", hop, (f"{tgt.name} is empty: the whole layer would be copied" if fill == "empty" else "the copy that did not finish would go on") + (f" ({n:,} table(s) in its list)" if n else ""))
         return True
     try:
         if layer_fill(src) != "filled":
@@ -1406,7 +1412,7 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
               models_args=None, skip_objects=False, staging=None, staging_min_mb=None, schemas=None, prepare=(), inventory=True):
     """
     Moves the data through all layers with one command. A layer that is empty gets a COPY of the whole layer before it (day 1), a layer with data gets the DELTAS (day 2):
-      new definitions, file list, new tables and columns in bronze (`prepare` = the tracks) -> load bronze from S3 (raw, no FE files ever) ->
+      the table lists when there are none -> new definitions, file list, new tables, views and columns in bronze (`prepare` = the tracks) -> load bronze from S3 (raw, no FE files ever) ->
       silver: copy or deltas -> FE files -> RUN THE DATA MODELS -> gold: copy, or FE files that change the structure, deltas (Oracle and model outputs), other FE files -> diamond
     The FE rules of silver (ignore / rename / default / skip) are applied by the bronze -> silver promote.
     A failure does not stop the run (8.52): what failed stays open and is tried again by the next run, everything else moves on. Only a layer that cannot be used
@@ -1414,7 +1420,7 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
     models; with `tables` / `schemas` an empty layer is not copied. Returns the exit code: 0, or 1 when something failed. The last lines of the log list every stage with its result.
     """
     from engine.pipeline.sweep_copy import layer_fill
-    from engine.pipeline.sweep_newtables import prepare_bronze
+    from engine.pipeline.sweep_newtables import ensure_lists, prepare_bronze
     layers = chain()
     names = [l.name for l in layers]
     if until and until not in CHAIN_STAGES:
@@ -1431,6 +1437,12 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
         except LayerError as e:
             note("err", f"{_title(layers[0])} load", str(e))
             return note.finish()
+    try:
+        if layer_fill(layers[0]) == "filled":
+            ensure_lists(note, dry_run)
+    except LayerError as e:                                    # said again where the layer is used
+        logger.warning(f"chain: {e}")
+    if prepare:
         prepare_bronze(prepare, note, dry_run, inventory)
     for cmd in (load_cmds or []):
         logger.info(f"chain: loading {names[0]}: {' '.join(cmd)}")
@@ -1439,13 +1451,13 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
         note("err" if code else "ok", f"{_title(layers[0])} load ({'Oracle' if track == 'oracle' else track.upper()})", "some files failed, see the load report" if code else "finished",
              "The loaded files move on. The next run tries the others again." if code else "")
     if load_cmds and not skip_objects:
-        _objects_stage(layers[0], dry_run)                    # bronze: after the loads
+        _objects_stage(note, layers[0], dry_run)                    # bronze: after the loads
     for src, tgt in zip(layers, layers[1:]):                  # bronze -> silver, silver -> gold, gold -> diamond
         if src.name == "silver":
             if not skip_models and reached("models"):
                 _models_stage(models_args, dry_run, note)
             if reached("models") and not skip_objects:
-                _objects_stage(src, dry_run)                  # silver: after the models ran, so views on model outputs are created in the same run
+                _objects_stage(note, src, dry_run)                  # silver: after the models ran, so views on model outputs are created in the same run
         if not reached(tgt.name):
             break
         try:

@@ -5,6 +5,8 @@ objects and belong to Step 07): the objects manifest manifest/<layer>_objects.cs
 
   * VIEWS ARE NEVER PROMOTED (they hold no data): `schema-obj` creates them in every layer whose "objects" key is "apply"; the last layer
     (diamond, owned by the application) defaults to "report": it only lists missing / extra objects and never runs DDL.
+  * NORMALLY NOBODY RUNS `schema-obj` (8.55): Oracle Step 07 creates the views and sequences in bronze, the day 1 copy takes them to the other layers, and
+    `chain` creates in every layer what a later dump or a data model adds. The command is a repair tool, and for a layer that is built by hand.
   * An object is created only when EVERY name in `reads` is (a) an enabled table or partitioned parent of THAT layer's tables manifest that exists in
     the layer's database, or (b) another view of the same layer that is itself eligible. A partition child is never a valid `reads` target.
   * Creation order: types, sequences, functions / procedures, views (topological), materialized views; one transaction per object, a failure is
@@ -20,7 +22,7 @@ from pathlib import Path
 import engine.core.sweep_common as c
 from engine.core.sweep_common import EXCLUDED_SCHEMAS, EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, norm_col, q, query_db_dicts, run_psql_script
-from engine.pipeline.sweep_layers import (DATA_KINDS, LayerError, OBJECT_FIELDS, get_layer, manifest_rows, read_objects, validate_object_rows, write_objects)
+from engine.pipeline.sweep_layers import (DATA_KINDS, LayerError, OBJECT_FIELDS, chain, get_layer, manifest_rows, read_objects, switched_off, validate_object_rows, write_objects)
 from engine.core.sweep_merge import atomic_write_csv
 from engine.pipeline.sweep_objlog import log_objects
 
@@ -49,15 +51,16 @@ def parse_reads(sql, default_schema):
 # -----------------------------------------------------------------------------
 # drafting (`layers init-manifests`): the objects Step 04 / Step 07 already recognise
 # -----------------------------------------------------------------------------
-def draft_oracle_objects(write_files=True):
+def draft_oracle_objects(write_files=True, dump=None):
     """
+    `dump` = one dump file: its views only (a later delivery); without it the views of the main dump, and the sequences and other objects of the metadata.
     ([rows of the objects manifest], [untranslated]) from the Oracle dump / metadata. Views are translated with the Step 04 functions,
     sequences with Step 04's sequence statement. Functions, procedures, types and materialized views are listed as enabled=false with a note
     (PL/SQL is not translated automatically); packages and synonyms have no manifest type and are listed in `untranslated` (never dropped silently).
     """
     from track_oracle import oracle_04_generate_ddl as o4
     rows, untranslated = [], []
-    views_by_owner, _triggers = o4.extract_views_and_triggers_from_dump()      # triggers are table-level objects (Step 07), not drafted here
+    views_by_owner, _triggers = o4.extract_views_and_triggers_from_dump(*([str(dump)] if dump else []))      # triggers are table-level objects (Step 07), not drafted here
     tables_by_schema = {}
     try:
         with open(c.META_TABLES_CSV, newline="", encoding="utf-8") as fh:
@@ -84,6 +87,8 @@ def draft_oracle_objects(write_files=True):
             name = norm_col(v["name"])
             reads = [r for r in parse_reads(sql, schema) if r != f"{schema}.{name}"]
             add("view", schema, name, sql, reads)
+    if dump:
+        return rows, untranslated
     try:
         with open(c.META_SEQUENCES_CSV, newline="", encoding="utf-8") as fh:
             for sq in csv.DictReader(fh):
@@ -127,6 +132,30 @@ def draft_objects(layers, force=False):
     return out
 
 
+def with_new_objects(rows, dumps=()):
+    """(`rows` + the objects of the Oracle dump that `rows` does not have, [those]). `dumps` = later dump files to read besides the main one. Writes the DDL files."""
+    have = {(r["object_type"], r["schema"], r["name"]) for r in rows}
+    new = {}
+    for r in draft_oracle_objects()[0] + [r for d in dumps for r in draft_oracle_objects(dump=d)[0]]:
+        key = (r["object_type"], r["schema"], r["name"])
+        if key not in have:
+            new[key] = r
+    return list(rows) + list(new.values()), list(new.values())
+
+
+def extend_object_lists(dumps=()):
+    """Adds the objects of a new or changed Oracle dump to the object lists that exist (a .bak is kept). Returns the new rows of the first layer."""
+    out = None
+    for lay in chain():
+        if not lay.objects_path.exists():
+            continue
+        rows, new = with_new_objects(read_objects(lay, include_disabled=True), dumps)
+        if new:
+            write_objects(lay, rows, force=True)
+        out = new if out is None else out
+    return out or []
+
+
 # -----------------------------------------------------------------------------
 # what the database holds
 # -----------------------------------------------------------------------------
@@ -160,10 +189,10 @@ def db_objects(dbname=None):
     return {(r["object_type"], r["schema"].lower(), r["name"].lower()) for r in query_db_dicts(DB_OBJECTS_SQL, dbname=dbname)} - TOOL_OBJECTS
 
 
-def db_relations(dbname=None):
+def db_relations(dbname=None, kinds="'r', 'p', 'v', 'm'"):
     """{(schema, name)} of the tables, partitioned tables, views and materialized views of the database."""
     rows = query_db_dicts("SELECT n.nspname AS s, c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
-                          "WHERE c.relkind IN ('r', 'p', 'v', 'm') AND n.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL, dbname=dbname)
+                          f"WHERE c.relkind IN ({kinds}) AND n.nspname NOT IN " + EXCLUDED_SCHEMAS_SQL, dbname=dbname)
     return {(r["s"].lower(), r["t"].lower()) for r in rows}
 
 
@@ -251,7 +280,14 @@ def _last_sha(layer, row):
 
 
 def layer_context(layer):
-    """(tables, children, existing relations) of a layer: the connected database must be the layer's (the caller is inside use_layer)."""
+    """
+    (tables, children, existing relations) of a layer: the connected database must be the layer's (the caller is inside use_layer). Bronze has everything that was loaded, so there
+    - and in a layer without a list - every table counts that is not switched off (enabled=false).
+    """
+    if layer.upstream is None or not layer.manifest_path.exists():
+        off = switched_off(layer)
+        children = {(r["schema"], r["table"]) for r in manifest_rows(layer, kinds=("partition",))}
+        return db_relations(kinds="'r', 'p'") - off - children, children, db_relations()
     tables = {(r["schema"], r["table"]) for r in manifest_rows(layer, kinds=DATA_KINDS)}
     children = {(r["schema"], r["table"]) for r in manifest_rows(layer, kinds=("partition",))}
     return tables, children, db_relations()
@@ -277,14 +313,26 @@ def objects_status(layer):
     return missing, extra, undue
 
 
-def apply_objects(layer, only=None, dry_run=False):
+def _fe_touched(layer):
+    """{(object type, schema, name)} of the views and sequences an FE file of this layer dropped or changed: they stay as the FE file left them."""
+    from engine.evolution.sweep_fe_ddl import load_fe_changes
+    try:
+        changes = load_fe_changes(layer.database).rows
+    except RuntimeError:
+        return set()
+    last = {(x["kind"], x["schema_name"].lower(), x["object_name"].lower()): x["action"] for x in changes if x["kind"] in ("view", "sequence")}
+    return {k for k, action in last.items() if action in ("dropped", "changed")}
+
+
+def apply_objects(layer, only=None, dry_run=False, rows=None):
     """
+    rows = the objects to use instead of the list of the layer (step 7, before the lists exist).
     `layers schema-obj` for one layer (inside use_layer(layer)). Returns a list of result dicts {object_type, schema, name, status, message}:
     APPLIED / UP_TO_DATE / TRIAL_OK (dry run) / FAILED / NOT_ELIGIBLE / NO_DDL / FE_PRESENT / FE_MISSING / MISSING / EXTRA / DISABLED.
     A layer whose "objects" key is "report" creates nothing (MISSING / EXTRA only).
     """
     layer = layer if hasattr(layer, "objects") else get_layer(layer)
-    rows = read_objects(layer, include_disabled=True)
+    rows = read_objects(layer, include_disabled=True) if rows is None else rows
     validate_object_rows(rows, str(layer.objects_path))
     wanted = {x.strip().lower() for x in (only or "").split(",") if x.strip()} if isinstance(only, str) else {x.lower() for x in (only or [])}
     results = []
@@ -308,6 +356,10 @@ def apply_objects(layer, only=None, dry_run=False):
     for r, why in ineligible:
         if r in active:
             results.append({"object_type": r["object_type"], "schema": r["schema"], "name": r["name"], "status": "NOT_ELIGIBLE", "message": f"not eligible: {why}"})
+    fe = set() if wanted else _fe_touched(layer)      # named objects are always created
+    for r in [r for r in order if (r["object_type"].replace("materialized_", ""), r["schema"], r["name"]) in fe]:
+        order.remove(r)
+        results.append({"object_type": r["object_type"], "schema": r["schema"], "name": r["name"], "status": "FE_CHANGED", "message": "an FE file dropped or changed it: left as it is"})
     by_key = {(x["schema"], x["name"]): x for x in order}
     ddl_of = {}                                   # DDL text of the objects tried so far (dry run: a dependent object is tried together with them)
     failed = set()                                # (schema, name) of the objects that failed in this run
@@ -445,7 +497,7 @@ def sync_manifests(layer):
 
 
 def sync_manifests_cmd(layer_name=None, all_layers=False):
-    from engine.pipeline.sweep_layers import chain, use_layer, verify_database
+    from engine.pipeline.sweep_layers import use_layer, verify_database
     layers = chain() if all_layers else [get_layer(layer_name)]
     if not all_layers and not layer_name:
         raise LayerError("give --layer <name> or --all-layers")

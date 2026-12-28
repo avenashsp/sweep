@@ -2787,7 +2787,7 @@ FLAG_SPEC["help"] = {
     "oracle gen-ddl": "Generates the table and partition DDL for the layer.",
     "oracle apply-ddl": "Creates the tables in PostgreSQL from that DDL.",
     "oracle load-data": "Streams the S3 files into the tables.",
-    "oracle load-obj": "After the load, adds keys, checks, indexes, foreign keys and triggers.",
+    "oracle load-obj": "After the load, adds keys, checks, indexes, foreign keys and triggers, then the views and sequences of the Oracle dump. Functions, procedures and materialized views are not translated: the end of the log says how many.",
     "oracle validate": "Reconciles the loaded data with the source and writes the audit report.",
     "vsam extract": "Reads the copybooks and extracts the fields, types and keys.",
     "vsam inventory": "Finds the files in S3 and maps each source file to its target table.",
@@ -2798,11 +2798,11 @@ FLAG_SPEC["help"] = {
     "vsam load-data": "Streams the S3 files into the tables, updating rows by key. A table with no key is replaced by the new snapshot.",
     "vsam validate": "Checks row counts, columns, types and keys against the source and writes the audit report.",
     "layers migrate": "Creates or updates the control tables (sweep_ctl) in a layer's database. Safe to run again.",
-    "layers init-manifests": "Drafts the table list of each layer (manifest/<layer>_tables.csv) from the inventory. Existing lists are kept unless you choose to replace them.",
+    "layers init-manifests": "Drafts the table list of each layer (manifest/<layer>_tables.csv) from the inventory. The first chain does this by itself when there are no lists: run it before only if you want to review the lists or leave tables out (enabled=false). Existing lists are kept unless you choose to replace them.",
     "layers scan-models": "Reads the data model scripts and drafts the silver VSAM table list and the model output tables for your review.",
-    "layers accept-drafts": "Adds the reviewed drafts from scan-models to the table lists, keeping a .bak copy.",
+    "layers accept-drafts": "Adds the drafts of init-manifests and scan-models to the table lists, keeping a .bak copy: the VSAM tables the data models read and the tables they write. Needed after init-manifests, not when the first chain creates the lists.",
     "layers sync-manifests": "Finds partitions and objects that exist in the database but are missing from the lists, and writes them to separate files for review. It does not edit the lists.",
-    "layers schema-obj": "Creates the schema-level objects in a layer: types, sequences, functions, procedures, views and materialized views.",
+    "layers schema-obj": "Repair tool: creates the views and sequences of the Oracle dump in ONE layer. Normally you do not need it: Oracle step 7 (load-obj) creates them in bronze, the day 1 copy takes them to the other layers, and every chain creates what is new or missing. Use it when (1) one view is missing, failed or was corrected and you do not want to wait for the next chain, (2) an FE file dropped a view and you want it back, or (3) you build a layer by hand. For (1) and (2) put schema.name into Objects. It never touches tables or rows.",
     "layers cleanup-stage": "Drops leftover staging tables after a failed or stopped load or promote, and reports the space freed.",
     "layers reset-table": "Empties one table and removes its load, reject, delta and promote entries, so the next load starts from scratch. Tables that other tables reference are refused.",
 }
@@ -4624,8 +4624,10 @@ def _flow_note(lay):
     new = [x["name"] for x in lay[1:] if x.get("empty") or x.get("unfinished")]
     if not new:
         return "All layers have data: SWEEP promotes only the deltas."
+    from engine.pipeline.sweep_newtables import missing_lists
+    lists = " The table lists do not exist yet: the chain creates them first, a dry run shows them." if _safe_list(missing_lists) else ""
     text = " and ".join([", ".join(new[:-1]), new[-1]] if len(new) > 1 else new).capitalize()
-    return f"{text} {'are' if len(new) > 1 else 'is'} empty or not copied completely: SWEEP copies the whole layer before {'each of them' if len(new) > 1 else 'it'}."
+    return f"{text} {'are' if len(new) > 1 else 'is'} empty or not copied completely: SWEEP copies the whole layer before {'each of them' if len(new) > 1 else 'it'}.{lists}"
 
 
 NEW_CACHE, NEW_LOCK, NEW_TTL = {}, threading.Lock(), 60
@@ -6074,6 +6076,19 @@ def objects_table(p, viewer=False):
 _LOAD_STAGE = {"pk": "pk", "uk": "pk", "check": "alter", "index": "index", "fk": "fk", "trigger": "triggers", "trigfunc": "triggers"}      # stages of `oracle load-obj`
 
 
+def _objects_listed(layer_name):
+    """The object list of a layer; before the lists exist, what the Oracle dump has."""
+    from engine.pipeline.sweep_layers import read_objects
+    from engine.pipeline.sweep_objects import draft_oracle_objects
+    ly = _find_layer(layer_name)
+    return read_objects(ly, include_disabled=True) if ly.objects_path.exists() else draft_oracle_objects(write_files=False)[0]
+
+
+def _safe_list(fn, *a):
+    got = [] if STATE["demo"] else _safe(fn, *a)
+    return got if isinstance(got, list) else []
+
+
 def _obj_fix(o, layers, only_report=()):
     """How an object that a layer misses is normally created ('' when none is missing). only_report: the layers in which schema-obj creates nothing."""
     ly = next((x for x in layers if o[x] == "missing"), None)
@@ -6082,7 +6097,17 @@ def _obj_fix(o, layers, only_report=()):
     if o["type"] not in _LOAD_STAGE and not (o["type"] == "sequence" and o["tables"]):
         if ly in only_report:
             return f"SWEEP only reports views, functions and other schema objects in {ly} and creates none there. The owner of {ly}" + (" (the Database team)" if ly == "diamond" else "") + " creates it."
-        return f"To create it: Pipelines > LAYERS > schema-obj, layer {ly}."
+        name = f"{o.get('schema', '')}.{o.get('name', '')}"
+        row = next((r for r in _safe_list(_objects_listed, ly) if (r["schema"], r["name"]) == (o.get("schema", "").lower(), o.get("name", "").lower())), None)
+        if row is None and not STATE["demo"]:
+            return f"It is not in the Oracle dump: an FE file or a person created it. If an FE file did, the FE Files page brings it to {ly}."
+        if row is not None and not row["enabled"]:
+            return f"SWEEP does not create it: enabled=false in manifest/{ly}_objects.csv" + (f" ({row['note']})" if row["note"] else "") + "."
+        s, n = _lit(o.get("schema", "").lower()), _lit(o.get("name", "").lower())
+        gone = _safe_list(_ro, ly, f"SELECT action FROM {CTL_SCHEMA}.fe_ddl_changes WHERE kind IN ('view', 'sequence') AND lower(schema_name) = {s} AND lower(object_name) = {n} ORDER BY id DESC LIMIT 1")
+        if gone and gone[0]["action"] == "dropped":
+            return f"An FE file dropped it in {ly}, so it stays away. To have it back: Pipelines > LAYERS > schema-obj, layer {ly}, Objects {name}."
+        return f"The next chain creates it in {ly}. To have it right away: Pipelines > LAYERS > schema-obj, layer {ly}, Objects {name}."
     if o["type"] == "sequence":
         return f"It belongs to a column of {o['tables']} and is created together with the table: Pipelines > apply-ddl, layer {ly}."
     if "Oracle" in o["track"]:
@@ -6561,7 +6586,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.54
+    txt = """[+] Framework Version ------- SWEEP v8.55
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE

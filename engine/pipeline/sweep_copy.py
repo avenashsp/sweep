@@ -613,6 +613,9 @@ def copy_layer(from_layer, to_layer, workers=4, dry_run=False, replace=False):
     for lay in (src, tgt):
         if not lay.database:
             raise LayerError(f"no database name for layer {lay.name} in {c.settings_label()}")
+    if not tgt.extra and tgt.upstream == src.name and not dry_run and not tgt.manifest_path.exists() and layer_fill(src) == "filled":
+        from engine.pipeline.sweep_newtables import ensure_lists
+        ensure_lists(lambda _state, stage, text, detail="": logger.info(f"{stage}: {text}. {detail}"))      # without a list every table would be copied
     facts, notes, blockers = check(src, tgt, replace)
     print(f"Copy {src.name} -> {tgt.name}")
     for k, v in facts:
