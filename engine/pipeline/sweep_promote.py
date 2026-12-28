@@ -907,14 +907,17 @@ def select_rows(src, tgt, tables, logger_=logger, schemas=None):
     return rows
 
 
-def fe_pending_between(src, tgt):
-    """Names of the FE files the source layer applied that the target layer has not applied yet (None when a log cannot be read)."""
-    from engine.evolution.sweep_fe_ddl import layer_log
-    a, b = layer_log(src), layer_log(tgt)
+def fe_pending_between(src, tgt, failed=False):
+    """
+    Names of the FE files with statements that are done in the source layer and never ran in the target layer (None when a layer cannot be read); with `failed`
+    also files whose statements failed there, which are tried again.
+    """
+    from engine.evolution.sweep_fe_ddl import due_statements, layer_state, list_files
+    files = list_files()
+    a, b = layer_state(src, files), layer_state(tgt, files)
     if a is None or b is None:
         return None
-    done = lambda log: {n for n, r in log.items() if r["status"] == "APPLIED"}
-    return sorted(done(a) - done(b))
+    return [y.file.name for x, y in zip(a, b) if y.applicable and any(failed or s.key not in y.rows for s in due_statements(y, x))]
 
 
 def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, workers=4, transport=None, force_full_without_delta=False,
@@ -1172,12 +1175,24 @@ def format_purge(purged, dry_run=False):
 CHAIN_STAGES = ("bronze", "silver", "models", "gold", "diamond")
 
 
-def _fe_args(layer=None, **kw):
-    import argparse
-    ns = dict(layer=layer, dry_run=False, file=None, filename=None, tables=None, schemas=None,
-              exclude_tables=None, from_layer=None, to_layer=None)
-    ns.update(kw)
-    return argparse.Namespace(**ns)
+def _fe_stage(note, layer, source=None, dry_run=False):
+    """The FE files of a layer inside the chain. A failed statement is a warning: it stays in the list until its file is corrected, everything else moves on."""
+    from engine.evolution import sweep_fe_run as fr
+    from engine.evolution.sweep_fe_ddl import _numbers, list_files, print_result
+    stage = f"FE files of {layer.name}"
+    try:
+        files = list_files()
+        res = fr.run_files(layer, files, source=source, dry=dry_run)
+        if not res.files:
+            return note("ok", stage, "nothing is waiting")
+        print_result(res)
+        if not dry_run:
+            logger.info(f"chain: Excel report of the FE files: {fr.write_report([layer], files)}")
+    except (LayerError, RuntimeError, OSError) as e:
+        return note("err", stage, clip_error(e))
+    bad = sorted({o.file for o in res.failed}, key=res.files.index)
+    text = f"{len(res.files)} file(s), {len(res.outcomes) - len(res.failed)} statement(s) ok or skipped"
+    note("warn" if bad else "ok", stage, text + (f", {len(res.failed)} failed in {_numbers(bad)}: correct the files, everything else moves on" if bad else ""))
 
 
 def _objects_stage(layer, dry_run):
@@ -1227,7 +1242,6 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
     at all (wrong database, not migrated, no manifest) ends it. `until` is one of bronze, silver, models, gold, diamond. `skip_models` promotes without the models.
     Returns the exit code: 0, or 1 when something failed. The last lines of the log list every stage with its result.
     """
-    import engine.evolution.sweep_fe_ddl as fd
     layers = chain()
     names = [l.name for l in layers]
     if until and until not in CHAIN_STAGES:
@@ -1267,11 +1281,10 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
                 _objects_stage(src, dry_run)                  # silver: after the models ran, so views on model outputs are created in the same run
         if not reached(tgt.name):
             break
-        if src.upstream is not None and fe_pending_between(src, tgt):                  # FE files start in silver
+        if src.upstream is not None and fe_pending_between(src, tgt, failed=True):                  # FE files start in silver
             if not _key_stage(tgt, dry_run):
                 note("warn", f"keys of {tgt.name}", "could not be created before the FE files (oracle load-obj --stage pk)")
-            code = fd.cmd_promote(_fe_args(tgt.name, from_layer=src.name, to_layer=tgt.name, dry_run=dry_run))
-            note("err" if code else "ok", f"FE files of {tgt.name}", "not all of them could be applied, see the log above" if code else "applied")
+            _fe_stage(note, tgt, src, dry_run)
         from engine.checks.sweep_reconcile import manifest_completeness       # the same completeness rules as `layers check`, before a hop starts
         try:
             with use_layer(tgt):
@@ -1292,8 +1305,7 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
         if src.upstream is not None and not skip_objects:
             _objects_stage(tgt, dry_run)                      # gold / diamond: after their promote
         if src.upstream is None:           # data reached the first FE layer (silver): now its FE files, schema AFTER the raw data of bronze
-            code = fd.cmd_apply(_fe_args(tgt.name, dry_run=dry_run))
-            note("err" if code else "ok", f"FE files of {tgt.name}", "not all of them could be applied, see the log above" if code else "no file is waiting")
+            _fe_stage(note, tgt, dry_run=dry_run)
     return finish()
 
 

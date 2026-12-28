@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.53] - 2026-12-28
+
+FE files run statement by statement. The idea comes from the FE team's own loader (`fe_load.py`): with the 31 original files both give the same result.
+
+**Update:** run `python3 sweep.py migrate --all-layers` once (migration 11). `fe-ddl apply` and `promote` also do it by themselves. Files applied by 8.52 or older do not run again.
+
+### Changed
+- **Every statement of an FE file is a transaction of its own.** `CREATE INDEX CONCURRENTLY` works without a pragma. After an error SWEEP goes on with the next statement and lists the failed ones at the end.
+- **What exists already is skipped** (table, column, index, constraint, schema, function ...). **What needs a later file is tried again** after the last file, as long as a round solves at least one statement.
+- **SWEEP remembers every statement** (`sweep_ctl.fe_ddl_statements`), by its text. A corrected file runs only its new, changed and failed statements; a changed file is no longer refused.
+- **Files with failed statements move on to gold and diamond.** Statements that failed in silver wait there until they are corrected. For `chain` failed FE statements are a warning.
+- A pragma that cannot be read, a psql command (`\set`), `BEGIN` / `COMMIT` or two files with the same number are a warning and no longer stop all files.
+- `sweep:no-transaction` is no longer needed (still accepted).
+
+### Added
+- **`fe-ddl apply --file F --again`** runs every statement of a file again, for example a file that fills columns when its table received its first rows later.
+- **Solutions:** every failed statement comes with what to do, for example the `UPDATE` that fills empty values, the line with the missing quote or semicolon, or the statement that has to be corrected first.
+- **Excel report** after every `apply` and `promote`, and `fe-ddl report` for all layers: files, failed statements with solutions, skipped and all statements, changes.
+- A run that was killed goes on where it ended, and what its last file changed is still recorded.
+
+### Changed (web UI)
+- **FE Files:** the cards show passed, skipped and failed statements; files with failed statements come first. A click lists the failed statements with lines, error and solution.
+- Buttons **Run the N failed statements again**, **Run this file again…** (with a choice of layers) and **Excel report**.
+- A file with new statements has the tag *changed* and waits again.
+- **Data Overview > control tables:** new list *FE statements*.
+
+### Fixed
+- FE files with dots, blanks or hyphens in their name (`FE4_bcs.report_viewer_config.sql`) can be opened on the page FE Files.
+- Texts such as `E'it\'s'`, nested comments, `COPY ... FROM stdin` with its rows, `BEGIN ATOMIC` functions and files saved with a BOM or as Windows text are read correctly.
+
 ## [8.52] - 2026-12-28
 
 Fewer restrictions: SWEEP warns and goes on instead of stopping. Two things still stop it: a connected database that is not the database of the layer, and `layers copy` into a database that is not empty without `--replace`.

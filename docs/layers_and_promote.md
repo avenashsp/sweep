@@ -185,7 +185,7 @@ Applies versioned, idempotent, transactional migrations and records them in `swe
 |---|---|
 | 1 | `oracle_load_log` (key `uri`) and `vsam_load_log` (key `uri, target_schema`) with the `s3_*` columns; the old `load_log` is copied and kept as `load_log_legacy`; `track` in `load_rejects` / `load_audit`; `delta_registry`, `promote_log`, `schema_version` and the schema `sweep_delta` |
 | 2 | the control tables of the FE files, `load_history` and `model_run_log` |
-| 3 | `fn_audit_cols()` (the audit trigger function), `model_ddl_history` and the event trigger `sweep_capture_ddl`. The event trigger needs `rds_superuser` on Aurora; without it the migration goes on with a notice and `models run` refuses to start |
+| 3 | `fn_audit_cols()` (the audit trigger function), `model_ddl_history` and the event trigger `sweep_capture_ddl`. The event trigger needs `rds_superuser` on Aurora; without it the migration goes on with a notice, and `models run` warns |
 | 4 | `object_log` |
 | 5 | the schema `sweep_stage` for the staging tables of big loads and promotes; the DDL event functions skip it |
 | 6 | `object_log` records every object of both tracks; timestamps of the control schemas without time zone |
@@ -193,6 +193,7 @@ Applies versioned, idempotent, transactional migrations and records them in `swe
 | 8 | `layer_identity`: which layer this database is |
 | 9 | `layer_identity` also keeps the origin of a copied extra layer |
 | 10 | the layer `app` is called `diamond` |
+| 11 | `fe_ddl_statements`: every statement of the FE files and its last result (`fe_ddl_before`: helper table, empty between runs) |
 
 ## 7. Baseline and checks
 

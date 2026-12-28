@@ -49,4 +49,4 @@ def test_migration_10_changes_the_stored_names(chain_env, capsys):
     assert psql(db, "SELECT layer || copied_from FROM sweep_ctl.layer_identity") == "diamonddiamond" and sl.identity_problem(lay, dbname=db) is None
     assert psql(db, "SELECT target_layer || target_schema FROM sweep_ctl.promote_log") == "diamondapp"       # the schema app is a schema, not a layer
     assert psql(db, "SELECT layer || target_schema FROM sweep_ctl.load_history") == "diamondapp"
-    assert sm.LATEST_VERSION == 10
+    assert sm.LATEST_VERSION == 11

@@ -656,9 +656,11 @@ def cmd_fe_ddl(args):
             return fd.cmd_apply(args)
         if args.fe_cmd == "promote":
             return fd.cmd_promote(args)
-        print("Usage: python3 sweep.py fe-ddl {status,apply,promote,check} ...")
+        if args.fe_cmd == "report":
+            return fd.cmd_report(args)
+        print("Usage: python3 sweep.py fe-ddl {status,apply,promote,check,report} ...")
         return 0
-    except LayerError as e:
+    except (LayerError, fd.FeError) as e:
         return _layer_error(e)
 
 
@@ -907,7 +909,7 @@ def main():
     p_mig.add_argument("--all-layers", action="store_true", help="Migrate every layer, in chain order")
     p_mig.add_argument("--dry-run", action="store_true", help="Show the pending migrations; change nothing")
 
-    p_fe = subparsers.add_parser("fe-ddl", aliases=["fwd-ddl"], help="Forward-engineering (FE) SQL files: status / apply / promote / check across the layers")
+    p_fe = subparsers.add_parser("fe-ddl", aliases=["fwd-ddl"], help="Forward-engineering (FE) SQL files: status / apply / promote / check / report across the layers")
     f_sub = p_fe.add_subparsers(dest="fe_cmd", help="fe-ddl subcommands")
     def _fe_common(sp, layer_required=False):
         add_targeting_args(sp, file=True)
@@ -915,14 +917,18 @@ def main():
         retired_flags(sp, "--allow-data", "--force")
     f_st = f_sub.add_parser("status", help="Pending / applied / failed FE files per layer (read-only; silver, gold and diamond without --layer; bronze never has FE files)")
     _fe_common(f_st)
-    f_ap = f_sub.add_parser("apply", help="Apply the pending FE files of a layer (default: silver) in order, one transaction per file; never bronze")
+    f_ap = f_sub.add_parser("apply", help="Run the FE files of a layer (default: silver) statement by statement, in the order of their numbers; only new, changed and failed statements run; never bronze")
     _fe_common(f_ap)
-    f_pr = f_sub.add_parser("promote", help="Apply to the next layer the files the previous layer applied")
+    f_ap.add_argument("--again", action="store_true", help="With --file: run every statement of these files again (what exists already is skipped)")
+    f_pr = f_sub.add_parser("promote", help="Run in the next layer what the layer before has done")
     _fe_common(f_pr)
+    f_pr.add_argument("--again", action="store_true", help="With --file: run every statement of these files again (what exists already is skipped)")
     f_pr.add_argument("--from", dest="from_layer", required=True)
     f_pr.add_argument("--to", dest="to_layer", required=True)
-    f_ck = f_sub.add_parser("check", help="Dry-run every pending file with the compatibility check; nothing is written (read-only)")
+    f_ck = f_sub.add_parser("check", help="Try every pending file and roll it back; nothing is written (read-only)")
     _fe_common(f_ck)
+    f_rp = f_sub.add_parser("report", help="Excel report: files, failed statements with what to do, skipped statements, changes (all layers without --layer)")
+    add_layer_arg(f_rp)
 
     p_val = subparsers.add_parser("validate", help="Validate one layer: one Excel report and a verdict (bronze: Oracle 08 + VSAM 08 + ledger; others: reconcile + schema)")
     add_layer_arg(p_val)

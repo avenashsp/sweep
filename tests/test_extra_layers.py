@@ -370,7 +370,7 @@ def test_the_command_line(env, tmp_path):
 
 
 def test_the_current_migration():
-    assert sm.LATEST_VERSION == 10
+    assert sm.LATEST_VERSION == 11
 
 
 # ---------------------------------------------------------------- the UI

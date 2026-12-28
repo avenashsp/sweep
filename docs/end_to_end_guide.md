@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.52)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.53)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -353,7 +353,7 @@ python3 sweep.py oracle load-obj  --layer diamond --stage pk
 python3 sweep.py fe-ddl promote  --from gold --to diamond
 python3 sweep.py promote --from gold --to diamond --dry-run    # then without --dry-run
 python3 sweep.py oracle load-obj  --layer diamond --stage all
-python3 sweep.py layers schema-obj --layer diamond                       # only reports: the Database team owns diamond
+python3 sweep.py layers schema-obj --layer diamond
 python3 sweep.py layers reconcile --from gold --to diamond
 python3 sweep.py validate --layer diamond
 ```
@@ -394,7 +394,7 @@ If an Oracle table or a VSAM copybook is **new** (not just new data), also run S
 
 ### 6.2 Put new FE files in place (if any)
 
-Copy the new `fe_ddl/FE<number>_<description>.sql` files into `fe_ddl/`. Never edit a file that was already applied (a correction is a new file).
+Copy the new `fe_ddl/FE<number>_<description>.sql` files into `fe_ddl/`. A corrected file runs only its new, changed and failed statements.
 
 ### 6.3 Run the chain - the normal Day-2 command
 
@@ -505,7 +505,7 @@ python3 sweep.py layers sync-manifests             # lists tables/partitions/obj
   `track=model_output` when accepted.
 * The **objects manifest** (`manifest/<layer>_objects.csv`) lists views, sequences, functions and other schema-level objects. They are never
   promoted: each layer creates its own with `layers schema-obj --layer X`, and only when every table the object reads is in that layer's manifest
-  and exists there. Diamond only reports missing objects (the Database team owns diamond).
+  and exists there. With `"objects": "report"` in `sweep_layers.json` a layer only reports missing objects.
 
 ---
 
@@ -524,8 +524,8 @@ fe_ddl/FE2_drop_legacy_column.sql
 Rules:
 
 * Name = `FE<number>_<description>.sql`. Files are applied in **numeric** order (FE10 after FE2). A `.sql` file with another name is ignored with a warning.
-* **An applied file is immutable.** Its checksum is stored; if it changes later it is refused (`CHANGED`). Make a correction as a **new file**.
-* **One transaction per file**: any error rolls the whole file back and the file stays pending.
+* **Every statement runs on its own** and is remembered. After an error SWEEP goes on; what exists already is skipped; what needs a later file is tried again at the end.
+* **Correct a file by editing it.** Only its new, changed and failed statements run.
 * A file may also change rows (INSERT/UPDATE/DELETE...). It then changes them in every layer it runs in, diamond included.
 * FE files **never run in bronze**: bronze is the raw mirror. They run in **silver**, then move on to gold and diamond.
 
@@ -538,7 +538,7 @@ Rules:
 | `-- sweep:rename-column schema.table.old -> new` | the incoming column `old` is loaded into `new` |
 | `-- sweep:default-column schema.table.column = <expression>` | a column the source does not have gets this value on **insert** (existing rows keep theirs) |
 | `-- sweep:skip-table schema.table` | the table was dropped: its data is skipped, the table is not recreated |
-| `-- sweep:no-transaction` | run statement by statement (for `CREATE INDEX CONCURRENTLY`) |
+| `-- sweep:no-transaction` | no longer needed, still accepted |
 
 Why pragmas: after an FE file changed a table in silver, the next bronze -> silver promote still brings the **raw** shape of the table. The
 rules tell promote how to bridge the difference. A source column that is missing in silver and has no rule is **schema drift** and fails that
@@ -547,23 +547,24 @@ table (an unexpected change is never hidden). A new `NOT NULL` column without a 
 ### 8.3 How they are applied
 
 ```bash
-python3 sweep.py fe-ddl status [--layer silver]                 # APPLIED / PENDING / FAILED / CHANGED per layer
-python3 sweep.py fe-ddl check  [--layer silver]                 # read-only dry-run of every pending file + compatibility check
-python3 sweep.py fe-ddl apply  --layer silver [--file F] [--dry-run]
+python3 sweep.py fe-ddl status [--layer silver]                 # applied, pending, failed and changed files per layer
+python3 sweep.py fe-ddl check  [--layer silver]                 # tries every pending file and rolls it back
+python3 sweep.py fe-ddl apply  --layer silver [--file F] [--again] [--dry-run]
 python3 sweep.py fe-ddl promote --from silver --to gold
 python3 sweep.py fe-ddl promote --from gold --to diamond
+python3 sweep.py fe-ddl report                                  # Excel: failed statements and what to do
 ```
 
-* `apply` runs the pending files of silver in order. After each file the tool records what really changed (before/after catalog snapshot) in
+* `apply` runs the pending files of silver in order and lists the failed statements with a solution, on the screen and in an Excel report. After each file the tool records what really changed (before/after catalog snapshot) in
   `sweep_ctl.fe_ddl_changes` and adds the six audit columns and the audit trigger to every table the file created or altered.
 * The **compatibility check** warns when the next promote of a table would fail: (a) a source column is missing in the table although no FE file
   dropped or renamed it, (b) a `NOT NULL` column without default is not in the source. The file is applied anyway. Dropped and renamed columns
   and dropped tables need no pragma.
-* `fe-ddl promote` replays the files silver applied in the next layer (each layer is its own database).
+* `fe-ddl promote` runs in the next layer what silver has done (each layer is its own database). A statement that failed in silver moves on when it is corrected.
 * A **data promote** from silver to gold (or gold to diamond) names FE files that the target layer still lacks and goes on. A table that
   needs them fails until they are applied; `chain` applies them first.
-* A foreign key in an FE file needs the referenced table to have a primary/unique key in that layer; if not, the tool stops *before* running
-  anything and tells you to run `oracle load-obj --layer <L> --stage pk`. The chain does this automatically.
+* A foreign key in an FE file needs the referenced table to have a primary/unique key in that layer; if not, a warning
+  tells you to run `oracle load-obj --layer <L> --stage pk`. The chain does this automatically.
 
 ---
 
@@ -774,7 +775,7 @@ Every flag of every command: [flag_arguments.md](flag_arguments.md).
 
 **`chain`:** see section 6.3.
 
-**`fe-ddl`:** `status | check | apply | promote`, with `--layer`, `--from`, `--to`, `--file`, `--dry-run`
+**`fe-ddl`:** `status | check | apply | promote | report`, with `--layer`, `--from`, `--to`, `--file`, `--again`, `--dry-run`
 
 **`models`:** `list | status | run`, with `--models`, `--with-deps`, `--full`, `--force`, `--workers`, `--dry-run`
 
@@ -840,7 +841,7 @@ Control tables (in every layer's database):
 | `sweep_ctl.load_rejects` | rejected rows with reason and detail |
 | `sweep_ctl.delta_registry` | every delta: table, sequence, rows, source |
 | `sweep_ctl.promote_log` | every promote hop per table |
-| `sweep_ctl.fe_ddl_log`, `fe_ddl_changes`, `fe_ddl_rules` | applied FE files, what each changed, the pragma rules |
+| `sweep_ctl.fe_ddl_log`, `fe_ddl_statements`, `fe_ddl_changes`, `fe_ddl_rules` | FE files and their statements with the last result, what each file changed, the loader rules |
 | `sweep_ctl.model_run_log`, `model_ddl_history` | model runs and the DDL they ran |
 | `sweep_ctl.layer_identity`, `schema_version` | which layer this database is, and which migrations were applied |
 | `sweep_ctl.object_log` | every object (key, index, view...) a run looked at, with the outcome |

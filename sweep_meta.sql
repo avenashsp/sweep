@@ -570,3 +570,31 @@ ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_from    tex
 ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_at      timestamp;
 ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_tables  bigint;
 ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_rows    bigint;
+
+-- -----------------------------------------------------------------------------
+-- 8.53: FE files run statement by statement (migration 11)
+-- -----------------------------------------------------------------------------
+-- Every statement of an FE file and its last result; recognised by its text (stmt_hash), nth = 2 for the second statement of the file with the same text
+CREATE TABLE IF NOT EXISTS sweep_ctl.fe_ddl_statements (
+    file_name    text NOT NULL,
+    stmt_hash    text NOT NULL,
+    nth          int NOT NULL DEFAULT 1,
+    line_no      int,
+    status       text NOT NULL,                 -- PASSED / SKIPPED (exists already) / FAILED
+    sqlstate     text,
+    message      text,
+    attempts     int NOT NULL DEFAULT 1,
+    duration_ms  bigint,
+    statement    text,
+    applied_by   text NOT NULL DEFAULT CURRENT_USER,
+    applied_at   timestamp NOT NULL DEFAULT localtimestamp,
+    PRIMARY KEY (file_name, stmt_hash, nth)
+);
+-- The structure before the file that runs now (empty between runs): a run that was killed still gets its changes recorded by the next one
+CREATE UNLOGGED TABLE IF NOT EXISTS sweep_ctl.fe_ddl_before (
+    kind     text,
+    schema   text,
+    object   text,
+    tbl      text,
+    detail   jsonb
+);

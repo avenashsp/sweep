@@ -488,6 +488,34 @@ UPDATE sweep_ctl.layer_identity SET layer        = 'diamond' WHERE layer        
 UPDATE sweep_ctl.layer_identity SET copied_from  = 'diamond' WHERE copied_from  = 'app';
 """
 
+# Migration 11 (v8.53): FE files run statement by statement
+CTL_OBJECTS_V11_SQL = """
+-- Every statement of an FE file and its last result; recognised by its text (stmt_hash), nth = 2 for the second statement of the file with the same text
+CREATE TABLE IF NOT EXISTS sweep_ctl.fe_ddl_statements (
+    file_name    text NOT NULL,
+    stmt_hash    text NOT NULL,
+    nth          int NOT NULL DEFAULT 1,
+    line_no      int,
+    status       text NOT NULL,                 -- PASSED / SKIPPED (exists already) / FAILED
+    sqlstate     text,
+    message      text,
+    attempts     int NOT NULL DEFAULT 1,
+    duration_ms  bigint,
+    statement    text,
+    applied_by   text NOT NULL DEFAULT CURRENT_USER,
+    applied_at   timestamp NOT NULL DEFAULT localtimestamp,
+    PRIMARY KEY (file_name, stmt_hash, nth)
+);
+-- The structure before the file that runs now (empty between runs): a run that was killed still gets its changes recorded by the next one
+CREATE UNLOGGED TABLE IF NOT EXISTS sweep_ctl.fe_ddl_before (
+    kind     text,
+    schema   text,
+    object   text,
+    tbl      text,
+    detail   jsonb
+);
+"""
+
 # (version, name, sql) - append new migrations here; never edit one that has been released.
 MIGRATIONS = [
     (1, "log_tables_delta_registry_promote_log", CTL_OBJECTS_SQL + LEGACY_COPY_SQL),
@@ -500,8 +528,9 @@ MIGRATIONS = [
     (8, "layer_identity", CTL_OBJECTS_V8_SQL),
     (9, "layer_identity_copy", CTL_OBJECTS_V9_SQL),
     (10, "layer_app_is_diamond", CTL_OBJECTS_V10_SQL),
+    (11, "fe_ddl_statements", CTL_OBJECTS_V11_SQL),
 ]
-CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL + CTL_OBJECTS_V7_SQL + CTL_OBJECTS_V8_SQL + CTL_OBJECTS_V9_SQL      # the state a fresh install (sweep_meta.sql) creates
+CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL + CTL_OBJECTS_V7_SQL + CTL_OBJECTS_V8_SQL + CTL_OBJECTS_V9_SQL + CTL_OBJECTS_V11_SQL      # the state a fresh install (sweep_meta.sql) creates
 LATEST_VERSION = MIGRATIONS[-1][0]
 
 _VERSION_TABLE_SQL = """

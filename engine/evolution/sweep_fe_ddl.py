@@ -3,32 +3,29 @@
 sweep_fe_ddl.py - `sweep.py fe-ddl`: the forward-engineering (FE) SQL files, applied by the Database team in SILVER and then moved on to gold and diamond. They never run in bronze,
 which stays the raw mirror of the source; `promote` bridges the difference (the rules below are applied while bronze deltas enter silver).
 
-FE asks for tables to be created and Oracle / VSAM tables to be altered (add / drop / rename columns, retype ...). The changes are
-SQL files in `fe_ddl/` named `FE<number>_<description>.sql`, applied in numeric order, once per database:
+FE asks for tables to be created and Oracle / VSAM tables to be altered (add / drop / rename columns, retype ...). The changes are SQL files in `fe_ddl/` named
+`FE<number>_<description>.sql`; they run in numeric order. This module reads the files, knows their state in every layer and holds the commands; sweep_fe_run.py runs them.
 
-  * a file that was applied is IMMUTABLE (SHA-256 in sweep_ctl.fe_ddl_log); a changed file is refused - a correction is a new file;
-  * ONE transaction per file (`-- sweep:no-transaction` for statements that cannot run in one); the catalog of the database is
-    snapshotted before and after the file inside the same transaction and the difference is stored in sweep_ctl.fe_ddl_changes;
+  * SWEEP remembers every STATEMENT of a file (its text, 8.53): each runs once per database. A corrected file runs only its new, changed and failed statements;
   * a file may also change rows (INSERT / UPDATE / DELETE / COPY / TRUNCATE / MERGE, CREATE TABLE AS with data);
-  * pragmas (`-- sweep:layers`, `ignore-column`, `rename-column`, `default-column`, `skip-table`, `no-transaction`) register the
-    rules `promote` reads from sweep_ctl.fe_ddl_rules of the target layer, so a bronze delta keeps loading into silver after the change. The rules for
-    dropped tables and columns and for `ALTER TABLE ... RENAME COLUMN` need no pragma (8.52);
-  * the compatibility check compares, for every table the file touches, the SOURCE columns (Oracle: the Step 01 metadata; VSAM: the
-    Step 02 column map) with the table after the file and WARNS when the next delta load would fail (8.52: it no longer blocks the file);
-  * `fe-ddl promote` applies to the next layer the files the previous layer applied (the layers are separate databases).
+  * the structure of the database is compared before and after a file, the difference is stored in sweep_ctl.fe_ddl_changes;
+  * pragmas (`-- sweep:layers`, `ignore-column`, `rename-column`, `default-column`, `skip-table`) register the rules `promote` reads from
+    sweep_ctl.fe_ddl_rules of the target layer, so a bronze delta keeps loading into silver after the change. The rules for dropped tables and columns and
+    for `ALTER TABLE ... RENAME COLUMN` need no pragma (8.52);
+  * the compatibility check compares, for every table the file touches, the SOURCE columns (Oracle: the Step 01 metadata; VSAM: the Step 02 column map) with the
+    table after the file and WARNS when the next delta load would fail;
+  * `fe-ddl promote` runs in the next layer what is done in the layer before (the layers are separate databases).
 """
+import bisect
 import hashlib
-import json
 import os
 import re
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import engine.core.sweep_audit as sweep_audit
 import engine.core.sweep_common as c
-from engine.core.sweep_common import EXCLUDED_SCHEMAS, CTL_SCHEMA, clip_error, get_logger, lit, norm_col, q, query_db_dicts, run_psql, run_psql_script
-from engine.pipeline.sweep_layers import LayerError, chain, ensure_layer, get_layer, use_layer, verify_database
+from engine.core.sweep_common import EXCLUDED_SCHEMAS, CTL_SCHEMA, get_logger, lit, norm_col, q, query_db_dicts
+from engine.pipeline.sweep_layers import LayerError, chain, ensure_layer, get_layer
 from engine.core.sweep_targeting import Selector
 
 logger = get_logger("sweep_fe_ddl", "sweep_fe_ddl")
@@ -40,7 +37,6 @@ DATA_WORDS = {"INSERT", "UPDATE", "DELETE", "COPY", "TRUNCATE", "MERGE"}
 TX_WORDS = {"BEGIN", "COMMIT", "ROLLBACK", "END", "START", "SAVEPOINT", "RELEASE", "ABORT"}
 SYSTEM_SCHEMAS = EXCLUDED_SCHEMAS            # the ONE shared list (sweep_common.EXCLUDED_SCHEMAS, 7.4.2)
 RULE_KINDS = ("ignore-column", "rename-column", "default-column", "skip-table")
-LOCK_RETRIES = 5
 
 
 class FeError(RuntimeError):
@@ -50,113 +46,168 @@ class FeError(RuntimeError):
 # -----------------------------------------------------------------------------
 # parsing a file
 # -----------------------------------------------------------------------------
-def split_statements(text):
-    """[(statement text, first line number)] - splits on ';' outside comments, quotes and dollar quotes."""
-    out, i, n, start, line, start_line = [], 0, len(text), 0, 1, 1
-    while i < n:
-        ch = text[i]
-        if ch == "\n":
-            line += 1
-        if text.startswith("--", i):
-            j = text.find("\n", i)
-            i = n if j < 0 else j
-            continue
-        if text.startswith("/*", i):
-            depth, i = 1, i + 2
-            while i < n and depth:
-                if text.startswith("/*", i):
-                    depth, i = depth + 1, i + 2
-                elif text.startswith("*/", i):
-                    depth, i = depth - 1, i + 2
-                else:
-                    line += text[i] == "\n"
-                    i += 1
-            continue
-        if ch in "'\"":
-            i += 1
-            while i < n:
-                if text[i] == "\n":
-                    line += 1
-                if text[i] == ch:
-                    if i + 1 < n and text[i + 1] == ch:
-                        i += 2
-                        continue
-                    break
-                i += 1
-            i += 1
-            continue
-        if ch == "$":
-            m = re.match(r"\$(\w*)\$", text[i:])
-            if m:
-                tag = m.group(0)
-                j = text.find(tag, i + len(tag))
-                j = n if j < 0 else j + len(tag)
-                line += text.count("\n", i, j)
-                i = j
+_TOKEN = re.compile(r"--[^\n]*|/\*|'|\"|\$(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$|;")
+_COPY_STDIN = re.compile(r"\s*COPY\b.*\bFROM\s+STDIN\b", re.I | re.S)
+
+
+def _next(text, i):
+    """The next piece that is not plain code: (kind, start, end), kind = comment | string | ident | dollar | end (;) | open (never closed). None = only code follows."""
+    n = len(text)
+    while True:
+        m = _TOKEN.search(text, i)
+        if not m:
+            return None
+        a, tok, b = m.start(), m.group(0), m.end()
+        if tok == ";":
+            return "end", a, b
+        if tok.startswith("--"):
+            return "comment", a, b
+        if tok == "/*":                                       # block comments may be nested
+            depth = 1
+            for c_ in re.compile(r"/\*|\*/").finditer(text, b):
+                depth += 1 if c_.group(0) == "/*" else -1
+                if not depth:
+                    return "comment", a, c_.end()
+            return "open", a, n
+        word = lambda k: k >= 0 and (text[k].isalnum() or text[k] in "_$")      # noqa: E731
+        if tok[0] == "$":
+            if word(a - 1):                                   # part of a name such as a$b$c
+                i = a + 1
                 continue
-        if ch == ";":
-            stmt = text[start:i + 1]
-            if strip_comments(stmt).strip(" \n\t\r;"):
-                out.append((stmt.strip(), start_line + _code_offset(stmt)))
-            start, start_line = i + 1, line
-        i += 1
-    tail = text[start:]
-    if strip_comments(tail).strip(" \n\t\r;"):
-        out.append((tail.strip(), start_line + _code_offset(tail)))
-    return out
+            e = text.find(tok, b)
+            return ("dollar", a, e + len(tok)) if e >= 0 else ("open", a, n)
+        escapes = tok == "'" and a and text[a - 1] in "eE" and not word(a - 2)      # E'it\\'s'
+        k = b
+        while k < n:
+            if escapes and text[k] == "\\":
+                k += 2
+            elif text[k] != tok:
+                k += 1
+            elif text[k + 1:k + 2] == tok:
+                k += 2
+            else:
+                return ("string" if tok == "'" else "ident"), a, k + 1
+        return "open", a, n
 
 
-def _code_offset(chunk):
-    """Number of lines before the first line of real code in a chunk (comments and blank lines in front do not count)."""
-    masked = re.sub(r"--[^\n]*", lambda m: " " * len(m.group(0)), chunk)
-    masked = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), masked, flags=re.S)
-    lead = len(masked) - len(masked.lstrip())
-    return masked[:lead].count("\n")
+def _skip_lead(text, i):
+    """The position of the next statement: after blanks, comments and psql commands (\\set, \\c ...)."""
+    while True:
+        i = re.compile(r"\s*").match(text, i).end()
+        if text.startswith(("--", "/*"), i) and _next(text, i)[0] == "comment":
+            i = _next(text, i)[2]
+        elif text.startswith("\\", i) and not text.startswith("\\.", i):
+            i = text.find("\n", i) + 1 or len(text)
+        else:
+            return i
+
+
+def _rewrite(text, change):
+    """The text with every piece of _next() replaced by change(kind, piece)."""
+    out, i = [], 0
+    while True:
+        t = _next(text, i)
+        if t is None:
+            return "".join(out) + text[i:]
+        out += [text[i:t[1]], change(t[0], text[t[1]:t[2]])]
+        i = t[2]
 
 
 def strip_comments(text):
     """The statement without comments (string contents are kept)."""
-    out, i, n = [], 0, len(text)
-    while i < n:
-        if text.startswith("--", i):
-            j = text.find("\n", i)
-            i = n if j < 0 else j
-        elif text.startswith("/*", i):
-            j = text.find("*/", i + 2)
-            i = n if j < 0 else j + 2
-        elif text[i] in "'\"":
-            ch, j = text[i], i + 1
-            while j < n:
-                if text[j] == ch:
-                    if j + 1 < n and text[j + 1] == ch:
-                        j += 2
-                        continue
-                    break
-                j += 1
-            out.append(text[i:j + 1])
-            i = j + 1
-        else:
-            out.append(text[i])
-            i += 1
-    return "".join(out)
+    return _rewrite(text, lambda kind, x: "" if kind == "comment" else x)
 
 
 def blank_strings(text):
     """Comments and the CONTENT of quoted strings / dollar quotes removed: what is left is code only."""
-    t = strip_comments(text)
-    t = re.sub(r"\$(\w*)\$.*?\$\1\$", "''", t, flags=re.S)
-    t = re.sub(r"'(?:[^']|'')*'", "''", t)
-    return re.sub(r'"(?:[^"]|"")*"', '""', t)
+    return _rewrite(text, lambda kind, x: {"comment": "", "string": "''", "dollar": "''", "ident": '""', "open": "'"}.get(kind, x))
+
+
+def normal_text(text):
+    """What identifies a statement: without comments and the last semicolon, blanks outside quotes reduced to one."""
+    keep = []
+
+    def hide(kind, x):
+        if kind in ("comment", "end"):
+            return " " if kind == "comment" else ";"
+        keep.append(x)
+        return f"\x00{len(keep) - 1}\x00"
+    code = re.sub(r"\s+", " ", _rewrite(text, hide)).strip(" ;")
+    return re.sub(r"\x00(\d+)\x00", lambda m: keep[int(m.group(1))], code)
+
+
+@dataclass
+class FeStatement:
+    text: str
+    line: int                                      # first and last line in the file
+    end_line: int
+    kind: str = "ddl"                              # ddl | data (inserts or changes rows) | session (SET ...) | transaction (BEGIN ...)
+    hash: str = ""                                 # with `nth` (1 = the first statement of the file with this text) what SWEEP remembers a statement by
+    nth: int = 1
+    problem: str = ""                              # why it cannot be sent to the database at all
+
+    @property
+    def key(self):
+        return self.hash, self.nth
+
+    @property
+    def lines(self):
+        return str(self.line) if self.line == self.end_line else f"{self.line} to {self.end_line}"
+
+
+def split_statements(text):
+    """[FeStatement] - splits on ';' outside comments, quotes and dollar quotes. A statement whose quote is never closed reaches to the end of the file."""
+    out, start, n = [], 0, len(text)
+    starts = [0] + [m.end() for m in re.finditer("\n", text)]
+    line_of = lambda pos: bisect.bisect_right(starts, pos)      # noqa: E731
+    seen = {}
+
+    def add(a, b, problem=""):
+        chunk = text[a:b].rstrip()
+        code = blank_strings(chunk)
+        if not problem and "\\" in code and not _COPY_STDIN.match(code):
+            problem = "a backslash outside quotes: psql commands cannot be used here"
+        if code.strip(" ;\n\r\t"):
+            st = FeStatement(chunk, line_of(a), line_of(a + len(chunk) - 1), classify_statement(chunk)[0], hashlib.md5(normal_text(chunk).encode()).hexdigest(), 1, problem)
+            seen[st.hash] = st.nth = seen.get(st.hash, 0) + 1
+            out.append(st)
+
+    while True:
+        start = i = _skip_lead(text, start)
+        while True:
+            t = _next(text, i)
+            if t is None:
+                add(start, n)
+                return out
+            kind, a, b = t
+            if kind == "open":
+                what = {"'": "quote", '"': "double quote", "/": "comment", "$": f"dollar quote {text[a:text.find('$', a + 1) + 1]}"}[text[a]]
+                add(start, n, f"the {what} that opens in line {line_of(a)} is never closed")
+                return out
+            i = b
+            if kind != "end":
+                continue
+            code = blank_strings(text[start:b])
+            if re.search(r"\bBEGIN\s+ATOMIC\b", code, re.I) and not re.search(r"\bEND\s*;$", code, re.I):
+                continue                                      # the body of a SQL function: its statements belong together
+            if _COPY_STDIN.match(code):                       # the rows follow in the file, up to a line with \\.
+                m = re.compile(r"^\\\.[ \t]*\r?$", re.M).search(text, b)
+                b = m.end() if m else n
+            add(start, b)
+            start = b
+            break
 
 
 def classify_statement(stmt):
-    """('data' | 'transaction' | 'ddl', warnings). Destructive DDL only produces a warning."""
+    """('data' | 'transaction' | 'session' | 'ddl', warnings). Destructive DDL only produces a warning."""
     code = blank_strings(stmt).strip()
     words = re.findall(r"[A-Za-z_]+", code.upper())
     first = words[0] if words else ""
     warns = []
     if first in TX_WORDS:
         return "transaction", warns
+    if first in ("SET", "RESET"):
+        return "session", warns
     if first in DATA_WORDS:
         return "data", warns
     if first == "WITH" and re.search(r"\b(INSERT|UPDATE|DELETE|MERGE)\b", code, re.I):
@@ -195,71 +246,77 @@ class FeFile:
     checksum: str
     layers: tuple = ("silver", "gold", "diamond")
     rules: list = field(default_factory=list)          # (rule, schema, table, column, new_name, expression)
-    no_transaction: bool = False
-    statements: list = field(default_factory=list)     # (text, line)
+    statements: list = field(default_factory=list)     # [FeStatement]
+    problems: list = field(default_factory=list)       # pragmas that could not be read, ...
+
+
+def _pragma(f, kind, arg):
+    if kind == "layers":
+        names = tuple(x.strip().lower() for x in arg.split(",") if x.strip())
+        if "gold_backup" in names:                 # a file written before 8.35: gold_backup is now gold, gold is now diamond
+            names = tuple({"gold_backup": "gold", "gold": "diamond"}.get(x, x) for x in names)
+        names = tuple("diamond" if x == "app" else x for x in names)          # 8.35 to 8.39
+        known = [l.name for l in chain()]
+        bad = [x for x in names if x not in known]
+        f.layers = tuple(x for x in names if x in known)
+        if not names or bad:
+            raise FeError(f"unknown layer(s) {', '.join(bad) or arg!r}: choose from {', '.join(known)}")
+    elif kind == "ignore-column":
+        s, t, col = _name_parts(arg, 3)
+        f.rules.append(("ignore-column", s, t, col, None, None))
+    elif kind == "rename-column":
+        left, sep, new = arg.partition("->")
+        if not sep or not new.strip():
+            raise FeError("use: -- sweep:rename-column schema.table.old_name -> new_name")
+        s, t, col = _name_parts(left, 3)
+        f.rules.append(("rename-column", s, t, col, new.strip().strip('"').lower(), None))
+    elif kind == "default-column":
+        left, sep, expr = arg.partition("=")
+        if not sep or not expr.strip():
+            raise FeError("use: -- sweep:default-column schema.table.column = <SQL expression>")
+        s, t, col = _name_parts(left, 3)
+        f.rules.append(("default-column", s, t, col, None, expr.strip()))
+    elif kind == "skip-table":
+        s, t = _name_parts(arg, 2)
+        f.rules.append(("skip-table", s, t, None, None, None))
+    elif kind != "no-transaction":                 # 8.52 and older: every statement is a transaction of its own now
+        raise FeError(f"unknown pragma sweep:{kind}")
 
 
 def parse_file(path):
+    """One FE file. Nothing in it stops the run: a pragma that cannot be read is a problem of the file (a warning), a broken statement fails on its own."""
     path = Path(path)
     m = FILE_RE.match(path.name)
     if not m:
         raise FeError(f"{path.name}: file names must be FE<number>_<description>.sql")
-    raw = path.read_bytes()
-    text = raw.decode("utf-8")
-    f = FeFile(path.name, int(m.group(1)), path, text, hashlib.sha256(raw).hexdigest())
+    raw, problems = path.read_bytes(), []
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+        problems.append("not saved as UTF-8: read as Windows text, check special characters")
+    text = text.replace("\r\n", "\n")
+    f = FeFile(path.name, int(m.group(1)), path, text, hashlib.sha256(raw).hexdigest(), problems=problems)
     for ln, line in enumerate(text.splitlines(), 1):
         pm = PRAGMA_RE.match(line)
-        if not pm:
-            if re.match(r"^\s*\\", line):
-                raise FeError(f"{path.name}:{ln}: psql meta-commands are not allowed in FE files")
-            continue
-        kind, arg = pm.group(1), pm.group(2)
-        try:
-            if kind == "layers":
-                names = tuple(x.strip().lower() for x in arg.split(",") if x.strip())
-                if "gold_backup" in names:                 # a file written before 8.35: gold_backup is now gold, gold is now diamond
-                    names = tuple({"gold_backup": "gold", "gold": "diamond"}.get(x, x) for x in names)
-                names = tuple("diamond" if x == "app" else x for x in names)          # 8.35 to 8.39
-                known = [l.name for l in chain()]
-                bad = [x for x in names if x not in known]
-                if not names or bad:
-                    raise FeError(f"unknown layer(s) {', '.join(bad) or arg!r}: choose from {', '.join(known)}")
-                f.layers = names
-            elif kind == "ignore-column":
-                s, t, col = _name_parts(arg, 3)
-                f.rules.append(("ignore-column", s, t, col, None, None))
-            elif kind == "rename-column":
-                left, sep, new = arg.partition("->")
-                if not sep or not new.strip():
-                    raise FeError("use: -- sweep:rename-column schema.table.old_name -> new_name")
-                s, t, col = _name_parts(left, 3)
-                f.rules.append(("rename-column", s, t, col, new.strip().strip('"').lower(), None))
-            elif kind == "default-column":
-                left, sep, expr = arg.partition("=")
-                if not sep or not expr.strip():
-                    raise FeError("use: -- sweep:default-column schema.table.column = <SQL expression>")
-                s, t, col = _name_parts(left, 3)
-                f.rules.append(("default-column", s, t, col, None, expr.strip()))
-            elif kind == "skip-table":
-                s, t = _name_parts(arg, 2)
-                f.rules.append(("skip-table", s, t, None, None, None))
-            elif kind == "no-transaction":
-                f.no_transaction = True
-            else:
-                raise FeError(f"unknown pragma sweep:{kind}")
-        except FeError as e:
-            raise FeError(f"{path.name}:{ln}: {e}")
-    f.statements = split_statements(text)
-    if not f.no_transaction:
-        for stmt, ln in f.statements:
-            if classify_statement(stmt)[0] == "transaction":
-                raise FeError(f"{path.name}:{ln}: transaction control (BEGIN / COMMIT ...) is not allowed: the tool wraps every file in one "
-                               f"transaction (use -- sweep:no-transaction for statements that cannot run in one)")
+        if pm:
+            try:
+                _pragma(f, pm.group(1), pm.group(2))
+            except FeError as e:
+                problems.append(f"line {ln}: {e}")
+    for st in split_statements(text):
+        if st.kind == "transaction":
+            problems.append(f"line {st.lines}: BEGIN / COMMIT is left out, every statement is a transaction of its own")
+        else:
+            f.statements.append(st)
+    for ln, line in enumerate(text.splitlines(), 1):
+        if re.match(r"\\(?!\.)", line) and not any(s.line <= ln <= s.end_line for s in f.statements):
+            problems.append(f"line {ln}: the psql command {line.split()[0]} is left out")
     return f
 
 
 def list_files(directory=None):
-    """Parsed FE files in numeric order. Duplicate numbers are an error."""
+    """Parsed FE files in numeric order; two files with the same number run in the order of their names."""
     d = Path(directory or FE_DIR)
     if not d.is_dir():
         return []
@@ -270,62 +327,97 @@ def list_files(directory=None):
     files = [parse_file(p) for p in sorted(d.glob("*.sql")) if FILE_RE.match(p.name)]
     digits = lambda f: FILE_RE.match(f.name).group(1)
     files.sort(key=lambda f: (f.order, digits(f), f.name))        # numeric order; FE0001 and FE1 are different numbers that sort side by side
-    seen = {}
-    for f in files:
-        key = digits(f)               # the number as written: FE1 and FE0001 do not clash, two files FE1_* do
-        if key in seen:
-            raise FeError(f"{f.name} and {seen[key]} have the same number FE{key}")
-        seen[key] = f.name
+    for a, b in zip(files, files[1:]):
+        if digits(a) == digits(b):
+            logger.warning(f"{a.name} and {b.name} have the same number: they run in this order")
     return files
 
 
 # -----------------------------------------------------------------------------
 # state of a layer
 # -----------------------------------------------------------------------------
+DONE = ("PASSED", "SKIPPED")                       # SKIPPED = what the statement creates exists already
+
+
+@dataclass
+class FileState:
+    """One FE file in one layer. state: PENDING (nothing ran yet) | APPLIED | PARTLY (some statements failed) | FAILED (all failed) | CHANGED (it has new statements)."""
+    file: FeFile
+    state: str = "PENDING"
+    rows: dict = field(default_factory=dict)       # (hash, nth) -> row of sweep_ctl.fe_ddl_statements
+    log: dict = None                               # row of sweep_ctl.fe_ddl_log
+    applicable: bool = True                        # False: the layers pragma leaves this layer out
+
+    def done(self, st):
+        return not self.applicable or (self.rows.get(st.key) or {}).get("status") in DONE
+
+    def count(self, status):
+        return sum(1 for s in self.file.statements if (self.rows.get(s.key) or {}).get("status") == status)
+
+    @property
+    def waiting(self):
+        """The statements that never ran in this layer."""
+        return [s for s in self.file.statements if s.key not in self.rows] if self.applicable else []
+
+    @property
+    def failed(self):
+        return [s for s in self.file.statements if (self.rows.get(s.key) or {}).get("status") == "FAILED"] if self.applicable else []
+
+
 def layer_log(layer):
     """{file_name: row} of sweep_ctl.fe_ddl_log of the layer's database; None when the database is not migrated to version 2."""
     try:
-        rows = query_db_dicts(f"SELECT file_name, order_no, checksum, status, applied_by, applied_at, message FROM {CTL_SCHEMA}.fe_ddl_log",
+        rows = query_db_dicts(f"SELECT file_name, order_no, checksum, status, applied_by, applied_at, duration_sec, message FROM {CTL_SCHEMA}.fe_ddl_log",
                               dbname=layer.database)
     except RuntimeError:
         return None
     return {r["file_name"]: r for r in rows}
 
 
+def file_state(f, layer, log, rows):
+    """FileState of one file from its log row and its statement rows."""
+    st = FileState(f, rows=rows, log=log, applicable=layer.profile in f.layers)
+    if not st.applicable:
+        st.state = "APPLIED" if log else "PENDING"
+        return st
+    if log and not rows and not (log.get("message") or "").startswith("not applicable") and log["checksum"] == f.checksum and log["status"] == "APPLIED":
+        st.rows = {s.key: {"status": "PASSED", "message": "", "sqlstate": "", "old": True} for s in f.statements}      # applied by 8.52 or older, which kept no list of statements
+    if not log and not st.rows:
+        return st
+    failed, waiting = st.failed, st.waiting
+    if waiting:
+        st.state = "CHANGED" if st.rows or log["status"] == "APPLIED" else "PENDING"
+        if log and log["status"] == "FAILED" and not st.rows:
+            st.state = "FAILED"
+    elif failed:
+        st.state = "PARTLY" if any(st.done(s) for s in f.statements) else "FAILED"
+    else:
+        st.state = "APPLIED"
+    return st
+
+
 def layer_state(layer, files):
-    """[(file, state)] state: APPLIED / PENDING / FAILED / CHANGED (applied, but the file on disk differs now). None = not migrated."""
+    """[FileState] of every file in a layer. None = not migrated."""
     log = layer_log(layer)
     if log is None:
         return None
-    out = []
-    for f in files:
-        row = log.get(f.name)
-        if row is None:
-            out.append((f, "PENDING", None))
-        elif row["status"] != "APPLIED":
-            out.append((f, "FAILED", row))
-        elif row["checksum"] != f.checksum:
-            out.append((f, "CHANGED", row))
-        else:
-            out.append((f, "APPLIED", row))
-    return out
-
-
-def check_immutable(layer, files):
-    """Refuses (FeError) when a file that was applied in this layer changed on disk."""
-    st = layer_state(layer, files) or []
-    changed = [f.name for f, s, _ in st if s == "CHANGED"]
-    if changed:
-        raise FeError(f"layer {layer.name}: {', '.join(changed)} was applied and has changed since (an applied FE file is immutable: "
-                       f"put the correction in a NEW file V<next number>__...sql)")
+    rows = {}
+    try:
+        for r in query_db_dicts(f"SELECT file_name, stmt_hash, nth, status, sqlstate, message, attempts, duration_ms, applied_at::timestamp(0) AS applied_at FROM {CTL_SCHEMA}.fe_ddl_statements",
+                                dbname=layer.database):
+            rows.setdefault(r["file_name"], {})[(r["stmt_hash"], int(r["nth"]))] = r
+    except RuntimeError:
+        pass                                                   # the database was not migrated since 8.52: only the log of the files
+    return [file_state(f, layer, log.get(f.name), rows.get(f.name, {})) for f in files]
 
 
 def pending_files(layer, files=None):
+    """The files that are not completely applied in a layer."""
     files = list_files() if files is None else files
     st = layer_state(layer, files)
     if st is None:
         raise FeError(f"layer {layer.name} ({layer.database}) is not migrated to schema version 2: run `python3 sweep.py migrate --layer {layer.name}`")
-    return [f for f, s, _ in st if s in ("PENDING", "FAILED")]
+    return [x.file for x in st if x.state != "APPLIED"]
 
 
 def pending_count(layer_name):
@@ -336,12 +428,17 @@ def pending_count(layer_name):
         return None
 
 
+def due_statements(tgt, src=None):
+    """The statements of a FileState that run now: new ones and failed ones; with `src` (the state in the layer before) only those that are done there."""
+    return [s for s in tgt.file.statements if not tgt.done(s) and (src is None or src.done(s))]
+
+
 # -----------------------------------------------------------------------------
 # source columns (Oracle: Step 01 metadata, VSAM: Step 02 column map) for the compatibility check
 # -----------------------------------------------------------------------------
 def candidate_tables(f):
     """(schema, table) names a file mentions (qualified names; unqualified ones are not resolved)."""
-    code = strip_comments("\n".join(s for s, _ in f.statements))                 # quoted identifiers stay (blank_strings would blank them), text literals go
+    code = strip_comments("\n".join(s.text for s in f.statements))                 # quoted identifiers stay (blank_strings would blank them), text literals go
     code = re.sub(r"'(?:[^']|'')*'", "''", code)
     found = {(a.lower(), b.lower()) for a, b in re.findall(r'"?([A-Za-z_][\w$]*)"?\s*\.\s*"?([A-Za-z_][\w$]*)"?', code)}
     found |= {(r[1], r[2]) for r in f.rules}
@@ -353,7 +450,7 @@ _FK_REF = re.compile(r'\bREFERENCES\s+"?([A-Za-z_][\w$]*)"?\s*\.\s*"?([A-Za-z_][
 
 def fk_parents(f):
     """(schema, table) of every table a FOREIGN KEY of the file REFERENCES (qualified names; unqualified ones are not resolved)."""
-    code = strip_comments("\n".join(s for s, _ in f.statements))                 # quoted identifiers stay (blank_strings would blank them), text literals go
+    code = strip_comments("\n".join(s.text for s in f.statements))                 # quoted identifiers stay (blank_strings would blank them), text literals go
     code = re.sub(r"\$(\w*)\$.*?\$\1\$", "''", code, flags=re.S)
     code = re.sub(r"'(?:[^']|'')*'", "''", code)
     return sorted({(a.lower(), b.lower()) for a, b in _FK_REF.findall(code)})
@@ -423,7 +520,6 @@ def source_columns(candidates):
 # the script that applies / rehearses a file
 # -----------------------------------------------------------------------------
 _SNAP = """
-CREATE TEMP TABLE {name} AS
 SELECT 'table' AS kind, n.nspname AS schema, c.relname AS object, c.relname AS tbl, jsonb_build_object('relkind', c.relkind::text) AS detail
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND {sf}
 UNION ALL
@@ -455,15 +551,16 @@ SELECT 'sequence', n.nspname, c.relname, NULL, '{{}}'::jsonb
 _SF = ("n.nspname NOT IN (" + ", ".join(f"'{s}'" for s in SYSTEM_SCHEMAS) + ") AND n.nspname NOT LIKE 'pg\\_%'")
 
 
-def snapshot_sql(name):
-    return _SNAP.format(name=name, sf=_SF)
+def snapshot_sql(only=""):
+    """SELECT of the structure of the database: one row per table, column, constraint, index, view, trigger and sequence. `only` = a condition on n (schema) and c (table)."""
+    return _SNAP.format(sf=_SF + (f" AND {only}" if only else "")).rstrip().rstrip(";")
 
 
 def _values(rows, width):
     return ", ".join("(" + ", ".join(lit(v) for v in r) + ")" for r in rows)
 
 
-def compat_sql(n, src_cols, rules):
+def compat_sql(src_cols, rules, n=0):
     """
     Statements that run AFTER the file inside its transaction and emit one @@FECHK@@ line per touched table that is loaded from
     source files: OK, or WARN with the reason (a) a source column is not in the table, no FE file dropped it and no rule covers it,
@@ -507,52 +604,6 @@ SELECT '@@FECHK@@' || json_build_object('schema', s, 't', t, 'status', status, '
     return "".join(out)
 
 
-def build_section(f, layer, n, *, src_cols, rules, apply_):
-    """The SQL of one file inside an open transaction: snapshot, statements, snapshot, diff, compatibility check, optional bookkeeping."""
-    s = [f"-- ===== {f.name}\nCREATE TEMP TABLE _t0_{n} AS SELECT clock_timestamp() AS t;\n", snapshot_sql(f"_fb{n}")]
-    for stmt, ln in f.statements:
-        s.append(f"{stmt}\n")
-    s.append(snapshot_sql(f"_fa{n}"))
-    s.append(f"""CREATE TEMP TABLE _fd{n} AS
-SELECT coalesce(a.kind, b.kind) AS kind, coalesce(a.schema, b.schema) AS schema, coalesce(a.object, b.object) AS object,
-       coalesce(a.tbl, b.tbl) AS tbl,
-       CASE WHEN b.kind IS NULL THEN 'added' WHEN a.kind IS NULL THEN 'dropped' ELSE 'changed' END AS action,
-       jsonb_build_object('before', b.detail, 'after', a.detail) AS detail
-  FROM _fa{n} a FULL JOIN _fb{n} b ON a.kind = b.kind AND a.schema = b.schema AND a.object = b.object
- WHERE b.kind IS NULL OR a.kind IS NULL OR a.detail IS DISTINCT FROM b.detail;
-SELECT '@@FECHG@@' || json_build_object('kind', kind, 'action', action, 'schema', schema, 'object', object, 'detail', detail) FROM _fd{n} ORDER BY kind, schema, object;
-""")
-    # audit post-step (6.3.0): every table the file created or altered carries the six canonical audit columns and the audit trigger
-    # (the FE file itself stays untouched; it runs in silver only). It runs after the diff, so the columns are not listed as FE changes.
-    s.append(sweep_audit.ensure_for_query_sql(f"SELECT schema AS s, tbl AS t FROM _fd{n} WHERE kind IN ('table', 'column') AND action <> 'dropped' AND tbl IS NOT NULL", normalize=layer.name == "silver"))      # silver: an existing audit-named column is normalised
-    s.append(compat_sql(n, src_cols, rules))
-    if apply_:
-        s.append(f"""INSERT INTO {CTL_SCHEMA}.fe_ddl_changes (file_name, kind, action, schema_name, object_name, detail)
-SELECT {lit(f.name)}, kind, action, schema, object, detail FROM _fd{n};
-""")
-        for r in rules_of(f):
-            s.append(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_rules (file_name, rule, schema_name, table_name, column_name, new_name, expression) "
-                     f"VALUES ({lit(f.name)}, {lit(r[0])}, {lit(r[1])}, {lit(r[2])}, {lit(r[3])}, {lit(r[4])}, {lit(r[5])});\n")
-            s.append(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_changes (file_name, kind, action, schema_name, object_name, detail) VALUES "
-                     f"({lit(f.name)}, 'rule', 'added', {lit(r[1])}, {lit(r[2] + ('.' + r[3] if r[3] else ''))}, "
-                     f"{lit(json.dumps({'rule': r[0], 'new_name': r[4], 'expression': r[5]}))}::jsonb);\n")
-        s.append(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_log (file_name, order_no, checksum, status, message, duration_sec) VALUES "
-                 f"({lit(f.name)}, {f.order}, {lit(f.checksum)}, 'APPLIED', NULL, "
-                 f"extract(epoch from clock_timestamp() - (SELECT t FROM _t0_{n}))) "
-                 f"ON CONFLICT (file_name) DO UPDATE SET order_no = EXCLUDED.order_no, checksum = EXCLUDED.checksum, status = 'APPLIED', "
-                 f"message = NULL, applied_by = CURRENT_USER, applied_at = now(), duration_sec = EXCLUDED.duration_sec;\n")
-    return "".join(s)
-
-
-def timeout_options(layer):
-    sql = ""
-    if layer.lock_timeout and str(layer.lock_timeout) != "0":
-        sql += f"SET LOCAL lock_timeout = {lit(layer.lock_timeout)};\n"
-    if layer.statement_timeout and str(layer.statement_timeout) != "0":
-        sql += f"SET LOCAL statement_timeout = {lit(layer.statement_timeout)};\n"
-    return sql
-
-
 def registered_rules():
     """Rules already registered in the connected database (used together with the pragmas of the file being applied)."""
     try:
@@ -562,191 +613,40 @@ def registered_rules():
     return [(r["rule"], r["schema_name"], r["table_name"], r["column_name"] or None, r["new_name"] or None, r["expression"] or None) for r in rows]
 
 
-def parse_markers(stdout):
-    changes, checks = [], []
-    for line in (stdout or "").splitlines():
-        if line.startswith("@@FECHG@@"):
-            changes.append(json.loads(line[len("@@FECHG@@"):]))
-        elif line.startswith("@@FECHK@@"):
-            checks.append(json.loads(line[len("@@FECHK@@"):]))
-    return changes, checks
-
-
 def is_data_file(f):
     """True when the file inserts or changes rows."""
-    return any(classify_statement(stmt)[0] == "data" for stmt, _ in f.statements)
+    return any(s.kind == "data" for s in f.statements)
 
 
 _RENAME = re.compile(r'^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?"?([\w$]+)"?\s*\.\s*"?([\w$]+)"?\s+RENAME\s+(?:COLUMN\s+)?"?([\w$]+)"?\s+TO\s+"?([\w$]+)"?\s*;?\s*$', re.I)
 
 
-def rules_of(f):
-    """The loader rules of a file: its pragmas, and a rename-column rule for every plain `ALTER TABLE schema.table RENAME [COLUMN] a TO b` (which wins over a pragma)."""
+def rules_of(f, done=None):
+    """
+    The loader rules of a file: its pragmas, and a rename-column rule for every plain `ALTER TABLE schema.table RENAME [COLUMN] a TO b` (which wins over a pragma);
+    with done(statement) only for the statements that worked.
+    """
     renames = []
-    for stmt, _ in f.statements:
-        m = _RENAME.match(strip_comments(stmt).strip())
-        if m:
+    for st in f.statements:
+        m = _RENAME.match(strip_comments(st.text).strip())
+        if m and (done is None or done(st)):
             s, t, a, b = (x.lower() for x in m.groups())
             if a != "constraint":
                 renames.append(("rename-column", s, t, a, b, ""))
-    done = {r[:4] for r in renames}
-    return [r for r in f.rules if tuple(r[:4]) not in done] + renames
+    changed = {r[:4] for r in renames}
+    return [r for r in f.rules if tuple(r[:4]) not in changed] + renames
 
 
-def warnings_of(f):
-    out = []
-    for stmt, ln in f.statements:
-        for w in classify_statement(stmt)[1]:
-            out.append(f"{f.name}:{ln}: {w}")
+def warnings_of(f, statements=None):
+    out = [f"{f.name}: {p}" for p in f.problems]
+    for st in f.statements if statements is None else statements:
+        out += [f"{f.name}:{st.line}: {w}" for w in classify_statement(st.text)[1]]
     return out
-
-
-def _run(script, layer, retries=LOCK_RETRIES):
-    """Runs a script on the connected database; retries with backoff when a lock timeout hit (short lock_timeout on diamond)."""
-    res = None
-    for attempt in range(retries):
-        res = run_psql_script(script, options="-c statement_timeout=0", timeout=0)
-        text = (res.stderr or "") + (res.stdout or "")
-        if res.returncode == 0 or "lock timeout" not in text.lower():
-            return res
-        wait = min(2 ** attempt, 30)
-        logger.warning(f"lock timeout on {layer.name}; retry {attempt + 1}/{retries - 1} in {wait}s")
-        time.sleep(wait)
-    return res
-
-
-def apply_file(f, layer, *, dry_run):
-    """
-    Applies one file to the connected database (use_layer(layer) must be active). Returns a result dict:
-    {file, status: APPLIED|DRY_RUN|FAILED|NOT_APPLICABLE, changes, checks, warnings, message}.
-    """
-    res = {"file": f.name, "status": "APPLIED", "changes": [], "checks": [], "warnings": warnings_of(f), "message": ""}
-    if layer.profile not in f.layers:
-        res["status"] = "NOT_APPLICABLE"
-        res["message"] = f"layers pragma ({', '.join(f.layers)}) does not include {layer.name}"
-        if not dry_run:
-            run_psql(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_log (file_name, order_no, checksum, status, message, duration_sec) VALUES "
-                     f"({lit(f.name)}, {f.order}, {lit(f.checksum)}, 'APPLIED', {lit('not applicable: ' + res['message'])}, 0) "
-                     f"ON CONFLICT (file_name) DO UPDATE SET checksum = EXCLUDED.checksum, status = 'APPLIED', message = EXCLUDED.message, applied_at = now()")
-        return res
-    rules = list({*registered_rules(), *rules_of(f)})
-    src_cols = source_columns(candidate_tables(f))
-    if f.no_transaction:
-        return _apply_no_transaction(f, layer, res, rules, src_cols, dry_run=dry_run)
-    body = build_section(f, layer, 0, src_cols=src_cols, rules=rules, apply_=not dry_run)
-    script = ("\\set ON_ERROR_STOP on\n\\pset tuples_only on\n\\pset format unaligned\nBEGIN;\n" + timeout_options(layer) + body +
-              ("ROLLBACK;\n" if dry_run else "COMMIT;\n"))
-    out = _run(script, layer)
-    res["changes"], res["checks"] = parse_markers(out.stdout)
-    if out.returncode != 0:
-        err = clip_error(out.stderr or out.stdout or "psql failed")
-        res.update(status="FAILED", message=err)
-        if not dry_run:
-            _record_failure(f, err)
-        return res
-    if dry_run:
-        res["status"] = "DRY_RUN"
-    return res
-
-
-def _apply_no_transaction(f, layer, res, rules, src_cols, *, dry_run):
-    if dry_run:
-        res.update(status="DRY_RUN", message="no-transaction file: its statements cannot be rehearsed (they run outside a transaction)")
-        return res
-    pre = ("\\set ON_ERROR_STOP on\n\\pset tuples_only on\n\\pset format unaligned\n" +
-           (f"SET lock_timeout = {lit(layer.lock_timeout)};\n" if layer.lock_timeout and str(layer.lock_timeout) != "0" else "") +
-           snapshot_sql("_fb0").replace("CREATE TEMP TABLE", "CREATE TEMP TABLE"))
-    script = pre + "".join(f"{stmt}\n" for stmt, _ in f.statements)
-    body = build_section(f, layer, 0, src_cols=src_cols, rules=rules, apply_=True)
-    # the statements already ran: take the diff / compatibility / bookkeeping part of the section only
-    tail = body[body.index(snapshot_sql("_fa0")):]
-    script += "CREATE TEMP TABLE _t0_0 AS SELECT clock_timestamp() AS t;\n" + tail
-    out = _run(script, layer)
-    res["changes"], res["checks"] = parse_markers(out.stdout)
-    if out.returncode != 0:
-        err = clip_error(out.stderr or out.stdout or "psql failed")
-        res.update(status="FAILED", message=err)
-        _record_failure(f, err)
-        return res
-    return res
-
-
-def _record_failure(f, message):
-    try:
-        run_psql(f"INSERT INTO {CTL_SCHEMA}.fe_ddl_log (file_name, order_no, checksum, status, message) VALUES "
-                 f"({lit(f.name)}, {f.order}, {lit(f.checksum)}, 'FAILED', {lit(message)}) "
-                 f"ON CONFLICT (file_name) DO UPDATE SET checksum = EXCLUDED.checksum, status = 'FAILED', message = EXCLUDED.message, applied_at = now()")
-    except RuntimeError as e:
-        logger.error(f"could not record the failure of {f.name}: {e}")
-
-
-def dry_run_files(files, layer):
-    """Rehearses several pending files in ONE transaction in order (a later file may depend on an earlier one), then rolls back."""
-    results, sections = [], []
-    rules0 = registered_rules()
-    for n, f in enumerate(files):
-        res = {"file": f.name, "status": "DRY_RUN", "changes": [], "checks": [], "warnings": warnings_of(f), "message": ""}
-        results.append(res)
-        if layer.profile not in f.layers:
-            res.update(status="NOT_APPLICABLE", message=f"layers pragma ({', '.join(f.layers)}) does not include {layer.name}")
-            continue
-        if f.no_transaction:
-            res["message"] = "no-transaction file: not rehearsed"
-            continue
-        rules0 = list({*rules0, *rules_of(f)})
-        sections.append((n, build_section(f, layer, n, src_cols=source_columns(candidate_tables(f)), rules=rules0, apply_=False)))
-    if not sections:
-        return results
-    # one transaction; every section prints its own markers after a separator line so they can be told apart
-    script = "\\set ON_ERROR_STOP on\n\\pset tuples_only on\n\\pset format unaligned\nBEGIN;\n" + timeout_options(layer)
-    for n, body in sections:
-        script += f"SELECT '@@FEFILE@@{n}';\n" + body
-    script += "ROLLBACK;\n"
-    out = _run(script, layer)
-    current, buckets = None, {}
-    for line in (out.stdout or "").splitlines():
-        if line.startswith("@@FEFILE@@"):
-            current = int(line[len("@@FEFILE@@"):])
-            buckets[current] = []
-        elif current is not None:
-            buckets[current].append(line)
-    for n, lines in buckets.items():
-        results[n]["changes"], results[n]["checks"] = parse_markers("\n".join(lines))
-    if out.returncode != 0:
-        err = clip_error(out.stderr or out.stdout or "psql failed")
-        failing = max(buckets) if buckets else sections[0][0]
-        results[failing].update(status="FAILED", message=err)
-        for later in results[failing + 1:]:
-            if later["status"] == "DRY_RUN":
-                later["message"] = "not rehearsed: an earlier file failed"
-    return results
 
 
 # -----------------------------------------------------------------------------
 # commands
 # -----------------------------------------------------------------------------
-def _filter_report(res, sel):
-    """--tables / --schemas / --exclude-tables narrow the printed diff and the compatibility lines."""
-    if sel is None or not sel.table_selectors:
-        return res
-    res = dict(res)
-    res["changes"] = [ch for ch in res["changes"] if sel.matches(ch.get("schema", ""), (ch.get("object") or "").split(".")[0])]
-    res["checks"] = [k for k in res["checks"] if sel.matches(k["schema"], k["t"])]
-    return res
-
-
-def print_results(layer, results, sel=None):
-    for r in results:
-        r = _filter_report(r, sel)
-        print(f"[{layer.name}] {r['status']:<15} {r['file']}" + (f"  - {r['message']}" if r["message"] else ""))
-        for w in r["warnings"]:
-            print(f"    WARNING {w}")
-        for ch in r["changes"]:
-            print(f"    {ch['action']:<8} {ch['kind']:<10} {ch['schema']}.{ch['object']}")
-        for k in r["checks"]:
-            print(f"    compatibility {k['status']:<5} {k['schema']}.{k['t']}" + (f": {k['reason']}" if k["reason"] else ""))
-
-
 NOT_IN_BRONZE = ("FE files are never applied in {name}: bronze is the raw mirror of the source. Apply them in silver "
                  "(`python3 sweep.py fe-ddl apply --layer silver`); `fe-ddl promote` moves them silver -> gold -> diamond")
 
@@ -756,48 +656,108 @@ def fe_layers():
     return [l for l in chain() if l.upstream is not None]
 
 
+WAITS = ("PENDING", "CHANGED")
+
+
+def _numbers(names, limit=8):
+    """FE8, FE14 and 3 more"""
+    short = [n.split("_")[0] for n in names]
+    return ", ".join(short[:limit]) + (f" and {len(short) - limit} more" if len(short) > limit else "")
+
+
+def _all_files(args):
+    """(files on disk, those that --file / --filename chose)."""
+    files, sel = list_files(), Selector.from_args(args)
+    chosen = [f for f in files if sel.matches_file(f.name)] if sel.files else files
+    if sel.files and not chosen:
+        raise FeError(f"no FE file matches {', '.join(sel.files)}")
+    return files, chosen
+
+
 def cmd_status(args):
     """Read-only. Without --layer: every FE layer (silver, gold, diamond), and which layers are behind."""
     if getattr(args, "layer", None) and get_layer(args.layer).upstream is None:
         print(NOT_IN_BRONZE.format(name=get_layer(args.layer).name))
         return 0
     layers = [get_layer(args.layer)] if getattr(args, "layer", None) else fe_layers()
-    try:
-        files = list_files()
-    except FeError as e:
-        print(f"Error: {e}")
-        return 2
+    files = list_files()
     print(f"{len(files)} FE file(s) in {FE_DIR}")
-    behind, changed_total, unreachable = [], 0, 0
+    behind = []
     for lay in layers:
         st = layer_state(lay, files)
         if st is None:
             print(f"== {lay.name} ({lay.database}): not reachable or not migrated to version 2")
-            unreachable += 1
             continue
-        counts = {k: sum(1 for _, s, _r in st if s == k) for k in ("APPLIED", "PENDING", "FAILED", "CHANGED")}
-        print(f"== {lay.name} ({lay.database}): applied {counts['APPLIED']}, pending {counts['PENDING']}, failed {counts['FAILED']}, "
-              f"changed-after-apply {counts['CHANGED']}")
-        for f, s, row in st:
-            if s != "APPLIED":
-                print(f"     {s:<8} {f.name}" + (f"  - {row['message']}" if row and row.get("message") else ""))
-        if counts["PENDING"] or counts["FAILED"]:
+        n = lambda *k: sum(1 for x in st if x.state in k)      # noqa: E731,B023
+        print(f"== {lay.name} ({lay.database}): applied {n('APPLIED')}, pending {n('PENDING')}, with failed statements {n('PARTLY', 'FAILED')}, changed {n('CHANGED')}")
+        for x in st:
+            if x.state != "APPLIED":
+                bad, new = len(x.failed), len(x.waiting)
+                print(f"     {x.state:<8} {x.file.name}" + (f"  {bad} statement(s) failed" if bad else "") + (f"  {new} new statement(s) wait" if x.state == "CHANGED" else ""))
+        if n("PENDING", "CHANGED"):
             behind.append(lay.name)
-        changed_total += counts["CHANGED"]
     print("layers behind: " + (", ".join(behind) if behind else "none"))
-    if changed_total:
-        print(f"ERROR: {changed_total} applied file(s) changed on disk (applied FE files are immutable)")
-    return 1 if changed_total else 0
+    return 0
 
 
-def _selected_files(args, files):
-    sel = Selector.from_args(args)
-    if sel.files:
-        wanted = [f for f in files if sel.matches_file(f.name)]
-        if not wanted:
-            raise FeError(f"no FE file matches {', '.join(sel.files)}")
-        return wanted, sel
-    return files, sel
+def print_result(res, changes_max=40):
+    """The result of a run: one line per file, the failed statements with what to do, the changes of the structure."""
+    from engine.evolution.sweep_fe_run import solution
+    name, by = res.layer.name, {}
+    for o in res.outcomes:
+        by.setdefault(o.file, []).append(o)
+    bad = [(o.file, o.statement) for o in res.failed]
+    for f in res.files:
+        mine = by.get(f, [])
+        n = lambda *k: sum(1 for o in mine if o.status in k)      # noqa: E731,B023
+        print(f"[{name}] {'REHEARSED' if res.dry else 'FAILED' if n('FAILED', 'HELD') else 'OK':<10} {f}  {n('PASSED')} passed, {n('SKIPPED')} skipped, {n('FAILED', 'HELD')} failed"
+              + (f", {n('NOT_TRIED')} not tried" if n("NOT_TRIED") else ""))
+        for o in mine:
+            if o.status in ("FAILED", "HELD"):
+                print(f"    line {o.statement.lines}: {o.message.splitlines()[0] if o.message else o.state}")
+                print(f"        -> {solution(o.statement, o.state, o.message, [('' if n_ == f else n_, s) for n_, s in bad if s is not o.statement])}")
+            elif o.status == "SKIPPED" and res.dry or o.status == "NOT_TRIED":
+                print(f"    line {o.statement.lines}: {o.status.lower().replace('_', ' ')}: {o.message.splitlines()[0]}")
+        ch = res.changes.get(f, [])
+        for x in ch[:changes_max]:
+            print(f"    {x['action']:<8} {x['kind']:<10} {x['schema']}.{x['object']}")
+        if len(ch) > changes_max:
+            print(f"    ... and {len(ch) - changes_max} more changes")
+        for k in res.checks.get(f, []):
+            if k["status"] != "OK":
+                print(f"    WARNING {k['schema']}.{k['t']}: {k['reason']}")
+    for x in res.notes:
+        print(f"    NOTE {x}")
+
+
+def _run(args, layer, source=None):
+    """apply / promote: runs, prints, writes the Excel report. Returns the exit code."""
+    from engine.evolution import sweep_fe_run as fr
+    dry, again = bool(getattr(args, "dry_run", False)), bool(getattr(args, "again", False))
+    files, chosen = _all_files(args)
+    if again and len(chosen) == len(files) and not (getattr(args, "file", None) or getattr(args, "filename", None)):
+        raise FeError("--again needs --file: it runs every statement of the file again, also those that insert or change rows")
+    res = fr.run_files(layer, chosen, source=source, again=again, dry=dry)
+    if not res.files:
+        print(f"layer {layer.name}: " + (f"nothing to promote from {source.name}" if source is not None else "no pending FE files"))
+        return 0
+    if dry:
+        for f in chosen:
+            for w in warnings_of(f, [o.statement for o in res.of(f.name)]) if f.name in res.files else []:
+                print(f"    WARNING {w}")
+    else:
+        for f in chosen:
+            for p in f.problems if f.name in res.files else []:
+                print(f"    WARNING {f.name}: {p}")
+    print_result(res)
+    bad = sorted({o.file for o in res.failed}, key=[f.name for f in chosen].index)
+    print(f"[{layer.name}] {len(res.files)} file(s): {len(res.outcomes) - len(res.failed)} statement(s) ok or skipped, {len(res.failed)} failed" + (f" in {_numbers(bad)}" if bad else "")
+          + (" (rehearsal, nothing was changed)" if dry else ""))
+    if not dry:
+        print(f"Excel report: {fr.write_report([layer], files)}")
+        if bad:
+            print("Correct the files and run the same command again: only failed, new and changed statements run.")
+    return 1 if bad else 0
 
 
 def cmd_apply(args):
@@ -805,45 +765,15 @@ def cmd_apply(args):
     if layer.upstream is None:
         print(f"Error: {NOT_IN_BRONZE.format(name=layer.name)}")
         return 2
-    dry = bool(getattr(args, "dry_run", False))
     try:
-        files = list_files()
-        with use_layer(layer):
-            verify_database(layer)
-            check_immutable(layer, files)
-            todo = pending_files(layer, files)
-            chosen, sel = _selected_files(args, files)
-            if getattr(args, "file", None) or getattr(args, "filename", None):
-                names = {f.name for f in chosen}
-                earlier = [f.name for f in todo if f.name not in names and any(f.order < g.order for g in chosen if g.name in {x.name for x in todo})]
-                if earlier:
-                    raise FeError(f"{', '.join(earlier)} must be applied first (files are applied in numeric order)")
-                todo = [f for f in todo if f.name in names]
-            if not todo:
-                print(f"layer {layer.name}: no pending FE files")
-                return 0
-            for w in fk_parent_warnings(todo, layer):
-                logger.warning(w)
-            if dry:
-                results = dry_run_files(todo, layer)
-                print_results(layer, results, sel)
-                return 1 if any(r["status"] == "FAILED" for r in results) else 0
-            results = []
-            for f in todo:
-                r = apply_file(f, layer, dry_run=False)
-                results.append(r)
-                print_results(layer, [r], sel)
-                if r["status"] == "FAILED":
-                    print(f"stopped at {f.name}: later files are not applied")
-                    return 1
-            return 0
-    except (FeError, LayerError) as e:
+        return _run(args, layer)
+    except (FeError, LayerError, RuntimeError) as e:
         print(f"Error: {e}")
         return 1
 
 
 def cmd_promote(args):
-    """Applies to the next layer the files the previous layer applied successfully, in the same order."""
+    """Runs in the next layer what is done in the layer before, in the same order; statements that failed there are left out until they are corrected."""
     try:
         src, tgt = get_layer(args.from_layer), get_layer(args.to_layer)
         if tgt.upstream != src.name:
@@ -851,74 +781,46 @@ def cmd_promote(args):
         if src.upstream is None:
             print(f"Error: {NOT_IN_BRONZE.format(name=src.name)}")
             return 2
-        files = list_files()
-        with use_layer(src):
-            src_state = layer_state(src, files)
-        if src_state is None:
-            raise FeError(f"layer {src.name} is not migrated to schema version 2")
-        applied_in_src = [f for f, s, _ in src_state if s == "APPLIED"]
-        dry = bool(getattr(args, "dry_run", False))
-        with use_layer(tgt):
-            verify_database(tgt)
-            check_immutable(tgt, files)
-            todo = [f for f in pending_files(tgt, files) if f in applied_in_src]
-            skipped = [f.name for f in pending_files(tgt, files) if f not in applied_in_src]
-            if skipped:
-                print(f"not promoted (not applied in {src.name} yet): {', '.join(skipped)}")
-            chosen, sel = _selected_files(args, files)
-            todo = [f for f in todo if f in chosen]
-            if not todo:
-                print(f"layer {tgt.name}: nothing to promote from {src.name}")
-                return 0
-            for w in fk_parent_warnings(todo, tgt):
-                logger.warning(w)
-            if dry:
-                results = dry_run_files(todo, tgt)
-                print_results(tgt, results, sel)
-                return 1 if any(r["status"] == "FAILED" for r in results) else 0
-            for f in todo:
-                r = apply_file(f, tgt, dry_run=False)
-                print_results(tgt, [r], sel)
-                if r["status"] == "FAILED":
-                    print(f"stopped at {f.name}")
-                    return 1
-        return 0
-    except (FeError, LayerError) as e:
+        return _run(args, tgt, src)
+    except (FeError, LayerError, RuntimeError) as e:
         print(f"Error: {e}")
         return 1
 
 
 def cmd_check(args):
-    """Dry-run of every pending file (and the compatibility check) in each layer; nothing is written."""
+    """Rehearses every pending file in each layer (one transaction that is rolled back); nothing is written."""
     if getattr(args, "layer", None) and get_layer(args.layer).upstream is None:
         print(f"Error: {NOT_IN_BRONZE.format(name=get_layer(args.layer).name)}")
         return 2
+    from engine.evolution import sweep_fe_run as fr
     layers = [get_layer(args.layer)] if getattr(args, "layer", None) else fe_layers()
-    try:
-        files = list_files()
-    except FeError as e:
-        print(f"Error: {e}")
-        return 2
-    sel = Selector.from_args(args)
     bad = 0
     for lay in layers:
         try:
-            with use_layer(lay):
-                verify_database(lay)
-                check_immutable(lay, files)
-                todo = pending_files(lay, files)
-                if not todo:
-                    print(f"== {lay.name}: no pending FE files")
-                    continue
-                results = dry_run_files(todo, lay)
-        except (FeError, LayerError, SystemExit) as e:
+            _files, chosen = _all_files(args)
+            res = fr.run_files(lay, chosen, dry=True)
+        except (FeError, LayerError, RuntimeError, SystemExit) as e:
             print(f"== {lay.name}: {e}")
             bad += 1
             continue
-        print(f"== {lay.name}: {len(todo)} pending file(s)")
-        print_results(lay, results, sel)
-        bad += sum(1 for r in results if r["status"] == "FAILED")
+        if not res.files:
+            print(f"== {lay.name}: no pending FE files")
+            continue
+        print(f"== {lay.name}: {len(res.files)} pending file(s)")
+        for f in chosen:
+            for w in warnings_of(f, [o.statement for o in res.of(f.name)]) if f.name in res.files else []:
+                print(f"    WARNING {w}")
+        print_result(res)
+        bad += len(res.failed)
     return 1 if bad else 0
+
+
+def cmd_report(args):
+    """Writes the Excel report of every FE layer (or of --layer): files, failed statements with a solution, skipped statements, changes."""
+    from engine.evolution.sweep_fe_run import write_report
+    layers = [get_layer(args.layer)] if getattr(args, "layer", None) else fe_layers()
+    print(f"Excel report: {write_report(layers, list_files())}")
+    return 0
 
 
 # -----------------------------------------------------------------------------

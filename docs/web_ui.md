@@ -23,7 +23,7 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | Data Overview | tables of all layers side by side, control tables |
 | Objects Explorer | keys, indexes, views, triggers and other objects by schema and table or by type, and what is missing |
 | Table Explorer | all tables with their state; one table in all layers, its loads, columns and rejected rows; reset table |
-| FE Files | a board: which FE file is in which layer; check, apply, promote |
+| FE Files | a board: which FE file is in which layer, its passed, skipped and failed statements with solutions; check, apply, promote |
 | Data Models | run order, one model with its tables, run, add a script; lineage and column lineage |
 | Validate & Reconcile | validate a layer, compare two layers, the result of the last comparison, Excel reports |
 | File Explorer | view, upload, download, edit and delete files |
@@ -139,7 +139,11 @@ Four tabs, for Admins only.
   - **Run…** runs one model, **Run due models…** all that have something to do. *Run even if nothing changed* is `--force`; without it a model with nothing new is left out.
   - **Add script…** checks a new script and saves it in `data_models`. ✕ stops it (for example an unknown model in `depends_on`), ! is a warning. The script is not run by this.
   - ⚠ on a circle: the script has no `SWEEP_MODEL` header, or it reads a table of another model without waiting for it.
-- **FE Files**: every file is in the column of the last layer that has it. The button of a column applies or promotes **all files that are due** for the next layer, not only one. The button opens a window with these files, the command, and a **Dry run**. Files that insert or change rows have the tag *data*; applying such a file in diamond asks for the typed confirmation. Click a file for its state per layer, the error message and the SQL. Extra layers get the files from gold and have their own card.
+- **FE Files**: every file is in the column of the last layer that has it. The button of a column applies or promotes **all files that are due** for the next layer, not only one. The button opens a window with these files, the command, and a **Dry run**. Files that insert or change rows have the tag *data*; applying such a file in diamond asks for the typed confirmation. Extra layers get the files from gold and have their own card.
+  - Every card shows how many statements passed, were skipped (exist already) and failed. Files with failed statements come first; they are in the later layers too, only the failed statements wait.
+  - Click a file for its state per layer. For failed statements it lists the lines, the error and a **solution**. *Run the N failed statements again* runs only these; *Run this file again…* runs all statements in the layers you choose.
+  - A file with new statements has the tag *changed* and waits again; only the new statements run.
+  - *Excel report* downloads files, failed statements with solutions, skipped statements and changes of all layers.
 - **Data Models > Table lineage**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). It shows source, S3, bronze, silver, model output, gold and diamond for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
 
 ## Column lineage and name suggestions

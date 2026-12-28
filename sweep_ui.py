@@ -32,6 +32,7 @@ import os
 import random
 import re
 import secrets
+import shlex
 import shutil
 import ssl
 import subprocess
@@ -139,7 +140,7 @@ a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .spt{display:grid;grid-template-columns:minmax(0,1fr) 300px minmax(0,1fr);gap:66px;align-items:center;position:relative;margin-top:8px}.spt>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.spt h3{margin-bottom:9px}.bigm{border:2px solid var(--sc);border-radius:16px;padding:20px 16px;text-align:center;background:var(--card);position:relative;z-index:1}.bigm .msg{font-size:12.5px;margin-bottom:12px;overflow-wrap:anywhere;max-height:130px;overflow:auto}
 .tb{display:flex;gap:10px;align-items:center;border-radius:10px;padding:9px 12px;margin-bottom:8px;position:relative;z-index:1;min-width:0;width:100%;border:0;font:inherit;color:inherit;text-align:left}.tb.rd{background:var(--runbg)}.tb.wr{background:var(--okbg)}button.tb{cursor:pointer}button.tb:hover{outline:2px solid var(--run)}.tb svg{flex:none;width:18px;height:18px}.tb.rd svg{color:var(--run)}.tb.wr svg{color:var(--ok)}.tb>div{min-width:0;flex:1}.tb .mono{font-size:13px;overflow-wrap:anywhere}
 .ckl{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px;align-items:flex-start;overflow-wrap:anywhere}.ckl>span:first-child{width:18px;font-weight:700;flex:none;text-align:center}.ckl>div{min-width:0}
-.mst .nd{height:114px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}.nd.ndx{visibility:hidden}.kb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}.kc{background:var(--card2);border:1px solid var(--line);border-top:4px solid var(--lc);border-radius:12px;padding:12px;min-height:260px}.kc h4{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin:0 0 3px;color:var(--lc)}.kc>.btn{width:100%;margin:8px 0 12px}.kc .fin{height:46px;display:flex;align-items:center;margin-bottom:4px}
+.cnts{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;margin-top:6px;font-weight:600;white-space:nowrap}.fdt>div{min-width:0}.fl3 .dot{flex:none}.nst{width:100%;margin-top:4px;table-layout:fixed}.nst td{vertical-align:top;white-space:normal;overflow-wrap:anywhere}.nst td:first-child{white-space:nowrap}.nst .how{color:var(--mut);font-size:12.5px;margin-top:4px;line-height:1.5}.nst .how code{font:12px ui-monospace,Menlo,monospace;color:var(--fg)}.mst .nd{height:114px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}.nd.ndx{visibility:hidden}.kb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}.kc{background:var(--card2);border:1px solid var(--line);border-top:4px solid var(--lc);border-radius:12px;padding:12px;min-height:260px}.kc h4{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin:0 0 3px;color:var(--lc)}.kc>.btn{width:100%;margin:8px 0 12px}.kc .fin{height:46px;display:flex;align-items:center;margin-bottom:4px}
 .fk{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:9px;cursor:pointer;display:flex;gap:10px;width:100%;font:inherit;color:inherit;text-align:left}.fk:hover{border-color:var(--run)}.fk.on{border-color:var(--run);box-shadow:inset 0 0 0 1px var(--run)}.fk.bad{border-color:var(--err);background:var(--errbg)}.fk .nb{flex:none;min-width:32px;height:32px;border-radius:9px;background:var(--runbg);color:var(--run);font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center}.fk>div{min-width:0}.fk .ftl{font-weight:600;font-size:13px;line-height:1.35;overflow-wrap:anywhere}.kdx{font-size:11px;font-weight:700;border-radius:5px;padding:1px 7px;display:inline-block;margin-top:5px}.fk .why{font-size:12px;font-weight:600}
 .fdt{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px}.fdt .fl3{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}.fdt .fl3 b{width:84px;flex:none;overflow-wrap:anywhere}.fdt .log{margin:0;max-height:52vh}
 .hg{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px}.ht{border:1px solid var(--line);border-radius:14px;padding:16px;cursor:pointer;background:var(--card);display:flex;gap:14px;align-items:center;font:inherit;color:var(--fg);text-align:left}.ht:hover{border-color:var(--run)}.ht .icn{width:52px;height:52px;border-radius:13px;display:flex;align-items:center;justify-content:center;flex:none;background:var(--card2);color:var(--mut)}.ht .hn{font-weight:700;font-size:15px}.ht .hd{font-size:12.5px;color:var(--mut);margin-top:3px}.ht .hd b{color:var(--fg)}
@@ -350,14 +351,14 @@ const can = need => ({ viewer: 0, operator: 1, admin: 2 }[ME.role] >= { viewer: 
 function runAction(kind, params, label, opts = {}) {
   const pv = params.values || {}, txt = params.text || "";
   const dry = params.dry_run || pv["--dry-run"] || opts.readonly || /(^|\s)--dry-run(\s|$)/.test(txt);
-  const into = kind === "promote" ? params.to : "diamond", live = ((kind === "promote" && LAYERS.indexOf(into) >= 3) || (kind === "chain" && params.until === "diamond")) && !dry;     // typed confirmation: promoting data into diamond only
+  const into = opts.live || (kind === "promote" ? params.to : "diamond"), live = !!opts.live || ((kind === "promote" && LAYERS.indexOf(into) >= 3) || (kind === "chain" && params.until === "diamond")) && !dry;     // typed confirmation: promoting data into diamond only
   const rst = !dry && params.step === "reset-table" ? String(pv["--tables"] || (/--tables[=\s]+(\S+)/.exec(txt) || [])[1] || "").trim() : "";      // typed confirmation: the table that is emptied
   const phrase = live ? ME.confirm_phrase : rst;
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="card"${rst ? ' style="border:2px solid var(--err)"' : ""}><h3>${esc(label)}</h3>
     <p class="mut" style="margin-bottom:10px">${dry ? "Read-only / dry run: nothing is written." : "This starts a background job."}</p>
     <div class="log" id="cmd" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(opts.cmd || params.text || `${kind} ${JSON.stringify(params)}`)}</div>
-    ${live ? `<p class="err" style="margin:12px 0 6px"><b>This promotes data into ${esc(into.toUpperCase())}, ${into === "diamond" ? "the live database" : "an extra layer"}.</b> Admin role required. Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
+    ${live ? `<p class="err" style="margin:12px 0 6px"><b>${kind === "fe" ? "These statements change rows in" : "This promotes data into"} ${esc(into.toUpperCase())}, ${into === "diamond" ? "the live database" : "an extra layer"}.</b> Admin role required. Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
     ${rst ? `<p class="err" style="margin:12px 0 6px"><b>This deletes every row of the table</b> in ${esc(pv["--layers"] || (txt ? "the layers of the command" : "bronze"))} and its control entries. It cannot be undone. Type <b>${esc(rst)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
     <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn g" id="cx">Cancel</button><button class="btn ${phrase ? "d" : ""}" id="go">Run</button></div></div>`;
   document.body.appendChild(m);
@@ -1451,11 +1452,11 @@ const KDC = { create: ["--ok", "--okbg"], alter: ["--run", "--runbg"], drop: ["-
 const FEDT = '<span class="kdx" style="color:var(--warn);background:var(--warnbg)" title="This file inserts or changes rows">data</span>';
 /* apply, promote or check the FE files: the files that are due, dry run; files that change rows in diamond need the typed confirmation. to = "" is the check of everything that waits */
 function feRun(d, to, from) {
-  const ok = f => f[to] === "PENDING" || f[to] === "FAILED", chk = !to, first = LAYERS[1], L = chk ? d.files.filter(f => ["PENDING", "FAILED"].includes(f[first])) : d.files.filter(f => ok(f) && (!from || f[from] === "APPLIED")), data = d.data || [], n = L.length, nd = L.filter(f => data.includes(f.file)).length;
-  const prof = LAYERS.indexOf(to) > 3 ? "diamond" : to, not = f => !chk && ((d.only || {})[f.file] || [prof]).indexOf(prof) < 0, live = LAYERS.indexOf(to) >= 3, chg = chk ? [] : d.files.filter(f => f[to] === "CHANGED"), files = `${n} file${n === 1 ? "" : "s"}`, verb = from ? "Promote" : "Apply", m = document.createElement("div"), had = document.activeElement; m.className = "modal";
-  m.innerHTML = `<div class="card few" role="dialog"><h2>${chk ? "Check the files that wait" : `${verb} to ${esc(to)}`}</h2><div class="mut" style="font-size:13.5px">${chk ? "A rehearsal: every file runs and is rolled back, nothing is written." : n ? `${files}, in this order. A file runs completely or not at all; after an error the later files wait.` : "No file is due."}</div>
+  const ok = f => ["PENDING", "FAILED", "CHANGED"].includes(f[to]), chk = !to, first = LAYERS[1], L = chk ? d.files.filter(f => ["PENDING", "FAILED", "CHANGED"].includes(f[first])) : d.files.filter(f => ok(f) && (!from || ["APPLIED", "PARTLY"].includes(f[from]))), data = d.data || [], n = L.length, nd = L.filter(f => data.includes(f.file)).length;
+  const prof = LAYERS.indexOf(to) > 3 ? "diamond" : to, not = f => !chk && ((d.only || {})[f.file] || [prof]).indexOf(prof) < 0, live = LAYERS.indexOf(to) >= 3, chg = chk ? [] : L.filter(f => f[to] === "CHANGED"), files = `${n} file${n === 1 ? "" : "s"}`, verb = from ? "Promote" : "Apply", m = document.createElement("div"), had = document.activeElement; m.className = "modal";
+  m.innerHTML = `<div class="card few" role="dialog"><h2>${chk ? "Check the files that wait" : `${verb} to ${esc(to)}`}</h2><div class="mut" style="font-size:13.5px">${chk ? "A rehearsal: every file runs and is rolled back, nothing is written." : n ? `${files}, in this order. Every statement runs on its own. After an error SWEEP goes on and lists it at the end. What already exists is skipped.` : "No file is due."}</div>
     ${n ? `<div class="fwl">${L.map(f => { const t = feT(f.file); return `<div title="${esc(f.file)}"><span class="nb">${esc(t.no)}</span><span>${esc(t.title)}${not(f) ? ` <small class="mut">not for ${esc(to)}: skipped</small>` : ""}</span>${data.includes(f.file) ? FEDT : ""}${feKd(t.kind)}</div>`; }).join("")}</div>` : '<div style="height:14px"></div>'}
-    ${chg.length ? `<p class="err" style="margin-bottom:12px;font-size:13px">⚠ ${esc(chg.map(f => f.file).join(", "))} changed after it was applied in ${esc(to)}. SWEEP refuses the run until the old text is back. Put corrections into a new file.</p>` : ""}
+    ${chg.length ? `<p style="margin-bottom:12px;font-size:13px"><b class="warn">Changed:</b> of ${esc(chg.map(f => "FE" + feT(f.file).no).join(", "))} only the new or changed statements run.</p>` : ""}
     <div data-ph hidden><p class="err" style="margin:0 0 6px"><b>${nd === 1 ? "One of these files changes" : nd + " of these files change"} rows in ${esc(to.toUpperCase())}, ${to === "diamond" ? "the live database" : "an extra layer"}.</b> Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input data-cf style="width:100%;margin-bottom:14px" autocomplete="off" aria-label="Confirmation"></div>
     <div class="log" data-cmd style="margin-bottom:16px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn g" data-x>Cancel</button>${chk ? "" : `<button class="btn g" data-dry ${n ? "" : "disabled"}>Dry run</button>`}<button class="btn ${live ? "d" : ""}" data-go>${chk ? "Check" : `${verb} ${files}`}</button></div></div>`;
   const $m = s => m.querySelector(s), go = $m("[data-go]"), cf = $m("[data-cf]"), base = chk ? { op: "check" } : from ? { op: "promote", from, to } : { op: "apply", layer: to };
@@ -1466,34 +1467,48 @@ function feRun(d, to, from) {
   m.addEventListener("input", mark); m.addEventListener("mousedown", e => { if (e.target === m) close(); }); document.addEventListener("keydown", key); $m("[data-x]").onclick = close; go.onclick = () => run(false); if ($m("[data-dry]")) $m("[data-dry]").onclick = () => run(true);
   document.body.appendChild(m); mark(); $m("[data-x]").focus();
 }
+const shq = t => /^[\w@%+=:,.\/-]+$/.test(t) ? t : "'" + t.replace(/'/g, "'\"'\"'") + "'";      // a word of a shell command, in quotes when it needs them
+function feAgain(f, d) {                                       // e.g. a data file whose table was still empty on day 1
+  const t = feT(f.file), main = d.layers.filter(l => LAYERS.slice(1, 4).includes(l) && !["PENDING", "error", "not set up"].includes(f[l])), rows = (d.data || []).includes(f.file);
+  const m = askDialog(`Run FE${t.no} again`, `<p>All statements of <b class="mono" style="overflow-wrap:anywhere">${esc(f.file)}</b> run again. What already exists is skipped.</p><p class="mut" style="margin:10px 0">Useful for a file that changes rows, when its table received its first rows later.</p>
+    <b>Layers</b><div style="display:flex;gap:18px;margin:8px 0 14px;flex-wrap:wrap">${main.map(l => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-l="${esc(l)}" ${l === "diamond" ? "" : "checked"}> <b style="color:var(${LCOL[l]})">${esc(l)}</b></label>`).join("")}</div>
+    <div class="log" data-cmd style="white-space:pre-wrap;overflow-wrap:anywhere"></div><div data-ph hidden><p class="err" style="margin:12px 0 6px"><b>This file changes rows in DIAMOND, the live database.</b> Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input data-cf style="width:100%" autocomplete="off" aria-label="Confirmation"></div>`, "Run again", async dry => {
+    try { for (const l of on()) await post("/api/action", { kind: "fe", params: { op: "apply", layer: l, file: f.file, again: true, dry_run: dry || undefined }, confirm: cf.value }); toast(`Started for ${on().join(", ")} (see Pipelines > Jobs & logs)`); m.remove(); document.dispatchEvent(new Event("jobstarted")); } catch (e) { toast(e.message, true); } });
+  const cf = m.querySelector("[data-cf]"), on = () => [...m.querySelectorAll("[data-l]:checked")].map(x => x.dataset.l);
+  const mark = () => { const L = on(), ask = rows && L.includes("diamond"); m.querySelector("[data-ph]").hidden = !ask; m.querySelector("[data-cmd]").textContent = L.map(l => `python3 sweep.py fe-ddl apply --layer ${l} --file ${shq(f.file)} --again`).join("\n") || "Choose a layer.";
+    m.querySelector("[data-dry]").disabled = !L.length; m.querySelector("[data-go]").disabled = !L.length || ask && cf.value.trim() !== ME.confirm_phrase; };
+  m.oninput = mark; mark();
+}
 V.fe = async () => {
   const d = await api("/api/fe"); if (d.error) return err(d);
-  const main = LAYERS.slice(1, 4).filter(l => d.layers.includes(l)), extra = d.layers.filter(l => !main.includes(l)), isIn = s => s === "APPLIED" || s === "CHANGED", at = f => { let n = 0; while (n < main.length && isIn(f[main[n]])) n++; return n; };
-  const F = d.files, bad = f => d.layers.filter(l => f[l] === "FAILED"), chg = f => d.layers.filter(l => f[l] === "CHANGED"), info = (f, l) => ((d.info || {})[f] || {})[l] || {}, errs = d.errors || {};
+  const main = LAYERS.slice(1, 4).filter(l => d.layers.includes(l)), extra = d.layers.filter(l => !main.includes(l)), isIn = s => s === "APPLIED" || s === "CHANGED" || s === "PARTLY", at = f => { let n = 0; while (n < main.length && isIn(f[main[n]]) && f[main[n]] !== "CHANGED") n++; return n; };
+  const F = d.files, bad = f => d.layers.filter(l => f[l] === "FAILED" || f[l] === "PARTLY"), sta = f => (d.stat || {})[f.file], fst = f => (d.failed || {})[f.file] || [], cnts = x => x ? `<div class="cnts"><span class="ok">✓ ${fmt(x[0])} passed</span>${x[1] ? `<span class="mut">↷ ${fmt(x[1])} skipped</span>` : ""}${x[2] ? `<span class="err">✕ ${fmt(x[2])} failed</span>` : ""}</div>` : "", chg = f => d.layers.filter(l => f[l] === "CHANGED"), info = (f, l) => ((d.info || {})[f] || {})[l] || {}, errs = d.errors || {};
   if (!F.some(f => f.file === FEX.sel)) FEX.sel = (F.find(f => bad(f).length) || F.find(f => at(f) < main.length) || F[0] || {}).file || "";
   const sql = FEX.sel ? await api("/api/fe/sql?name=" + encodeURIComponent(FEX.sel)).catch(e => ({ error: e.message })) : {};
   const flt = [["", "All", () => true], ["bad", "Failed", f => bad(f).length], ["chg", "Changed", f => chg(f).length], ["new", `Not in ${main[main.length - 1] || "the last layer"}`, f => at(f) < main.length]].filter(x => !["bad", "chg"].includes(x[0]) || F.some(x[2]));
   if (!flt.some(x => x[0] === FEX.f)) FEX.f = "";
   after(() => {
     const q = $("#fe-q"), pick = async (n, go) => { FEX.sel = n; const s = await api("/api/fe/sql?name=" + encodeURIComponent(n)).catch(e => ({ error: e.message })); if (FEX.sel !== n || !$("#fe-sql")) return; paint(s); if (go) $("#fe-sql").scrollIntoView({ block: "nearest", behavior: "smooth" }); };
-    const paint = s => { document.querySelectorAll("[data-fe]").forEach(e => e.classList.toggle("on", e.dataset.fe === FEX.sel)); const p = $("#fe-sql"); p.hidden = !FEX.sel; p.innerHTML = detail(s); };
+    const paint = s => { document.querySelectorAll("[data-fe]").forEach(e => e.classList.toggle("on", e.dataset.fe === FEX.sel)); const p = $("#fe-sql"); p.hidden = !FEX.sel; p.innerHTML = detail(s); const f = F.find(x => x.file === FEX.sel), all = p.querySelector("[data-again-all]"), one = p.querySelector("[data-again-bad]"); if (all) all.onclick = () => feAgain(f, d);
+      if (one) one.onclick = () => { const l = fst(f)[0][3], live = LAYERS.indexOf(l) >= 3 && (d.data || []).includes(f.file); runAction("fe", { op: "apply", layer: l, file: f.file }, `FE${feT(f.file).no}: failed statements in ${l}`, { cmd: `python3 sweep.py fe-ddl apply --layer ${l} --file ${shq(f.file)}`, live: live && l }); }; };
     const board = () => { const t = FEX.q.trim().toLowerCase(), ok = f => flt.find(x => x[0] === FEX.f)[2](f) && (!t || (f.file + " " + feT(f.file).title).toLowerCase().includes(t)); $("#fe-bd").innerHTML = cols(ok, !!t || !!FEX.f);
       $("#fe-c").innerHTML = flt.map(([k, n, f]) => `<button class="chip ${FEX.f === k ? "on" : ""}" data-ff="${k}">${esc(n)}<b>${F.filter(f).length}</b></button>`).join("");
       document.querySelectorAll("#fe-c [data-ff]").forEach(e => e.onclick = () => { FEX.f = e.dataset.ff; board(); }); document.querySelectorAll("[data-fe]").forEach(e => { e.classList.toggle("on", e.dataset.fe === FEX.sel); e.onclick = () => pick(e.dataset.fe, true); });
       const more = $("#fe-more"); if (more) more.onclick = () => { FEX.all = !FEX.all; board(); };
       document.querySelectorAll("[data-fgo]").forEach(e => e.onclick = () => { const to = e.dataset.fgo; feRun(d, to, to === main[0] ? "" : main.includes(to) ? main[main.indexOf(to) - 1] : "gold"); }); };
-    q.oninput = () => { FEX.q = q.value; board(); }; $("#fe-check").onclick = () => feRun(d, "", ""); board(); paint(sql);
+    q.oninput = () => { FEX.q = q.value; board(); }; $("#fe-check").onclick = () => feRun(d, "", ""); $("#fe-xl").onclick = () => { location.href = "/api/fe/report"; }; board(); paint(sql);
   });
-  const card = f => { const t = feT(f.file), b = bad(f), c = chg(f); return `<button type="button" class="fk ${b.length ? "bad" : ""}" data-fe="${esc(f.file)}" title="${esc(f.file)}"><span class="nb">${esc(t.no)}</span><div><div class="ftl">${esc(t.title)}</div>${feKd(t.kind)}${(d.data || []).includes(f.file) ? " " + FEDT : ""}${b.length ? ` <span class="err why">✕ failed in ${esc(b.join(", "))}</span>` : ""}${c.length ? ` <span class="warn why">⚠ changed after it was applied (${esc(c.join(", "))})</span>` : ""}</div></button>`; };
-  const cols = (ok, filtered) => [["Waiting", main[0] ? `not in ${main[0]} yet` : "", "--mut"]].concat(main.map((l, i) => ["In " + l, main[i + 1] ? "next: " + main[i + 1] : "done", LCOL[l]])).map(([t, sub, c], i) => { const all = F.filter(f => at(f) === i), l = all.filter(ok), last = i === main.length, to = main[i], cut = last && !FEX.all && !filtered && l.length > 5, e = errs[to];
+  const card = f => { const t = feT(f.file), b = bad(f), c = chg(f); return `<button type="button" class="fk ${b.length ? "bad" : ""}" data-fe="${esc(f.file)}" title="${esc(f.file)}"><span class="nb">${esc(t.no)}</span><div><div class="ftl">${esc(t.title)}</div>${feKd(t.kind)}${(d.data || []).includes(f.file) ? " " + FEDT : ""}${c.length ? ` <span class="kdx" style="color:var(--run);background:var(--runbg)" title="Only the new or changed statements run">changed</span>` : ""}${cnts(sta(f))}${c.length && (d.fresh || {})[f.file] ? `<div class="mut" style="font-size:12px;margin-top:4px">${fmt(d.fresh[f.file])} new statement${d.fresh[f.file] === 1 ? " waits" : "s wait"}</div>` : ""}</div></button>`; };
+  const cols = (ok, filtered) => [["Waiting", main[0] ? `not in ${main[0]} yet` : "", "--mut"]].concat(main.map((l, i) => ["In " + l, main[i + 1] ? "next: " + main[i + 1] : "done", LCOL[l]])).map(([t, sub, c], i) => { const all = F.filter(f => at(f) === i), l = all.filter(ok).sort((a, b) => i === main.length ? !!bad(b).length - !!bad(a).length : 0), last = i === main.length, to = main[i], cut = last && !FEX.all && !filtered && l.length > 5, e = errs[to];
     return `<div class="kc" style="--lc:var(${c})"><h4><span>${esc(t)}</span><span>${all.length}</span></h4><div class="mut" style="font-size:12px">${esc(sub)}</div>${last ? '<div class="fin ok">✓ finished</div>' : `<button class="btn ${to === "diamond" ? "d" : ""}" data-fgo="${esc(to)}" ${all.length && !e ? "" : "disabled"}>${i ? "Promote" : "Apply"} to ${esc(to)}…${all.length ? ` (${all.length})` : ""}</button>`}
       ${(cut ? l.slice(0, 4) : l).map(card).join("") || `<div class="mut" style="font-size:13px;padding:6px 2px">${filtered ? "no match" : "empty"}</div>`}${last && !filtered && l.length > 5 ? `<button class="btn g" id="fe-more" style="width:100%">${FEX.all ? "Show less" : `Show ${l.length - 4} more`}</button>` : ""}</div>`; }).join("");
-  const W = { APPLIED: ["ok", "applied"], CHANGED: ["warn", "applied, but the file was changed afterwards"], FAILED: ["err", "failed"], PENDING: ["", "waiting"] };
-  const detail = s => { const f = F.find(x => x.file === FEX.sel); if (!f) return ""; const t = feT(f.file), msg = d.layers.map(l => [l, info(f.file, l).message]).filter(x => x[1] && f[x[0]] !== "PENDING");
+  const W = { APPLIED: ["ok", "applied"], PARTLY: ["err", "applied, some statements failed"], CHANGED: ["warn", "applied, new statements wait"], FAILED: ["err", "failed"], PENDING: ["", "waiting"] };
+  const detail = s => { const f = F.find(x => x.file === FEX.sel); if (!f) return ""; const t = feT(f.file), bs = fst(f), ran = isAdmin() && d.layers.some(l => isIn(f[l]) || f[l] === "FAILED"), note = d.layers.map(l => [l, info(f.file, l).message]).filter(x => x[1] && /^not applicable/.test(x[1])).map(x => [x[0], "not for this layer"]);
     return `<h3 style="text-transform:none;letter-spacing:0;font-size:15px;color:var(--fg)"><span>FE${esc(t.no)} · ${esc(t.title)}</span><span class="mut mono" style="font-size:12px;font-weight:500;overflow-wrap:anywhere;min-width:0">${esc(f.file)}</span></h3><div class="fdt"><div>${d.layers.map(l => { const w = W[f[l]] || ["", f[l] === "not set up" ? "not set up yet" : /^not filled yet/.test(errs[l] || "") ? "not filled yet" : "could not be read"], x = info(f.file, l); return `<div class="fl3"><span class="dot ${w[0]}"></span><b style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</b><span class="${w[0] === "err" || w[0] === "warn" ? w[0] : "mut"}">${w[1]}${x.at && f[l] !== "PENDING" ? " " + esc(x.at.slice(0, 16)) : ""}</span></div>`; }).join("")}
-      ${msg.map(([l, m]) => `<div class="${f[l] === "FAILED" ? "err" : "mut"}" style="font-size:12.5px;margin-top:10px;overflow-wrap:anywhere"><b>${esc(l)}:</b> ${esc(m)}</div>`).join("")}</div><pre class="log">${esc(s.sql || s.error || "")}</pre></div>`; };
+      ${note.map(([l, m]) => `<div class="mut" style="font-size:12.5px;margin-top:10px"><b>${esc(l)}:</b> ${esc(m)}</div>`).join("")}${((d.notes || {})[f.file] || []).map(n => `<div class="warn" style="font-size:12.5px;margin-top:10px;overflow-wrap:anywhere">⚠ ${esc(n)}</div>`).join("")}${cnts(sta(f))}${ran ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">${bs.length ? `<button class="btn" data-again-bad>Run the ${bs.length === 1 ? "failed statement" : fmt((sta(f) || [])[2] || bs.length) + " failed statements"} again</button>` : ""}<button class="btn g" data-again-all>Run this file again…</button></div>` : ""}</div>
+      <div>${bs.length ? `<b>Failed statements</b>${bs[0][3] !== main[0] ? ` <span class="mut">in ${esc(bs[0][3])}</span>` : ""}<table class="nst"><tr><th style="width:92px">Lines</th><th>Error</th></tr>${bs.map(x => `<tr><td class="mono">${esc(x[0])}</td><td><div class="err" style="overflow-wrap:anywhere">${esc(x[1])}</div><div class="how"><b>Solution:</b> ${esc(x[2]).replace(/`([^`]+)`/g, "<code>$1</code>")}</div></td></tr>`).join("")}</table>${(sta(f) || [])[2] > bs.length ? `<p class="mut" style="margin-top:8px">${fmt(sta(f)[2] - bs.length)} more in the Excel report</p>` : ""}<details style="margin-top:14px"><summary>Show the file</summary><pre class="log" style="margin-top:8px">${esc(s.sql || s.error || "")}</pre></details>` : `<pre class="log">${esc(s.sql || s.error || "")}</pre>`}</div></div>`; };
   const lost = main.filter(l => errs[l]), x = extra.filter(l => !/^not filled yet/.test(errs[l] || ""));
-  return `${lost.length && lost.every(l => noSetup(errs[l])) ? setupCard() : lost.map(l => `<div class="card">${errLine(errs[l], l)}</div>`).join("")}<div class="card" data-rc="fe" style="padding:12px 16px"><div class="toolbar" style="margin:0"><input id="fe-q" class="ts" placeholder="🔍 search FE files…" value="${esc(FEX.q)}" spellcheck="false"><span class="tr"><span class="chips" id="fe-c"></span><button class="btn g" id="fe-check">Check pending…</button></span></div></div>
+  return `${lost.length && lost.every(l => noSetup(errs[l])) ? setupCard() : lost.map(l => `<div class="card">${errLine(errs[l], l)}</div>`).join("")}<div class="card" data-rc="fe" style="padding:12px 16px"><div class="toolbar" style="margin:0"><input id="fe-q" class="ts" placeholder="🔍 search FE files…" value="${esc(FEX.q)}" spellcheck="false"><span class="tr"><span class="chips" id="fe-c"></span><button class="btn g" id="fe-xl" ${F.length ? "" : "disabled"}>⬇ Excel report</button><button class="btn g" id="fe-check">Check pending…</button></span></div></div>
    ${F.length ? `<div class="kb" id="fe-bd"></div>` : '<div class="card mut">There are no FE files in the folder fe_ddl.</div>'}
    ${x.length ? `<div class="card"><h3>Extra layers <span class="mut" style="text-transform:none">get the FE files from gold</span></h3>${x.map(l => { const n = F.filter(f => isIn(f[l])).length, w = F.filter(f => isIn(f.gold) && !isIn(f[l])).length; return `<div class="fdt" style="display:flex;gap:14px;align-items:center;padding:6px 0;flex-wrap:wrap"><b style="color:var(${LCOL[l]});min-width:110px">${esc(l)}</b><span class="mut" style="flex:1">${errs[l] ? errLine(errs[l]) : `${n} of ${F.length} applied`}</span><button class="btn g" data-fgo="${esc(l)}" ${errs[l] || !w ? "disabled" : ""}>Promote from gold…${w ? ` (${w})` : ""}</button></div>`; }).join("")}</div>` : ""}
    <div class="card" id="fe-sql" hidden></div>`;
@@ -2845,7 +2860,6 @@ def _head(track, step):
 def parse_command(text, track, step):
     """Turns an edited command line ('python3 sweep.py oracle load-data --layer silver --tables a.b') into {flag: value} of THAT step.
     No shell is involved: the text is only split into words, every flag is looked up in FLAG_SPEC and its value validated by build_flags()."""
-    import shlex
     text = str(text or "")
     if len(text) > 4000:
         raise ActionError("command too long")
@@ -3003,11 +3017,17 @@ def build(kind, p):
             a += ["--from", frm, "--to", to]
         elif p.get("layer"):
             a += ["--layer", _a_layer(p["layer"])]
+        name = p.get("file")
+        if name and op in ("apply", "promote"):
+            if name not in _fe_names():
+                raise ActionError("file: not an FE file")
+            a += ["--file", name]
+            _opt(a, p, "again", "--again", "flag")
         if op in ("apply", "promote"):
             _opt(a, p, "dry_run", "--dry-run", "flag")
         mut = op in ("apply", "promote") and p.get("dry_run") is not True
         # files that may change rows, into the live database or an extra layer: the same typed confirmation as promoting data
-        live = mut and not {p.get("layer"), p.get("to")}.isdisjoint({"diamond", *extra_names()}) and _fe_data_due(p.get("layer") or p.get("to"))
+        live = mut and not {p.get("layer"), p.get("to")}.isdisjoint({"diamond", *extra_names()}) and _fe_data_due(p.get("layer") or p.get("to"), name)
         label = "fe-ddl " + op
     elif kind == "models":
         op = p.get("op", "run")
@@ -3112,10 +3132,17 @@ def job_name(kind, p, after, now=None):
     return f"{name}_{ts}"[:80]
 
 
-def _fe_data_due(layer):
-    """True when an FE file that waits for `layer` inserts or changes rows."""
+def _fe_names():
+    if STATE["demo"]:
+        return {f["file"] for f in demo_fe()["files"]}
+    from engine.evolution.sweep_fe_ddl import FE_DIR, FILE_RE
+    return {p.name for p in Path(FE_DIR).glob("*.sql") if FILE_RE.match(p.name) and "," not in p.name}
+
+
+def _fe_data_due(layer, name=None):
+    """True when an FE file that runs in `layer` (the one with this name, or all that wait) inserts or changes rows."""
     d = demo_fe() if STATE["demo"] else fe()
-    return any(f["file"] in d["data"] and f.get(layer) not in ("APPLIED", "not set up") for f in d["files"])
+    return any(f["file"] in d["data"] and (f["file"] == name if name else f.get(layer) not in ("APPLIED", "not set up")) for f in d["files"])
 
 
 def argv(after):
@@ -4858,37 +4885,72 @@ def table_detail(layer, schema, table):
 
 
 # ---------------------------------------------------------------- FE files
+def _fe_states():
+    """(files, [(layer, FileStates or {"error"})]) of the layers that get FE files."""
+    from engine.evolution.sweep_fe_ddl import file_state, list_files
+    files, lay = list_files(), _layers()[1:]
+
+    def read(ly):
+        log = {x["file_name"]: x for x in q(ly.name, "SELECT file_name, status, checksum, applied_by, applied_at::timestamp(0) AS at, round(duration_sec) AS sec, left(message, 600) AS message "
+                                                     f"FROM {CTL_SCHEMA}.fe_ddl_log")}
+        rows, got = {}, _safe(q, ly.name, f"SELECT file_name, stmt_hash, nth, status, sqlstate, CASE WHEN status = 'FAILED' THEN message END AS message FROM {CTL_SCHEMA}.fe_ddl_statements")
+        for x in got if isinstance(got, list) else []:                 # the table is missing until the control tables are updated (8.53)
+            rows.setdefault(x["file_name"], {})[(x["stmt_hash"], _int(x["nth"]))] = x
+        return [file_state(f, ly, log.get(f.name), rows.get(f.name, {})) for f in files]
+    return files, list(zip(lay, _par(*[lambda ly=ly: _safe(read, ly) for ly in lay])))
+
+
 def fe():
-    """Every FE file with its state in each layer (the same states as the engine): APPLIED | PENDING | FAILED | CHANGED, or why the layer could not be read."""
-    from engine.evolution.sweep_fe_ddl import classify_statement, list_files
-    files = list_files()
-    lay = _layers()[1:]
-    logs = _par(*[lambda ly=ly: _safe(q, ly.name, "SELECT file_name, status, checksum, applied_by, applied_at::timestamp(0) AS at, round(duration_sec) AS sec, left(message, 600) AS message "
-                                                  f"FROM {CTL_SCHEMA}.fe_ddl_log") for ly in lay])
-    out, info, errors = [], {}, {}
-    for ly, log in zip(lay, logs):
-        if isinstance(log, dict):
-            errors[ly.name] = log["error"]
-    for f in files:
-        row = {"file": f.name}
-        for ly, log in zip(lay, logs):
-            if isinstance(log, dict):
-                row[ly.name] = "not set up" if log["error"] == NOT_SET_UP else "error"
-                continue
-            x = next((x for x in log if x["file_name"] == f.name), None)
-            row[ly.name] = "PENDING" if x is None else "FAILED" if x["status"] != "APPLIED" else "CHANGED" if x["checksum"] != f.checksum else "APPLIED"
-            if x:
-                info.setdefault(f.name, {})[ly.name] = {"at": x["at"], "by": x["applied_by"], "sec": x["sec"], "message": x["message"]}
-        out.append(row)
-    data = [f.name for f in files if any(classify_statement(s)[0] == "data" for s, _ in f.statements)]
-    return {"files": out, "layers": [ly.name for ly in lay], "info": info, "errors": errors, "data": data, "only": {f.name: list(f.layers) for f in files if len(f.layers) < 3}}
+    """Every FE file with its state in each layer (the same states as the engine): APPLIED | PARTLY | PENDING | FAILED | CHANGED, or why the layer could not be read."""
+    from engine.evolution.sweep_fe_ddl import is_data_file
+    from engine.evolution.sweep_fe_run import failures
+    files, got = _fe_states()
+    out, info, errors = {f.name: {"file": f.name} for f in files}, {}, {ly.name: st["error"] for ly, st in got if isinstance(st, dict)}
+    stat, fresh, failed, before = {}, {}, {}, None
+    for ly, st in got:
+        if isinstance(st, dict):
+            for f in files:
+                out[f.name][ly.name] = "not set up" if st["error"] == NOT_SET_UP else "error"
+            continue
+        for x in st:
+            n, src = x.file.name, next((y for y in before or [] if y.file is x.file), None) if not ly.extra else None
+            again = [s for s in x.failed if src is not None and src.done(s) and str(x.rows[s.key].get("message") or "").startswith("not run:")]      # corrected in the layer before
+            out[n][ly.name] = "CHANGED" if again else x.state
+            if x.log:
+                info.setdefault(n, {})[ly.name] = {"at": x.log["at"], "by": x.log["applied_by"], "sec": x.log["sec"], "message": x.log["message"]}
+            if x.rows and x.applicable and not (n in stat and stat[n][2]):                  # the counts of the first layer with failed statements, else of the last one that ran the file
+                stat[n] = [x.count("PASSED"), x.count("SKIPPED"), x.count("FAILED")]
+            if out[n][ly.name] == "CHANGED":
+                fresh.setdefault(n, len(x.waiting) + len(again))
+        for b in failures(st, ly.name):
+            if not b["error"].startswith("not run:") and all(e[3] == ly.name for e in failed.get(b["file"], [])) and len(failed.get(b["file"], [])) < 40:
+                failed.setdefault(b["file"], []).append([b["lines"], b["error"][:400], b["solution"], ly.name])
+        before = st if not ly.extra else before
+    return {"files": list(out.values()), "layers": [ly.name for ly, _ in got], "info": info, "errors": errors, "data": [f.name for f in files if is_data_file(f)], "stat": stat, "fresh": fresh, "failed": failed,
+            "notes": {f.name: f.problems for f in files if f.problems}, "only": {f.name: list(f.layers) for f in files if len(f.layers) < 3}}
+
+
+def fe_report():
+    """(name, bytes) of the Excel report of the FE files in all layers."""
+    from engine.core.sweep_common import generate_excel_report
+    with tempfile.TemporaryDirectory(prefix="sweep_fe_") as d:
+        name = f"all_layers_fe_ddl_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
+        if STATE["demo"]:
+            x = demo_fe()
+            path = generate_excel_report(Path(d) / name, {"Files": [{"file": f["file"], **{k: f.get(k, "") for k in LAYERS[1:]}} for f in x["files"]],
+                                                          "Failed": [{"file": n, "lines": b[0], "error": b[1], "what to do": b[2]} for n, bad in x["failed"].items() for b in bad]})
+        else:
+            from engine.evolution.sweep_fe_ddl import fe_layers, list_files
+            from engine.evolution.sweep_fe_run import write_report
+            path = write_report([ly for ly in fe_layers() if ly.database], list_files(), Path(d) / name)
+        return Path(path).name, Path(path).read_bytes()
 
 
 def fe_sql(name):
-    p = (BASE_DIR / "fe_ddl" / name)
-    if not re.match(r"^FE\d+_[A-Za-z0-9_]+\.sql$", name) or not p.is_file():
+    from engine.evolution.sweep_fe_ddl import FE_DIR
+    if name not in _fe_names():
         return {"error": "file not found"}
-    return {"file": name, "sql": p.read_text(encoding="utf-8", errors="replace")[:20000]}
+    return {"file": name, "sql": (Path(FE_DIR) / name).read_text(encoding="utf-8", errors="replace")[:60000]}
 
 
 # ---------------------------------------------------------------- models
@@ -4986,7 +5048,7 @@ def _model_notes(rows):
     if time.time() - MODEL_NOTES.get("at", 0) < 30:
         return MODEL_NOTES["notes"]
     notes, d = [], fe()
-    wait = [f["file"].split("_")[0] for f in d["files"] if f.get("silver") in ("PENDING", "FAILED")]
+    wait = [f["file"].split("_")[0] for f in d["files"] if f.get("silver") in ("PENDING", "FAILED", "CHANGED")]
     if wait:
         notes.append(f"{len(wait)} FE file{'s wait' if len(wait) > 1 else ' waits'} in silver: {', '.join(wait[:6])}{' ...' if len(wait) > 6 else ''}. A model that needs {'their' if len(wait) > 1 else 'its'} columns may fail.")
     sql = f"SELECT target_schema || '.' || target_table AS t, max(seq) AS n FROM {CTL_SCHEMA}.delta_registry WHERE status IN ('SUCCESS', 'RESET') GROUP BY 1"
@@ -5497,7 +5559,12 @@ DATASETS = {
                     "sql": "(SELECT file_name, order_no, status, applied_by, applied_at, duration_sec, left(message,300) AS message FROM sweep_ctl.fe_ddl_log) x",
                     "cols": [_c("order_no", "#", "int"), _c("file_name", "File", "mono"), _c("status", "Status", "status"), _c("applied_by", "By"), _c("applied_at", "Applied", "ts"),
                              _c("duration_sec", "Duration", "secs"), _c("message", "Message", "long")],
-                    "search": ["file_name", "message"], "filters": {"status": ("eq", ["APPLIED", "FAILED"])}},
+                    "search": ["file_name", "message"], "filters": {"status": ("eq", ["APPLIED", "PARTLY", "FAILED", "RUNNING"])}},
+    "fe_ddl_statements": {"title": "FE statements", "date": "applied_at", "order": '"applied_at" DESC, "file_name", "line_no"',
+                    "sql": "(SELECT file_name, line_no, status, sqlstate, left(message,300) AS message, attempts, duration_ms, applied_by, applied_at, left(statement,300) AS statement FROM sweep_ctl.fe_ddl_statements) x",
+                    "cols": [_c("file_name", "File", "mono"), _c("line_no", "Line", "int"), _c("status", "Status", "status"), _c("sqlstate", "SQLSTATE", "mono"), _c("message", "Message", "long"), _c("attempts", "Runs", "int"),
+                             _c("duration_ms", "ms", "int"), _c("applied_by", "By"), _c("applied_at", "Last run", "ts"), _c("statement", "SQL", "long")],
+                    "search": ["file_name", "message", "statement"], "filters": {"status": ("eq", ["PASSED", "SKIPPED", "FAILED"]), "file_name": ("like", None)}},
     "model_run_log": {"title": "Data-model runs", "date": "started_at", "order": '"id" DESC',
                       "sql": "(SELECT id, run_id, model, status, mode, started_at, ended_at, exit_code, left(message,300) AS message FROM sweep_ctl.model_run_log) x",
                       "cols": [_c("id", "#", "int"), _c("model", "Model", "mono"), _c("status", "Status", "status"), _c("mode", "Mode"), _c("started_at", "Started", "ts"),
@@ -5512,7 +5579,7 @@ DATASETS = {
                        "sql": "(SELECT version, name, applied_at, applied_by FROM sweep_ctl.schema_version) x",
                        "cols": [_c("version", "Version", "int"), _c("name", "Name"), _c("applied_at", "Applied", "ts"), _c("applied_by", "By")], "search": ["name"], "filters": {}},
 }
-CTL_DATASETS = ["promote_log", "ddl_history", "fe_ddl_log", "model_run_log", "object_log", "schema_version", "load_log", "attempts", "runs", "rejects", "deltas"]
+CTL_DATASETS = ["promote_log", "ddl_history", "fe_ddl_log", "fe_ddl_statements", "model_run_log", "object_log", "schema_version", "load_log", "attempts", "runs", "rejects", "deltas"]
 LOADTIME_BY = {"file": ["track", "uri", "schema", "table"], "table": ["schema", "table"], "schema": ["schema"]}
 _LABELS = {"track": "Track", "uri": "File", "schema": "Schema", "table": "Table"}
 
@@ -6414,7 +6481,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.52
+    txt = """[+] Framework Version ------- SWEEP v8.53
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -7378,14 +7445,23 @@ def demo_table_detail(layer, schema, table):
 
 
 def demo_fe():
-    names = sorted((f.name for f in (ROOT / "fe_ddl").glob("FE*.sql")), key=lambda n: int(re.sub(r"\D.*", "", n[2:]) or 0)) or [f"FE{i}_create_demo_{i}.sql" for i in range(1, 18)]
-    st = [("APPLIED",) * 3] * (len(names) - 6) + [("APPLIED", "APPLIED", "PENDING")] * 2 + [("APPLIED", "PENDING", "PENDING")] * 2 + [("FAILED", "PENDING", "PENDING"), ("PENDING",) * 3]
-    files, info = [], {}
-    for n, s in zip(names, st):
-        files.append({"file": n, **dict(zip(LAYERS[1:], s)), **{x: s[2] if src else "error" for x, _, _, src in _demo_extra()}})
-        info[n] = {ly: {"at": f"2026-12-1{3 + i} 22:1{i}:00", "by": "sweep", "sec": 2, "message": 'ERROR: column "region" of relation "brokeraccountdetail" already exists' if x == "FAILED" else ""}
-                   for i, (ly, x) in enumerate(zip(LAYERS[1:], s)) if x != "PENDING"}
-    return {"layers": list(layer_names()[1:]), "files": files, "info": info, "errors": {x: NOT_FILLED for x, _, _, src in _demo_extra() if not src}, "data": [names[1], names[-2]], "only": {}}
+    T = {1: "programbanksetup", 2: "addsource_company", 3: "waterfall_new", 4: "bcs.report_viewer_config", 5: "fdic_batch", 6: "makerchecker", 7: "wireinstructions", 8: "querynotinscripts", 9: "hogan_product_update",
+         10: "closed_acct_ach", 11: "report_viewer_favorite", 12: "hogan_product_config_history", 13: "user_page_activity", 14: "sweepscript", 15: "fdiccutover", 16: "add_region_to_broker", 17: "data_region_values"}
+    counts = {1: 499, 2: 120, 3: 642, 5: 210, 6: 27, 7: 7, 8: 118, 9: 72, 12: 15, 14: 270}
+    bad = {8: [["108 to 111", 'syntax error at or near "ALTER"', "A semicolon is missing before ALTER in line 109."], ["315 to 329", 'syntax error at or near "JOF"', "A quote is not closed. Check line 319: `in ('JOO','JOA)`"]],
+           14: [["39 to 40", 'column "modifiedby" of relation "sweep_role" contains null values', "Rows without a value exist. Fill them first: `UPDATE bcs.sweep_role SET modifiedby = ... WHERE modifiedby IS NULL;` or add a default value."],
+                ["135", 'column "resource_key" of relation "sweep_resource" contains null values', "Rows without a value exist. Fill them first: `UPDATE bcs.sweep_resource SET resource_key = ... WHERE resource_key IS NULL;` or add a default value."]]}
+    files, info, stat = [], {}, {}
+    for no, t in T.items():
+        n = f"FE{no}_{t}.sql"
+        st = ("PARTLY",) * 3 if no in bad else ("CHANGED", "APPLIED", "APPLIED") if no == 12 else ("APPLIED", "APPLIED", "PENDING") if no in (10, 11) else ("APPLIED", "PENDING", "PENDING") if no in (13, 15) else ("PENDING",) * 3 if no > 15 else ("APPLIED",) * 3
+        files.append({"file": n, **dict(zip(LAYERS[1:], st)), **{x: st[2] if src else "error" for x, _, _, src in _demo_extra()}})
+        info[n] = {ly: {"at": f"2026-12-1{3 + i} 22:1{i}:00", "by": "sweep", "sec": 2, "message": ""} for i, (ly, x) in enumerate(zip(LAYERS[1:], st)) if x != "PENDING"}
+        if st[0] != "PENDING":
+            stat[n] = [counts.get(no, 9) - len(bad.get(no, [])), 3 if no == 6 else 0, len(bad.get(no, []))]
+    name = lambda no: f"FE{no}_{T[no]}.sql"      # noqa: E731
+    return {"layers": list(layer_names()[1:]), "files": files, "info": info, "errors": {x: NOT_FILLED for x, _, _, src in _demo_extra() if not src}, "data": [name(k) for k in (2, 5, 8, 9, 14, 17)], "only": {}, "notes": {},
+            "stat": stat, "fresh": {name(12): 1}, "failed": {name(k): [[*b, "silver"] for b in v] for k, v in bad.items()}}
 
 
 def demo_fe_sql(name):
@@ -7405,7 +7481,7 @@ def demo_models():
     rows = [{"file": n + ".py", "name": n.lower(), "inputs": i, "outputs": o, "depends_on": d.lower().split(), "source": "header", "warnings": [], "hints": [],
              "last": {"status": s, "mode": "" if s == "RUNNING" else "delta", "at": "" if s == "RUNNING" else f"2026-12-15 04:{10 + 6 * min(k, 3) if s != 'SKIPPED' else 29}:00",
                       "message": {"FAILED": "exit code 1: duplicate key value violates unique constraint on bcs.waterfall_program_bank", "SKIPPED": "dependency dm04_waterfall_program_bank failed"}.get(s, "")}} for k, (n, d, i, o, s) in enumerate(M)]
-    return {"models": rows, "problem": "", "runs_error": None, "notes": ["2 FE files wait in silver: FE18, FE19. A model that needs their columns may fail.", "1 table waits for its delta from bronze: bss01104.ledger_entry"]}
+    return {"models": rows, "problem": "", "runs_error": None, "notes": ["3 FE files wait in silver: FE12, FE16, FE17. A model that needs their columns may fail.", "1 table waits for its delta from bronze: bss01104.ledger_entry"]}
 
 
 def demo_settings():
@@ -7607,7 +7683,7 @@ def api_post(path, body, who):
             if STATE["demo"]:
                 STATE.setdefault("demo_copied", {})[to] = after[after.index("--from") + 1]
         audit(who, "run", action=label, argv=after, app=live, dry=not mutating)
-        shown = " ".join(["python3", "sweep.py"] + after)
+        shown = shlex.join(["python3", "sweep.py"] + after)
         if STATE["demo"]:
             return {"started": True, "demo": True, "job": "demo_" + str(int(time.time())), "command": shown}
         from engine.monitor.sweep_jobs import start_background_job
@@ -8450,6 +8526,9 @@ class Handler(BaseHTTPRequestHandler):
                         raise HttpError(404, "report not found")
                     return self._send(200, p.read_bytes(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                       {"Content-Disposition": f'attachment; filename="{p.name}"'})
+                if u.path == "/api/fe/report":
+                    name, data = fe_report()
+                    return self._send(200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", {"Content-Disposition": f'attachment; filename="{name}"'})
                 if u.path in ("/api/logs/download", "/api/files/download"):
                     return self._download(u.path, q, who)
                 if u.path == "/api/explorer/download":

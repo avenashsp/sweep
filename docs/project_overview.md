@@ -150,7 +150,8 @@ sweep/
 │   │   ├── sweep_reset.py       #   layers reset-table
 │   │   └── sweep_copy.py        #   extra layers: add / remove / copy
 │   ├── evolution/               # schema and model evolution
-│   │   ├── sweep_fe_ddl.py / sweep_fe_rules.py   # fe-ddl: FE SQL files, compatibility check, loader rules
+│   │   ├── sweep_fe_ddl.py / sweep_fe_rules.py   # fe-ddl: FE SQL files, their state per layer, compatibility check, loader rules
+│   │   ├── sweep_fe_run.py      #   runs the FE files statement by statement, solutions, Excel report
 │   │   ├── sweep_models.py      #   data-model runner: models list / run / status
 │   │   └── sweep_migrate.py     #   versioned sweep_ctl migrations
 │   ├── checks/                  # validation
@@ -228,7 +229,7 @@ sweep/
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   ├── web_ui.md                # The web UI: pages, login, https
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.52.md           # Release changelog and version history (newest first)
+└── CHANGELOG_v8.53.md           # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

@@ -985,7 +985,7 @@ def test_demo_models_and_fe_files_have_every_state(monkeypatch):
     names = {x["name"] for x in m}
     assert {(x["last"] or {}).get("status") for x in m} >= {"SUCCESS", "FAILED", "SKIPPED", "RUNNING"} and all(set(x["depends_on"]) <= names for x in m)
     f = ui.demo_fe()
-    assert {x["silver"] for x in f["files"]} == {"APPLIED", "FAILED", "PENDING"} and set(f["info"]) <= {x["file"] for x in f["files"]}
+    assert {x["silver"] for x in f["files"]} == {"APPLIED", "PARTLY", "CHANGED", "PENDING"} and all(sum(1 for b in v) for v in f["failed"].values()) and set(f["info"]) <= {x["file"] for x in f["files"]}
 
 
 def test_objects_explorer_has_two_views_and_the_table_explorer_names_its_layer():
@@ -1074,4 +1074,5 @@ def test_fe_window_offers_a_dry_run_and_has_no_switch():
     js = ui.APP_JS
     win = js[js.index("function feRun(d, to, from)"):js.index("V.fe = async")]
     assert "data-flag" not in win and "allow" not in win and "data-dry" in win and "ME.confirm_phrase" in win
-    assert 'runAction("fe"' not in js                                              # every FE button goes through the window
+    again = js[js.index("function feAgain(f, d)"):js.index("V.fe = async")]
+    assert "ME.confirm_phrase" in again and "--again" in again and 'runAction("fe"' in js      # the failed statements of one file run after a look at the command
