@@ -929,6 +929,15 @@ def test_chain_graph_and_browser_icon(base):
     r = call(base, "/static/icon.png")
     assert r.status_code == 200 and ui.ICON_PNG[:8] == b"\x89PNG\r\n\x1a\n" and 'rel="icon"' in ui.INDEX_HTML and "/static/icon.png" in ui.INDEX_HTML
     assert ui.build("chain", {"until": "models", "skip_load": True, "dry_run": True})[0] == ["chain", "--until", "models", "--skip-load", "--dry-run"]
+    assert d["last"]["rows"][2][0] == "err" and d["fe"]["waiting"] == 2 and d["new_tables"] and call(base, "/api/monitor").json()["copy"]["pct"] == 64
+    assert {x["table"] for x in call(base, "/api/tables").json()["tables"] if x["fresh"]} == {"trade_fee", "trade_note"}
+    # the arrow to an empty main layer starts a copy; into diamond with the typed confirmation, never with --replace
+    assert ui.build("copy", {"from": "bronze", "to": "silver"}) == (["layers", "copy", "--from", "bronze", "--to", "silver"], False, True, "copy bronze->silver")
+    assert ui.build("copy", {"from": "gold", "to": "diamond"})[1:3] == (True, True) and ui.build("copy", {"from": "gold", "to": "diamond", "dry_run": True})[1:3] == (False, False)
+    for bad in ({"from": "bronze", "to": "gold"}, {"from": "diamond", "to": "gold"}, {"from": "gold", "to": "gold"}, {"from": "silver", "to": "gold", "replace": True}):
+        with pytest.raises(ui.ActionError):
+            ui.build("copy", bad)
+    assert post(base, "copy", {"from": "gold", "to": "diamond"}).status_code in (403, 412)
     assert "--x:" in ui.STYLE_CSS and "--x1" not in ui.STYLE_CSS + ui.APP_JS                    # one colour for all extra layers
 
 

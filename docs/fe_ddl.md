@@ -94,18 +94,22 @@ Add the missing pragma or a default before the next load.
 
 ### Keys before FE files
 
-Before it applies a pending file, `fe-ddl apply` and `fe-ddl promote` check that every table a FOREIGN KEY of the file REFERENCES has a primary / unique key in that layer. If not, a warning names the file, the table and the command: `python3 sweep.py oracle load-obj --layer <L> --stage pk`. In silver the keys exist when the FE files run; in gold and diamond they are created by the key stage after the DDL. A parent table that does not exist yet (an earlier file creates it) is not checked. `chain` runs the key stage automatically for a layer before it applies that layer's FE files. Order for gold and diamond: DDL, source views, keys (`--stage pk`), FE files, data, remaining objects (indexes, foreign keys), validate.
+Before it applies a pending file, `fe-ddl apply` and `fe-ddl promote` check that every table a FOREIGN KEY of the file REFERENCES has a primary / unique key in that layer. If not, a warning names the file, the table and the command: `python3 sweep.py oracle load-obj --layer <L> --stage pk`. In a layer that was copied the keys are there; in a layer you build by hand they are created by the key stage after the DDL. A parent table that does not exist yet (an earlier file creates it) is not checked. `chain` runs the key stage automatically for a layer before it applies that layer's FE files. Order for gold and diamond: DDL, source views, keys (`--stage pk`), FE files, data, remaining objects (indexes, foreign keys), validate.
 
 ## 5. Order of a Day-2 run
 
 ```
-load bronze from S3                    (raw, no FE files)
-  -> data promote bronze -> silver      (the FE rules of silver are applied here)
-  -> fe-ddl apply (silver)             (schema AFTER the raw data arrived)
-  -> the data models run in silver     (python3 sweep.py models run)
-  -> fe-ddl promote + data promote (gold, deltas and model outputs together)
-  -> fe-ddl promote + data promote (diamond)
+load bronze from S3                         (raw, no FE files)
+  -> silver: data promote                   (the FE rules of silver are applied here)
+             FE files                       (all of them, AFTER the raw data arrived)
+             the data models                (python3 sweep.py models run)
+  -> gold:   FE files that change only the structure
+             data promote                   (deltas and model outputs together)
+             from the first file that changes rows on: the other FE files
+  -> diamond: the same as gold
 ```
+
+**You do not have to separate structure files and data files.** SWEEP reads every statement: `INSERT`, `UPDATE`, `DELETE`, `MERGE` and `COPY` change rows, the others the structure. In gold and diamond a new column must exist before the delta that fills it, but an `UPDATE` must run after the delta, so that it sees the new rows. The order of the files is never changed. On Day 1 a layer is copied and has the result of all files already; only the ones that are still open run.
 
 `python3 sweep.py chain --until gold` does all of this up to gold; stop earlier with `--until silver` or `--until models`.
 

@@ -314,6 +314,16 @@ def test_dry_run_rolls_back_and_prints_the_catalog_diff_and_warnings(fwd, capsys
     assert changes == "column:added:customer.a,column:dropped:customer.qty,column:added:fe_new.id,table:added:fe_new"
 
 
+def test_long_names_are_compared_completely(fwd):
+    long = "drawdown_ordering_customer_address_line_of_the_wire_"             # app.customer + this is longer than 63 characters
+    fwd.write("FE1_long.sql", f"ALTER TABLE app.customer ADD COLUMN {long}1 int;\nALTER TABLE app.customer ADD COLUMN {long}2 text;\n")
+    assert fd.cmd_apply(fwd.args()) == 0
+    fwd.write("FE2_other.sql", f"CREATE TABLE app.other (id int PRIMARY KEY);\nALTER TABLE app.customer DROP COLUMN {long}2;\n")
+    assert fd.cmd_apply(fwd.args()) == 0
+    got = lambda f: psql(fwd.env.dbs["silver"], f"SELECT string_agg(action || ' ' || object_name, ',' ORDER BY object_name) FROM sweep_ctl.fe_ddl_changes WHERE file_name = '{f}' AND object_name LIKE 'customer.%'")      # noqa: E731
+    assert got("FE1_long.sql") == f"added customer.{long}1,added customer.{long}2" and got("FE2_other.sql") == f"dropped customer.{long}2"
+
+
 def test_a_file_may_change_rows_and_every_layer_takes_fe_files(fwd, capsys):
     fwd.write("FE1_data.sql", "ALTER TABLE app.customer ADD COLUMN a int;\nUPDATE app.customer SET a = 1;\n")
     fwd.write("FE2_silver_only.sql", "-- sweep:layers silver\nALTER TABLE app.customer ADD COLUMN b int;\n")
@@ -503,8 +513,8 @@ def test_a_failed_statement_is_a_warning_for_the_chain_and_everything_else_moves
     fwd.env.bronze_load("id,name,qty\n2,b2,20\n")
     assert sp.run_chain(skip_models=True, transport="program") == 0
     end = [x.strip() for x in said if x.startswith("  ")]
-    assert "WARNING FE files of silver: 1 file(s), 1 statement(s) ok or skipped, 1 failed in FE1: correct the files, everything else moves on" in end
-    assert "WARNING FE files of diamond: 1 file(s), 1 statement(s) ok or skipped, 1 failed in FE1: correct the files, everything else moves on" in end
+    assert "WARNING FE files in silver: 1 file(s), 1 statement(s) ok or skipped, 1 failed in FE1" in end
+    assert "WARNING FE files in diamond: 1 file(s), 1 statement(s) ok or skipped, 1 failed in FE1" in end
     assert _cols(fwd.env, "diamond").endswith("a") and psql(fwd.env.dbs["diamond"], "SELECT name FROM app.customer WHERE id = 2") == "b2"
     fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\nALTER TABLE app.customer ADD COLUMN b int;\n")
     assert sp.run_chain(skip_models=True, transport="program") == 0 and {_cols(fwd.env, l) for l in ("silver", "gold", "diamond")} == {"id,name,qty,modifieddate,a,b"}

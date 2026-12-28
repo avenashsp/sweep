@@ -313,7 +313,7 @@ def test_chain_runs_the_models_in_silver_before_gold_and_goes_on_when_one_fails(
     assert sp.run_chain(until="diamond", transport="program", models_args={"force": True}) == 1          # a failed model: exit code 1, everything else moves on
     assert [psql(mdl.env.dbs[l], "SELECT count(*) FROM app.customer WHERE id = 7") for l in ("gold", "diamond")] == ["1", "1"]
     end = "\n".join(said).split("chain finished")[1]
-    assert "1 stage(s) with failures" in end and "FAILED  data models" in end and "OK      gold to diamond: 1 table(s) applied" in end
+    assert "1 stage(s) with failures" in end and "FAILED  Data models: 0 ok, 1 failed: m1" in end and "OK      Gold to diamond: 1 table(s) applied" in end
     assert sp.run_chain(until="gold", skip_models=True, transport="program") == 0               # --skip-models promotes without them
 
 

@@ -532,7 +532,7 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 | Command | Flags |
 | :--- | :--- |
 | `promote` | `--from L`, `--to L`, `--tables`, `--schemas` (aliases `--owners`, `--schema`), `--full`, `--dry-run`, `--workers N`, `--transport {auto,program,stream}`, `--staging {auto,cluster,temp}`, `--staging-min-mb MB`, `--status` (with `--limit N`: deltas per table), `--purge` (with `--layer L`: one layer) |
-| `chain` | `--schemas` (limits the bronze loads too), `--until {bronze,silver,models,gold,diamond}`, `--skip-models`, `--models a,b`, `--force-models`, `--tracks oracle,vsam`, `--skip-load`, `--workers N`, `--transport`, `--staging`, `--staging-min-mb`, `--tables`, `--skip-objects` (do not create views and other schema-level objects), `--dry-run` |
+| `chain` | `--schemas` (limits the bronze loads too), `--until {bronze,silver,models,gold,diamond}`, `--skip-models`, `--models a,b`, `--force-models`, `--tracks oracle,vsam`, `--skip-load` (no S3, no new tables), `--skip-inventory` (use the last file list), `--workers N`, `--transport`, `--staging`, `--staging-min-mb`, `--tables`, `--skip-objects` (do not create views and other schema-level objects), `--dry-run` |
 | `fe-ddl status` / `check` / `report` | `--layer L` (optional: all layers); `check` also `--file F` |
 | `fe-ddl apply` | `--layer L` (silver, gold or diamond; default silver, bronze is refused), `--file F1,F2`, `--again` (with `--file`: every statement of the files again), `--dry-run` |
 | `fe-ddl promote` | `--from L`, `--to L` (required; silver -> gold -> diamond), `--file F1,F2`, `--again`, `--dry-run` |
@@ -550,7 +550,7 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 | `layers check` | `--layer L` (default: all layers) |
 | `layers add` | `--name N`, `--database DB` (both required) |
 | `layers remove` | `--name N` (required) |
-| `layers copy` | `--from gold\|diamond`, `--to N` (both required), `--dry-run`, `--workers N`, `--replace`, `--bg` |
+| `layers copy` | `--from L`, `--to N` (both required), `--dry-run`, `--workers N`, `--replace`, `--bg`. Main layers: bronze to silver, silver to gold, gold to diamond; `--replace` works for silver and gold, never for diamond. Extra layers: from gold or diamond. Run it again after a stop: it goes on |
 | `layers cleanup-stage` | `--layer L` or `--all-layers` (required), `--dry-run`, `--lock-timeout 2s` |
 | `layers reset-table` | `--tables S.T,...` (required), `--layers bronze` (default), `--reload`, `--dry-run` |
 | `oracle load-rejects` / `vsam load-rejects` | `--layer bronze`, `--tables S.T,...` (required), `--schemas`, `--reason R1,R2`, `--dry-run`, `--bg` |

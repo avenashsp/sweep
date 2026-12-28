@@ -115,7 +115,7 @@ def cmd_check(args):
                 from engine.pipeline.sweep_copy import find_tools
                 tools = find_tools(int(major))
                 print(fmt_line("pg_dump check", f"SUCCESS ({tools[0]}, version {tools[2]})" if tools
-                               else f"WARNING (pg_dump {major} or newer not found; only `layers copy` needs it)"))
+                               else f"WARNING (pg_dump {major} or newer not found; the first `chain`, `layers copy` and new tables need it)"))
             except RuntimeError as e:
                 print(fmt_line("PostgreSQL version", f"FAILED ({str(e)[:90]})"))
                 check_ok = False
@@ -667,11 +667,12 @@ def cmd_fe_ddl(args):
 def cmd_chain(args):
     import engine.pipeline.sweep_promote as sp
     from engine.pipeline.sweep_layers import LayerError
-    load = []
+    load, tracks = [], [t.strip() for t in args.tracks.split(",") if t.strip()]
+    for track in tracks:
+        if track not in ("oracle", "vsam"):
+            return _layer_error(LayerError(f"unknown track {track!r}: oracle, vsam"))
     if not args.skip_load and not args.dry_run:
-        for track in [t.strip() for t in args.tracks.split(",") if t.strip()]:
-            if track not in ("oracle", "vsam"):
-                return _layer_error(LayerError(f"unknown track {track!r}: oracle, vsam"))
+        for track in tracks:
             load.append([sys.executable, str(BASE_DIR / "sweep.py"), track, "load-data", "--layer", "bronze", "--workers", str(args.workers)]
                         + (["--staging", args.staging] if getattr(args, "staging", None) else [])
                         + (["--staging-min-mb", str(args.staging_min_mb)] if getattr(args, "staging_min_mb", None) is not None else [])
@@ -681,6 +682,7 @@ def cmd_chain(args):
                             tables=[t for t in (args.tables or "").split(",") if t.strip()] or None, dry_run=args.dry_run,
                             skip_models=args.skip_models, skip_objects=getattr(args, "skip_objects", False),
                             staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None), schemas=args.schemas,
+                            prepare=() if args.skip_load else tracks, inventory=not args.skip_inventory,
                             models_args={"models": [m for m in (args.models or "").split(",") if m.strip()] or None, "force": args.force_models,
                                          "workers": 1})
     except LayerError as e:
@@ -888,13 +890,14 @@ def main():
     retired_flags(p_prom, "--ignore-pending-fe", "--ignore-pending-fwd", "--allow-ddl", "--ignore-model-status")
     p_prom.add_argument("--limit", type=int, default=10, help="Deltas per table shown by --status (default 10)")
 
-    p_chain = subparsers.add_parser("chain", help="Load bronze from S3, then silver (FE files, data models), gold and diamond; a failure is listed at the end, everything else moves on")
+    p_chain = subparsers.add_parser("chain", help="One command for all layers: new tables, load bronze from S3, silver (FE files, data models), gold, diamond. An empty layer gets a copy of the layer before it, a layer with data the deltas; a failure is listed at the end, everything else moves on")
     p_chain.add_argument("--until", help="Stop after this stage: bronze, silver, models, gold or diamond (e.g. gold, to review before diamond)")
     p_chain.add_argument("--skip-models", action="store_true", help="Promote without running the data models")
     p_chain.add_argument("--skip-objects", action="store_true", help="Do not run `layers schema-obj` after each layer's data step (views and other objects)")
     retired_flags(p_chain, "--allow-ddl")
     p_chain.add_argument("--tracks", default="oracle,vsam", help="Tracks to load into bronze: oracle, vsam or both (default both)")
     p_chain.add_argument("--skip-load", action="store_true", help="Do not load bronze (promote what bronze already holds)")
+    p_chain.add_argument("--skip-inventory", action="store_true", help="Load from the last file list instead of listing the files again (oracle / vsam inventory)")
     p_chain.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel workers")
     p_chain.add_argument("--transport", choices=["auto", "program", "stream"], default=None)
     add_staging_args(p_chain)
@@ -989,9 +992,9 @@ def main():
     l_add.add_argument("--database", required=True, help="Name of its database on the same server")
     l_rem = l_sub.add_parser("remove", help="Remove an extra layer from the settings; its database is never touched")
     l_rem.add_argument("--name", required=True, help="Layer name")
-    l_cp = l_sub.add_parser("copy", help="Copy everything of gold or diamond into an extra layer: schemas, tables, rows, keys, views, functions, triggers, rights, SWEEP history")
-    l_cp.add_argument("--from", dest="from_layer", required=True, help="gold or diamond")
-    l_cp.add_argument("--to", dest="to_layer", required=True, help="An extra layer")
+    l_cp = l_sub.add_parser("copy", help="Fill a whole layer with a copy of the layer before it (bronze to silver, silver to gold, gold to diamond), or an extra layer with gold or diamond; run it again after a stop, it goes on")
+    l_cp.add_argument("--from", dest="from_layer", required=True, help="The layer before --to; for an extra layer gold or diamond")
+    l_cp.add_argument("--to", dest="to_layer", required=True, help="silver, gold, diamond (only when it is empty) or an extra layer")
     l_cp.add_argument("--dry-run", action="store_true", help="Check first: size, target, differences and what blocks the copy; change nothing")
     l_cp.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Tables (or parts of big tables) copied at the same time")
     l_cp.add_argument("--replace", action="store_true", help="The target is not empty: delete everything in it first")

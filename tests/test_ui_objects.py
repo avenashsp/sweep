@@ -117,7 +117,7 @@ def test_catalog_sql_on_a_real_database(pg_db, monkeypatch):
     for r in d["rows"]:
         text = ui.object_sql({"id": r["id"]})["parts"][0]["sql"]
         assert text.startswith(("CREATE ", "ALTER TABLE ")), (r["type"], r["name"], text)
-    c = ui._layer_counts(SimpleNamespace(name="bronze"))
+    c = ui._layer_counts(SimpleNamespace(name="bronze", extra=False, upstream=None))
     assert c["tables"] == 4 and c["schemas"] == 2
     # 8.46: the board and the map of one table
     b = ui.objects_board({"type": "fk"})

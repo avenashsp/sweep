@@ -249,7 +249,7 @@ def test_promote_from_gold_goes_on_after_a_copy(env, monkeypatch, capsys):
 @pytest.mark.integration
 def test_what_blocks_a_copy(env, capsys):
     src, tgt = env.dbs["diamond"], env.dbs["app_1"]
-    for a, b, text in (("diamond", "gold", "never overwritten"), ("silver", "app_1", "--from must be gold or diamond"), ("app_1", "app_1", "--from must be")):
+    for a, b, text in (("diamond", "gold", "a copy fills the next layer: bronze to silver or silver to gold"), ("bronze", "gold", "a copy fills the next layer"), ("silver", "app_1", "--from must be gold or diamond"), ("app_1", "app_1", "--from must be")):
         with pytest.raises(sl.LayerError, match=text):
             copy(a, b)
     # a layer guard: not filled yet
@@ -298,15 +298,16 @@ def test_an_unfinished_copy_is_never_used(env, monkeypatch, grab):
     msgs = grab(sc.logger)
     real = sc._copy_piece
 
-    def broken(snapshot, a, b, piece, stop, progress):
+    def broken(snapshot, a, b, piece, *more):
         if piece[1] == "customer":
             raise RuntimeError("connection lost")
-        return real(snapshot, a, b, piece, stop, progress)
+        return real(snapshot, a, b, piece, *more)
     monkeypatch.setattr(sc, "_copy_piece", broken)
-    assert copy("diamond", "app_1") == 1 and "connection lost" in " ".join(msgs) and "--replace" in msgs[-1]
+    assert copy("diamond", "app_1") == 1 and "connection lost" in " ".join(msgs) and "Run the same command again" in msgs[-1]
     assert "not filled yet" in sl.identity_problem(sl.get_layer("app_1"), dbname=env.dbs["app_1"])
     monkeypatch.setattr(sc, "_copy_piece", real)
-    assert copy("diamond", "app_1", replace=True) == 0
+    assert copy("diamond", "app_1") == 0 and rows(env, "app_1") == rows(env, "diamond")
+    assert any("an earlier copy did not finish" in m for m in msgs)
 
 
 @pytest.mark.integration
@@ -337,12 +338,12 @@ def test_a_piece_that_fails_leaves_no_rows(env):
     psql(tgt, "CREATE SCHEMA app; CREATE TABLE app.customer (id int CHECK (id < 4), name text, qty int, modifieddate timestamp)")
     piece = ("app", "customer", ["id", "name"], None, None)
     with pytest.raises(RuntimeError):                                        # the reader fails: no such snapshot
-        sc._copy_piece("00000000-00000000-1", src, tgt, piece, threading.Event(), lambda n: None)
+        sc._copy_piece("00000000-00000000-1", src, tgt, piece, threading.Event(), lambda n, r: None)
     s = sc.Session(src)
     s.ask("BEGIN ISOLATION LEVEL REPEATABLE READ")
     try:
         with pytest.raises(RuntimeError):                                    # the writer fails: the last row breaks the check
-            sc._copy_piece(s.ask("SELECT pg_export_snapshot()")[0], src, tgt, piece, threading.Event(), lambda n: None)
+            sc._copy_piece(s.ask("SELECT pg_export_snapshot()")[0], src, tgt, piece, threading.Event(), lambda n, r: None)
     finally:
         s.close()
     assert psql(tgt, "SELECT count(*) FROM app.customer") == "0"

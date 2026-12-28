@@ -588,6 +588,9 @@ def build_inventory(s3_uri=None, mock_files=None, owners_filter=None, tables_fil
             "s3_size": f["size_bytes"]
         })
 
+    if not sel.filtered and not sel.dry_run:                 # `chain` names the files that belong to no known table
+        (ORACLE_OUTPUTS_DIR / "oracle_02_unknown_files.json").write_text(json.dumps(sorted(f["filename"] for f in ignored_files if f["reason_ignored"].startswith("Not mapped"))), encoding="utf-8")
+
     # Write output CSV (both oracle_02_s3_file_map.csv and legacy s3_file_map.csv)
     map_csv_path = ORACLE_OUTPUTS_DIR / "oracle_02_s3_file_map.csv"
     legacy_map_path = ORACLE_OUTPUTS_DIR / "s3_file_map.csv"

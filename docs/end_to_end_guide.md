@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.53)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.54)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -61,7 +61,7 @@ Why four databases and not one?
 
 Two phases of work:
 
-* **DAY 1** = the first full load of all the data, and building the four databases.
+* **DAY 1** = the first full load of all the data into bronze, and a copy of the whole layer into silver, gold and diamond.
 * **DAY 2** = every later delivery of new/changed files (deltas for Oracle keyed tables, new snapshots for VSAM), moved through the same four
   layers with one command (`chain`).
 
@@ -220,7 +220,7 @@ When the cause is fixed, load only the rejected rows again: `python3 sweep.py or
 
 ## 5. DAY 1 - the first, full load
 
-Plan: prepare the metadata, build and load **bronze**, create the manifests, then build the other three layers and move the data through.
+Plan: prepare the metadata, build and load **bronze**, create the manifests, then let `chain` copy bronze to silver, silver to gold and gold to diamond.
 Run each command, wait for it to end with exit code 0 (check the printed summary), then go on.
 
 > Tip: `python3 sweep.py oracle run-all --workers 4 --layer bronze` and `python3 sweep.py vsam run-all --workers 4 --layer bronze` run steps
@@ -250,7 +250,7 @@ python3 sweep.py vsam gen-ddl --layer bronze     # Step 04
 Open the Excel reports in `track_oracle/reports/` and `track_vsam/reports/`. Fix inputs (mapping sheets, overrides) and re-run a step as often as you
 like; targeted runs (`--tables`, `--schemas`) merge their results into the existing outputs.
 
-> Step 04 writes to a folder per layer (`.../pre_load/bronze/`) and Steps 05-07 read only the folder of their own `--layer`. That is why phases D and E run `gen-ddl` again.
+> Step 04 writes to a folder per layer (`.../pre_load/bronze/`) and Steps 05-07 read only the folder of their own `--layer`. A layer you build by hand (see the end of phase E) therefore needs `gen-ddl --layer L` first.
 
 ### Phase B - Build and load BRONZE
 
@@ -299,67 +299,48 @@ python3 sweep.py layers check
 Open the CSV files in `manifest/`, look at them (section 7 explains the columns) and change `enabled` to `false` for anything that must be left out.
 Never delete a row to exclude a table; set `enabled=false`.
 
-### Phase D - Build SILVER
-
-Silver = all Oracle tables + the VSAM tables the data models read + the model output tables.
+### Phase D - Silver and gold
 
 ```bash
-python3 sweep.py oracle gen-ddl   --layer silver                     # Step 04 for silver
-python3 sweep.py vsam   gen-ddl   --layer silver
-python3 sweep.py oracle apply-ddl --layer silver                     # bare tables
-python3 sweep.py vsam   apply-ddl --layer silver                     # the VSAM tables silver needs (by manifest)
-python3 sweep.py vsam   load-obj  --layer silver                     # their primary keys
-python3 sweep.py oracle load-obj  --layer silver --stage pk          # primary keys first (FE files with foreign keys need them)
-python3 sweep.py promote --from bronze --to silver --dry-run         # rehearsal: rows per table that would be inserted
-python3 sweep.py promote --from bronze --to silver --workers 4       # the real copy (first promote into an empty table = a plain INSERT)
-python3 sweep.py oracle load-obj  --layer silver --stage all         # remaining keys/indexes/foreign keys
-python3 sweep.py layers schema-obj --layer silver                    # views and other schema-level objects
-python3 sweep.py layers reconcile --from bronze --to silver          # row counts + key hashes must match
+python3 sweep.py chain --until gold --skip-load --dry-run    # says "silver is empty: the whole layer would be copied"
+python3 sweep.py chain --until gold --skip-load --workers 4
 ```
 
-Then the structure changes and the models (sections 8 and 9):
+An **empty** layer gets a copy of the whole layer before it: tables, rows, keys, indexes, foreign keys and views, in one go. The chain does this:
 
-```bash
-python3 sweep.py fe-ddl status --layer silver           # which FE files are pending
-python3 sweep.py fe-ddl check  --layer silver           # dry-run of every pending file with the compatibility check
-python3 sweep.py fe-ddl apply  --layer silver           # apply them in numeric order
-python3 sweep.py models list                             # the models in run order
-python3 sweep.py models run --dry-run                    # preconditions only
-python3 sweep.py models run                              # run the models (DM01 ... DM11) in silver
-python3 sweep.py models status                           # SUCCESS / FAILED per model
+```
+1. bronze -> silver: copy (the VSAM tables that no data model reads stay in bronze)
+2. all FE files in silver (section 8)
+3. the data models in silver (section 9)
+4. silver -> gold: copy, with everything the FE files and the models did
 ```
 
-### Phase E - Build GOLD, then DIAMOND
+* The table list of a layer decides what it gets: a table with `enabled=false`, or a table that only the list before has, is left out. A table that no list has (an FE file created it) goes along.
+* **A copy that was stopped goes on:** run the same command again. Tables that were complete and have not changed since are not copied again. No other command uses a layer that is not copied completely.
+* Watch it in the web UI (*Live Monitor > Layer copy*) or in the log.
+* The rows never touch the disk of this machine. It needs `pg_dump` and `pg_restore` at least as new as the server (`python3 sweep.py check` tests it).
+* `python3 sweep.py layers copy --from bronze --to silver` does one such step alone.
 
-Do the **whole** sequence for gold, review,
-and only then for diamond.
+Look at the last lines of the log: every stage has `OK`, `WARNING` or `FAILED`. Correct FE files with failed statements and run the chain again: only what is open runs.
 
 ```bash
-# gold
-python3 sweep.py oracle gen-ddl   --layer gold             # Step 04 for gold
-python3 sweep.py oracle apply-ddl --layer gold           # tables
-python3 sweep.py oracle load-obj  --layer gold --stage pk
-python3 sweep.py fe-ddl promote  --from silver --to gold   # the FE files silver applied
-python3 sweep.py promote --from silver --to gold --dry-run  # then without --dry-run
-python3 sweep.py oracle load-obj  --layer gold --stage all
-python3 sweep.py layers schema-obj --layer gold                       # views
-python3 sweep.py layers reconcile --from silver --to gold
-python3 sweep.py validate --layer gold
+python3 sweep.py fe-ddl status --layer silver
+python3 sweep.py models status
+python3 sweep.py validate --layer silver      # then --layer gold
+```
 
-# diamond  (only after gold was reviewed)
-python3 sweep.py oracle gen-ddl   --layer diamond
-python3 sweep.py oracle apply-ddl --layer diamond
-python3 sweep.py oracle load-obj  --layer diamond --stage pk
-python3 sweep.py fe-ddl promote  --from gold --to diamond
-python3 sweep.py promote --from gold --to diamond --dry-run    # then without --dry-run
-python3 sweep.py oracle load-obj  --layer diamond --stage all
-python3 sweep.py layers schema-obj --layer diamond
-python3 sweep.py layers reconcile --from gold --to diamond
+### Phase E - Diamond
+
+Only after gold was reviewed:
+
+```bash
+python3 sweep.py chain --until diamond --skip-load
 python3 sweep.py validate --layer diamond
 ```
 
-Order rule for gold and diamond: **DDL -> source views -> keys -> FE files -> data -> remaining objects (indexes, foreign keys) -> validate.**
-Before it copies rows, `promote` replays the DDL a data model ran in silver (new table/column/index).
+Diamond is empty, so it gets a copy of gold. From now on it has data, and **no copy ever overwrites it again**.
+
+> **By hand:** you can still build a layer with `gen-ddl --layer L`, `apply-ddl`, `load-obj --stage pk`, `promote`, `load-obj --stage all` and `layers schema-obj`. A layer that has tables, even without rows, is never copied into; the chain promotes into it.
 
 ### Phase F - Day 1 finished: the final checks
 
@@ -381,7 +362,7 @@ python3 sweep.py promote --status          # every delta x layer should be SUCCE
 
 Day 2 means: new files have arrived in S3 (Oracle: changed/new CSV files; VSAM: newer snapshots). The routine is always the same.
 
-### 6.1 Refresh the file lists (the loaders read these, not S3 directly)
+### 6.1 New files, tables and columns
 
 ```bash
 python3 sweep.py oracle inventory               # Step 02 again: refreshes the file map with the new files
@@ -389,8 +370,17 @@ python3 sweep.py vsam   inventory               # Step 02 again (the newest file
 python3 sweep.py vsam   type-gate               # only if the VSAM keys/columns may have changed
 ```
 
-If an Oracle table or a VSAM copybook is **new** (not just new data), also run Step 01 and, per layer, Step 04 and `apply-ddl`, and update the manifests
-(`init-manifests` keeps an existing list as it is, so add the new row in `manifest/<layer>_tables.csv`, for example in the UI: File Explorer).
+`chain` runs the inventory itself (switch it off with `--skip-inventory`), so this step is only needed when you load by hand.
+
+**New tables and new columns** need no extra step either:
+
+1. Put the new DDL dump into `track_oracle/inputs/` (a dump of everything, or a small file with only the new tables), or the new copybook into `track_vsam/inputs/copybooks/`, and the data files into S3 as always.
+2. Run the chain. It reads the changed file, creates the new tables in bronze with keys and indexes, adds them to the table lists, loads them, and creates them in silver, gold and diamond before the rows move. A new **column** in the Oracle dump is added in every layer in the same way.
+
+* A file in S3 that belongs to no known table is named as a warning: its DDL is missing.
+* A VSAM table goes to silver only when a data model reads it.
+* A table with `enabled=false` in a list, and a table that an FE file dropped, is not created.
+* A new column in an **FE file** (`ALTER TABLE ... ADD COLUMN`) needs nothing special: section 8.
 
 ### 6.2 Put new FE files in place (if any)
 
@@ -399,39 +389,45 @@ Copy the new `fe_ddl/FE<number>_<description>.sql` files into `fe_ddl/`. A corre
 ### 6.3 Run the chain - the normal Day-2 command
 
 ```bash
-python3 sweep.py chain --until gold          # load bronze, promote to silver, FE files, models, promote to gold
+python3 sweep.py chain --until gold          # new tables, load bronze, promote to silver, FE files, models, promote to gold
 python3 sweep.py validate --layer gold       # review the verdict / Excel report
 python3 sweep.py chain --until diamond --skip-load     # promote gold -> diamond (bronze is already loaded)
 ```
 
 (`python3 sweep.py promote --from gold --to diamond` does the last hop alone.)
 
-What `chain` does, in this order, **stopping at the first failure**:
+What `chain` does, in this order:
 
 ```
-1. load bronze from S3 (oracle + vsam; raw, no FE rules)
-2. check manifest completeness, promote bronze -> silver (the FE rules of silver are applied while staging the delta)
-3. apply pending FE files in silver (never goes past silver while silver has pending FE files)
-4. run the data models in silver (only the ones whose inputs changed)
-5. fe-ddl promote + promote silver -> gold (data deltas and model outputs together)
-6. fe-ddl promote + promote gold -> diamond
-After each layer's data step it also creates that layer's schema-level objects (views etc.).
+1. read new DDL dumps and copybooks, list the files, create new tables and columns in bronze
+2. load bronze from S3 (oracle + vsam; raw, no FE rules)
+3. bronze -> silver: create new tables and columns, then promote the deltas (the FE rules of silver are applied while staging them)
+4. FE files in silver
+5. the data models in silver (only the ones whose inputs changed)
+6. silver -> gold: new tables and columns, FE files that change the structure, the deltas and model outputs, FE files that change rows
+7. gold -> diamond: the same
 ```
+
+* **A layer that is still empty** gets a copy of the layer before it instead of the deltas (section 5, phase D). You use the same command on Day 1 and Day 2.
+* **FE files that insert or change rows run after the delta** in gold and diamond, so they see the new rows. SWEEP finds out by itself which files these are; you do not have to sort them.
+* **A failure does not stop the chain.** What failed stays open and the next run tries it again, everything else moves on. The end of the log and *Promote & Purge > Last run* in the web UI list every stage.
+* **A table that was empty on Day 1** and gets its first rows on Day 2 needs nothing special: it is promoted like any other delta.
 
 Chain flags:
 
 | Flag | Meaning |
 |---|---|
 | `--until bronze\|silver\|models\|gold\|diamond` | stop after that stage (review before going further) |
-| `--skip-load` | do not read S3 (promote what bronze already holds) |
+| `--skip-load` | do not read S3 (move on what bronze already holds); no inventory and no new tables either |
+| `--skip-inventory` | load from the last file list instead of listing the files again |
 | `--tracks oracle,vsam` | which track(s) to load into bronze (default both) |
 | `--skip-models` | promote without running the data models |
 | `--models a,b` / `--force-models` | run only those models / run them even if their inputs did not change |
 | `--skip-objects` | do not create views and other schema-level objects |
-| `--tables a,b` | promote only these tables (does not limit the load) |
+| `--tables a,b` | promote only these tables (does not limit the load); an empty layer is then not copied |
 | `--schemas S1,S2` | one schema all the way: limits the bronze loads and the promotes; when the schema belongs to one track only, add `--tracks` |
 | `--workers N`, `--staging`, `--staging-min-mb`, `--transport` | performance options |
-| `--dry-run` | rehearse the promote hops (the bronze load is skipped) |
+| `--dry-run` | says for every stage what would happen; nothing is written |
 
 The bronze loaders in a chain use their defaults; load options such as `--plain-insert` are not passed through (set them as env defaults or run
 `oracle load-data` yourself first, then `chain`; already loaded files are skipped).
@@ -800,16 +796,15 @@ Every flag of every command: [flag_arguments.md](flag_arguments.md).
 3. Oracle `extract`, `inventory`, `gate`, `gen-ddl`; VSAM `extract`, `inventory`, `type-gate`, `gen-ddl` (Step 04 with `--layer bronze`); review the reports
 4. Bronze: `apply-ddl --layer bronze` (both tracks), VSAM `load-obj`, `load-data --layer bronze` (both tracks; Oracle with `--fast-bulk`), Oracle `load-obj --stage all`, `validate`
 5. Manifests: `layers init-manifests`, `scan-models`, `accept-drafts`, review `manifest/*.csv`, `layers check`
-6. Silver: `gen-ddl --layer silver`, `apply-ddl`, `load-obj` (Oracle `--stage pk`), `promote --from bronze --to silver`, `load-obj --stage all`, `schema-obj`, `reconcile`
-7. `fe-ddl apply --layer silver`, `models run`, `models status`
-8. gold: `gen-ddl --layer gold`, `apply-ddl`, `load-obj --stage pk`, `fe-ddl promote`, `promote`, `load-obj --stage all`, `schema-obj`, `reconcile`, `validate`
-9. diamond: the same sequence, after gold was reviewed
-10. `promote --status` all SUCCESS; `validate` for the four layers
+6. `chain --until gold --skip-load`: copies bronze to silver, runs the FE files and the data models, copies silver to gold
+7. Correct failed FE statements and models, run the chain again; `validate --layer silver`, `validate --layer gold`
+8. `chain --until diamond --skip-load`
+9. `promote --status` all SUCCESS; `validate` for the four layers
 
 ### DAY 2
 
-1. `oracle inventory`, `vsam inventory` (and `vsam type-gate` if keys may have changed)
-2. New FE files copied into `fe_ddl/`; new tables/copybooks: Step 01, then Step 04 and `apply-ddl` per layer, manifests
+1. New FE files copied into `fe_ddl/`; for new tables or columns the new DDL dump into `track_oracle/inputs/`, a new copybook into `track_vsam/inputs/copybooks/`
+2. `chain --until gold --dry-run`: what would happen
 3. `chain --until gold`
 4. `validate --layer gold`, `promote --status`, `models status`, `fe-ddl status`
 5. `chain --until diamond --skip-load`

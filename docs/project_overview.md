@@ -6,8 +6,8 @@ New to the project? Start with the [end-to-end guide](end_to_end_guide.md). This
 
 **SWEEP** moves multi-terabyte financial data from **Oracle** (a SQL DDL dump plus CSV files) and **VSAM** (mainframe flat files described by COBOL copybooks) into **AWS RDS Aurora PostgreSQL**.
 
-* **Four databases in one cluster:** bronze -> silver -> gold -> diamond. S3 is read once, into bronze. `sweep.py promote` / `chain` move the changed rows one layer at a time, and only what
-  gold accepted reaches diamond, the live database. Extra layers, complete copies of gold or diamond, can be added. See [layers_and_promote.md](layers_and_promote.md).
+* **Four databases in one cluster:** bronze -> silver -> gold -> diamond. S3 is read once, into bronze. The first `chain` copies each whole layer into the next one; later `promote` / `chain` move only
+  the changed rows, one layer at a time. Diamond is the live database and is never overwritten by a copy. Extra layers, complete copies of gold or diamond, can be added. See [layers_and_promote.md](layers_and_promote.md).
 * **No files on local disk:** compressed files are streamed from S3 through Unix pipes straight into PostgreSQL with the CSV `\copy` protocol, on both tracks.
 * **Bad rows do not stop a load:** they are kept in `sweep_ctl.load_rejects`, reported, and can be loaded again after the cause is fixed.
 * **Changes on purpose happen in silver:** FE SQL files ([fe_ddl.md](fe_ddl.md)) change the structure and the data models DM01-DM11 ([data_models.md](data_models.md)) calculate tables. Both then move on to gold and diamond.
@@ -148,7 +148,8 @@ sweep/
 │   │   ├── sweep_promote.py     #   promote / chain / status / purge
 │   │   ├── sweep_rejects.py     #   load-rejects: load rejected rows again
 │   │   ├── sweep_reset.py       #   layers reset-table
-│   │   └── sweep_copy.py        #   extra layers: add / remove / copy
+│   │   ├── sweep_copy.py        #   copy of a whole layer (day 1, extra layers); extra layers: add / remove
+│   │   └── sweep_newtables.py   #   new tables and columns after day 1 (used by chain)
 │   ├── evolution/               # schema and model evolution
 │   │   ├── sweep_fe_ddl.py / sweep_fe_rules.py   # fe-ddl: FE SQL files, their state per layer, compatibility check, loader rules
 │   │   ├── sweep_fe_run.py      #   runs the FE files statement by statement, solutions, Excel report
@@ -229,7 +230,7 @@ sweep/
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   ├── web_ui.md                # The web UI: pages, login, https
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.53.md           # Release changelog and version history (newest first)
+└── CHANGELOG_v8.54.md           # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`
@@ -276,4 +277,4 @@ Steps that touch a database need `--layer`.
 | Promote | `promote --from silver --to gold`, then `--to diamond` | deltas and model outputs |
 | Views | `python3 sweep.py layers schema-obj --layer L` | views and other schema-level objects of the layer |
 | Validate | `python3 sweep.py validate --layer L` | one report and a verdict per layer |
-| All of it | `python3 sweep.py chain [--until ...]` | a failure is listed at the end, everything else moves on |
+| All of it | `python3 sweep.py chain [--until ...]` | new tables and columns too; an empty layer gets a copy of the whole layer before it; a failure is listed at the end, everything else moves on |

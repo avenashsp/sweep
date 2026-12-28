@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """
-sweep_copy.py - extra layers after diamond (8.36): add / remove them in the settings file and fill one with a complete copy of gold or diamond.
+sweep_copy.py - `layers copy`: fills a whole layer with a copy of the layer before it (day 1, also done by `chain`), and the extra layers after diamond (8.36).
 
+  python3 sweep.py layers copy   --from bronze --to silver [--dry-run] [--workers 4] [--replace] [--bg]      # then silver -> gold, gold -> diamond (8.54)
   python3 sweep.py layers add    --name diamond_1 --database <name>
-  python3 sweep.py layers copy   --from diamond --to diamond_1 [--dry-run] [--workers 4] [--replace] [--bg]
+  python3 sweep.py layers copy   --from diamond --to diamond_1
   python3 sweep.py layers remove --name diamond_1
 
 The copy is one point in time: one session exports a snapshot of the source and pg_dump and every COPY session read that snapshot. No data touches the
 disk of this machine: the definitions go through pg_dump / pg_restore (a small file), the rows are streamed psql -> psql, big tables in several pieces.
 Order: types, tables, functions, views (pre-data) -> rows and sequence values -> keys, indexes, foreign keys, triggers (post-data) -> ANALYZE ->
-comparison with the source -> sweep_ctl.layer_identity. The layer guard accepts an extra layer only with that last row, so an unfinished copy
-is never used.
+comparison with the source -> sweep_ctl.layer_identity.
+
+A main layer does not get the tables of the source list (manifest) that its own list does not enable (left_out). It is never overwritten when it has data
+(diamond), or only with --replace (silver, gold).
+A copy that was stopped goes on where it ended: the schema sweep_copy of the target knows the finished pieces; tables that changed in the source since are
+copied again. As long as that schema exists the layer guard refuses the layer, so an unfinished copy is never used.
 """
+import hashlib
 import json
 import os
 import re
@@ -31,11 +37,13 @@ logger = get_logger("sweep_copy", to_file=False)
 
 PIECE_MB = 1024                    # a bigger table is read in pieces of this size, by several workers at once
 DROP_BATCH = 100                   # tables per DROP statement of --replace (every dropped table needs locks)
-SKIP_DATA = ("sweep_delta", "sweep_stage")      # staging and delta rows: an extra layer never hands data on, so it needs neither
+SKIP_DATA = ("sweep_delta", "sweep_stage")      # staging and delta rows: what the source applied is already in the tables
+STATE_SCHEMA = "sweep_copy"        # in the target while a copy is not finished: what is done already
+PROGRESS_FILE = "layers_copy_progress.json"      # in the Oracle reports folder: what the web UI shows in the Live Monitor
 NO_LIMITS = "-c statement_timeout=0 -c idle_in_transaction_session_timeout=0"
 USER_SCHEMA = "n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'"
 NOT_EXT = "NOT EXISTS (SELECT 1 FROM pg_depend dep WHERE dep.objid = {oid} AND dep.classid = '{cls}'::regclass AND dep.deptype = 'e')"
-IN_SCOPE = USER_SCHEMA + " AND n.nspname NOT IN (" + ", ".join(lit(s) for s in SKIP_DATA) + ")"
+IN_SCOPE = USER_SCHEMA + " AND n.nspname NOT IN (" + ", ".join(lit(s) for s in (*SKIP_DATA, STATE_SCHEMA)) + ")"
 
 
 # -----------------------------------------------------------------------------
@@ -160,7 +168,7 @@ def find_tools(server_major):
 
 
 def tools_problem(server_major):
-    return None if find_tools(server_major) else (f"pg_dump and pg_restore {server_major} or newer are needed on this machine for `layers copy` "
+    return None if find_tools(server_major) else (f"pg_dump and pg_restore {server_major} or newer are needed on this machine to copy a layer or a new table "
                                                   f"(for example: dnf install postgresql{server_major}, or apt install postgresql-client-{server_major})")
 
 
@@ -267,6 +275,62 @@ def _size(n):
 
 
 # -----------------------------------------------------------------------------
+# what is in a layer, and what a layer does not get
+# -----------------------------------------------------------------------------
+CONTROL_SCHEMAS = (*c.EXCLUDED_SCHEMAS, STATE_SCHEMA)      # public: SWEEP keeps its helper functions and the view dual there
+
+
+def layer_fill(layer):
+    """'empty' (no table or view apart from the control tables of SWEEP) | 'unfinished' (a copy into it did not finish) | 'filled'. Raises LayerError when it cannot be reached."""
+    try:
+        r = _rows(layer.database, f"SELECT to_regclass('{STATE_SCHEMA}.state') IS NOT NULL AS part, EXISTS (SELECT 1 FROM pg_class r JOIN pg_namespace n ON n.oid = r.relnamespace "
+                                  f"WHERE r.relkind IN ('r', 'p', 'v', 'm', 'f') AND {USER_SCHEMA} AND n.nspname NOT IN ({', '.join(lit(s) for s in CONTROL_SCHEMAS)}) AND "
+                                  + NOT_EXT.format(oid="r.oid", cls="pg_class") + ") AS objects")[0]
+    except RuntimeError as e:
+        raise LayerError(f"database {layer.database} (layer {layer.name}) cannot be reached: {clip_error(e)}") from None
+    return "unfinished" if r["part"] else "filled" if r["objects"] else "empty"
+
+
+def left_out(src, tgt):
+    """
+    The tables a main layer does not get, although the one before it has them: tables of the source list (manifest) that the list of the target does not enable, such as the
+    VSAM tables no data model reads. Tables that are in no list, e.g. created by an FE file, go along. With their partitions, the views that read them and everything that
+    belongs to them. Returns ([{s, t, kind}], {(kind, name)} as in the inventory).
+    """
+    from engine.pipeline.sweep_layers import KINDS, manifest_rows
+    if tgt.extra or not tgt.manifest_path.exists():
+        return [], set()
+    listed = lambda lay: manifest_rows(lay, kinds=KINDS, include_disabled=True)      # noqa: E731
+    own = listed(tgt)
+    keep = {(r["schema"], r["table"]) for r in own if r["enabled"]}
+    names = {(r["schema"], r["table"]) for r in listed(src)} | {(r["schema"], r["table"]) for r in own}
+    names -= keep
+    if not names:
+        return [], set()
+    given = lit(json.dumps([{"s": s, "t": t} for s, t in sorted(names)]))
+    gone = f"""WITH RECURSIVE gone AS (
+  SELECT r.oid FROM json_to_recordset({given}::json) x(s text, t text) JOIN pg_namespace n ON n.nspname = x.s JOIN pg_class r ON r.relnamespace = n.oid AND r.relname = x.t AND r.relkind IN ('r', 'p')
+  UNION
+  SELECT z.oid FROM gone, LATERAL (SELECT i.inhrelid AS oid FROM pg_inherits i WHERE i.inhparent = gone.oid
+                                   UNION ALL SELECT w.ev_class FROM pg_depend d JOIN pg_rewrite w ON w.oid = d.objid WHERE d.classid = 'pg_rewrite'::regclass
+                                      AND d.refclassid = 'pg_class'::regclass AND d.refobjid = gone.oid) z)
+"""
+    rel = "FROM gone JOIN pg_class r ON r.oid = gone.oid JOIN pg_namespace n ON n.oid = r.relnamespace"
+    tables = [json.loads(x) for x in query_db_rows(gone + f"SELECT json_build_object('s', n.nspname, 't', r.relname, 'kind', r.relkind) {rel}", dbname=src.database) if x.strip()]
+    if not tables:
+        return [], set()
+    more = [json.loads(x) for x in query_db_rows(gone + """SELECT json_build_object('k', y.k, 'n', y.n) FROM (
+  SELECT 'index' AS k, n.nspname || '.' || r.relname AS n FROM gone JOIN pg_index i ON i.indrelid = gone.oid JOIN pg_class r ON r.oid = i.indexrelid JOIN pg_namespace n ON n.oid = r.relnamespace
+  UNION ALL SELECT 'sequence', n.nspname || '.' || r.relname FROM gone JOIN pg_depend d ON d.refclassid = 'pg_class'::regclass AND d.refobjid = gone.oid AND d.classid = 'pg_class'::regclass
+       AND d.deptype IN ('a', 'i') JOIN pg_class r ON r.oid = d.objid AND r.relkind = 'S' JOIN pg_namespace n ON n.oid = r.relnamespace
+  UNION ALL SELECT 'constraint', n.nspname || '.' || r.relname || '.' || k.conname FROM gone JOIN pg_constraint k ON gone.oid IN (k.conrelid, k.confrelid) JOIN pg_class r ON r.oid = k.conrelid
+       JOIN pg_namespace n ON n.oid = r.relnamespace
+  UNION ALL SELECT 'trigger', n.nspname || '.' || r.relname || '.' || t.tgname FROM gone JOIN pg_trigger t ON t.tgrelid = gone.oid JOIN pg_class r ON r.oid = t.tgrelid
+       JOIN pg_namespace n ON n.oid = r.relnamespace) y""", dbname=src.database) if x.strip()]
+    return tables, {("view" if r["kind"] in "vm" else "table", f"{r['s']}.{r['t']}") for r in tables} | {(r["k"], r["n"]) for r in more}
+
+
+# -----------------------------------------------------------------------------
 # check first
 # -----------------------------------------------------------------------------
 def source_problem(src):
@@ -289,9 +353,9 @@ def check(src, tgt, replace=False):
     """(facts, notes, blockers) of a copy src -> tgt. Changes nothing."""
     from engine.evolution.sweep_migrate import LATEST_VERSION
     facts, notes, blockers = [], [], []
-    if not tgt.extra:
-        raise LayerError(f"--to must be an extra layer: {tgt.name} is one of the four main layers and is never overwritten by a copy")
-    if src.name not in c.MAIN_LAYERS[-2:]:
+    if not tgt.extra and tgt.upstream != src.name:
+        raise LayerError(f"a copy fills the next layer: {' or '.join(f'{a} to {b}' for a, b in zip(c.MAIN_LAYERS, c.MAIN_LAYERS[1:]))}")
+    if tgt.extra and src.name not in c.MAIN_LAYERS[-2:]:
         raise LayerError(f"--from must be {' or '.join(c.MAIN_LAYERS[-2:])}")
     for lay in load_layers():
         if lay.name != tgt.name and lay.database.lower() == tgt.database.lower():
@@ -320,21 +384,38 @@ def check(src, tgt, replace=False):
         if LATEST_VERSION not in done:
             blockers.append(f"{src.name} is not migrated to this version: run `python3 sweep.py migrate --layer {src.name}` first")
         else:
-            problem = source_problem(src)
+            problem = source_problem(src) if tgt.extra else None if layer_fill(src) == "filled" else f"{src.name} has no tables yet"
             if problem:
                 blockers.append(problem)
         if _writers(src.database):
             blockers.append(f"a SWEEP job is writing to {src.name}; wait until it has finished")
     # target
     n = _objects_count(tgt.database)
-    facts.append(("Target content", f"{n} object(s): everything in it would be replaced" if n else "empty"))
-    if n and not replace:
-        blockers.append(f"{tgt.database} is not empty; a new copy replaces everything in it and needs --replace")
+    fill = layer_fill(tgt)
+    if fill == "unfinished":
+        facts.append(("Target content", "a copy that did not finish: it goes on, or starts again when the source has changed"))
+    elif not tgt.extra and fill == "empty":
+        facts.append(("Target content", "empty"))
+        problem = identity_problem(tgt, dbname=tgt.database)
+        if problem:
+            blockers.append(problem)
+    else:
+        facts.append(("Target content", f"{n} object(s): everything in it would be replaced" if n else "empty"))
+        if n and tgt.final and not tgt.extra:
+            blockers.append(f"{tgt.name} has data: it is the live database and is never overwritten by a copy")
+        elif n and not replace:
+            blockers.append(f"{tgt.database} is not empty; a new copy replaces everything in it and needs --replace")
+    if not tgt.extra:
+        gone = left_out(src, tgt)[0]
+        if gone:
+            facts.append(("Not copied", f"{len(gone)} table(s) and view(s) that the table list of {tgt.name} does not have"))
+        elif not tgt.manifest_path.exists():
+            notes.append(f"{tgt.name} has no table list ({tgt.manifest_path.name}): every table is copied")
     if _writers(tgt.database):
         blockers.append(f"a SWEEP job is writing to {tgt.name}; wait until it has finished")
     if not b["can_create"]:
         blockers.append(f"{b['me']} may not create schemas in {tgt.database}: GRANT CREATE ON DATABASE {q(tgt.database)} TO {q(b['me'])}")
-    if n and replace:
+    if n and (replace or fill == "unfinished" or not tgt.extra and fill == "empty"):
         if not b["mine"]:
             blockers.append(f"{b['me']} is not the owner of {tgt.database} ({b['owner']} is) and cannot empty it")
         other = _rows(tgt.database, f"SELECT n.nspname AS s, pg_get_userbyid(n.nspowner) AS o FROM pg_namespace n WHERE {USER_SCHEMA} AND n.nspname <> 'public' AND "
@@ -426,8 +507,9 @@ class Stopped(RuntimeError):
     """Another worker failed."""
 
 
-def _copy_piece(snapshot, src_db, tgt_db, piece, stop, progress):
-    """One transaction in the target: the rows of one table, or of one range of its blocks. Returns the number of rows. The rows sent and stored must be equal."""
+def _copy_piece(snapshot, src_db, tgt_db, piece, stop, progress, mark=None):
+    """One transaction in the target: the rows of one table, or of one range of its blocks. Returns the number of rows. The rows sent and stored must be equal.
+    With `mark` the piece is noted as done in the same transaction, so a copy that was stopped goes on after it."""
     s, t, cols, lo, hi = piece
     where = "" if lo is None else f" WHERE ctid >= '({lo},0)'::tid" + ("" if hi is None else f" AND ctid < '({hi},0)'::tid")
     names = ", ".join(q(x) for x in cols)
@@ -448,13 +530,15 @@ def _copy_piece(snapshot, src_db, tgt_db, piece, stop, progress):
                     break
                 if stop.is_set():
                     raise Stopped(f"{s}.{t}: stopped")
-                sent += chunk.count(b"\n")              # text format: exactly one line per row, a line break inside a value is written as \n
+                n = chunk.count(b"\n")                  # text format: exactly one line per row, a line break inside a value is written as \n
+                sent += n
                 tgt.stdin.write(chunk)
-                progress(len(chunk))
+                progress(len(chunk), n)
             err = src.stderr.read().decode("utf-8", "replace").strip()
             if src.wait() != 0:                         # never commit the first part of a table
                 raise RuntimeError(f"{s}.{t}: reading failed: {err[-400:]}")
-            tgt.stdin.write(b"\\.\nCOMMIT;\n")
+            note = "" if mark is None else (f"INSERT INTO {STATE_SCHEMA}.done VALUES ({lit(s)}, {lit(t)}, {'NULL' if lo is None else lo}, {'NULL' if hi is None else hi}, {sent}, {lit(mark)});\n")
+            tgt.stdin.write(b"\\.\n" + note.encode() + b"COMMIT;\n")
             tgt.stdin.close()
         except OSError:                                 # psql of the target ended: its message is in the output
             pass
@@ -537,53 +621,143 @@ def copy_layer(from_layer, to_layer, workers=4, dry_run=False, replace=False):
         print(f"  NOTE            {n}")
     for b in blockers:
         print(f"  NOT POSSIBLE    {b}")
-    filled = not any(k == "Target content" and v == "empty" for k, v in facts)
     if blockers:
         print("Nothing was changed.")
         return 1
     if dry_run:
         print("The copy can start. Nothing was changed (check only).")
         return 0
-    return _run(src, tgt, workers, filled)
+    return _run(src, tgt, workers, _objects_count(tgt.database) > 0)
+
+
+class _Progress:
+    """The state of a running copy in PROGRESS_FILE, written at most every 2 seconds."""
+
+    def __init__(self, src, tgt, tables=0, total=0):
+        self.d = {"from": src.name, "to": tgt.name, "pid": os.getpid(), "started": time.time(), "status": "RUNNING", "step": 1, "text": "reading the definitions",
+                  "tables": 0, "tables_total": tables, "rows": 0, "bytes": 0, "bytes_total": total, "error": ""}
+        self.at, self.lock = 0.0, threading.Lock()
+
+    def set(self, now=True, **kw):
+        with self.lock:
+            self.d.update(kw)
+            if not now and time.time() - self.at < 2:
+                return
+            self.at = time.time()
+            path = c.ORACLE_REPORTS_DIR / PROGRESS_FILE
+            tmp = path.with_name(f".{path.name}.{os.getpid()}")
+            try:
+                tmp.write_text(json.dumps({**self.d, "updated": self.at}), encoding="utf-8")
+                os.replace(tmp, path)
+            except OSError:                                     # the picture in the web UI is not worth a failed copy
+                pass
+
+
+def _marks(dbname):
+    """{(schema, table): text} that changes with every change of a table: its file, its size and the counters of inserted, updated and deleted rows."""
+    return {(r["s"], r["t"]): r["m"] for r in _rows(dbname, "SELECT n.nspname AS s, r.relname AS t, concat_ws(':', r.relfilenode, pg_relation_size(r.oid), pg_stat_get_tuples_inserted(r.oid), "
+            f"pg_stat_get_tuples_updated(r.oid), pg_stat_get_tuples_deleted(r.oid)) AS m FROM pg_class r JOIN pg_namespace n ON n.oid = r.relnamespace WHERE r.relkind = 'r' AND {IN_SCOPE}")}
+
+
+def _digest(dbname, gone):
+    """Changes when the structure of the source changes, or the tables that are left out."""
+    from engine.evolution.sweep_fe_ddl import snapshot_sql
+    have = _rows(dbname, f"SELECT md5(string_agg(md5(concat_ws('|', kind, schema, object, detail::text)), '' ORDER BY kind, schema, object)) AS m, (SELECT max(version) FROM sweep_ctl.schema_version) AS v FROM ({snapshot_sql()}) x")[0]
+    return hashlib.md5(json.dumps([have["m"], have["v"], sorted(map(list, gone)), PIECE_MB]).encode()).hexdigest()
+
+
+def _unfinished(tgt, src, digest, marks):
+    """
+    What an earlier copy into the target left: None (start from the beginning) or {(schema, table): {(first block, end block): rows}} of the tables that are complete and have not
+    changed in the source since. Everything else is copied (again), so the result is the state of the source now.
+    """
+    if layer_fill(tgt) != "unfinished":
+        return None
+    state = (_rows(tgt.database, f"SELECT src, digest, step FROM {STATE_SCHEMA}.state") or [{}])[0]
+    if (state.get("src"), state.get("digest")) != (src.name, digest) or state.get("step") not in ("rows", "keys"):
+        return None
+    done = {}
+    for r in _rows(tgt.database, f"SELECT s, t, lo, hi, n, mark FROM {STATE_SCHEMA}.done"):
+        done.setdefault((r["s"], r["t"]), {})[(r["lo"], r["hi"])] = r
+    out, stale = {}, []
+    for key, got in done.items():
+        if key[0] != "sweep_ctl" and all(r["mark"] == marks.get(key) for r in got.values()):
+            out[key] = {k: r["n"] for k, r in got.items()}
+        else:
+            stale.append(key)
+    if state["step"] == "keys" and any(s != "sweep_ctl" for s, _ in stale):
+        return None                                             # its keys exist already and other tables may point to it
+    for s, t in stale:
+        c.run_psql(f"BEGIN; TRUNCATE {q(s)}.{q(t)}; DELETE FROM {STATE_SCHEMA}.done WHERE s = {lit(s)} AND t = {lit(t)}; COMMIT", dbname=tgt.database)
+    return out
+
+
+RESUMED = re.compile(r"already exists|multiple primary keys for table|is already a partition", re.I)
 
 
 def _run(src, tgt, workers, filled):
     t0 = time.time()
     dump, restore, _ = find_tools(_rows(src.database, DB_FACTS_SQL)[0]["major"])
     no_owner = bool(_foreign_owners(src.database))
+    gone, gone_names = left_out(src, tgt)
+    marks = _marks(src.database)                               # before the snapshot: a change in between is seen as a change later
     hold = Session(src.database)
     lock = Session(tgt.database)
     work = Path(tempfile.mkdtemp(prefix="sweep_copy_"))
     all_notes = []
-    again = f"{tgt.name} is not usable yet; run the copy again with --replace"
+    show = _Progress(src, tgt)
+    again = f"{tgt.name} is not usable yet. Run the same command again: it goes on where this one ended"
     try:
         if lock.ask("SELECT pg_try_advisory_lock(hashtext('sweep layers copy'))") != ["t"]:
             raise LayerError(f"another copy into {tgt.database} is running")
+        digest = _digest(src.database, gone_names)
+        have = _unfinished(tgt, src, digest, marks)
         hold.ask("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         snapshot = hold.ask("SELECT pg_export_snapshot()")[0]
-        tables = hold.rows(TABLES_SQL)
-        want = {(r["kind"], r["name"]) for r in hold.rows(inventory_sql())}
+        no = {(r["s"], r["t"]) for r in gone}
+        tables = [r for r in hold.rows(TABLES_SQL) if (r["s"], r["t"]) not in no]
+        want = {(r["kind"], r["name"]) for r in hold.rows(inventory_sql())} - gone_names
         seqs = [r for r in hold.rows(f"SELECT n.nspname AS s, r.relname AS t FROM pg_class r JOIN pg_namespace n ON n.oid = r.relnamespace WHERE r.relkind = 'S' AND {IN_SCOPE} AND "
-                                     + NOT_EXT.format(oid="r.oid", cls="pg_class"))]
-        logger.info(f"copy {src.name} -> {tgt.name}: state of {src.database} at {time.strftime('%Y-%m-%d %H:%M:%S')}, {sum(1 for r in tables if r['kind'] == 'r')} table(s), "
-                    f"{_size(sum(r['bytes'] for r in tables))} of rows, {workers} worker(s)")
+                                     + NOT_EXT.format(oid="r.oid", cls="pg_class")) if ("sequence", f"{r['s']}.{r['t']}") not in gone_names]
+        n_tables, total = sum(1 for r in tables if r["kind"] == "r"), sum(r["bytes"] for r in tables)
+        logger.info(f"copy {src.name} -> {tgt.name}: state of {src.database} at {time.strftime('%Y-%m-%d %H:%M:%S')}, {n_tables} table(s), {_size(total)} of rows, {workers} worker(s)"
+                    + (f"; {len(gone)} table(s) and view(s) are not in the table list of {tgt.name} and are left out" if gone else ""))
         logger.info("step 1/6: reading the definitions (pg_dump)")
+        show.set(tables_total=n_tables, bytes_total=total)
         archive = work / "definitions.dump"
+        name = lambda x: '"' + x.replace('"', '""') + '"'      # noqa: E731
         args = [dump, "-w", "-h", str(c.PGHOST), "-p", str(c.PGPORT), "-U", str(c.PGUSER), "-d", src.database, "-Fc", "--section=pre-data", "--section=post-data",
-                f"--snapshot={snapshot}", "--no-publications", "--no-subscriptions", *[f"--exclude-table={s}.*" for s in SKIP_DATA], "-f", str(archive)]
+                f"--snapshot={snapshot}", "--no-publications", "--no-subscriptions", *[f"--exclude-table={s}.*" for s in SKIP_DATA],
+                *[f"--exclude-table={name(r['s'])}.{name(r['t'])}" for r in gone], "-f", str(archive)]
         r = subprocess.run(args, capture_output=True, text=True, env=c.psql_env(options=NO_LIMITS))
         if r.returncode != 0:
             raise RuntimeError(f"pg_dump failed: {r.stderr.strip()[-600:]}")
-        if filled:
-            logger.info(f"emptying {tgt.database}: {empty_database(tgt.database)} table(s) dropped")
-        logger.info("step 2/6: creating schemas, types, tables, functions and views")
-        errors, notes = _restore(restore, tgt.database, archive, "pre-data", 1, no_owner)
-        all_notes += notes
-        if errors:
-            raise RuntimeError(f"{len(errors)} object(s) could not be created: " + " | ".join(errors[:5]))
-        todo = pieces([r for r in tables if (r["s"], r["t"]) != ("sweep_ctl", "layer_identity")])
-        logger.info(f"step 3/6: copying the rows ({len(todo)} piece(s))")
-        rows = _copy_rows(snapshot, src, tgt, todo, workers, sum(r["bytes"] for r in tables))
+
+        def restored(section, n):
+            """Notes instead of errors for what an earlier run created already, and for functions and views that need a table that is left out."""
+            errors, notes = _restore(restore, tgt.database, archive, section, n, no_owner)
+            soft = [e for e in errors if have is not None and RESUMED.search(e) or gone and "does not exist" in e]
+            all_notes.extend(notes + [e for e in soft if not (have is not None and RESUMED.search(e))])
+            return [e for e in errors if e not in soft]
+        if have is None:
+            if filled:
+                logger.info(f"emptying {tgt.database}: {empty_database(tgt.database)} table(s) dropped")
+            c.run_psql(f"CREATE SCHEMA {STATE_SCHEMA}; CREATE TABLE {STATE_SCHEMA}.state (src text, digest text, step text, started_at timestamp DEFAULT localtimestamp); "
+                       f"CREATE TABLE {STATE_SCHEMA}.done (s text, t text, lo bigint, hi bigint, n bigint, mark text); "
+                       f"INSERT INTO {STATE_SCHEMA}.state (src, digest, step) VALUES ({lit(src.name)}, {lit(digest)}, 'definitions')", dbname=tgt.database)
+            logger.info("step 2/6: creating schemas, types, tables, functions and views")
+            show.set(step=2, text="creating schemas, tables, functions and views")
+            errors = restored("pre-data", 1)
+            if errors:
+                raise RuntimeError(f"{len(errors)} object(s) could not be created: " + " | ".join(errors[:5]))
+            c.run_psql(f"UPDATE {STATE_SCHEMA}.state SET step = 'rows'", dbname=tgt.database)
+        else:
+            logger.info(f"step 2/6: an earlier copy did not finish; {len(have)} table(s) of it are used as they are")
+        todo = [(p, marks.get((p[0], p[1]), "")) for p in pieces([r for r in tables if (r["s"], r["t"]) != ("sweep_ctl", "layer_identity")])]
+        rows = sum(n for (s, t), got in (have or {}).items() for n in got.values())
+        left = [(p, m) for p, m in todo if (p[3], p[4]) not in (have or {}).get((p[0], p[1]), {})]
+        logger.info(f"step 3/6: copying the rows ({len(left)} piece(s)" + (f", {len(todo) - len(left)} are done already" if len(left) < len(todo) else "") + ")")
+        rows += _copy_rows(snapshot, src, tgt, todo, left, workers, {(r["s"], r["t"]): r["bytes"] for r in tables}, show, rows)
         changed = _changed(src.database, tables)
         if changed:
             raise RuntimeError(f"{len(changed)} table(s) of {src.name} were altered, truncated or dropped during the copy: {', '.join(changed[:5])}. {again}")
@@ -593,29 +767,40 @@ def _run(src, tgt, workers, filled):
                        for v in hold.rows(f"SELECT last_value::text AS v, is_called AS called FROM {q(x['s'])}.{q(x['t'])}")]
         script += [f"UPDATE sweep_ctl.{t} SET {col} = {lit(tgt.name)} WHERE {col} = {lit(src.name)};"            # the history now belongs to the new layer
                    for t, col in (("promote_log", "target_layer"), ("load_history", "layer"), ("object_log", "layer"))]
-        script += ["UPDATE sweep_ctl.delta_registry SET delta_table = NULL WHERE delta_table IS NOT NULL;", "COMMIT;"]        # the delta rows are not copied
+        if not tgt.extra:                                       # rows that bronze refused are the business of bronze (load-rejects)
+            script.append("DELETE FROM sweep_ctl.load_rejects;")
+            if gone:                                            # a table that is left out was never in this layer: when its list enables it later, it arrives completely
+                names = lit(json.dumps([[r["s"], r["t"]] for r in gone]))
+                script += [f"DELETE FROM sweep_ctl.{t} x USING json_array_elements({names}::json) g WHERE x.target_schema = g->>0 AND x.target_table = g->>1;"
+                           for t in ("delta_registry", "promote_log", "load_history")]
+        script += ["UPDATE sweep_ctl.delta_registry SET delta_table = NULL WHERE delta_table IS NOT NULL;",      # the delta rows are not copied
+                   f"UPDATE {STATE_SCHEMA}.state SET step = 'keys';", "COMMIT;"]
         c.run_psql("\n".join(script), dbname=tgt.database, timeout=0, extra_env={"PGOPTIONS": NO_LIMITS})
         hold.ask("COMMIT")
         logger.info("step 4/6: creating keys, indexes, foreign keys and triggers")
-        errors, notes = _restore(restore, tgt.database, archive, "post-data", workers, no_owner)
-        all_notes += notes
+        show.set(step=4, text="creating keys, indexes, foreign keys and triggers", tables=n_tables, rows=rows, bytes=total)
+        errors = restored("post-data", workers)
         if errors:
             raise RuntimeError(f"{len(errors)} key(s), index(es) or trigger(s) could not be created: " + " | ".join(errors[:5]) + f". {again}")
         logger.info("step 5/6: statistics (ANALYZE)")
+        show.set(step=5, text="collecting statistics")
         _parallel([lambda stop, r=r: c.run_psql(f"ANALYZE {q(r['s'])}.{q(r['t'])}", dbname=tgt.database, timeout=0, extra_env={"PGOPTIONS": NO_LIMITS}) for r in tables], workers)
         logger.info("step 6/6: comparing with the source")
-        have = {(r["kind"], r["name"]) for r in _rows(tgt.database, inventory_sql())}
-        missing = sorted(want - have)
-        if missing:
+        show.set(step=6, text="comparing with the source")
+        now = {(r["kind"], r["name"]) for r in _rows(tgt.database, inventory_sql())} - {("schema", STATE_SCHEMA)}
+        missing = sorted(want - now)
+        soft = [x for x in missing if gone and x[0] in ("view", "function", "trigger")]      # it needs a table that is left out: named in the notes
+        if len(soft) < len(missing):
             raise RuntimeError(f"{len(missing)} object(s) of {src.name} are missing in the copy: " + ", ".join(f"{k} {n}" for k, n in missing[:8]) + f". {again}")
-        more = sorted(have - want)
+        more = sorted(now - want)
         if more:
             all_notes.append(f"{len(more)} object(s) that {src.name} does not have: " + ", ".join(f"{k} {n}" for k, n in more[:8]))
-        n_tables = sum(1 for r in tables if r["kind"] == "r")
-        c.run_psql(f"DELETE FROM sweep_ctl.layer_identity; INSERT INTO sweep_ctl.layer_identity (layer, copied_from, copied_at, copied_tables, copied_rows) "
-                   f"VALUES ({lit(tgt.name)}, {lit(src.name)}, localtimestamp, {n_tables}, {rows})", dbname=tgt.database)
+        c.run_psql(f"BEGIN; DELETE FROM sweep_ctl.layer_identity; INSERT INTO sweep_ctl.layer_identity (layer, copied_from, copied_at, copied_tables, copied_rows) "
+                   f"VALUES ({lit(tgt.name)}, {lit(src.name)}, localtimestamp, {n_tables}, {rows}); DROP SCHEMA {STATE_SCHEMA} CASCADE; COMMIT", dbname=tgt.database)
+        show.set(status="DONE", text="finished")
     except (RuntimeError, LayerError) as e:
         logger.error(f"copy {src.name} -> {tgt.name} failed: {e}")
+        show.set(status="FAILED", error=str(e)[:400])
         if again not in str(e) and "another copy" not in str(e):
             logger.error(again)
         return 1
@@ -623,7 +808,7 @@ def _run(src, tgt, workers, filled):
         hold.close()
         lock.close()
         shutil.rmtree(work, ignore_errors=True)
-    for n in all_notes:
+    for n in all_notes[:50]:
         logger.warning(f"note: {n}")
     kinds = {}
     for k, _ in want:
@@ -633,28 +818,45 @@ def _run(src, tgt, workers, filled):
     return 0
 
 
-def _copy_rows(snapshot, src, tgt, todo, workers, total):
-    """Copies all pieces; returns the number of rows. Logs the progress about every 10 percent and at least every minute."""
-    state, mutex = {"bytes": 0, "done": 0, "pct": 0, "at": time.time()}, threading.Lock()
+def _copy_rows(snapshot, src, tgt, todo, left, workers, size, show, before):
+    """Copies the pieces of `left`; returns the number of rows. todo = all pieces (for the picture of the progress), size = {(schema, table): bytes}."""
+    count = {}
+    for p, _m in todo:
+        count[(p[0], p[1])] = count.get((p[0], p[1]), 0) + 1
+    part = lambda p: size.get((p[0], p[1]), 0) / count[(p[0], p[1])]      # noqa: E731 - the bytes of one piece in the source
+    open_ = dict(count)
+    for key, n in count.items():
+        open_[key] = sum(1 for p, _m in left if (p[0], p[1]) == key)
+    mutex = threading.Lock()
+    state = {"sent": 0, "done": 0, "pct": 0, "at": time.time(), "rows": before, "bytes": sum(part(p) for p, _m in todo) - sum(part(p) for p, _m in left)}
 
-    def progress(n):
+    def report(now=False):
+        show.set(now, step=3, text="copying the rows", tables=sum(1 for n in open_.values() if not n), rows=state["rows"], bytes=int(state["bytes"]))
+
+    def progress(n, rows):
         with mutex:
-            state["bytes"] += n
+            state["sent"] += n
+            state["rows"] += rows
             if time.time() - state["at"] >= 60:
                 state["at"] = time.time()
-                logger.info(f"  {state['done']}/{len(todo)} piece(s), {_size(state['bytes'])} sent")
+                logger.info(f"  {state['done']}/{len(left)} piece(s), {_size(state['sent'])} sent")
+            report()
 
-    def job(piece):
+    def job(piece, mark):
         def run(stop):
             if stop.is_set():
                 raise Stopped("stopped")
-            n = _copy_piece(snapshot, src.database, tgt.database, piece, stop, progress)
+            n = _copy_piece(snapshot, src.database, tgt.database, piece, stop, progress, mark)
             with mutex:
                 state["done"] += 1
-                pct = state["done"] * 100 // len(todo)
+                state["bytes"] += part(piece)
+                open_[(piece[0], piece[1])] -= 1
+                pct = state["done"] * 100 // len(left)
                 if pct >= state["pct"] + 10:
                     state["pct"], state["at"] = pct, time.time()
-                    logger.info(f"  {pct}% of the pieces ({state['done']}/{len(todo)}), {_size(state['bytes'])} sent")
+                    logger.info(f"  {pct}% of the pieces ({state['done']}/{len(left)}), {_size(state['sent'])} sent")
+                report()
             return n
         return run
-    return sum(_parallel([job(p) for p in todo], workers))
+    report(True)
+    return sum(_parallel([job(p, m) for p, m in left], workers))

@@ -402,7 +402,8 @@ def copy_ranges(src, schema, table, batch_rows):
     out = []
     for r in query_db_dicts(f"SELECT t.relid::regclass::text AS rel, pg_relation_filenode(t.relid) AS node, "
                             f"(pg_relation_size(t.relid) / current_setting('block_size')::int)::bigint AS pages "
-                            f"FROM pg_partition_tree(to_regclass({rel})) t WHERE t.isleaf ORDER BY t.relid::regclass::text", dbname=src.database):
+                            f"FROM (SELECT relid FROM pg_partition_tree(to_regclass({rel})) WHERE isleaf UNION SELECT to_regclass({rel}) "      # a table without partitions has no partition tree
+                            f"WHERE NOT EXISTS (SELECT 1 FROM pg_partition_tree(to_regclass({rel})))) t WHERE t.relid IS NOT NULL ORDER BY t.relid::regclass::text", dbname=src.database):
         pages = int(r["pages"])
         if not pages:
             continue
@@ -693,8 +694,8 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
 # -----------------------------------------------------------------------------
 def plan_deltas(src, tgt, mrow, opts):
     """
-    The deltas to apply to schema.table in order. Raises PromoteError for a gap (a delta that cannot be applied yet), a purged
-    delta or a missing baseline. [] means the table is up to date.
+    The deltas to apply to schema.table in order. Raises PromoteError for a gap (a delta that cannot be applied yet) or a purged delta. [] means the table is up to date.
+    A table that this layer never got and that is empty gets a copy of the whole source table when the deltas alone would not be complete.
     """
     schema, table, track = mrow["schema"], mrow["table"], mrow["track"]
     last = target_last_seq(schema, table)
@@ -711,13 +712,18 @@ def plan_deltas(src, tgt, mrow, opts):
     if track == "model_output" and not everything:
         # the data-model scripts write these tables directly: compare the whole source table, apply only what differs
         return [{"seq": None, "full": True, "columns": [], "delta_table": None, "origin_layer": src.name}]
+    whole = lambda seq: [{"seq": seq, "full": True, "columns": [], "delta_table": None, "origin_layer": src.name, "strict": False,      # noqa: E731
+                          **({"covers": [seq] if seq is not None else []} if is_insert_only(table) else {})}]
     if opts["full"]:
-        seq = pending[-1]["seq"] if pending else None
-        return [{"seq": seq, "full": True, "columns": [], "delta_table": None, "origin_layer": src.name, "strict": False,
-                 **({"covers": [seq] if seq is not None else []} if is_insert_only(table) else {})}] \
-            if (pending or opts["force_full_without_delta"]) else []
+        return whole(pending[-1]["seq"] if pending else None) if (pending or opts["force_full_without_delta"]) else []
     if not pending:
         return []
+    first = pending[0]
+    if had == 0 and not first["full_copy"] and not (is_insert_only(table) and "(empty table)" in (first["message"] or "")) \
+            or had == 0 and (first["seq"] != last + 1 or any(d["purged_at"] for d in pending)):
+        if not has_rows(schema, table, tgt.database) and has_rows(schema, table, src.database):
+            logger.info(f"{schema}.{table}: {tgt.name} never got this table and it is empty: the whole table is copied")
+            return whole(pending[-1]["seq"])
     expect = last + 1
     out = []
     for d in pending:
@@ -738,8 +744,6 @@ def plan_deltas(src, tgt, mrow, opts):
             return [dict(out[0], full=True, delta_table=None, covers=[d["seq"] for d in out])]
         if had == 0 and out[0]["seq"] == last + 1 and "(empty table)" in (out[0]["message"] or ""):
             return out                                       # the table was empty before its first delta: the deltas are the whole table
-    if had == 0 and not out[0]["full"] and not has_rows(schema, table, tgt.database) and has_rows(schema, table, src.database):
-        raise PromoteError(f"{schema}.{table} is empty in {tgt.name}: it needs a baseline (`promote --full`) before deltas can be applied")
     return collapse_full_copies(out)
 
 
@@ -1175,24 +1179,88 @@ def format_purge(purged, dry_run=False):
 CHAIN_STAGES = ("bronze", "silver", "models", "gold", "diamond")
 
 
-def _fe_stage(note, layer, source=None, dry_run=False):
-    """The FE files of a layer inside the chain. A failed statement is a warning: it stays in the list until its file is corrected, everything else moves on."""
+CHAIN_FILE = "chain_last.json"        # in the Oracle reports folder: what the web UI shows as "Last run"
+
+
+class ChainLog:
+    """What a chain run did, stage by stage: in the log, in CHAIN_FILE while it runs, and as the summary at its end."""
+    WORDS = {"ok": "OK", "warn": "WARNING", "err": "FAILED"}
+
+    def __init__(self, until, dry_run):
+        self.dry, self.rows = dry_run, []
+        self.head = {"until": until or "diamond", "started": self._now(), "finished": "", "status": "RUNNING", "pid": os.getpid()}
+        self._write()
+
+    def __call__(self, state, stage, text, detail=""):
+        self.rows.append({"state": state, "stage": stage, "text": text, "detail": detail})
+        {"ok": logger.info, "warn": logger.warning, "err": logger.error}[state](f"chain: {stage}: {text}" + (f" - {detail}" if detail else ""))
+        self._write()
+
+    def finish(self):
+        """The summary; returns the exit code."""
+        bad = sum(1 for r in self.rows if r["state"] == "err")
+        logger.info(f"chain finished{' [DRY RUN]' if self.dry else ''}: " + ("no problems" if not bad else f"{bad} stage(s) with failures; the next run tries them again"))
+        for r in self.rows:
+            logger.info(f"  {self.WORDS[r['state']]:<7} {r['stage']}: {r['text']}")
+        self.head.update(status="DONE", finished=self._now())
+        self._write()
+        return EXIT_FAILED if bad else 0
+
+    @staticmethod
+    def _now():
+        return time.strftime("%Y-%m-%d %H:%M", c.ist_time(time.time()))      # like the log files
+
+    def _write(self):
+        if self.dry:
+            return
+        path = c.ORACLE_REPORTS_DIR / CHAIN_FILE
+        tmp = path.with_name(f".{path.name}.{os.getpid()}")
+        try:
+            tmp.write_text(json.dumps({**self.head, "rows": self.rows}), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError:                                          # only the picture in the web UI
+            pass
+
+
+def _fe_stage(note, layer, source=None, dry_run=False, names=None):
+    """The FE files of a layer inside the chain (`names`: only these). A failed statement is a warning: it waits until its file is corrected, everything else moves on.
+    Returns True when statements ran."""
     from engine.evolution import sweep_fe_run as fr
     from engine.evolution.sweep_fe_ddl import _numbers, list_files, print_result
-    stage = f"FE files of {layer.name}"
+    stage = f"FE files in {layer.name}"
     try:
         files = list_files()
-        res = fr.run_files(layer, files, source=source, dry=dry_run)
+        res = fr.run_files(layer, [f for f in files if names is None or f.name in names], source=source, dry=dry_run)
         if not res.files:
-            return note("ok", stage, "nothing is waiting")
+            return False
         print_result(res)
         if not dry_run:
             logger.info(f"chain: Excel report of the FE files: {fr.write_report([layer], files)}")
     except (LayerError, RuntimeError, OSError) as e:
-        return note("err", stage, clip_error(e))
+        note("err", stage, clip_error(e))
+        return False
     bad = sorted({o.file for o in res.failed}, key=res.files.index)
-    text = f"{len(res.files)} file(s), {len(res.outcomes) - len(res.failed)} statement(s) ok or skipped"
-    note("warn" if bad else "ok", stage, text + (f", {len(res.failed)} failed in {_numbers(bad)}: correct the files, everything else moves on" if bad else ""))
+    note("warn" if bad else "ok", stage, f"{len(res.files)} file(s), {len(res.outcomes) - len(res.failed)} statement(s) ok or skipped" + (f", {len(res.failed)} failed in {_numbers(bad)}" if bad else ""),
+         "See FE Files for the errors and the solutions. Everything else moves on." if bad else "")
+    return True
+
+
+def _fe_order(src, tgt):
+    """
+    The FE files that are due in gold / diamond as two lists of names, in their order: those before the first file that changes rows run before the delta (the delta may need their columns),
+    that file and the later ones after it (their rows arrive with the delta).
+    """
+    from engine.evolution.sweep_fe_ddl import due_statements, layer_state, list_files
+    files = list_files()
+    a, b = layer_state(src, files), layer_state(tgt, files)
+    if a is None or b is None:
+        return None, []
+    first, rest = [], []
+    for x, y in zip(a, b):
+        due = due_statements(y, x) if y.applicable else []
+        if due or y.applicable and any(s.key not in y.rows for s in x.failed) or not y.applicable and y.log is None:
+            (rest if rest or any(s.kind == "data" for s in due) else first).append(y.file.name)
+    return first, rest
 
 
 def _objects_stage(layer, dry_run):
@@ -1231,85 +1299,180 @@ def _key_stage(layer, dry_run):
         return False
 
 
-def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None, dry_run=False, skip_models=False,
-              models_args=None, skip_objects=False, staging=None, staging_min_mb=None, schemas=None):
+def _title(layer):
+    return layer.name.capitalize()
+
+
+def _delta_hop(note, src, tgt, dry_run, skip_objects, options):
     """
-    The order of a Day-2 run (schema first, then data, per layer):
-      load bronze from S3 (raw, no FE files ever) -> data promote bronze -> silver -> fe-ddl apply (silver) -> RUN THE DATA MODELS in silver ->
-      fe-ddl promote + data promote (gold: Oracle deltas AND model outputs) -> fe-ddl promote + data promote (diamond)
+    One layer that has data already: new tables and columns, FE files that change the structure, the deltas, the other FE files, and once more the tables that failed (an FE file may have
+    created what they need). In silver all FE files run after the delta. Returns False when the layer cannot be used at all.
+    """
+    from engine.checks.sweep_reconcile import manifest_completeness       # the same completeness rules as `layers check`, before a hop starts
+    from engine.pipeline.sweep_layers import verify_database
+    from engine.pipeline.sweep_newtables import complete_layer
+    hop, first, rest = f"{_title(src)} to {tgt.name}", [], None
+    try:
+        with use_layer(tgt):
+            verify_database(tgt)
+        made, added, problems = complete_layer(tgt, dry_run)
+        if made or added or problems:
+            would = "would be " if dry_run else ""
+            note("warn" if problems else "ok", f"New in {tgt.name}", ", ".join([f"{len(made)} table(s) {would}created: {', '.join(made[:5])}{' ...' if len(made) > 5 else ''}"] * bool(made)
+                 + [f"{len(added)} column(s) {would}added: {', '.join(added[:5])}{' ...' if len(added) > 5 else ''}"] * bool(added)) or "not everything could be created", "; ".join(problems[:3]))
+    except SystemExit:
+        note("err", hop, f"the connected database is not the one of {tgt.name}. The later layers were not touched")
+        return False
+    except (RuntimeError, LayerError) as e:
+        note("warn", f"New in {tgt.name}", f"new tables and columns could not be checked: {clip_error(e)}")
+    if src.upstream is not None:                                   # FE files start in silver
+        first, rest = _fe_order(src, tgt)
+        if first is None:
+            note("warn", f"FE files in {tgt.name}", "could not be read")
+            first = []
+        if (first or rest) and not _key_stage(tgt, dry_run):
+            note("warn", f"Keys of {tgt.name}", "could not be created before the FE files (oracle load-obj --stage pk)")
+        if first:
+            _fe_stage(note, tgt, src, dry_run, first)
+    try:
+        with use_layer(tgt):
+            problems = manifest_completeness(tgt, scope="chain")
+    except (RuntimeError, LayerError) as e:
+        problems = [f"could not be checked: {clip_error(e)}"]
+    if problems:
+        note("warn", f"Table list of {tgt.name}", f"{len(problems)} difference(s) to {src.name}: " + "; ".join(problems[:3]) + (" ..." if len(problems) > 3 else ""))
+    try:
+        results, code = promote(src.name, tgt.name, dry_run=dry_run, **options)
+    except LayerError as e:
+        note("err", hop, f"{e}. The later layers were not touched")
+        return False
+    failed = lambda: [r["table"] for r in results if r["status"] == "FAILED"]      # noqa: E731
+    ran = _fe_stage(note, tgt, src if src.upstream is not None else None, dry_run, rest) if rest is None or rest else False
+    if ran and failed() and not dry_run:                           # e.g. rows for a table or column that one of these files created
+        logger.info(f"chain: {hop}: {len(failed())} table(s) once more after the FE files")
+        try:
+            again, code = promote(src.name, tgt.name, dry_run=dry_run, **{**options, "tables": failed(), "schemas": None})
+            later = {r["table"]: r for r in again}
+            results = [later.get(r["table"], r) for r in results]
+        except LayerError as e:
+            logger.warning(f"chain: {hop}: {e}")
+    bad, extra = failed(), [r["table"] for r in results if "more row(s) in" in (r["message"] or "")]
+    moved = sum(1 for r in results if r["status"] in ("SUCCESS", "DRY_RUN"))
+    gaps = [r["table"] for r in results if "verification:" in (r["message"] or "")]
+    text = f"{moved} table(s) {'would be ' if dry_run else ''}applied" + (f", {len(bad)} failed: {', '.join(bad[:5])}{' ...' if len(bad) > 5 else ''}" if bad else "")
+    if gaps:
+        note("err", hop, text + f", rows are missing in {', '.join(gaps[:5])}", "See GAP in the log.")
+    elif bad:
+        note("err", hop, text, "The deltas stay open and the next run tries them again. All other tables moved on.")
+    elif code:
+        note("err", hop, text + ", but the check at the end failed")
+    elif extra:
+        note("warn", hop, text + f", extra rows in {', '.join(extra[:5])}", "Added in the target, for example by an FE file. No row is missing.")
+    else:
+        note("ok", hop, text)
+    if src.upstream is not None and not skip_objects:
+        _objects_stage(tgt, dry_run)                              # gold / diamond: after their promote; silver: after the models
+    return True
+
+
+def _copy_hop(note, src, tgt, fill, workers, dry_run):
+    """Day 1: an empty layer gets a copy of the whole layer before it. Returns False when it is not usable afterwards."""
+    from engine.pipeline.sweep_copy import copy_layer, layer_fill
+    from engine.evolution.sweep_fe_run import _migrated
+    hop = f"{_title(src)} to {tgt.name}"
+    if dry_run:
+        note("ok", hop, f"{tgt.name} is empty: the whole layer would be copied" if fill == "empty" else "the copy that did not finish would go on")
+        return True
+    try:
+        if layer_fill(src) != "filled":
+            note("err" if src.upstream is None else "warn", hop, f"{src.name} has no tables{' yet' if src.upstream is None else ''}, so there is nothing to copy")
+            return False
+        with use_layer(src):
+            _migrated(src)
+        t0 = time.time()
+        code = copy_layer(src.name, tgt.name, workers)
+        done = {} if code else (query_db_dicts("SELECT copied_tables AS t, copied_rows AS r FROM sweep_ctl.layer_identity", dbname=tgt.database) or [{}])[0]
+    except (RuntimeError, LayerError) as e:
+        note("err", hop, f"the copy could not be made: {clip_error(e)}", "The next run goes on where it ended.")
+        return False
+    if code:
+        note("err", hop, f"{tgt.name} is not copied completely, see the log above", "The next run goes on where it ended.")
+        return False
+    note("ok", hop, f"the whole layer was copied: {int(done['t']):,} tables, {int(done['r']):,} rows in {(time.time() - t0) / 60:.0f} min")
+    return True
+
+
+def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None, dry_run=False, skip_models=False,
+              models_args=None, skip_objects=False, staging=None, staging_min_mb=None, schemas=None, prepare=(), inventory=True):
+    """
+    Moves the data through all layers with one command. A layer that is empty gets a COPY of the whole layer before it (day 1), a layer with data gets the DELTAS (day 2):
+      new definitions, file list, new tables and columns in bronze (`prepare` = the tracks) -> load bronze from S3 (raw, no FE files ever) ->
+      silver: copy or deltas -> FE files -> RUN THE DATA MODELS -> gold: copy, or FE files that change the structure, deltas (Oracle and model outputs), other FE files -> diamond
     The FE rules of silver (ignore / rename / default / skip) are applied by the bronze -> silver promote.
     A failure does not stop the run (8.52): what failed stays open and is tried again by the next run, everything else moves on. Only a layer that cannot be used
-    at all (wrong database, not migrated, no manifest) ends it. `until` is one of bronze, silver, models, gold, diamond. `skip_models` promotes without the models.
-    Returns the exit code: 0, or 1 when something failed. The last lines of the log list every stage with its result.
+    at all (wrong database, not migrated, no manifest, a copy that did not finish) ends it. `until` is one of bronze, silver, models, gold, diamond. `skip_models` promotes without the
+    models; with `tables` / `schemas` an empty layer is not copied. Returns the exit code: 0, or 1 when something failed. The last lines of the log list every stage with its result.
     """
+    from engine.pipeline.sweep_copy import layer_fill
+    from engine.pipeline.sweep_newtables import prepare_bronze
     layers = chain()
     names = [l.name for l in layers]
     if until and until not in CHAIN_STAGES:
         raise LayerError(f"unknown --until {until!r}: choose one of {', '.join(CHAIN_STAGES)}{c.old_name_hint(until)}")
     stop_after = CHAIN_STAGES.index(until) if until else len(CHAIN_STAGES)
-    WORDS = {"ok": "OK", "warn": "WARNING", "err": "FAILED"}
-    done = []                                                 # [(state ok | warn | err, stage, what happened)]
-
-    def note(state, stage, text):
-        done.append((state, stage, text))
-        {"ok": logger.info, "warn": logger.warning, "err": logger.error}[state](f"chain: {stage}: {text}")
-
-    def reached(stage):
-        return CHAIN_STAGES.index(stage) <= stop_after
-
-    def finish():
-        bad = [d for d in done if d[0] == "err"]
-        logger.info(f"chain finished{' [DRY RUN]' if dry_run else ''}: " + ("no problems" if not bad else f"{len(bad)} stage(s) with failures; the next run tries them again"))
-        for state, stage, text in done:
-            logger.info(f"  {WORDS[state]:<7} {stage}: {text}")
-        return EXIT_FAILED if bad else 0
-
+    reached = lambda stage: CHAIN_STAGES.index(stage) <= stop_after      # noqa: E731
+    note = ChainLog(until, dry_run)
+    options = {"workers": workers, "transport": transport, "staging": staging, "staging_min_mb": staging_min_mb, "tables": tables, "schemas": schemas}
+    if prepare:
+        try:
+            if layer_fill(layers[0]) == "empty":
+                note("err", f"{_title(layers[0])} load", f"{names[0]} has no tables yet", "Run the first load once: python3 sweep.py run-all --track all")
+                return note.finish()
+        except LayerError as e:
+            note("err", f"{_title(layers[0])} load", str(e))
+            return note.finish()
+        prepare_bronze(prepare, note, dry_run, inventory)
     for cmd in (load_cmds or []):
         logger.info(f"chain: loading {names[0]}: {' '.join(cmd)}")
         track = next((x for x in ("oracle", "vsam") if x in cmd), "files")
         code = subprocess.run(cmd, cwd=str(c.BASE_DIR), env=os.environ.copy()).returncode
-        note("err" if code else "ok", f"load {names[0]} ({track})", "some files failed, see the load report; the loaded files move on" if code else "finished")
+        note("err" if code else "ok", f"{_title(layers[0])} load ({'Oracle' if track == 'oracle' else track.upper()})", "some files failed, see the load report" if code else "finished",
+             "The loaded files move on. The next run tries the others again." if code else "")
     if load_cmds and not skip_objects:
         _objects_stage(layers[0], dry_run)                    # bronze: after the loads
     for src, tgt in zip(layers, layers[1:]):                  # bronze -> silver, silver -> gold, gold -> diamond
-        hop = f"{src.name} to {tgt.name}"
         if src.name == "silver":
             if not skip_models and reached("models"):
-                code = _models_stage(models_args, dry_run)
-                note("err" if code else "ok", "data models", "some models failed or were skipped, see the log above" if code else "finished")
+                _models_stage(models_args, dry_run, note)
             if reached("models") and not skip_objects:
                 _objects_stage(src, dry_run)                  # silver: after the models ran, so views on model outputs are created in the same run
         if not reached(tgt.name):
             break
-        if src.upstream is not None and fe_pending_between(src, tgt, failed=True):                  # FE files start in silver
-            if not _key_stage(tgt, dry_run):
-                note("warn", f"keys of {tgt.name}", "could not be created before the FE files (oracle load-obj --stage pk)")
-            _fe_stage(note, tgt, src, dry_run)
-        from engine.checks.sweep_reconcile import manifest_completeness       # the same completeness rules as `layers check`, before a hop starts
         try:
-            with use_layer(tgt):
-                problems = manifest_completeness(tgt, scope="chain")
-        except (RuntimeError, LayerError) as e:
-            problems = [f"could not be checked: {clip_error(e)}"]
-        if problems:
-            note("warn", f"table list of {tgt.name}", f"{len(problems)} difference(s) to {src.name}: " + "; ".join(problems[:3]) + (" ..." if len(problems) > 3 else ""))
-        try:
-            results, code = promote(src.name, tgt.name, tables=tables, dry_run=dry_run, workers=workers, transport=transport,
-                                    staging=staging, staging_min_mb=staging_min_mb, schemas=schemas)
+            fill = layer_fill(tgt)
         except LayerError as e:
-            note("err", hop, f"{e}. The later layers were not touched")
-            return finish()
-        bad = [r["table"] for r in results if r["status"] == "FAILED"]
-        moved = sum(1 for r in results if r["status"] in ("SUCCESS", "DRY_RUN"))
-        note("err" if code else "ok", hop, f"{moved} table(s) applied" + (f", {len(bad)} failed: {', '.join(bad[:5])}{' ...' if len(bad) > 5 else ''}" if bad else ", rows are missing after the check, see GAP above" if code else ""))
-        if src.upstream is not None and not skip_objects:
-            _objects_stage(tgt, dry_run)                      # gold / diamond: after their promote
-        if src.upstream is None:           # data reached the first FE layer (silver): now its FE files, schema AFTER the raw data of bronze
-            _fe_stage(note, tgt, dry_run=dry_run)
-    return finish()
+            note("err", f"{_title(src)} to {tgt.name}", f"{e}. The later layers were not touched")
+            break
+        if fill == "unfinished" or fill == "empty" and not (tables or schemas):
+            if not _copy_hop(note, src, tgt, fill, workers, dry_run):
+                break
+            if dry_run:
+                continue
+            _fe_stage(note, tgt, src if src.upstream is not None else None, dry_run)
+        elif not _delta_hop(note, src, tgt, dry_run, skip_objects, options):
+            break
+    return note.finish()
 
 
-def _models_stage(models_args, dry_run):
-    """Runs the data models in silver (K); 0 when there is nothing to run."""
+def _models_stage(models_args, dry_run, note):
+    """Runs the data models in silver (K)."""
     import engine.evolution.sweep_models as sweep_models
-    return sweep_models.run_models_cmd(**{**(models_args or {}), "dry_run": dry_run})
+    got = {}
+    code = sweep_models.run_models_cmd(**{**(models_args or {}), "dry_run": dry_run, "outcome": got})
+    names = lambda *k: [n for n, s in got.items() if s in k]      # noqa: E731
+    short = lambda l: ", ".join((re.match(r"dm\d+", n) or [n])[0].upper() if n.startswith("dm") else n for n in l[:8]) + (" ..." if len(l) > 8 else "")      # noqa: E731
+    bad, left, ok = names("FAILED"), names("SKIPPED"), names("SUCCESS", "UP_TO_DATE")
+    if not got and not code:
+        return
+    text = ", ".join([f"{len(ok)} ok"] * bool(got) + [f"{len(bad)} failed: {short(bad)}"] * bool(bad) + [f"{len(left)} skipped: {short(left)}"] * bool(left)) or "could not run, see the log above"
+    note("err" if code else "ok", "Data models", text, "The next run starts them again. The other models are not affected." if bad else "")

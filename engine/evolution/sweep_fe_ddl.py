@@ -519,8 +519,9 @@ def source_columns(candidates):
 # -----------------------------------------------------------------------------
 # the script that applies / rehearses a file
 # -----------------------------------------------------------------------------
+# ::text on the first object: without it the UNION has the type `name` and cuts "table.column" at 63 characters
 _SNAP = """
-SELECT 'table' AS kind, n.nspname AS schema, c.relname AS object, c.relname AS tbl, jsonb_build_object('relkind', c.relkind::text) AS detail
+SELECT 'table' AS kind, n.nspname AS schema, c.relname::text AS object, c.relname AS tbl, jsonb_build_object('relkind', c.relkind::text) AS detail
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND {sf}
 UNION ALL
 SELECT 'column', n.nspname, c.relname || '.' || a.attname, c.relname,

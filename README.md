@@ -87,7 +87,7 @@ python3 sweep.py fe-ddl apply --layer silver                   # FE files run in
 python3 sweep.py models run                                     # the data models (data_models/) in silver, when an input changed
 python3 sweep.py layers schema-obj --layer silver              # views and other schema-level objects of the layer
 python3 sweep.py validate --layer silver                        # one report and a verdict per layer
-python3 sweep.py chain --until gold                     # load bronze, promote to silver, FE files, models, gold, review ...
+python3 sweep.py chain --until gold                     # everything above in one command: an empty layer is copied, a layer with data gets the deltas; review ...
 python3 sweep.py promote --from gold --to diamond          # ... then diamond (explicit; diamond is the live database)
 python3 sweep.py promote --status                              # delta x layer status matrix
 
@@ -150,7 +150,7 @@ engine/                 the shared engine used by both tracks
   core/                 settings + psql helpers (sweep_common), OS-specific code (sweep_platform), audit columns (sweep_audit), selectors (sweep_targeting),
                         merge-safe outputs (sweep_merge), DDL fragments (sweep_ddlfrag), S3 streaming (sweep_streaming), CSV repair (sweep_csvfix)
   pipeline/             layers, manifests and objects (sweep_layers, sweep_layer_cmds, sweep_objects, sweep_objlog), shared load pipeline (sweep_loadpipe),
-                        delta capture (sweep_delta), promote / chain (sweep_promote), extra layers and copies (sweep_copy), rejected rows (sweep_rejects),
+                        delta capture (sweep_delta), promote / chain (sweep_promote), copies of whole layers (sweep_copy), new tables and columns (sweep_newtables), rejected rows (sweep_rejects),
                         table reset (sweep_reset), S3 metadata (sweep_s3meta)
   evolution/            FE SQL files and their rules (sweep_fe_ddl, sweep_fe_rules), data-model runner (sweep_models), migrations (sweep_migrate)
   checks/               reconcile / check / validate (sweep_reconcile), ledger + FE overlay (sweep_validate)
@@ -192,4 +192,4 @@ python3 make_package.py               # fdicsweep_package_v<version>.docx in pac
 - [Sample outputs](docs/sweep_outputs.md)
 - [Web UI](docs/web_ui.md) (`python3 sweep_ui.py`, one file, no install)
 - Folder notes: [settings/](settings/README.md), [manifest/](manifest/README.md), [fe_ddl/](fe_ddl/README.md)
-- [Changelog](CHANGELOG_v8.53.md)
+- [Changelog](CHANGELOG_v8.54.md)

@@ -633,8 +633,9 @@ def execute_model(model, layer, plan, run_id, loaded):
 # -----------------------------------------------------------------------------
 # the run (K4)
 # -----------------------------------------------------------------------------
-def run_models_cmd(models=None, with_deps=False, full=False, force=False, workers=1, dry_run=False, **_unused):
-    """`sweep.py models run`. Returns the exit code: 0 all fine, 1 a model failed or was skipped. Open points (check_preconditions) are warnings: the models run."""
+def run_models_cmd(models=None, with_deps=False, full=False, force=False, workers=1, dry_run=False, outcome=None, **_unused):
+    """`sweep.py models run`. Returns the exit code: 0 all fine, 1 a model failed or was skipped. Open points (check_preconditions) are warnings: the models run.
+    outcome = a dict that takes {model: status}."""
     layer = silver_layer()
     try:
         everything = discover()
@@ -719,6 +720,8 @@ def run_models_cmd(models=None, with_deps=False, full=False, force=False, worker
                         progressed = True
                 elif not progressed and pending:
                     break
+    if outcome is not None:
+        outcome.update({n: r["status"] for n, r in results.items()})
     failed = [r for r in results.values() if r["status"] == "FAILED"]
     skipped = [r for r in results.values() if r["status"] == "SKIPPED"]
     ok = [r for r in results.values() if r["status"] == "SUCCESS"]

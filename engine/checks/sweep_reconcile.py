@@ -290,7 +290,7 @@ def manifest_completeness(lay, scope="check"):
     """
     Problems ([str]) of the manifests of `lay` (7.0.0), used by `layers check` (scope "check") and by `chain` before a hop (scope "chain"):
       (a) every enabled row (table, partitioned parent, partition, object) of the UPSTREAM layer is an enabled row of this layer's manifest - a deliberate
-          exclusion is written as enabled=false, never by omission;
+          exclusion is written as enabled=false, never by omission (VSAM tables are not checked: silver only lists those a data model reads);
       (b) every enabled table / partitioned parent / partition of this layer's manifest exists in its database (scope "chain": only those the upstream
           layer also lists - the ones that receive data in this hop; tables an FE file creates later do not block the hop);
       (c) every enabled partition's parent has all the manifest children in the database.
@@ -303,7 +303,7 @@ def manifest_completeness(lay, scope="check"):
     up = get_layer(lay.upstream) if lay.upstream else None
     up_rows = manifest_rows(up, kinds=KINDS) if up else []
     for r in up_rows:
-        if (r["schema"], r["table"]) not in mine_keys:
+        if (r["schema"], r["table"]) not in mine_keys and r["track"] != "vsam":            # VSAM tables go on only when a data model reads them: their absence is normal
             problems.append(f"(a) {r['kind']} {r['schema']}.{r['table']} is enabled in the {up.name} manifest but not in the {lay.name} manifest "
                             f"(write it with enabled=false for a deliberate exclusion)")
     if up:

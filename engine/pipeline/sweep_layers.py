@@ -333,9 +333,12 @@ def identity_problem(layer, dbname=None, migrating=False):
     Text when the database was set up as ANOTHER layer (`migrate` records the layer in sweep_ctl.layer_identity), e.g. after two names were swapped in
     the settings file, or when it was filled with the layer names of 8.34 and older; else None. dbname: default the connected database.
     """
-    have = c.query_db_rows("SELECT (to_regclass('sweep_ctl.layer_identity') IS NOT NULL)::int || '|' || (to_regclass('sweep_ctl.promote_log') IS NOT NULL)::int", dbname=dbname)
-    ident, log = (have or ["0|0"])[0].strip().split("|")
+    have = c.query_db_rows("SELECT concat_ws('|', (to_regclass('sweep_ctl.layer_identity') IS NOT NULL)::int, (to_regclass('sweep_ctl.promote_log') IS NOT NULL)::int, "
+                           "(to_regclass('sweep_copy.state') IS NOT NULL)::int)", dbname=dbname)
+    ident, log, part = (have or ["0|0|0"])[0].strip().split("|")
     where = f"database {layer.database!r}"
+    if part == "1" and not layer.extra:                          # sweep_copy.py removes the schema with its last step
+        return f"the copy into {where} of layer {layer.name} did not finish; run `python3 sweep.py layers copy --from {layer.upstream} --to {layer.name}` again, it goes on where it ended"
     if ident == "1":
         was = (c.query_db_rows("SELECT layer FROM sweep_ctl.layer_identity", dbname=dbname) or [""])[0].strip()
         if (was, layer.name) == (OLD_LAYER, NEW_LAYER):

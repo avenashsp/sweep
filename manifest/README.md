@@ -21,6 +21,9 @@ python3 sweep.py layers check                     # checks the lists against the
 You can also edit the lists as a table in the web UI: **File Explorer > manifest**. A list with a mistake is not saved; the message names the row. To leave a table out, set
 `enabled` to `false`; do not delete the row.
 
+The first `chain` copies a whole layer into the next empty one and leaves out what the list of that layer does not have. Later it adds **new tables** (from a new DDL dump or copybook)
+to the lists by itself and creates them in every layer; a row with `enabled=false` stays as it is.
+
 ## Tables
 
 | Column | Values |

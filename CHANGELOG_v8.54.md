@@ -9,6 +9,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.54] - 2026-12-28
+
+Day 1 and day 2 with one command: `chain` copies an empty layer and promotes the deltas into a layer that has data.
+
+**Update:** nothing to do. Layers that have data already are promoted as before.
+
+### Added
+- **`chain` copies an empty layer.** Silver, gold and diamond no longer have to be built with `gen-ddl`, `apply-ddl`, `load-obj` and `promote`: the first `chain` copies the whole layer before them, with keys, indexes, foreign keys, views and the SWEEP history. Tables that the list of the layer does not enable are left out, for example the VSAM tables no data model reads. Building a layer by hand still works.
+- **`layers copy` for the main layers:** bronze to silver, silver to gold, gold to diamond. Diamond with data is never overwritten, not even with `--replace`.
+- **A copy that was stopped goes on** where it ended: run the same command again. This also holds for extra layers.
+- **New tables after day 1:** put the new DDL dump (everything, or only the new tables) or the copybook into the inputs folder and run `chain`. It creates the new tables with keys and indexes in every layer, adds them to the table lists and loads them. New columns of the Oracle dump are added in every layer too.
+- `chain` lists the files (inventory) itself; `--skip-inventory` uses the last list. A file that belongs to no known table is a warning.
+- `chain --dry-run` also says which layers would be copied and which tables would be created.
+
+### Changed
+- **FE files that insert, update or delete rows run after the deltas** in gold and diamond, so they see the new rows. Before, the new rows of the day missed these changes in gold and diamond. Structure files and data files do not have to be separated: SWEEP reads every statement.
+- A table that failed because an FE file had to create something first is promoted once more in the same run.
+- **A table that a layer never got** (new, or enabled in its list later) is copied completely by the first promote. Before, `promote --full` was needed.
+- A table or column that somebody dropped by hand in a later layer is named and not created again.
+- The end of the `chain` log names the stages in plain words, with the failed tables and models.
+- VSAM tables that are in the list of bronze but not of silver are no longer reported as a difference by `chain` and `layers check`.
+
+### Changed (web UI)
+- **Promote & Purge:** the arrows say *copy*, *promote N* or *up to date*; the graph shows the FE files; a list of new tables that the next chain creates; new card **Last run** with every stage of the last chain.
+- **Dashboard:** an empty layer says that the next chain copies it.
+- **Live Monitor:** card **Layer copy** with progress, speed and estimated time left.
+- **Table Explorer:** new tables have the tag *new* and the filter *New*.
+
+### Fixed
+- An FE file was reported to change columns and constraints it did not touch when `table.column` has more than 63 characters; a dropped column with such a long name was not recognized by `promote`.
+- `promote` copied no rows of an insert-only table without partitions when the whole table had to be copied (`promote --full`, first promote).
+
 ## [8.53] - 2026-12-28
 
 FE files run statement by statement. The idea comes from the FE team's own loader (`fe_load.py`): with the 31 original files both give the same result.

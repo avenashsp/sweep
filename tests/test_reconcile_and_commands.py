@@ -569,7 +569,7 @@ def test_manifest_completeness_a_b_c_and_chain_warns(chain_env, capsys, grab):
     import engine.pipeline.sweep_promote as sp
     said = grab(sp.logger)
     assert sp.run_chain(until="silver", transport="program") == 0                                                        # a warning, the hop still runs
-    assert any("chain: table list of silver: 1 difference(s) to bronze: (a) table app.extra_t" in x for x in said)
+    assert any("chain: Table list of silver: 1 difference(s) to bronze: (a) table app.extra_t" in x for x in said)
     env.manifest("silver", rows + [{"schema": "app", "table": "extra_t", "enabled": "false"}])                           # a deliberate exclusion is written, not omitted
     assert _complete("silver") == []
     # (b) a manifest table that does not exist in the layer's database
