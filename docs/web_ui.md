@@ -179,10 +179,10 @@ Four tabs, for Admins only.
 - The button at the bottom right is on **every page except the Dashboard** and shows how many jobs run. It opens one large window over the page: the jobs on the left, the log of the chosen job on the right. The page behind it does not change.
 - **A new job never opens the window.** The button shows *1 new job was added* and *+1 new* until you open the window. This also works for jobs started on the command line in the same folder.
 - The job list has a search (name, status, command), the filters All, Running, Failed and Finished, and a stop button for running jobs. On the Dashboard, a click on *Active jobs* opens the same window.
-- Click a job to see its log and the command that was started. There is **no line limit**: it loads the last 200 KB, *Earlier* adds 1 MB at a time, *Whole file* loads everything (it asks first above 20 MB), *follow the end* keeps it live and leaves the last 1 to 2 MB on the page, the search box shows only matching lines, *Download* gets the file.
+- Click a job to see its log; hold the mouse over a job to see the command that was started. The log shows the **latest 1,500 lines**. *Follow the end* adds the new lines as they come. **Show full log** switches it off and loads everything; above 20 MB it offers the download instead. Switch *Follow the end* on again to go back to the latest lines. The search shows only matching lines of what is on the page. **Download** (top right) always gets the complete log.
 - Job names are `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Others: `LAYERS_AcceptDrafts_<ts>`, `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `PURGE_Bronze_<ts>`, `FE_Apply_Silver_<ts>` (FE files), `MODELS_Run_<ts>`.
 
-**REPORTS** (both tracks, read-only): Excel reports are shown as sheets (500 rows per page), CSV reports as a table; filter by track, layer and file name, download. DDL files, inputs and data model scripts are in the File Explorer.
+**REPORTS** (both tracks, read-only): Excel and CSV reports are shown as a table, 2,000 rows at a time, with search and download; filter the list by track, layer and file name. DDL files, inputs and data model scripts are in the File Explorer.
 
 **Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card. On every page the search bar is on the left; dropdowns, filters and page controls are on the right.
 
@@ -234,16 +234,21 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 - **Upload** opens a small menu: *Files…* or *Folder…*. Both can also be dropped on the page, together if you like: up to 500 files at a time, 2 GB each, 200 MB of the disk stay free. Only the types listed at the bottom are accepted. A file appears in the folder only when it has arrived completely.
 - **Main folders** cannot be deleted. Folders that the steps expect (`copybooks`, `pre_load`, `post_load`, `oracle_metadata`, `objects`, `gen_ddl`, `approvals`, and `analysis`, `config`, `lineage` of the data models) are emptied, not removed.
 - **Markdown files** open as a formatted page: contents on the left, copy button on code blocks, links between documents open here. *Text* shows the file as it is. HTML inside a file is shown as text and never run.
-- **CSV files** open as a table: search in all columns, a click on a column name sorts (only on the page, the file keeps its order), 100 rows per page. *Text* shows the file as it is.
-  - **Edit:** click a cell; Enter = next row, Tab = next cell, Shift + Enter = new line in the cell, Esc = cancel. Changed cells are marked. *Undo* takes back one change after the other. Closing with unsaved changes asks first.
-  - **Save** writes only the changed rows new, all others stay byte for byte. Values stay as typed. The version before goes to the Trash (*replaced*).
+- **All files** open with the first 2,000 rows; **Load next 2,000 rows** is below them, **Show full file** loads everything. The search looks in the rows on the page (large CSV files: in the whole file, press Enter). Above 20 MB a file is shown in parts; for the full file and for changes it offers the download. *Download* is at the top right.
+- **CSV and Excel files** open as a table, Excel sheets as tabs. A click on a column name sorts (only on the page, the file keeps its order). *Text* shows a CSV file as it is.
+- **Edit** (all files of the folders except `docs`; reports and logs are read-only):
+  - **Text, SQL and Python files:** type in the text like in an editor; Ctrl + Z / Y = undo / redo, Ctrl + S = save, Tab = indent. The search jumps from match to match (Enter / Shift + Enter). Changed rows are marked. The encoding and the line ends of the file stay as they are.
+  - **Tables:** click a cell; Enter = next row, Tab = next cell, Shift + Enter = new line in the cell, Esc = cancel. Rows can be added and deleted. *Undo* takes back one change after the other. Column names cannot be changed.
+  - **Excel:** only the changed cells are written new, all formats, formulas, charts and other sheets stay as they are. A number stays a number and a date a date (type `2026-12-31`). Cells with a formula and the covered cells of a merged cell cannot be changed; Excel calculates the formulas again when it opens the file. Rows cannot be deleted when formulas, charts, merged cells, links or a table would point to the wrong rows. Signed files and protected sheets are only shown.
+  - **Save** writes only the changed rows new, all others stay byte for byte. The version before goes to the Trash (*replaced*). The audit log records who changed which file, not the content.
   - A save is refused while a job is running, when the file was changed after you opened it, or when a table or object list in `manifest` has a mistake (unknown mode, duplicate table, missing name); the message names the row.
-  - Over 10 MB a file is shown in parts and cannot be edited. Column names cannot be changed. `.csv.gz` is download only.
+  - A **Python file with a syntax error** is only saved after a second question that names the line.
+  - `.csv.gz` and `.xls` are download only.
   - The next run of a step can overwrite a file in an `outputs` folder.
 - **`manifest`:** the steps read these lists from the next run on. They are your own files: commit the ones you want to keep.
 - **Trash:** `.sweep_trash/` in the repository folder (not in git). It uses disk space until it is emptied. Restoring a *replaced* file swaps it with the current one; restoring a deleted file never overwrites a newer file.
 - **Running jobs:** uploads, deletes and restores are refused while a job of the job list is running. Steps started by hand in a terminal are not seen.
-- **Data model scripts are programs.** A Python file uploaded to `data_models` runs on the server when the model is run, so an Admin login is as powerful as a login on the host. Use HTTPS and keep the number of Admins small.
+- **Data model scripts are programs.** A Python file uploaded to or changed in `data_models` runs on the server when the model is run, so an Admin login is as powerful as a login on the host. Use HTTPS and keep the number of Admins small.
 - `fe_ddl` and `data_models` are in git: commit the files you want to keep, or the next `git pull` can stop with a conflict. Deleting an FE file does not undo it in a database.
 - With `--demo` the page works on sample files in a temporary folder (5 MB per file).
 

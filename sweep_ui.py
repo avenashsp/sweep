@@ -20,11 +20,13 @@ import argparse
 import ast
 import atexit
 import base64
+import bisect
 import contextlib
 import csv
 import getpass
 import hashlib
 import hmac
+import html
 import io
 import json
 import math
@@ -41,6 +43,7 @@ import sys
 import tempfile
 import threading
 import time
+import warnings
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -278,11 +281,11 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .ewn{width:560px!important}.ewn.rk{border-top:5px solid var(--warn)}.ewn h2{font-size:18px;margin:0 0 12px}.ewn.rk h2 span{color:var(--warn)}.ewn p{margin:0 0 10px;line-height:1.5}.ewn ul{margin:0 0 6px;padding-left:20px;line-height:1.7}.ewl{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;max-height:42vh;overflow:auto}.ewl>div{padding:9px 12px;border-top:1px solid var(--line);overflow-wrap:anywhere}.ewl>div:first-child{border-top:0}.ewl code{font-size:12px;color:var(--mut)}.ewl s{color:var(--mut)}.ewb{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}#jfab{position:fixed;right:22px;bottom:20px;z-index:15;display:flex;align-items:center;gap:10px;padding:11px 18px 11px 15px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-weight:600;font-size:13.5px;line-height:1.2;cursor:pointer;box-shadow:0 6px 22px #0003}#jfab:hover,#jfab.on{border-color:var(--run)}
 #jfab .sp{width:15px;height:15px;border-radius:50%;border:2.5px solid var(--runbg);border-top-color:var(--run);animation:jsp 1s steps(8) infinite;flex:none}@keyframes jsp{to{transform:rotate(360deg)}}#jfab .nw{position:absolute;top:-15px;right:14px;background:#b62324;color:#fff;border-radius:99px;font-size:11.5px;padding:3px 9px}
 #jflag{position:fixed;right:22px;bottom:84px;z-index:15;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 15px;font-size:13.5px;font-weight:600;box-shadow:0 6px 22px #0003;cursor:pointer;max-width:min(420px,88vw);overflow-wrap:anywhere}#jflag small{display:block;font-weight:500;opacity:.75;margin-top:2px;font-size:12.5px}body[data-page=overview] #jfab,body[data-page=overview] #jflag{display:none}body[data-page]:not([data-page=overview]) .content{padding-bottom:84px}
-.modal .card.jp{width:min(1700px,96vw);max-width:none;height:91vh;padding:0;display:flex;flex-direction:column;overflow:hidden}.jph{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line)}.jph h2{font-size:18px}.jpb{flex:1;min-height:0;display:grid;grid-template-columns:minmax(420px,40%) minmax(0,1fr)}
-.jpl{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}.jtb{padding:12px 16px 10px;display:flex;flex-direction:column;gap:9px}.jpl .li{overflow:auto;flex:1;min-height:0}
-.jr{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:3px 11px;padding:10px 16px;border-top:1px solid var(--line);cursor:pointer;align-items:center}.jr:hover{background:var(--card2)}.jr.on{background:var(--hov);box-shadow:inset 3px 0 0 var(--run)}.jr .dot{margin:0}.jr b{font:600 13px ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jr small{grid-column:2;color:var(--mut);font-size:12.5px}.jrt{grid-area:1/3/3/4;display:flex;align-items:center;gap:8px}.jr .btn{padding:3px 11px}
-.jpr{display:flex;flex-direction:column;min-height:0;min-width:0;padding:14px 20px}.jh{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}.jh b{font-size:15px;overflow-wrap:anywhere}.jpr .jc1{margin:10px 0 0;padding:8px 11px;overflow-wrap:anywhere;white-space:pre-wrap;max-height:90px;flex:none}#jp-w{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:12px}#jp-w .vpre{flex:1;min-height:120px;max-height:none!important}
-@media(max-width:900px){.jpb{grid-template-columns:minmax(0,1fr);grid-template-rows:max-content max-content;overflow:auto}.jpl{border-right:0;border-bottom:1px solid var(--line);height:44vh}.jpr{height:70vh}.jrt .pill{padding:2px 7px}}
+.modal .card.jp{width:98vw;max-width:none;height:96vh;padding:0;display:flex;flex-direction:column;overflow:hidden}.jph{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;padding:9px 16px;border-bottom:1px solid var(--line)}.jph h2{font-size:17px}.jpb{flex:1;min-height:0;display:grid;grid-template-columns:310px minmax(0,1fr)}
+.jpl{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}.jtb .chips{gap:4px}.jtb .chip{padding:3px 7px;font-size:11px}.jtb .chip b{margin-left:3px}.vtb{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:9px;flex:none}.vtb .vq{flex:1 1 220px;min-width:0}.vtb .vs,.vtb .ff{font-size:13px;white-space:nowrap}.vtb .vs b:not(.warn){color:var(--fg)}.jtb{padding:10px 12px 9px;display:flex;flex-direction:column;gap:9px}.jpl .li{overflow:auto;flex:1;min-height:0}
+.jr{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:4px 9px;padding:8px 12px;border-top:1px solid var(--line);cursor:pointer;align-items:center}.jr>b{grid-column:2/-1}.jr:hover{background:var(--card2)}.jr.on{background:var(--hov);box-shadow:inset 3px 0 0 var(--run)}.jr .dot{margin:0}.jr b{font:600 13px ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jr small{grid-column:2;color:var(--mut);font-size:12.5px}.jrt{display:flex;align-items:center;gap:5px;justify-self:end}.jrt .pill{font-size:11px;padding:1px 8px}.jr .btn{padding:1px 10px;font-size:12px}
+.jpr{display:flex;flex-direction:column;min-height:0;min-width:0;padding:10px 14px 12px}#jp-w{flex:1;min-height:0;display:flex;flex-direction:column}#jp-w .vpre{flex:1;min-height:120px;max-height:none;line-height:1.45;padding:8px 12px;margin:0}
+@media(max-width:900px){.jpb{grid-template-columns:minmax(0,1fr);grid-template-rows:max-content max-content;overflow:auto}.jpl{border-right:0;border-bottom:1px solid var(--line);height:30vh}.jpr{height:62vh}}@media(max-width:620px){#jp-dl,#fv-dl{font-size:0;padding:6px 12px}#jp-dl:first-letter,#fv-dl:first-letter{font-size:14px}.fvc>h3{flex-wrap:wrap;gap:8px}.fvc>h3>span:first-child{flex:1 1 180px}}
 .fxp{display:flex;align-items:stretch}.fxp>div{flex:1;min-width:0;padding:2px 20px;border-left:1px solid var(--line)}.fxp>div:first-child{border-left:0;padding-left:0}.fxp .t{display:flex;gap:8px;align-items:baseline;margin-bottom:7px}.fxp .t b{text-transform:capitalize;font-size:14.5px}.fxp .t span{margin-left:auto;font-weight:700;font-size:16px}.fxp .t small{font-weight:500;font-size:13px}.fxp .b{margin-top:10px;min-height:32px;display:flex;align-items:center;overflow-wrap:anywhere}.fxp .to{flex:0 0 186px;display:flex;flex-direction:column;gap:8px;justify-content:center;padding-right:0}.fxp .to .btn{white-space:nowrap}.fxa>.rb{top:auto!important;bottom:8px;right:12px!important}
 .fxl{max-height:calc(100vh - 210px);min-height:200px;overflow:auto}.fxg{display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--mut);padding:9px 16px 7px;background:var(--card2);border-top:1px solid var(--line);position:sticky;top:0;z-index:1}.fxl .fxg:first-child{border-top:0}
 .fxr{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;text-align:left;padding:9px 16px;border:0;border-top:1px solid var(--line);cursor:pointer;background:none;color:var(--fg);font:inherit}.fxr:hover{background:var(--card2)}.fxr.on{background:var(--hov);box-shadow:inset 3px 0 0 var(--run)}.fxr .no{font-weight:700;color:var(--mut);font-size:13px}.fxr b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fxr small{grid-column:2;font-size:12px;color:var(--mut)}
@@ -296,10 +299,13 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .modal .btn{white-space:nowrap}.toast{pointer-events:none;position:fixed;right:20px;top:68px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--run);padding:12px 16px;border-radius:8px;z-index:30;max-width:480px}
 .toast.err{border-left-color:var(--err)}svg text{fill:var(--fg);font-family:inherit}
 @media(max-width:900px){aside{display:none}}
-.ctw{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:8px}.ct{border-collapse:separate;border-spacing:0;font-size:12.5px}.ct th{text-transform:none;letter-spacing:0;position:sticky;top:0;z-index:2;background:var(--card2);cursor:pointer;white-space:nowrap;border-bottom:1px solid var(--line)}
-.ct td{white-space:pre;max-width:420px;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,Menlo,Consolas,monospace;border-right:1px solid var(--line)}.ct .no{position:sticky;left:0;z-index:1;background:var(--card2);color:var(--mut);text-align:right;max-width:none;width:1px;cursor:default}.ct th.no{z-index:3}
-.ct td.no:last-child{position:static}.ct.cte td:not(.no){cursor:text}.ct.cte td:not(.no):hover{outline:1px solid var(--run);outline-offset:-1px}.ct td.chg,.ct tr.add td:not(.no){background:color-mix(in srgb,var(--warn) 18%,transparent)}.ct tr.del td:not(.no){text-decoration:line-through;opacity:.55}
-.ct td.in{padding:0;overflow:visible}.ct textarea{display:block;font:inherit;padding:6px 8px;border:2px solid var(--run);border-radius:0;background:var(--inp);color:var(--fg);resize:both;box-sizing:border-box}.fv-s{margin-right:8px}
+.ctw{overflow:auto;border:1px solid var(--line);border-radius:8px}.ctw:focus-visible{outline:none;border-color:var(--run)}.ct{border-collapse:separate;border-spacing:0;font-size:12.5px;table-layout:fixed}.ct th{text-transform:none;letter-spacing:0;position:sticky;top:0;z-index:2;background:var(--card2);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--line)}
+.ct td{box-sizing:border-box;height:28px;padding:0 8px;white-space:pre;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,Menlo,Consolas,monospace;border-right:1px solid var(--line)}.ct .no{position:sticky;left:0;z-index:1;background:var(--card2);color:var(--mut);text-align:right;cursor:default}.ct th.no{z-index:3}.ct td.gap{padding:0;border:0}
+.ct .no:last-child:not(:first-child){position:static;padding:0 4px;text-align:center}.ct th.no:last-child{position:sticky!important;left:auto}.ct .xi{padding:1px 8px}.ct.cte td:not(.no){cursor:text}.ct.cte td:not(.no):hover{outline:1px solid var(--run);outline-offset:-1px}.ct td.chg,.ct tr.add td:not(.no){background:color-mix(in srgb,var(--warn) 18%,transparent)}.ct tr.del td:not(.no){text-decoration:line-through;opacity:.55}.ct.cte td.lk{background:var(--card2);color:var(--mut);cursor:not-allowed}
+.ct td.in{padding:0;overflow:visible;position:relative;z-index:1}.ct textarea{position:absolute;left:-1px;top:-1px;min-height:30px;font:inherit;padding:5px 7px;border:2px solid var(--run);border-radius:0;background:var(--inp);color:var(--fg);resize:both;box-sizing:border-box;z-index:4}
+.modal .card.wide.fvc{width:min(1500px,96vw);max-width:none;overflow:hidden;height:95vh;max-height:95vh;display:flex;flex-direction:column;padding:12px 16px 14px}.fvc>h3{margin-bottom:10px;flex:none;text-transform:none;letter-spacing:0;font-size:15px;color:var(--fg);overflow-wrap:anywhere}.fvc>h3 .mut{font-weight:500;font-size:12.5px}.fvc>h3>span>.mut{margin-left:9px}.fvc .acts{align-items:center;flex:none}#fs-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}#fs-body>.ctw{flex:1;min-height:0}#fs-body>.mdw{flex:1;min-height:0;height:auto}
+.lmo:not(:empty){text-align:center;padding:12px;position:sticky;left:0}.fsh{display:flex;gap:4px;margin-bottom:9px;flex-wrap:wrap;flex:none}.fsh button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:5px 13px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}.fsh button.on{background:var(--hov);border-color:var(--run)}.fnt{font-size:12.5px;margin-bottom:8px;flex:none}
+.vtx{flex:1;min-height:0;overflow:auto;margin:0;max-height:none;padding:8px 0;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}.ftl{position:relative;padding:0 14px 0 72px;min-height:18px}.ftl:before{content:attr(data-n);position:absolute;left:0;width:56px;text-align:right;color:var(--mut);opacity:.75;user-select:none}.ftl.ch{background:var(--warnbg)}.ftl.ch:before{color:var(--warn);opacity:1;font-weight:700}.ftl.hit{background:color-mix(in srgb,var(--run) 20%,transparent)}.vtx.edt{border-color:var(--run);outline:none;box-shadow:0 0 0 1px var(--run)}.fv-s{margin-right:8px}
 .mdw{display:flex;gap:20px;height:70vh}.mdn{flex:0 0 230px;overflow:auto;font-size:12.5px;border-right:1px solid var(--line);padding-right:10px}.mdn a{display:block;padding:3px 6px;color:var(--mut);text-decoration:none;border-radius:5px;overflow-wrap:anywhere}.mdn a:hover{background:var(--hov);color:var(--fg)}.mdn .l3{padding-left:20px}
 .md{flex:1;min-width:0;overflow:auto;line-height:1.6;font-size:14px;padding-right:12px;outline:none}.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{display:block;text-transform:none;letter-spacing:0;color:var(--fg);font-weight:600;line-height:1.3;margin:22px 0 10px}.md h1{font-size:24px;margin-top:0}.md h2{font-size:19px;border-bottom:1px solid var(--line);padding-bottom:6px}.md h3{font-size:16px}.md h4,.md h5,.md h6{font-size:14px}
 .md p,.md ul,.md ol,.md blockquote{margin:0 0 12px}.md ul,.md ol{padding-left:24px}.md li{margin:3px 0}.md li>ul,.md li>ol{margin:3px 0}.md li.tk{list-style:none;margin-left:-18px}.md a{color:var(--run)}.md hr{border:0;border-top:1px solid var(--line);margin:20px 0}.md blockquote{border-left:3px solid var(--line);padding-left:12px;color:var(--mut)}
@@ -590,44 +596,50 @@ function jobsTable(js, stop) {
   return `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th>${stop ? "<th></th>" : ""}</tr>${js.map(j => `<tr><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td>${stop ? `<td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td>` : ""}</tr>`).join("")}</table>`;
 }
 
-/* ---- viewer for logs and generated files: no line limit, search, follow, download. The lines are in blocks of 200; the browser only draws the blocks that are visible, and a poll
-   only adds the new lines. While it follows a job it keeps the last 1 to 2 MB on the page (Earlier and Whole file read the rest again). ---- */
+/* ---- the log of a job. It shows the latest 1,500 lines and adds only the new ones, or the full log. The lines are in blocks of 200; the browser only draws the visible blocks ---- */
 let VT = [];
 const vClear = () => { VT.forEach(clearInterval); VT = []; };
+const FBIG = 20000000;                                         // larger files are not shown completely and not edited, only downloaded
 function mountViewer(el, o) {
-  const S = { start: 0, end: 0, size: 0, text: "", n: 0, follow: !!o.follow, busy: false }, CHUNK = 1000000, FIRST = o.first || CHUNK, KEEP = 2000000, BLOCK = 200, BIG = 20000000;
-  const qs = p => "?" + new URLSearchParams(Object.assign({}, o.q, p)).toString();
-  el.innerHTML = `<div class="toolbar"><input class="vq" placeholder="🔍 show only lines containing…" style="flex:1;min-width:180px">${o.follow ? '<label class="f"><input type="checkbox" class="vf" checked> follow the end</label>' : ""}<button class="btn g vb">↑ Earlier</button><button class="btn g vw">Whole file</button><span class="mut vs"></span></div><pre class="log vpre" style="max-height:${o.tall || "60vh"};white-space:pre-wrap;word-break:break-all"></pre><div style="text-align:center;margin-top:14px"><button class="btn vd">⬇ Download</button></div>`;
-  $(".vd", el).onclick = () => { location.href = o.dl + qs({}); };
-  const pre = $(".vpre", el), st = $(".vs", el), q = $(".vq", el), eb = $(".vb", el), wb = $(".vw", el), fo = $(".vf", el);
+  const S = { start: 0, end: 0, size: 0, text: "", n: 0, follow: !!o.follow, full: false, busy: false }, CHUNK = 1000000, FIRST = 500000, LAST = 1500, BLOCK = 200;
+  const qs = p => "?" + new URLSearchParams(Object.assign({}, o.q, p)).toString(), down = () => { location.href = o.dl + qs({}); };
+  el.innerHTML = `<div class="vtb"><input class="vq" placeholder="🔍 show only lines containing…" aria-label="Search in the log"><span class="mut vs"></span>${o.follow ? '<label class="f"><input type="checkbox" class="vf" checked> Follow the end</label>' : ""}<button class="btn g vw">Show full log</button></div><pre class="log vpre" style="white-space:pre-wrap;word-break:break-all"></pre>`;
+  if (o.down) { o.down.disabled = false; o.down.onclick = down; }
+  const pre = $(".vpre", el), st = $(".vs", el), q = $(".vq", el), wb = $(".vw", el), fo = $(".vf", el);
   const lines = x => { const a = x.split("\n"); if (a[a.length - 1] === "") a.pop(); const f = q.value.toLowerCase(); return f ? a.filter(l => l.toLowerCase().includes(f)) : a; };
   const html = ls => ls.map(l => `<div class="vl${/ERROR|Traceback|FAILED/.test(l) ? " err" : /WARN/.test(l) ? " warn" : ""}">${esc(l) || "&nbsp;"}</div>`).join("");
-  const blocks = ls => { const f = document.createDocumentFragment(); for (let k = 0; k < ls.length; k += BLOCK) { const p = ls.slice(k, k + BLOCK), b = document.createElement("div"); b.className = "vbl"; b.style.containIntrinsicSize = `auto ${Math.round(p.length * 19.2)}px`; b.innerHTML = html(p); f.append(b); } return f; };
-  const state = () => { st.textContent = `${fmt(S.n)}${q.value ? " matching" : ""} lines · bytes ${fmt(S.start)}–${fmt(S.end)} of ${fmt(S.size)}`; eb.disabled = wb.disabled = S.start <= 0; };
+  const blocks = ls => { const f = document.createDocumentFragment(); for (let k = 0; k < ls.length; k += BLOCK) { const p = ls.slice(k, k + BLOCK), b = document.createElement("div"); b.className = "vbl"; b.style.containIntrinsicSize = `auto ${Math.round(p.length * 17.4)}px`; b.innerHTML = html(p); f.append(b); } return f; };
+  const all = () => { let n = 0; for (let k = -1; (k = S.text.indexOf("\n", k + 1)) >= 0;) n++; return n + (S.text && !S.text.endsWith("\n") ? 1 : 0); };
+  const state = () => { const p = S.start > 0; st.innerHTML = q.value ? `<b>${fmt(S.n)}</b> of ${p ? "the latest" : "all"} ${fmt(all())} log lines match` : p ? `Showing the latest <b>${fmt(S.n)}</b> log lines` : `Showing the full log: <b>${fmt(S.n)}</b> lines`; wb.disabled = !p; };
   const toEnd = () => { if (S.follow) pre.scrollTop = pre.scrollHeight; };
+  const cut = () => {                                          // keeps the latest lines only
+    let k = S.text.length - (S.text.endsWith("\n") ? 1 : 0); for (let n = 0; n < LAST && k > 0; n++) k = S.text.lastIndexOf("\n", k - 1);
+    if (k <= 0) return false; S.start += new TextEncoder().encode(S.text.slice(0, k + 1)).length; S.text = S.text.slice(k + 1); return true;
+  };
   const draw = () => { const ls = lines(S.text); S.n = ls.length; pre.replaceChildren(blocks(ls)); state(); toEnd(); };
   const add = x => {                                          // new lines at the end; the last line can be half written
     if (!$(".vbl", pre)) pre.replaceChildren();
     const open = S.text.slice(S.text.lastIndexOf("\n") + 1), l = pre.lastElementChild; S.text += x;
-    if (S.follow && S.text.length > KEEP) { const c = S.text.indexOf("\n", S.text.length - KEEP / 2) + 1; if (c) { S.start += new TextEncoder().encode(S.text.slice(0, c)).length; S.text = S.text.slice(c); return draw(); } }
+    if (S.follow && all() > LAST + 200 && cut()) return draw();
     if (open && l && lines(open).length) { l.lastElementChild.remove(); S.n--; if (!l.childElementCount) l.remove(); }
     const ls = lines(open + x), b = pre.lastElementChild; S.n += ls.length;
-    if (b && b.childElementCount + ls.length <= BLOCK) { b.insertAdjacentHTML("beforeend", html(ls)); b.style.containIntrinsicSize = `auto ${Math.round(b.childElementCount * 19.2)}px`; } else pre.append(blocks(ls));
+    if (b && b.childElementCount + ls.length <= BLOCK) { b.insertAdjacentHTML("beforeend", html(ls)); b.style.containIntrinsicSize = `auto ${Math.round(b.childElementCount * 17.4)}px`; } else pre.append(blocks(ls));
     state(); toEnd();
   };
   const get = async p => { const r = await api(o.api + qs(p)); if (r.error && !r.text) { pre.innerHTML = `<div class="mut">${esc(r.error)}</div>`; st.textContent = ""; return null; } return r; };
-  const set = r => { Object.assign(S, { start: r.start, end: r.end, size: r.size, text: r.text }); draw(); };
-  const earlier = async all => {                              // reads the part before, or everything before; the lines on the page stay where they are
-    if (S.busy) return; S.busy = true; S.follow = false; if (fo) fo.checked = false; eb.disabled = wb.disabled = true;
-    try { do { const r = await get({ start: Math.max(0, S.start - CHUNK), end: S.start }); if (!r || r.end <= r.start && r.start >= S.start || !el.isConnected) break;
-      const ls = lines(r.text), first = pre.firstElementChild, y = first ? first.getBoundingClientRect().top : 0; S.text = r.text + S.text; S.start = r.start; S.n += ls.length; pre.prepend(blocks(ls)); if (first) pre.scrollTop += first.getBoundingClientRect().top - y; state(); } while (all && S.start > 0); } finally { S.busy = false; state(); }
+  const set = r => { Object.assign(S, { start: r.start, end: r.end, size: r.size, text: r.text }); if (!S.full) cut(); draw(); };
+  const whole = async () => {                                 // reads everything before; the lines on the page stay where they are
+    if (S.busy) return; S.busy = S.full = true; S.follow = false; if (fo) fo.checked = false; wb.disabled = true;
+    try { while (S.start > 0) { const r = await get({ start: Math.max(0, S.start - CHUNK), end: S.start }); if (!r || r.start >= S.start || !el.isConnected) break;
+      const ls = lines(r.text), first = pre.firstElementChild, y = first ? first.getBoundingClientRect().top : 0; S.text = r.text + S.text; S.start = r.start; S.n += ls.length; pre.prepend(blocks(ls)); if (first) pre.scrollTop += first.getBoundingClientRect().top - y; state(); } } catch (e) { toast(e.message, true); } finally { S.busy = false; state(); }
   };
-  eb.onclick = () => earlier(false); wb.onclick = () => { if (S.start > 0 && S.size > BIG && !confirm(`This file has ${bytes(S.size)}. The browser can become slow when it shows all of it; Download is faster.\n\nShow the whole file anyway?`)) return; earlier(true); };
-  let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(draw, 200); }; if (fo) fo.onchange = () => { S.follow = fo.checked; toEnd(); };
-  (async () => { const r = await get({ tail: 1, n: FIRST }); if (!r) return; set(r); pre.scrollTop = pre.scrollHeight; })();
+  wb.onclick = () => S.size > FBIG ? fvBig(S.size, "log", down) : whole();
+  let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(draw, 200); };
+  if (fo) fo.onchange = () => { S.follow = fo.checked; if (S.follow) { S.full = false; cut(); draw(); } };
+  (async () => { const r = await get({ tail: 1, n: FIRST }); if (!r) return; set(r); pre.scrollTop = pre.scrollHeight; })().catch(e => { pre.textContent = e.message; });
   if (o.follow) { const iv = setInterval(async () => {
     if (!document.body.contains(el)) { clearInterval(iv); return; } if (S.busy) return; S.busy = true;
-    try { const r = await api(o.api + qs({ start: S.end, exact: 1 })); if (r.size < S.end) { const t = await get({ tail: 1, n: FIRST }); if (t) set(t); } else { const more = r.end > S.end; S.size = r.size; if (more) { S.end = r.end; add(r.text); } } } catch (e) { /* next poll */ }
+    try { const r = await api(o.api + qs({ start: S.end, exact: 1 })); if (r.size < S.end) { const t = await get({ tail: 1, n: FIRST }); if (t) { S.full = false; set(t); } } else { const more = r.end > S.end; S.size = r.size; if (more) { S.end = r.end; add(r.text); } } } catch (e) { /* next poll */ }
     S.busy = false;
   }, 3000); (o.vt || VT).push(iv); }
 }
@@ -670,24 +682,22 @@ function jobsList() {
   const q = JB.q.trim().toLowerCase(), base = JOBS.filter(j => !JB.only || JB.only.names.includes(j.name)), all = base.filter(JBF.find(x => x[0] === JB.f)[2]).filter(j => !q || `${j.name} ${j.status} ${j.command || ""}`.toLowerCase().includes(q)), run = JOBS.filter(j => j.alive).length;
   $("#jp-n").innerHTML = run ? pill(`${fmt(run)} running`, "run") : pill("nothing is running", "");
   $("#jp-c").innerHTML = JBF.map(([k, t, f]) => `<button type="button" class="chip ${JB.f === k ? "on" : ""}" data-jf="${k}">${t}<b>${fmt(base.filter(f).length)}</b></button>`).join("");
-  const h = all.slice(0, JB.more).map(j => { const k = jbKey(j); return `<div class="jr ${k === JB.sel ? "on" : ""}" role="button" tabindex="0" data-jk="${esc(k)}"><span class="dot ${sc(j.status)}"></span><b title="${esc(j.name)}">${esc(j.name)}</b><small>${jbAt(j)} · ${esc(j.runtime)}</small><span class="jrt">${JB.mark.has(k) ? pill("new", "err") : ""}${pill(j.status, sc(j.status))}${j.alive && can("operator") ? `<button type="button" class="btn d" data-jstop="${esc(j.name)}">stop</button>` : ""}</span></div>`; }).join("")
+  const h = all.slice(0, JB.more).map(j => { const k = jbKey(j); return `<div class="jr ${k === JB.sel ? "on" : ""}" role="button" tabindex="0" data-jk="${esc(k)}" title="${esc(`${j.name}\nstarted ${(j.started_at || "").replace("T", " ").slice(0, 16)}${j.command ? "\n" + j.command : ""}`)}"><span class="dot ${sc(j.status)}"></span><b>${esc(j.name)}</b><small>${jbAt(j).slice(5)} · ${esc(j.runtime)}</small><span class="jrt">${JB.mark.has(k) ? pill("new", "err") : ""}${pill(j.status, sc(j.status))}${j.alive && can("operator") ? `<button type="button" class="btn d" data-jstop="${esc(j.name)}">stop</button>` : ""}</span></div>`; }).join("")
     + (all.length > JB.more ? `<div style="padding:12px 16px"><button type="button" class="btn g" id="jp-more" style="width:100%">Show ${fmt(Math.min(100, all.length - JB.more))} more of ${fmt(all.length)}</button></div>` : "") || `<div class="mut" style="padding:16px">${JOBS.length ? "No job matches." : "No jobs yet. Start a step; it appears here."}</div>`;
   const l = $("#jp-l"); if (JB.h !== h) { JB.h = h; l.innerHTML = h; }
-  const j = JOBS.find(x => jbKey(x) === JB.sel), hd = $("#jp-h"); if (hd && j) hd.innerHTML = jobsHead(j);
 }
-const jobsHead = j => `<b class="mono">${esc(j.name)}</b>${pill(j.status, sc(j.status))}<span class="mut">started ${jbAt(j)} · ${esc(j.runtime)}</span>`;
 function jobsLog(j) {                                          // the log of the chosen job
-  jbStop(); const v = $("#jp-v"); if (!j) { v.innerHTML = '<div class="mut">Choose a job on the left.</div>'; return; }
-  JB.sel = jbKey(j); v.innerHTML = `<div class="jh" id="jp-h">${jobsHead(j)}</div>${j.command ? `<div class="log jc1">${esc(j.command)}</div>` : ""}<div id="jp-w"></div>`;
-  if (!j.log_file && !ME.demo) { $("#jp-w").innerHTML = '<div class="mut" style="margin-top:12px">This job has no log file.</div>'; return; }
-  mountViewer($("#jp-w"), { api: "/api/logs", dl: "/api/logs/download", q: j.log_file ? { file: j.log_file } : {}, follow: j.alive !== false, first: 200000, vt: JB.vt });
+  jbStop(); const v = $("#jp-v"); if (!j) { v.innerHTML = '<div class="mut">Choose a job on the left.</div>'; $("#jp-dl").disabled = true; return; }
+  JB.sel = jbKey(j); v.innerHTML = '<div id="jp-w"></div>'; $("#jp-dl").disabled = true;
+  if (!j.log_file && !ME.demo) { $("#jp-w").innerHTML = '<div class="mut">This job has no log file.</div>'; return; }
+  mountViewer($("#jp-w"), { api: "/api/logs", dl: "/api/logs/download", q: j.log_file ? { file: j.log_file } : {}, follow: j.alive !== false, down: $("#jp-dl"), vt: JB.vt });
 }
 function jobsClose() { const m = $("#jp"); if (!m) return; jbStop(); m.remove(); document.removeEventListener("keydown", jobsKey); JB.mark.clear(); const b = $("#jfab"); if (b) b.focus({ preventScroll: true }); }
 const jobsKey = e => { if (e.key === "Escape" && !CP) jobsClose(); };
 function jobsOpen(only) {
   jobsClose(); if ($("#jflag")) $("#jflag").remove(); JB.mark = new Set(JB.neu); JB.neu.clear(); Object.assign(JB, { q: "", f: "", only: only || null, more: 100, h: null });
   const m = document.createElement("div"); m.className = "modal"; m.id = "jp";
-  m.innerHTML = `<div class="card jp" role="dialog" aria-label="Jobs and logs"><div class="jph"><h2>Jobs &amp; Logs</h2><span id="jp-n"></span>${JB.only ? `<span class="pill run">Runs of ${esc(JB.only.label)}</span><button type="button" class="btn g" id="jp-all" style="padding:3px 12px">Show all jobs</button>` : ""}<span class="sp"></span><button type="button" class="btn g" data-x>✕ Close</button></div>
+  m.innerHTML = `<div class="card jp" role="dialog" aria-label="Jobs and logs"><div class="jph"><h2>Jobs &amp; Logs</h2><span id="jp-n"></span>${JB.only ? `<span class="pill run">Runs of ${esc(JB.only.label)}</span><button type="button" class="btn g" id="jp-all" style="padding:3px 12px">Show all jobs</button>` : ""}<span class="sp"></span><button type="button" class="btn" id="jp-dl" title="Download the log of the chosen job" disabled>⬇ Download</button><button type="button" class="btn g" data-x>✕ Close</button></div>
     <div class="jpb"><div class="jpl"><div class="jtb"><input id="jp-q" placeholder="🔍 search jobs by name, status or command…" spellcheck="false"><span class="chips" id="jp-c"></span></div><div class="li" id="jp-l"></div></div><div class="jpr" id="jp-v"></div></div></div>`;
   document.body.appendChild(m); document.addEventListener("keydown", jobsKey); m.querySelector("[data-x]").onclick = jobsClose; m.addEventListener("mousedown", e => { if (e.target === m) jobsClose(); });
   if ($("#jp-all")) $("#jp-all").onclick = () => jobsOpen(); $("#jp-q").oninput = e => { JB.q = e.target.value; JB.more = 100; jobsList(); };
@@ -724,31 +734,257 @@ async function openFile(FS) {
   const f = FS.sel; if (!f) return;
   const m = document.createElement("div"); m.className = "modal";
   const nice = f.kind === "sheet" ? "" : /\.(csv|tsv)$/i.test(f.name) ? "Table" : /\.md$/i.test(f.name) ? "Preview" : "";
-  m.innerHTML = `<div class="card wide" style="width:min(${nice ? 1500 : 1150}px,95vw)"><h3><span>${esc(f.name)} <span class="mut" style="text-transform:none">${esc(f.track)}${f.size === undefined ? "" : ` · ${bytes(f.size)}`}</span></span><span class="acts">${nice ? '<span class="fv-s"></span>' : ""}<button class="btn g" id="fv-x">✕ Close</button></span></h3><div id="fs-body"></div></div>`;
+  m.innerHTML = `<div class="card wide fvc" role="dialog" aria-label="${esc(f.name)}"><h3><span>${esc(f.name)}<span class="mut">${esc(f.track)}<span id="fv-s">${f.size === undefined ? "" : ` · ${bytes(f.size)}`}</span></span></span><span class="acts">${nice ? '<span class="fv-s"></span>' : ""}<button class="btn" id="fv-dl">⬇ Download</button><button class="btn g" id="fv-x">✕ Close</button></span></h3><div id="fs-body"></div></div>`;
   document.body.appendChild(m);
   const G = { dirty: null }, unsaved = () => !!G.dirty && G.dirty(), top = () => !(m.nextElementSibling && m.nextElementSibling.classList.contains("modal"));
   const leave = async () => !unsaved() || await xpBox("Your changes are not saved", "<p>Close this view and lose them?</p>", [["", "Keep editing", "g"], ["go", "Discard changes", "d"]]) === "go";
   const close = async () => { if (!await leave()) return; m.remove(); document.removeEventListener("keydown", k); window.removeEventListener("beforeunload", bu); }, k = e => { if (e.key === "Escape" && !CP && top()) close(); }, bu = e => { if (unsaved()) { e.preventDefault(); e.returnValue = ""; } };
-  document.addEventListener("keydown", k); window.addEventListener("beforeunload", bu); $("#fv-x", m).onclick = close; m.addEventListener("mousedown", e => { if (e.target === m) close(); });
-  const body = $("#fs-body", m), text = () => mountViewer(body, { api: "/api/file", dl: "/api/files/download", q: { id: f.id }, follow: false, tall: "62vh" });
+  document.addEventListener("keydown", k); window.addEventListener("beforeunload", bu); $("#fv-x", m).onclick = close; $("#fv-dl", m).onclick = () => fvDown(f); m.addEventListener("mousedown", e => { if (e.target === m) close(); });
+  const body = $("#fs-body", m), text = () => fvText(body, f, G);
   if (nice) {
     const show = v => { G.dirty = null; body.innerHTML = ""; $(".fv-s", m).innerHTML = segBtn([["nice", nice], ["text", "Text"]], v, "data-v"); m.querySelectorAll("[data-v]").forEach(b => b.onclick = async () => { if (b.dataset.v !== v && await leave()) show(b.dataset.v); });
-      if (v === "text") text(); else (nice === "Table" ? mountCsv(body, f, G) : mountMd(body, f, FS.anchor)).catch(e => { body.innerHTML = err({ error: e.message }); }); };
+      if (v === "text") text(); else (nice === "Table" ? fvGrid(body, f, G) : mountMd(body, f, FS.anchor)).catch(e => { body.innerHTML = err({ error: e.message }); }); };
     show("nice"); return;
   }
-  if (f.kind !== "sheet") { text(); return; }
-  const load = async () => {
-    const r = await api("/api/sheet?" + new URLSearchParams({ id: f.id, sheet: FS.sheet, offset: FS.off, limit: 500 }));
-    if (r.error) { body.innerHTML = `<div class="err">⚠ ${esc(r.error)}</div>`; return; }
-    FS.sheet = r.sheet; const rows = r.rows;
-    body.innerHTML = `<div class="toolbar">${r.sheets.map(n => `<button class="btn ${n === r.sheet ? "" : "g"}" data-sh="${esc(n)}">${esc(n)}</button>`).join("")}<span style="flex:1"></span><span class="mut">rows ${fmt(r.offset + 1)}–${fmt(r.offset + rows.length)} of ${fmt(r.total)}</span><button class="btn g" id="sh-p">‹</button><button class="btn g" id="sh-n">›</button></div>
-      <div style="overflow:auto;max-height:62vh"><table>${rows.map((row, i) => `<tr>${row.map(c => i === 0 && !r.offset ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>
-      <div style="text-align:center;margin-top:14px"><button class="btn" id="sh-dl">⬇ Download</button></div>`;
-    body.querySelectorAll("[data-sh]").forEach(b => b.onclick = () => { FS.sheet = b.dataset.sh; FS.off = 0; load(); });
-    $("#sh-dl", body).onclick = () => { location.href = "/api/files/download?id=" + encodeURIComponent(f.id); };
-    $("#sh-p", body).onclick = () => { FS.off = Math.max(0, FS.off - 500); load(); }; $("#sh-n", body).onclick = () => { if (FS.off + 500 < r.total) { FS.off += 500; load(); } };
+  if (f.kind === "sheet") fvGrid(body, f, G); else text();
+}
+
+/* ---- file windows: text with an editor, CSV and Excel as a table. The first 2,000 rows, more on request. Only the visible rows are drawn, so files of 20 MB stay fast ---- */
+const LOAD = 2000, fvDown = f => { location.href = "/api/files/download?id=" + encodeURIComponent(f.id); };
+function fvBig(size, what, down, edit) {
+  const b = boxDialog(edit ? "Too big to edit here" : `Download the full ${what}?`, `<p>This ${what} has <b>${bytes(size)}</b>. ${edit ? "Files up to 20 MB can be edited in the browser. Download it, change it on your computer and upload it again." : "That is too big to show in the browser."}</p>`, '<button class="btn g" data-x>Cancel</button><button class="btn" data-ok>⬇ Download</button>');
+  b.querySelector("[data-ok]").onclick = () => { b.remove(); down(); };
+}
+const fvSaved = (f, r) => { toast(`${f.name} was saved. The version before is in the Trash.`); f.size = r.size; if ($("#fv-s")) $("#fv-s").textContent = ` · ${bytes(r.size)}`; if ((location.hash || "").startsWith("#files")) render(); };
+const fvFail = e => xpBox("Not saved", `<div style="white-space:pre-wrap;max-height:50vh;overflow:auto;overflow-wrap:anywhere">${esc(e.message)}</div><p class="mut" style="margin-top:10px">Your changes are still here.</p>`, [["", "OK"]]);
+const fvAsk = (f, sum, note) => xpBox(`Save ${f.name}?`, `<p>${sum}. All other rows stay exactly as they are.</p>${note ? `<p class="warn" style="margin-top:10px">${esc(note)}</p>` : ""}<p class="mut" style="margin-top:10px">The version before goes to the Trash of the File Explorer, where you can restore it.</p>`, [["go", "Save"], ["", "Cancel", "g"]]);
+const fvDrop = sum => xpBox("Discard your changes?", `<p>${sum}.</p>`, [["", "Keep editing", "g"], ["go", "Discard changes", "d"]]);
+const fvSum = (ch, ad, de) => [ch && `${xpN(ch, "row")} changed`, ad && `${xpN(ad, "row")} added`, de && `${xpN(de, "row")} deleted`].filter(Boolean).join(" · ");
+const fvLine = s => esc(s).replace(/\r/g, "&#13;") || "<br>";
+const fvTop = pre => { const y = pre.getBoundingClientRect().top + 8; for (const b of pre.querySelectorAll(".vbl")) if (b.getBoundingClientRect().bottom > y) { const k = [...b.children].findIndex(x => x.getBoundingClientRect().bottom > y); return b._row ? b._row(Math.max(0, k)) : 0; } return 0; };      // the first visible row
+
+function fvText(el, f, G, top) {
+  const S = { L: [], at: 0, size: 1, rest: "", show: Math.max(LOAD, (top || 0) + 200), total: null, ed: false, why: "" }, CH = 1000000, B = 200; G.dirty = null;
+  el.innerHTML = `<div class="vtb"><input class="vq" placeholder="🔍 show only rows containing…" aria-label="Search in the file"><span class="mut vs"></span><button class="btn g vw" hidden>Show full file</button><button class="btn ve" hidden>✎ Edit</button><span class="mut vr" hidden>Read-only</span></div><pre class="log vtx" tabindex="0"></pre>`;
+  const pre = $(".vtx", el), st = $(".vs", el), wb = $(".vw", el), eb = $(".ve", el), q = $(".vq", el);
+  const readNow = async n => {
+    while (S.L.length < n && S.at < S.size) {
+      const r = await api("/api/file?" + new URLSearchParams({ id: f.id, start: S.at, end: S.at + CH, exact: 1, ...(S.at ? {} : { count: 1 }) })); if (r.error) throw new Error(r.error);
+      if (r.editable !== undefined) { S.total = r.lines; S.ed = r.editable; S.why = r.why; } S.size = r.size; if (r.end <= S.at) break; S.at = r.end;
+      const a = (S.rest + r.text).split("\n"); S.rest = a.pop(); for (const l of a) S.L.push(l); if (S.at >= S.size && S.rest) { S.L.push(S.rest); S.rest = ""; }
+    }
   };
-  load();
+  const read = n => S.p = (S.p || Promise.resolve()).then(() => readNow(n)), more = () => S.at < S.size || S.show < S.L.length;
+  const draw = () => {
+    const w = q.value.toLowerCase(), n = Math.min(S.show, S.L.length), hit = []; if (w) for (let i = 0; i < n; i++) if (S.L[i].toLowerCase().includes(w)) hit.push(i);
+    const fr = document.createDocumentFragment(), len = w ? hit.length : n;
+    for (let k = 0; k < len; k += B) { const b = document.createElement("div"), at = i => w ? hit[k + i] : k + i, c = Math.min(B, len - k); let h = ""; b.className = "vbl"; b._row = at; b.style.containIntrinsicSize = `auto ${c * 18}px`; for (let i = 0; i < c; i++) h += `<div class="ftl" data-n="${at(i) + 1}">${fvLine(S.L[at(i)].replace(/\r$/, ""))}</div>`; b.innerHTML = h; fr.append(b); }
+    const m = more(), all = m ? Math.max(S.total || 0, S.L.length) : S.L.length;
+    if (m) { const d = document.createElement("div"); d.className = "lmo"; d.innerHTML = `<button type="button" class="btn g">↓ Load next ${fmt(S.total === null ? LOAD : Math.min(LOAD, all - n))} rows</button>`; d.firstChild.onclick = async e => { e.target.disabled = true; try { await read(S.show + LOAD); S.show += LOAD; } catch (x) { toast(x.message, true); } const y = pre.scrollTop; draw(); pre.scrollTop = y; }; fr.append(d); }
+    pre.replaceChildren(fr); wb.hidden = !m; eb.hidden = !S.ed; $(".vr", el).hidden = S.ed; $(".vr", el).title = S.why;
+    st.innerHTML = w ? `<b>${fmt(len)}</b> of ${m ? "the first" : "all"} ${fmt(n)} rows match` : !m ? `Showing the full file: <b>${fmt(n)}</b> ${n === 1 ? "row" : "rows"}` : `Showing the first <b>${fmt(n)}</b>${S.total === null ? ` rows · ${Math.max(1, Math.round(100 * n * (S.at / S.L.length) / S.size))}% of the file` : ` of ${fmt(all)} rows`}`;
+  };
+  let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(draw, 200); };
+  wb.onclick = async () => { if (S.size > FBIG) return fvBig(S.size, "file", () => fvDown(f)); wb.disabled = true; try { await read(Infinity); S.show = S.L.length; } catch (e) { toast(e.message, true); } const y = pre.scrollTop; draw(); pre.scrollTop = y; wb.disabled = false; };
+  eb.onclick = async () => {
+    if (S.size > FBIG) return fvBig(S.size, "file", () => fvDown(f), true);
+    eb.disabled = true; try { const d = await api("/api/text?" + new URLSearchParams({ id: f.id })); if (d.error) throw new Error(d.error); if (el.isConnected) fvEdit(el, f, G, d, fvTop(pre)); } catch (e) { toast(e.message, true); eb.disabled = false; }
+  };
+  read(S.show).then(() => { if (!el.isConnected) return; draw(); if (top) { const b = pre.children[Math.floor(top / B)]; if (b && b.children[top % B]) pre.scrollTop += b.children[top % B].getBoundingClientRect().top - pre.getBoundingClientRect().top - 8; } }).catch(e => { pre.innerHTML = `<div class="mut" style="padding:0 14px">${esc(e.message)}</div>`; });
+}
+
+/* The text editor. The rows are kept as objects {t: text, cr: ends with CR, o: text in the file or null}; every key, paste and undo changes them, and only then the page is drawn from them.
+   So a save writes exactly these rows: rows that nobody touched stay byte for byte. */
+function fvEdit(el, f, G, d, top) {
+  const nl = d.text.endsWith("\n"), L0 = (nl ? d.text.slice(0, -1) : d.text).split("\n").map(x => { const cr = x.endsWith("\r"), t = cr ? x.slice(0, -1) : x; return { t, cr, o: t }; });
+  const crlf = L0[0].cr, tab = L0.slice(0, 5000).some(l => l.t.startsWith("\t")) ? "\t" : "    ", B = 200, BL = [], C = { ch: 0, ad: 0, or: L0.length }, U = [], R = [], F = { w: "", at: [], i: -1, v: -1 };
+  let ver = 0, comp = null, busy = false;
+  el.innerHTML = `<div class="vtb"><input class="vq" placeholder="🔍 find in the file…" aria-label="Find in the file"><span class="mut ff"></span><button class="btn g fp" aria-label="Previous match" disabled>‹</button><button class="btn g fn" aria-label="Next match" disabled>›</button><span class="vs mut"></span><button class="btn g eu">↶ Undo</button><button class="btn g es"></button><button class="btn ew">Save</button></div>${d.note ? `<div class="warn fnt">ⓘ ${esc(d.note)}</div>` : ""}<pre class="log vtx edt" contenteditable="true" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true" aria-label="Text of the file"></pre>`;
+  const pre = $(".vtx", el), q = $(".vq", el), lh = (l, n) => `<div class="ftl${l.o === null || l.t !== l.o ? " ch" : ""}" data-n="${n + 1}">${fvLine(l.t)}</div>`;
+  const paint = b => { b.el.innerHTML = b.L.map((l, k) => lh(l, b.from + k)).join(""); b.shown = b.from; b.el.style.containIntrinsicSize = `auto ${b.L.length * 18}px`; };
+  const mk = (L, from) => { const b = { L, from, el: document.createElement("div") }; b.el.className = "vbl"; b.el._b = b; b.el._row = i => b.from + i; paint(b); return b; };
+  const number = i => { let n = i ? BL[i - 1].from + BL[i - 1].L.length : 0; for (; i < BL.length; i++) { BL[i].from = n; n += BL[i].L.length; } };
+  const nums = () => {                                       // rows moved: new numbers for the blocks near the visible part, the others get theirs when they come into view
+    const y = pre.getBoundingClientRect(), n = BL.length; let a = 0, z = n - 1; while (a < z) { const m = (a + z) >> 1; if (BL[m].el.getBoundingClientRect().bottom < y.top - 400) a = m + 1; else z = m; }
+    for (; a < n; a++) { const b = BL[a]; if (b.el.getBoundingClientRect().top > y.bottom + 400) break; if (b.shown !== b.from) { b.shown = b.from; [].forEach.call(b.el.children, (e, k) => { e.dataset.n = b.from + k + 1; }); } }
+  };
+  const at = g => { let a = 0, z = BL.length - 1; while (a < z) { const m = (a + z + 1) >> 1; if (BL[m].from <= g) a = m; else z = m - 1; } return [a, g - BL[a].from]; };
+  const line = g => { const [i, k] = at(g); return BL[i].L[k]; }, total = () => { const b = BL[BL.length - 1]; return b.from + b.L.length; };
+  const count = (l, s) => { if (l.o === null) C.ad += s; else { C.or += s; if (l.t !== l.o) C.ch += s; } };
+  const dirty = () => C.ch + C.ad + L0.length - C.or > 0, sum = () => fvSum(C.ch, C.ad, L0.length - C.or);
+  const swap = (g, n, fresh) => {                             // puts the rows `fresh` in the place of n rows from row g on; gives the old ones
+    const [i, k] = at(g); let j = i, end = k + n; while (end > BL[j].L.length) end -= BL[j++].L.length;
+    const old = []; for (let x = i; x <= j; x++) for (const l of BL[x].L.slice(x === i ? k : 0, x === j ? end : undefined)) old.push(l);
+    old.forEach(l => count(l, -1)); fresh.forEach(l => count(l, 1)); ver++;
+    if (n === 1 && fresh.length === 1) { BL[i].L[k] = fresh[0]; BL[i].el.children[k].outerHTML = lh(fresh[0], g); return old; }
+    const L = BL[i].L.slice(0, k).concat(fresh, BL[j].L.slice(end)); BL.splice(i + 1, j - i).forEach(b => b.el.remove());
+    BL[i].L = L.slice(0, L.length > 2 * B ? B : undefined); paint(BL[i]);
+    if (L.length > 2 * B) { const more = []; for (let x = B; x < L.length; x += B) more.push(mk(L.slice(x, x + B), BL[i].from + x)); let e = BL[i].el; for (const b of more) { e.after(b.el); e = b.el; } BL.splice(i + 1, 0, ...more); }
+    else if (!L.length && BL.length > 1) BL.splice(i, 1)[0].el.remove();
+    number(Math.min(i, BL.length - 1)); return old;
+  };
+  /* places: {g: row, c: column} */
+  const pos = (n, o) => {
+    const end = b => ({ g: b.from + b.L.length - 1, c: b.L[b.L.length - 1].t.length });
+    if (n === pre) return o < BL.length ? { g: BL[o].from, c: 0 } : end(BL[BL.length - 1]);
+    if (n._b) return o < n._b.L.length ? { g: n._b.from + o, c: 0 } : end(n._b);
+    const e = (n.nodeType === 3 ? n.parentElement : n).closest(".ftl"), b = e.parentElement._b, k = [].indexOf.call(b.el.children, e), len = b.L[k].t.length; let c = o ? len : 0;
+    if (n.nodeType === 3) { c = o; for (let x = n.previousSibling; x; x = x.previousSibling) c += x.length || 0; }
+    return { g: b.from + k, c: Math.min(c, len) };
+  };
+  const range = () => { const s = getSelection(); if (!s.rangeCount || !pre.contains(s.anchorNode) || !pre.contains(s.focusNode)) return null; const r = s.getRangeAt(0), a = pos(r.startContainer, r.startOffset); return [a, r.collapsed ? a : pos(r.endContainer, r.endOffset)]; };
+  const put = p => {
+    const [i, k] = at(p.g), e = BL[i].el.children[k]; let x = e.firstChild, c = p.c; while (x && x.nodeType === 3 && c > x.length && x.nextSibling) { c -= x.length; x = x.nextSibling; }
+    if (x && x.nodeType === 3) getSelection().collapse(x, Math.min(c, x.length)); else getSelection().collapse(e, 0);
+    const v = pre.getBoundingClientRect(), y = e.getBoundingClientRect(); if (y.top < v.top + 4) pre.scrollTop -= v.top + 4 - y.top; else if (y.bottom > v.bottom - 4 && y.height < v.height) pre.scrollTop += y.bottom - v.bottom + 4;
+  };
+  const textOf = (a, z) => { if (a.g === z.g) return line(a.g).t.slice(a.c, z.c); const out = [line(a.g).t.slice(a.c)]; for (let g = a.g + 1; g < z.g; g++) out.push(line(g).t); out.push(line(z.g).t.slice(0, z.c)); return out.join("\n"); };
+  const apply = (a, z, text, type) => {                       // replaces the text between two places
+    const la = line(a.g), lz = line(z.g), parts = (la.t.slice(0, a.c) + text + lz.t.slice(z.c)).split("\n"), n = z.g - a.g + 1, m = parts.length; if (n === 1 && m === 1 && parts[0] === la.t) return;
+    const fresh = parts.map((t, k) => ({ t, cr: k === m - 1 ? lz.cr : crlf, o: null })), end = { g: a.g + m - 1, c: parts[m - 1].length - (lz.t.length - z.c) };
+    if (m === 1) fresh[0].o = la.o; else if (n === 1 && parts[m - 1] === la.t) fresh[m - 1].o = la.o; else { fresh[0].o = la.o; if (n > 1) fresh[m - 1].o = lz.o; }      // Enter at the start of a row adds a row before it
+    const old = swap(a.g, n, fresh), l = U[U.length - 1], t = Date.now(); R.length = 0;
+    if (type && l && l.type && n === 1 && m === 1 && l.g === a.g && l.fresh.length === 1 && l.end.c === a.c && a.c === z.c && t - l.t < 1500) Object.assign(l, { fresh, end, t }); else { U.push({ g: a.g, old, fresh, a, end, type, t }); if (U.length > 5000) U.shift(); }
+    put(end); bar(); nums();
+  };
+  const undo = () => { const u = U.pop(); if (!u) return; swap(u.g, u.fresh.length, u.old); R.push(u); pre.focus({ preventScroll: true }); put(u.a); bar(); nums(); };
+  const redo = () => { const u = R.pop(); if (!u) return; swap(u.g, u.old.length, u.fresh); U.push(u); put(u.end); bar(); nums(); };
+  const bar = () => {
+    const x = dirty(); $(".vs", el).innerHTML = x ? `<b class="warn">${sum()}</b> · not saved yet` : "Click into the text and type."; $(".ew", el).disabled = !x || busy; $(".eu", el).disabled = !U.length || busy; $(".es", el).textContent = x ? "Discard changes" : "Stop editing";
+  };
+  const back = p => { if (p.c) { const t = line(p.g).t, two = p.c > 1 && /[\udc00-\udfff]/.test(t[p.c - 1]) && /[\ud800-\udbff]/.test(t[p.c - 2]); return { g: p.g, c: p.c - (two ? 2 : 1) }; } return p.g ? { g: p.g - 1, c: line(p.g - 1).t.length } : p; };
+  const forth = p => { const t = line(p.g).t; if (p.c < t.length) return { g: p.g, c: p.c + (/[\ud800-\udbff]/.test(t[p.c]) && p.c + 1 < t.length ? 2 : 1) }; return p.g < total() - 1 ? { g: p.g + 1, c: 0 } : p; };
+  const clean = x => String(x || "").replace(/\r\n?/g, "\n").replace(/\0/g, "");
+  pre.addEventListener("beforeinput", e => {                  // the browser never changes the page itself
+    if (comp || e.inputType === "insertCompositionText") return; e.preventDefault(); const r = range(), ty = e.inputType; if (!r || busy) return; let [a, z] = r; const none = a.g === z.g && a.c === z.c;
+    const aim = () => { const t = e.getTargetRanges ? e.getTargetRanges()[0] : null; if (t) { a = pos(t.startContainer, t.startOffset); z = pos(t.endContainer, t.endOffset); } return t; };
+    if (ty === "historyUndo") undo(); else if (ty === "historyRedo") redo();
+    else if (ty === "insertLineBreak" || ty === "insertParagraph") apply(a, z, "\n");
+    else if (ty === "insertText" || ty === "insertReplacementText") { if (ty === "insertReplacementText") aim(); const x = clean(e.data ?? (e.dataTransfer ? e.dataTransfer.getData("text/plain") : "")); if (x) apply(a, z, x, x.length === 1); }
+    else if (ty.startsWith("delete")) { if (none) { if (ty === "deleteContentBackward") a = back(a); else if (ty === "deleteContentForward") z = forth(z); else if (!aim()) return; } apply(a, z, ""); }
+  });
+  pre.addEventListener("compositionstart", () => { comp = range(); });
+  pre.addEventListener("compositionend", e => { const c = comp; comp = null; BL.forEach(paint); pre.replaceChildren(...BL.map(b => b.el)); if (c) { put(c[1]); if (e.data) apply(c[0], c[1], clean(e.data)); } });      // an input method wrote into the page: draw it again from the rows
+  pre.addEventListener("copy", e => { const r = range(); if (!r) return; e.preventDefault(); e.clipboardData.setData("text/plain", textOf(r[0], r[1])); });
+  pre.addEventListener("cut", e => { const r = range(); e.preventDefault(); if (!r || busy) return; e.clipboardData.setData("text/plain", textOf(r[0], r[1])); apply(r[0], r[1], ""); });
+  pre.addEventListener("paste", e => { const r = range(); e.preventDefault(); if (r && !busy) apply(r[0], r[1], clean(e.clipboardData.getData("text/plain"))); });
+  ["drop", "dragstart"].forEach(x => pre.addEventListener(x, e => e.preventDefault()));
+  pre.addEventListener("keydown", e => {
+    const k = e.key.toLowerCase(), m = e.ctrlKey || e.metaKey; if (comp) return;
+    if (m && !e.altKey && (k === "z" || k === "y")) { e.preventDefault(); if (!busy) (k === "y" || e.shiftKey ? redo : undo)(); }
+    else if (e.key === "Tab" && !m && !e.altKey && !e.shiftKey) { e.preventDefault(); const r = range(); if (r && !busy) apply(r[0], r[1], tab); }
+  });
+  el.firstElementChild.addEventListener("keydown", e => { if (e.key === "Enter" && e.target === q) { e.preventDefault(); find(e.shiftKey ? -1 : 1); } });
+  let raf = 0; pre.onscroll = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; nums(); }); };
+  const hot = e => { if (!pre.isConnected) return document.removeEventListener("keydown", hot); if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !document.querySelector(".modal~.modal")) { e.preventDefault(); save(); } }; document.addEventListener("keydown", hot);
+  const find = step => {
+    const w = q.value.toLowerCase(); if (w !== F.w || F.v !== ver) { const was = F.w === w && F.i >= 0 ? F.at[F.i] : fvTop(pre) - 1; F.w = w; F.v = ver; F.at = []; if (w) for (const b of BL) b.L.forEach((l, k) => { if (l.t.toLowerCase().includes(w)) F.at.push(b.from + k); }); F.i = step > 0 ? F.at.findIndex(g => g > was) - 1 : F.at.findIndex(g => g >= was); if (step > 0 && F.i === -2) F.i = -1; }
+    pre.querySelectorAll(".hit").forEach(x => x.classList.remove("hit")); $(".fp", el).disabled = $(".fn", el).disabled = !F.at.length; if (!F.at.length) { $(".ff", el).textContent = w ? "not found" : ""; return; }
+    F.i = (F.i + step + F.at.length) % F.at.length; const [i, k] = at(F.at[F.i]), e = BL[i].el.children[k]; e.classList.add("hit"); e.scrollIntoView({ block: "center" }); nums(); $(".ff", el).textContent = `${fmt(F.i + 1)} of ${fmt(F.at.length)}`;
+  };
+  let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(() => find(1), 250); }; $(".fn", el).onclick = () => find(1); $(".fp", el).onclick = () => find(-1);
+  const save = async force => {
+    if (busy || !dirty()) return; if (!force && await fvAsk(f, sum(), d.note) !== "go") return;
+    const out = []; for (const b of BL) for (const l of b.L) out.push(l.cr ? l.t + "\r" : l.t); busy = true; bar(); pre.contentEditable = "false";
+    try { const r = await api("/api/explorer/text?" + new URLSearchParams({ id: f.id, sha: d.sha, ...(force ? { force: 1 } : {}) }), { method: "POST", body: out.join("\n") + (nl ? "\n" : "") }); G.dirty = null; const t = fvTop(pre); fvSaved(f, r); fvText(el, f, G, t); }
+    catch (e) {
+      busy = false; pre.contentEditable = "true"; bar(); if (e.status !== 422) return fvFail(e);
+      if (await xpBox("This Python file has an error", `<p style="overflow-wrap:anywhere"><b>${esc(e.message)}</b></p><p class="mut" style="margin-top:10px">The file runs as a program on this server. With this error it cannot run.</p>`, [["", "Keep editing"], ["go", "Save anyway", "d"]]) === "go") return save(true);
+      const g = +(/^line (\d+)/.exec(e.message) || [0, 0])[1]; if (g) { pre.focus({ preventScroll: true }); put({ g: Math.min(g, total()) - 1, c: 0 }); }
+    }
+  };
+  $(".eu", el).onclick = () => undo(); $(".ew", el).onclick = () => save(); $(".es", el).onclick = async () => { if (busy || dirty() && await fvDrop(sum()) !== "go") return; fvText(el, f, G, fvTop(pre)); };
+  for (let k = 0; k < L0.length; k += B) BL.push(mk(L0.slice(k, k + B), k)); pre.append(...BL.map(b => b.el)); number(0); G.dirty = dirty; bar();
+  const g = Math.min(top || 0, L0.length - 1), [bi, li] = at(g); pre.scrollTop += BL[bi].el.children[li].getBoundingClientRect().top - pre.getBoundingClientRect().top - 8; pre.focus({ preventScroll: true }); put({ g, c: 0 });
+}
+
+/* CSV and Excel files as a table */
+const ctCell = (v, c) => { const x = v.includes("\n") ? v.replace(/\r?\n/g, " ⏎ ") : v; return `<td${c ? ` class="${c}"` : ""}${v.length > 40 || x !== v ? ` title="${esc(v.slice(0, 2000))}"` : ""}>${esc(x)}</td>`; };
+async function fvGrid(el, f, G, keep) {
+  if (!keep) el.innerHTML = '<span class="mut">Loading…</span>'; G.dirty = null;
+  const xl = f.kind === "sheet", ask = async p => { const r = await api((xl ? "/api/sheet?" : "/api/csv?") + new URLSearchParams({ id: f.id, ...(xl ? { sheet: f.sheet || "" } : {}), ...p })); if (r.error) throw new Error(r.error); return r; };
+  let d; try { d = await ask({ limit: Math.max(LOAD, keep ? keep.n : 0) }); } catch (e) { el.innerHTML = `${err({ error: e.message })}${xl ? "" : '<div class="mut" style="margin-top:8px">Use Text to see the file as it is.</div>'}`; return; }
+  if (!el.isConnected) return; if (xl) f.sheet = d.sheet;
+  const T = { R: [], view: [], lock: {}, q: "", bq: "", col: -1, dir: 1, ...(keep || {}), edit: false, undo: [], next: d.next || null, nodel: "" }, names = d.sheets || [], can = d.big ? d.can : d.editable, big = d.big || d.size > FBIG;
+  const take = x => { for (const r of x.rows) T.R.push({ n: r[0], c: r.slice(1) }); Object.assign(T.lock, x.locked || {}); }; take(d);
+  const left = () => d.big ? !!T.next : T.R.filter(r => !r.add).length < d.total;
+  const load = async n => {                                   // at least n rows; Infinity = all
+    if (d.big) { while (T.next && T.R.length < n) { const x = await ask({ at: T.next[0], n: T.next[1], q: T.bq }); T.next = x.next; T.pos = x.at; take(x); } return; }
+    if (T.R.length < Math.min(n, d.total)) { const x = await ask({ offset: T.R.length, limit: n === Infinity ? 0 : n - T.R.length }); if (x.sha !== d.sha) throw new Error("The file was changed on the server. Close it and open it again."); take(x); }
+  };
+  if (d.big) { T.pos = d.at; await load(LOAD); }
+  const W = Math.max(d.header.length, ...T.R.slice(0, 5000).map(r => r.c.length), 1), cols = Array.from({ length: W }, (_, i) => d.header[i] ?? "");
+  const wide = cols.map((h, i) => { let m = h.length + 2; for (const r of T.R.slice(0, 3000)) { const v = r.c[i]; if (v && v.length > m) m = v.length; } return Math.round(Math.min(44, Math.max(6, m)) * 7.55 + 20); });
+  const cell = (r, i) => r.c[i] ?? "", changed = r => r.o && !r.add && !r.del && r.c.some((v, i) => v !== (r.o[i] ?? "")), locked = (r, i) => !r.add && (T.lock[r.n] || []).includes(i), size = r => Math.max(d.header.length, r.c.length);
+  const count = () => { let ch = 0, ad = 0, de = 0; for (const r of T.R) if (r.add) ad += r.del ? 0 : 1; else if (r.del) de++; else if (r.o && changed(r)) ch++; return [ch, ad, de]; }, sum = () => fvSum(...count());
+  G.dirty = () => T.edit && count().some(x => x);
+  el.innerHTML = `${names.length ? `<div class="fsh" role="group" aria-label="Sheets">${names.map(n => `<button type="button" class="${n === d.sheet ? "on" : ""}" data-sh="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : ""}<div class="vtb"><input class="vq" placeholder="${d.big ? "🔍 search the whole file, then Enter…" : "🔍 search in all columns…"}" aria-label="Search in the table"><span class="mut vs"></span><button class="btn g vw">Show full ${xl ? "sheet" : "file"}</button>${can ? '<button class="btn ve">✎ Edit</button>' : `<span class="mut" title="${esc(d.why)}">Read-only</span>`}</div>
+    <div class="vtb ct-e" hidden></div><div class="ctw" tabindex="0"><table class="ct"><colgroup></colgroup><thead></thead><tbody></tbody></table><div class="lmo"></div></div>`;
+  const box = $(".ctw", el), tb = $("tbody", el), bar = $(".ct-e", el), info = $(".vs", el), qb = $(".vq", el), eb = $(".ve", el), wb = $(".vw", el); let rh = 28, from = 0, to = 0, ed = null; qb.value = T.q || T.bq;
+  const pick = () => {
+    const w = d.big ? "" : T.q.toLowerCase(); T.view = T.R.filter(r => !(r.add && r.del) && (!w || r.add || r.c.some(v => v.toLowerCase().includes(w))));
+    if (T.col >= 0) { const num = v => v.trim() !== "" && isFinite(v); T.view = T.view.map((r, i) => [r, i]).sort(([a, i], [b, j]) => { if (a.add !== b.add) return a.add ? 1 : -1; const x = cell(a, T.col), y = cell(b, T.col); return ((num(x) && num(y) ? x - y : x.localeCompare(y)) || 0) * T.dir || i - j; }).map(x => x[0]); }
+  };
+  const row = (r, k) => `<tr data-k="${k}" class="${r.del ? "del" : r.add ? "add" : ""}"><td class="no">${r.n ?? `new ${T.R.filter(x => x.add && !x.del).indexOf(r) + 1}`}</td>${cols.map((_, i) => { const v = cell(r, i); return ctCell(v, r.o && !r.add && v !== (r.o[i] ?? "") ? "chg" : T.edit && locked(r, i) ? "lk" : ""); }).join("")}${T.edit ? `<td class="no">${T.nodel && !r.add ? "" : `<button class="btn g xi" data-x title="${r.del ? "Keep this row" : "Delete this row"}" aria-label="${r.del ? "Keep this row" : "Delete this row"}">${r.del ? "↩" : BIN}</button>`}</td>` : ""}</tr>`;
+  const gap = n => n ? `<tr aria-hidden="true"><td class="gap" colspan="${W + 2}" style="height:${n * rh}px"></td></tr>` : "";
+  const body = force => {                                     // draws the rows around the visible part
+    const n = T.view.length, top = Math.max(0, Math.floor(box.scrollTop / rh) - 1), end = Math.min(n, top + Math.ceil(box.clientHeight / rh) + 2); if (!force && top >= from && end <= to) return;
+    if (ed) ed(true); from = Math.max(0, Math.min(top, n) - 40); to = Math.min(n, end + 40); tb.innerHTML = gap(from) + T.view.slice(from, to).map((r, i) => row(r, from + i)).join("") + gap(n - to);
+    const x = tb.querySelector("tr[data-k]"), h = x ? x.getBoundingClientRect().height : 0; if (h && Math.abs(h - rh) > .05) { rh = h; body(true); }
+  };
+  const tools = () => {
+    const c = count(), x = c.some(v => v); bar.hidden = !T.edit; if (eb) eb.hidden = T.edit; if (!T.edit) return;
+    bar.innerHTML = `<span class="${x ? "warn" : "mut"}" style="flex:1">${x ? `<b>${fvSum(...c)}</b> · not saved yet` : `Click a cell to change it. Enter = next row, Tab = next cell, Esc = cancel.${Object.keys(T.lock).length ? " Grey = formula, stays as it is." : ""}`}${T.nodel ? ` <span class="mut" title="${esc(T.nodel)}">No deleting of rows here ⓘ</span>` : ""}</span><button class="btn g" data-a="add">+ Add row</button><button class="btn g" data-a="undo" ${T.undo.length ? "" : "disabled"}>↶ Undo</button><button class="btn g" data-a="stop">${x ? "Discard changes" : "Stop editing"}</button><button class="btn" data-a="save" ${x ? "" : "disabled"}>Save</button>`;
+  };
+  const draw = again => {
+    if (!again) pick(); const l = left(), n = T.view.length, all = T.R.filter(r => !(r.add && r.del)).length, px = [Math.max(52, String(T.R.length ? T.R[T.R.length - 1].n || 0 : 0).length * 8 + 26), ...wide, ...(T.edit ? [46] : [])], sum0 = wide.reduce((a, b) => a + b, 0), room = box.clientWidth - px[0] - (T.edit ? 46 : 0) - 2; if (sum0 < room) { const x = Math.min(2, room / sum0); wide.forEach((w, i) => { px[i + 1] = Math.floor(w * x); }); }
+    $("colgroup", el).innerHTML = px.map(w => `<col style="width:${w}px">`).join(""); $(".ct", el).style.width = px.reduce((a, b) => a + b, 0) + "px"; $(".ct", el).classList.toggle("cte", T.edit);
+    $("thead", el).innerHTML = `<tr><th class="no">Row</th>${cols.map((h, i) => `<th data-s="${i}" title="${esc(h)} · click to sort (only here, the file keeps its order)">${esc(h)}${T.col === i ? (T.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}${T.edit ? '<th class="no"></th>' : ""}</tr>`;
+    info.innerHTML = T.q && !d.big ? `<b>${fmt(n)}</b> of ${l ? "the first" : "all"} ${fmt(all)} rows match` : d.big ? `${T.bq ? `Found <b>${fmt(n)}</b> ${n === 1 ? "row" : "rows"}` : `Showing the first <b>${fmt(n)}</b> rows`} · ${l ? Math.min(99, Math.max(1, Math.round(100 * T.pos / d.size))) : 100}% of the file` : l ? `Showing the first <b>${fmt(all)}</b> of ${fmt(d.total)} rows` : `Showing the full ${xl ? "sheet" : "file"}: <b>${fmt(all)}</b> ${all === 1 ? "row" : "rows"}`;
+    wb.hidden = !l; $(".lmo", el).innerHTML = l ? `<button type="button" class="btn g" data-more>↓ Load next ${fmt(d.big ? LOAD : Math.min(LOAD, d.total - T.R.length))} rows</button>` : ""; tools(); body(true);
+  };
+  const redraw = r => { const k = T.view.indexOf(r), tr = tb.querySelector(`tr[data-k="${k}"]`); if (tr) tr.outerHTML = row(r, k); tools(); };
+  const put = (r, i, v) => {
+    if (cell(r, i).replace(/\r\n?/g, "\n") === v) return; if (cell(r, i).includes("\r\n")) v = v.replace(/\n/g, "\r\n");
+    T.undo.push({ r, c: r.c.slice(), del: r.del }); r.o = r.o || r.c.slice(); while (r.c.length < Math.max(d.header.length, i + 1)) r.c.push(""); r.c[i] = v;
+  };
+  const open = (k, i) => {
+    const r = T.view[k]; if (!r || r.del || i < 0 || i >= size(r)) return; if (locked(r, i)) { toast("This cell has a formula or belongs to a merged cell. It cannot be changed here."); return; }
+    const y = k * rh; if (y < box.scrollTop) box.scrollTop = y; else if (y + 2.2 * rh > box.scrollTop + box.clientHeight) box.scrollTop = y + 2.4 * rh - box.clientHeight; body();
+    const td = tb.querySelector(`tr[data-k="${k}"]`).children[i + 1], no = tb.querySelector(`tr[data-k="${k}"]`).firstElementChild.offsetWidth; if (td.offsetLeft < box.scrollLeft + no) box.scrollLeft = td.offsetLeft - no; else if (td.offsetLeft + td.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = td.offsetLeft + td.offsetWidth - box.clientWidth;
+    const a = document.createElement("textarea"); a.value = cell(r, i); a.rows = Math.min(8, a.value.split("\n").length); a.style.width = Math.max(150, td.offsetWidth) + "px"; a.setAttribute("aria-label", cols[i] || `Column ${i + 1}`); td.className = "in"; td.textContent = ""; td.appendChild(a); a.focus({ preventScroll: true }); a.select();
+    const end = (ok, dr, dc) => {
+      if (ed !== end) return; ed = null; if (ok) put(r, i, a.value); redraw(r); if (dr) open(k + dr, i);
+      if (dc) { let x = i + dc, z = k; for (;;) { if (x < 0 || x >= cols.length) { z += dc; x = dc > 0 ? 0 : cols.length - 1; } const t = T.view[z]; if (!t) break; if (!t.del && x < size(t) && !locked(t, x)) { open(z, x); break; } x += dc; } }
+    }; ed = end;
+    a.onblur = () => end(true); a.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); end(false); box.focus({ preventScroll: true }); } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); end(true, 1, 0); } else if (e.key === "Tab") { e.preventDefault(); end(true, 0, e.shiftKey ? -1 : 1); } };
+  };
+  const again = () => fvGrid(el, f, G, { q: T.q, col: T.col, dir: T.dir, n: T.R.length, y: box.scrollTop });
+  const busy = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); } b.disabled = false; };
+  $("thead", el).onclick = e => { const th = e.target.closest("th[data-s]"); if (!th) return; if (ed) ed(true); const i = +th.dataset.s; if (T.col !== i) { T.col = i; T.dir = 1; } else if (T.dir > 0) T.dir = -1; else T.col = -1; draw(); };
+  tb.onclick = e => {
+    if (!T.edit) return; const x = e.target.closest("[data-x]"), td = e.target.closest("td"), tr = e.target.closest("tr[data-k]"); if (!tr) return; const r = T.view[+tr.dataset.k];
+    if (x) { T.undo.push({ r, c: r.c.slice(), del: r.del }); r.del = !r.del; if (r.add) draw(); else redraw(r); return; } if (td && !td.classList.contains("in") && !td.classList.contains("no")) open(+tr.dataset.k, [...tr.children].indexOf(td) - 1);
+  };
+  let raf = 0; box.onscroll = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; body(); }); };
+  $(".lmo", el).onclick = e => { const b = e.target.closest("[data-more]"); if (b) busy(b, async () => { await load(T.R.length + LOAD); draw(); }); };
+  wb.onclick = () => big ? fvBig(d.size, "file", () => fvDown(f)) : busy(wb, async () => { await load(Infinity); draw(); });
+  if (eb) eb.onclick = () => big ? fvBig(d.size, "file", () => fvDown(f), true) : busy(eb, async () => { await load(Infinity); if (xl) { const x = await ask({ limit: 1, edit: 1 }); if (x.sha !== d.sha) throw new Error("The file was changed on the server. Close it and open it again."); T.nodel = x.nodelete; } T.edit = true; draw(); });
+  bar.onclick = async e => {
+    const b = e.target.closest("[data-a]"), a = b && b.dataset.a; if (!a) return;
+    if (a === "add") { const r = { add: true, c: d.header.map(() => ""), o: d.header.map(() => "") }; T.R.push(r); T.undo.push({ r, gone: true }); draw(); box.scrollTop = box.scrollHeight; body(); open(T.view.indexOf(r), 0); }
+    if (a === "undo") { const u = T.undo.pop(); if (!u) return; if (u.gone) T.R.splice(T.R.indexOf(u.r), 1); else Object.assign(u.r, { c: u.c, del: u.del }); draw(); }
+    if (a === "stop") { if (G.dirty() && await fvDrop(sum()) !== "go") return; again(); }
+    if (a === "save") {
+      if (await fvAsk(f, sum(), d.note) !== "go") return; b.disabled = true;
+      try { const r = await post(xl ? "/api/explorer/sheet" : "/api/explorer/csv", { id: f.id, sha: d.sha, ...(xl ? { sheet: d.sheet } : {}), changed: T.R.filter(changed).map(x => [x.n, x.c]), deleted: T.R.filter(x => x.del && !x.add).map(x => x.n), added: T.R.filter(x => x.add && !x.del).map(x => x.c) }); G.dirty = null; fvSaved(f, r); await again(); }
+      catch (x) { tools(); fvFail(x); }
+    }
+  };
+  let tm; qb.oninput = () => { if (d.big) return; clearTimeout(tm); tm = setTimeout(() => { if (ed) ed(true); T.q = qb.value.trim(); box.scrollTop = 0; draw(); }, 250); };
+  qb.onkeydown = e => { if (e.key === "Enter" && d.big) busy(wb, async () => { info.textContent = "Searching…"; T.bq = qb.value.trim(); T.R = []; T.next = [0, 0]; await load(LOAD); box.scrollTop = 0; draw(); }); };
+  el.querySelectorAll("[data-sh]").forEach(b => b.onclick = async () => { if (b.dataset.sh === f.sheet || G.dirty && G.dirty() && await fvDrop(sum()) !== "go") return; f.sheet = b.dataset.sh; fvGrid(el, f, G); });
+  draw(); if (keep && keep.y) { box.scrollTop = keep.y; body(); }
 }
 
 /* ---- Markdown preview. Own small renderer: all text is escaped first, HTML inside a file is shown as text and never run ---- */
@@ -839,109 +1075,6 @@ async function mountMd(el, f, anchor) {
     openFile({ sel: { id: `${root[0]}:${rel}`, name: n, track: path.split("/").slice(0, -1).join("/"), kind: /\.xlsx$/i.test(n) ? "sheet" : "text" }, sheet: "", off: 0, anchor: h });
   });
   if (anchor) show(anchor);
-}
-
-/* ---- CSV files as a table; Edit and Save in the File Explorer. The server writes only the changed rows new, all others stay byte for byte ---- */
-const CTN = 100;
-const ctCell = v => `<td${v.length > 60 || v.includes("\n") ? ` title="${esc(v.slice(0, 2000))}"` : ""}>${esc(v)}</td>`;
-async function mountCsv(el, f, G, keep) {
-  if (!keep) el.innerHTML = '<span class="mut">Loading…</span>';
-  const d = await api("/api/csv?" + new URLSearchParams({ id: f.id }));
-  if (d.error) { el.innerHTML = `${err(d)}<div class="mut" style="margin-top:8px">Use Text to see the file as it is.</div>`; return; }
-  if (d.big) { bigCsv(el, f, d); return; }
-  const W = Math.max(d.header.length, ...d.rows.slice(0, 5000).map(r => r.length - 1)), cols = Array.from({ length: W }, (_, i) => d.header[i] ?? "");
-  const T = { rows: d.rows.map(r => ({ n: r[0], c: r.slice(1) })), q: "", col: -1, dir: 1, page: 1, ...(keep || {}), edit: false, undo: [] };
-  let view = [];
-  const changed = r => r.o && !r.add && !r.del && r.c.some((v, i) => v !== (r.o[i] ?? "")), cell = (r, i) => r.c[i] ?? "";
-  const count = () => ({ ch: T.rows.filter(changed).length, ad: T.rows.filter(r => r.add && !r.del).length, de: T.rows.filter(r => r.del && !r.add).length });
-  const sum = c => [c.ch && `${xpN(c.ch, "row")} changed`, c.ad && `${xpN(c.ad, "row")} added`, c.de && `${xpN(c.de, "row")} deleted`].filter(Boolean).join(" · ");
-  G.dirty = () => { const c = count(); return c.ch + c.ad + c.de > 0; };
-  const pick = () => {
-    const q = T.q.toLowerCase(); view = T.rows.filter(r => !(r.add && r.del) && (!q || r.add || r.c.some(v => v.toLowerCase().includes(q))));
-    if (T.col >= 0) { const num = v => v.trim() !== "" && isFinite(v); view = view.map((r, i) => [r, i]).sort(([a, i], [b, j]) => { if (a.add !== b.add) return a.add ? 1 : -1; const x = cell(a, T.col), y = cell(b, T.col); return ((num(x) && num(y) ? x - y : x.localeCompare(y)) || 0) * T.dir || i - j; }).map(x => x[0]); }
-  };
-  el.innerHTML = `<div class="toolbar"><input class="ts ct-q" placeholder="🔍 search in all columns…" aria-label="Search in the table"><span class="tr"><span class="mut ct-i" style="white-space:nowrap"></span><button class="btn g ct-p" aria-label="Previous page">‹</button><button class="btn g ct-n" aria-label="Next page">›</button></span></div>
-    <div class="toolbar ct-e"></div><div class="ctw"><table class="ct"></table></div><div style="text-align:center;margin-top:14px"><button class="btn ct-dl">⬇ Download</button></div>`;
-  const tb = $(".ct", el), bar = $(".ct-e", el), info = $(".ct-i", el), qb = $(".ct-q", el); qb.value = T.q;
-  const rowHtml = r => `<tr data-r="${T.rows.indexOf(r)}" class="${r.del ? "del" : r.add ? "add" : ""}"><td class="no">${r.n ?? `new ${T.rows.filter(x => x.add && !x.del).indexOf(r) + 1}`}</td>${cols.map((_, i) => { const v = cell(r, i), h = ctCell(v); return r.o && !r.add && v !== (r.o[i] ?? "") ? h.replace("<td", '<td class="chg"') : h; }).join("")}${T.edit ? `<td class="no"><button class="btn g xi" data-x title="${r.del ? "Keep this row" : "Delete this row"}" aria-label="${r.del ? "Keep this row" : "Delete this row"}">${r.del ? "↩" : BIN}</button></td>` : ""}</tr>`;
-  const drawBar = () => {
-    const c = count(), dirty = c.ch + c.ad + c.de > 0;
-    bar.innerHTML = !d.editable ? (d.why ? `<span class="mut">ⓘ ${esc(d.why)}</span>` : "") : !T.edit ? `<button class="btn" data-a="edit">✎ Edit</button>${d.note ? `<span class="mut">ⓘ ${esc(d.note)}</span>` : ""}`
-      : `<button class="btn" data-a="save" ${dirty ? "" : "disabled"}>Save</button><button class="btn g" data-a="add">+ Add row</button><button class="btn g" data-a="undo" ${T.undo.length ? "" : "disabled"}>↶ Undo</button><button class="btn g" data-a="stop">${dirty ? "Discard changes" : "Stop editing"}</button><span class="${dirty ? "warn" : "mut"}">${dirty ? sum(c) + " · not saved yet" : "Click a cell to change it. Enter = next row, Tab = next cell, Esc = cancel."}</span>`;
-    bar.hidden = !bar.innerHTML;
-  };
-  const draw = again => {
-    if (!again) pick();
-    const pages = Math.max(1, Math.ceil(view.length / CTN)); T.page = Math.min(Math.max(1, T.page), pages);
-    const part = view.slice((T.page - 1) * CTN, T.page * CTN);
-    tb.classList.toggle("cte", T.edit);
-    tb.innerHTML = `<thead><tr><th class="no">Row</th>${cols.map((h, i) => `<th data-s="${i}" title="Sort (only here, the file keeps its order)">${esc(h)}${T.col === i ? (T.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}${T.edit ? "<th></th>" : ""}</tr></thead><tbody>${part.map(rowHtml).join("")}</tbody>`;
-    info.textContent = `${xpN(view.length, "row")}${T.q ? ` of ${fmt(T.rows.length)}` : ""} · page ${fmt(T.page)} of ${fmt(pages)}`; $(".ct-p", el).disabled = T.page <= 1; $(".ct-n", el).disabled = T.page >= pages;
-    drawBar();
-  };
-  const redraw = r => { const tr = tb.querySelector(`tr[data-r="${T.rows.indexOf(r)}"]`); if (tr) tr.outerHTML = rowHtml(r); drawBar(); };
-  const set = (r, i, v) => {
-    if (cell(r, i).replace(/\r\n?/g, "\n") === v) return;
-    if (cell(r, i).includes("\r\n")) v = v.replace(/\n/g, "\r\n");
-    T.undo.push({ r, c: r.c.slice(), del: r.del }); r.o = r.o || r.c.slice();
-    while (r.c.length < Math.max(d.header.length, i + 1)) r.c.push(""); r.c[i] = v;
-  };
-  const editCell = td => {
-    const tr = td.parentElement, r = T.rows[+tr.dataset.r], i = [...tr.children].indexOf(td) - 1; if (!r || r.del || i < 0 || i >= Math.max(d.header.length, r.c.length)) return;
-    const a = document.createElement("textarea"); a.value = cell(r, i); a.rows = Math.min(8, a.value.split("\n").length); a.style.width = Math.max(140, td.clientWidth) + "px"; a.setAttribute("aria-label", cols[i] || `Column ${i + 1}`);
-    td.classList.add("in"); td.textContent = ""; td.appendChild(a); a.focus(); a.select();
-    let over = false;
-    const end = (ok, dr, dc) => {
-      if (over) return; over = true; if (ok) set(r, i, a.value); const k = T.rows.indexOf(r); redraw(r);
-      if (dr || dc) { let t = tb.querySelector(`tr[data-r="${k}"]`), c = i + 1 + (dc || 0); if (c < 1 || c > cols.length) { t = dc > 0 ? t.nextElementSibling : t.previousElementSibling; c = dc > 0 ? 1 : cols.length; } else if (dr) t = t.nextElementSibling; if (t && t.children[c]) editCell(t.children[c]); }
-    };
-    a.onblur = () => end(true);
-    a.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); end(false); } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); end(true, 1, 0); } else if (e.key === "Tab") { e.preventDefault(); end(true, 0, e.shiftKey ? -1 : 1); } };
-  };
-  tb.onclick = e => {
-    const th = e.target.closest("th[data-s]"); if (th) { const i = +th.dataset.s; if (T.col !== i) { T.col = i; T.dir = 1; } else if (T.dir > 0) T.dir = -1; else T.col = -1; draw(); return; }
-    if (!T.edit) return; const x = e.target.closest("[data-x]"), td = e.target.closest("td");
-    if (x) { const r = T.rows[+x.closest("tr").dataset.r]; T.undo.push({ r, c: r.c.slice(), del: r.del }); r.del = !r.del; if (r.add) draw(); else redraw(r); return; }
-    if (td && !td.classList.contains("in") && !td.classList.contains("no")) editCell(td);
-  };
-  const save = async () => {
-    const c = count();
-    if (await xpBox(`Save ${f.name}?`, `<p>${sum(c)}. All other rows stay exactly as they are.</p>${d.note ? `<p class="warn" style="margin-top:10px">${esc(d.note)}</p>` : ""}<p class="mut" style="margin-top:10px">The version before goes to the Trash of the File Explorer, where you can restore it.</p>`, [["go", "Save"], ["", "Cancel", "g"]]) !== "go") return;
-    const b = bar.querySelector('[data-a="save"]'); if (b) b.disabled = true;
-    try {
-      await post("/api/explorer/csv", { id: f.id, sha: d.sha, changed: T.rows.filter(changed).map(r => [r.n, r.c]), deleted: T.rows.filter(r => r.del && !r.add).map(r => r.n), added: T.rows.filter(r => r.add && !r.del).map(r => r.c) });
-      toast(`${f.name} was saved. The version before is in the Trash.`); if ((location.hash || "").startsWith("#files")) render(); await mountCsv(el, f, G, { q: T.q, col: T.col, dir: T.dir, page: T.page });
-    } catch (e) { drawBar(); xpBox("Not saved", `<div style="white-space:pre-wrap;max-height:50vh;overflow:auto;overflow-wrap:anywhere">${esc(e.message)}</div><p class="mut" style="margin-top:10px">Your changes are still here.</p>`, [["", "OK"]]); }
-  };
-  bar.onclick = async e => {
-    const a = (e.target.closest("[data-a]") || {}).dataset; if (!a) return;
-    if (a.a === "edit") { T.edit = true; draw(true); }
-    if (a.a === "add") { const r = { add: true, c: d.header.map(() => ""), o: d.header.map(() => "") }; T.rows.push(r); T.undo.push({ r, gone: true }); pick(); T.page = Math.ceil(view.length / CTN); draw(true); const td = tb.querySelector(`tr[data-r="${T.rows.length - 1}"] td:nth-child(2)`); if (td) { td.scrollIntoView({ block: "nearest" }); editCell(td); } }
-    if (a.a === "undo") { const u = T.undo.pop(); if (u.gone) T.rows.splice(T.rows.indexOf(u.r), 1); else Object.assign(u.r, { c: u.c, del: u.del }); draw(); }
-    if (a.a === "stop") { if (G.dirty() && await xpBox("Discard your changes?", `<p>${sum(count())}.</p>`, [["", "Keep editing", "g"], ["go", "Discard changes", "d"]]) !== "go") return; mountCsv(el, f, G, { q: T.q, col: T.col, dir: T.dir, page: T.page }); }
-    if (a.a === "save") save();
-  };
-  let tm; qb.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { T.q = qb.value.trim(); T.page = 1; draw(); }, 250); };
-  $(".ct-p", el).onclick = () => { T.page--; draw(true); $(".ctw", el).scrollTop = 0; }; $(".ct-n", el).onclick = () => { T.page++; draw(true); $(".ctw", el).scrollTop = 0; };
-  $(".ct-dl", el).onclick = () => { location.href = "/api/files/download?id=" + encodeURIComponent(f.id); };
-  draw();
-}
-function bigCsv(el, f, first) {                             // a large file: one piece at a time, read-only
-  const S = { q: "", at: [[0, 0]] };
-  el.innerHTML = `<div class="toolbar"><input class="ts ct-q" placeholder="🔍 search, then Enter…" aria-label="Search in the table"><span class="tr"><span class="mut ct-i"></span><button class="btn g ct-p" aria-label="Previous rows">‹</button><button class="btn g ct-n" aria-label="Next rows">›</button></span></div><div class="mut" style="margin-bottom:8px">ⓘ ${esc(first.why)}</div><div class="ctw"><table class="ct"></table></div><div style="text-align:center;margin-top:14px"><button class="btn ct-dl">⬇ Download</button></div>`;
-  const nx = $(".ct-n", el), pv = $(".ct-p", el), info = $(".ct-i", el);
-  const draw = d => {
-    if (d.error) { info.textContent = d.error; return; }
-    const w = Math.max(d.header.length, ...d.rows.map(r => r.length - 1), 0), cols = Array.from({ length: w }, (_, i) => d.header[i] ?? "");
-    $(".ct", el).innerHTML = `<thead><tr><th class="no">Row</th>${cols.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${d.rows.map(r => `<tr><td class="no">${fmt(r[0])}</td>${cols.map((_, i) => ctCell(r[i + 1] ?? "")).join("")}</tr>`).join("")}</tbody>`;
-    info.textContent = d.rows.length ? `rows ${fmt(d.rows[0][0])}–${fmt(d.rows[d.rows.length - 1][0])}${S.q ? " (found)" : ""} · ${Math.min(100, Math.round(100 * d.at / d.size))}% of the file` : d.next ? "nothing found up to here, › searches on" : "nothing found";
-    S.next = d.next; nx.disabled = !d.next; pv.disabled = S.at.length < 2; $(".ctw", el).scrollTop = 0;
-  };
-  const load = async () => { nx.disabled = pv.disabled = true; info.textContent = "Loading…"; const [at, n] = S.at[S.at.length - 1]; draw(await api("/api/csv?" + new URLSearchParams({ id: f.id, at, n, q: S.q }))); };
-  nx.onclick = () => { S.at.push(S.next); load(); }; pv.onclick = () => { S.at.pop(); load(); };
-  $(".ct-q", el).onkeydown = e => { if (e.key === "Enter") { S.q = e.target.value.trim(); S.at = [[0, 0]]; load(); } };
-  $(".ct-dl", el).onclick = () => { location.href = "/api/files/download?id=" + encodeURIComponent(f.id); };
-  draw(first);
 }
 
 /* ---- File Explorer (Admin): folder tree on the left, the selected folder on the right; delete moves to the trash ---- */
@@ -3749,46 +3882,554 @@ def file_view(q):
     p = file_path(q.get("id", ""))
     if p is None or (str(q.get("id")).startswith("x-") and _x_kind(p.name) != "text"):
         return {"error": "file not found", "size": 0, "start": 0, "end": 0, "text": ""}
-    return {"file": p.name, **_file_slice(p, _qint(q.get("start")), _qint(q.get("end")), q.get("tail") == "1", q.get("exact") == "1")}
+    more = {}
+    if q.get("count") == "1":                                  # the first request of a file window: number of rows, and may it be edited
+        ed, why, _ = _x_rights(str(q.get("id")))
+        more = {"editable": ed, "why": why, "lines": _line_count(p) if p.stat().st_size <= EDIT_MAX else None}
+    return {"file": p.name, **more, **_file_slice(p, _qint(q.get("start")), _qint(q.get("end")), q.get("tail") == "1", q.get("exact") == "1")}
+
+
+EDIT_MAX = 20 * 10 ** 6             # larger files are shown in parts and can only be downloaded and uploaded again
+
+
+def _x_rights(fid):
+    """(may be edited, why not, note) of a file id. Only the folders of the File Explorer can be changed, never reports, logs and docs."""
+    key = fid.partition(":")[0]
+    if key in X_READONLY:
+        return False, X_NOTE.get(key, "Read-only here."), ""
+    if not key.startswith("x-"):
+        return False, "Read-only here.", ""
+    return True, "", "SWEEP writes this file: the next run of the step can overwrite your changes." if key in X_GENERATED else ""
+
+
+def _line_count(p):
+    n, last = 0, b"\n"
+    with open(p, "rb") as fh:
+        for b in iter(lambda: fh.read(1 << 20), b""):
+            n, last = n + b.count(b"\n"), b[-1:]
+    return n + (last != b"\n")
+
+
+def _edit_text(p):
+    """(bytes, encoding, BOM or not, text) of a text file for the editor. Every byte can be written back: UTF-8, else Latin-1."""
+    data = p.read_bytes()
+    if b"\0" in data:
+        raise ValueError("this is not a text file and cannot be edited here")
+    enc = _csv_encoding(data)
+    text = data.decode(enc)
+    bom = text.startswith("\ufeff")
+    return data, enc, bom, text[1:] if bom else text
+
+
+def text_view(q):
+    """A whole text file for the editor, with the checksum that the save sends back. The line ends stay as they are."""
+    fid = str(q.get("id", ""))
+    p = file_path(fid)
+    if p is None or _x_kind(p.name) != "text" or not fid.startswith("x-"):
+        raise ValueError("file not found")
+    ok, why, note = _x_rights(fid)
+    if not ok:
+        raise ValueError(why)
+    if p.stat().st_size > EDIT_MAX:
+        raise ValueError("this file is too large to edit here")
+    data, enc, _, text = _edit_text(p)
+    return {"text": text, "sha": hashlib.sha256(data).hexdigest(), "note": note, "utf8": enc == "utf-8"}
+
+
+def _save_target(fid, kinds):
+    """(root key, parts, path) of a file that may be saved, or an HttpError."""
+    key, _, parts, p = _x_path(fid)
+    if key in X_READONLY:
+        raise HttpError(403, "this folder is read-only")
+    if not p.is_file() or not kinds(p):
+        raise HttpError(404, "file not found")
+    return key, parts, p
+
+
+def _same_file(p, sha, limit=None):
+    """The bytes of the file that was opened for editing, or an HttpError."""
+    if p.stat().st_size > (limit or EDIT_MAX):
+        raise HttpError(413, "this file is too large to edit here")
+    data = p.read_bytes()
+    if hashlib.sha256(data).hexdigest() != sha:
+        raise HttpError(409, "the file was changed on the server after you opened it. Note your changes, close the file and open it again.")
+    return data
+
+
+def _replace_file(key, parts, p, new, who):
+    """Writes the new content beside the file and moves it in place; the version before goes to the trash."""
+    if len(new) + X_SPARE > shutil.disk_usage(_x_base()).free:
+        raise HttpError(507, "not enough disk space")
+    tmp = p.with_name(f".upload-{secrets.token_hex(8)}.part")
+    try:
+        with open(tmp, "xb") as f:
+            f.write(new)
+            f.flush()
+            os.fsync(f.fileno())
+        shutil.copymode(p, tmp)
+        _x_to_trash(key, parts, p, who, "replaced")
+        os.replace(tmp, p)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _python_error(new, name):
+    """'line 12: invalid syntax' of a Python file, or ''. The file is only parsed, never run."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            compile(new, name, "exec", ast.PyCF_ONLY_AST, dont_inherit=True)
+    except SyntaxError as e:
+        return f"line {e.lineno or '?'}: {e.msg}"
+    except (ValueError, RecursionError, MemoryError) as e:
+        return str(e) or type(e).__name__
+    return ""
+
+
+def text_save(q, raw, who):
+    """Saves the text of the editor (UTF-8 in the request, on the disk the encoding of the file). A Python file with a syntax error needs force=1."""
+    key, parts, p = _save_target(q.get("id"), lambda p: _x_kind(p.name) == "text")
+    with X_LOCK:
+        _x_check_busy()
+        try:
+            _same_file(p, q.get("sha"))
+            data, enc, bom, _ = _edit_text(p)
+            text = raw.decode("utf-8")
+            if "\0" in text:
+                raise HttpError(400, "the text holds a character that cannot be saved")
+            try:
+                new = (("\ufeff" if bom else "") + text).encode(enc)
+            except UnicodeEncodeError as e:
+                raise HttpError(400, f"the character {e.object[e.start]!r} cannot be saved: this file is not UTF-8")
+            if new == data:
+                raise HttpError(400, "nothing was changed")
+            bad = _python_error(new, p.name) if p.suffix.lower() == ".py" and q.get("force") != "1" else ""
+            if bad:
+                raise HttpError(422, bad)
+            if key == "x-layers" and p.suffix.lower() in CSV_EXT:
+                t = _Csv(new, p.name)
+                problems = _list_problems(p.name, t.header, [(f"Row {n}", f) for n, f in t.rows().items()])
+                if problems:
+                    raise HttpError(400, _first(problems))
+            _replace_file(key, parts, p, new, who)
+        except UnicodeDecodeError:
+            raise HttpError(400, "bad request")
+        except ValueError as e:
+            raise HttpError(400, str(e))
+        except OSError as e:
+            raise HttpError(500, f"not saved: {_x_why(e)}")
+    if key == "x-layers":
+        _layers_changed()
+    audit(who, "file edited", target=_x_id(key, parts), size=len(new), before=len(data))
+    return {"ok": True, "size": len(new)}
+
+
+def _first(problems):
+    return "\n".join(problems[:20]) + (f"\n… and {len(problems) - 20} more" if len(problems) > 20 else "")
 
 
 def demo_file_view(q):
     data = _demo_text("ddl:" + q.get("id", ""))
     size = len(data)
     start, end = (max(0, size - CHUNK), size) if q.get("tail") == "1" else (_qint(q.get("start")) or 0, _qint(q.get("end")))
-    return {"file": q.get("id", ""), **_slice_range(lambda o, n: data[o:o + n], size, start, end, exact=q.get("exact") == "1"), "mtime": time.time()}
+    return {"file": q.get("id", ""), "editable": False, "why": "Read-only here.", "lines": data.count(b"\n"), **_slice_range(lambda o, n: data[o:o + n], size, start, end, exact=q.get("exact") == "1"), "mtime": time.time()}
 
 
-def _xlsx_sheets(path):
+# ---------------------------------------------------------------- Excel files as a table (8.58): read, and in the File Explorer edit and save
+# A save changes the XML of the changed cells only. Styles, formulas, charts, pictures, other sheets and everything else in the file stay as they are.
+XLSX_XML_MAX = 300 * 10 ** 6
+_XL_ROW = re.compile(rb"<row\b([^>]*?)(?:/>|>(.*?)</row>)", re.S)
+_XL_CELL = re.compile(rb"<c\b([^>]*?)(?:/>|>(.*?)</c>)", re.S)
+_XL_ATTR = re.compile(rb'([\w:]+)="([^"]*)"')
+_XL_FAST = re.compile(rb'<c r="([A-Z]+)\d+"(?: s="(\d+)")?(?: t="(\w+)")?(?:/>|>(.*?)</c>)', re.S)          # how nearly every program writes a cell
+_XL_F = re.compile(rb"<f\b[^>]*?(?:/>|>(.*?)</f>)", re.S)
+_XL_REF = re.compile(rb"([A-Z]{1,3})(\d+)")
+_XL_V = re.compile(rb"<v\b[^>]*?>(.*?)</v>", re.S)
+_XL_T = re.compile(rb"<t\b[^>]*?(?:/>|>(.*?)</t>)", re.S)
+_XL_NUM = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?")
+_XL_DATES = {*range(14, 23), *range(27, 37), *range(45, 48), *range(50, 59)}          # the built-in date and time formats
+_XL_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+_XL_CACHE, _XL_LOCK = {}, threading.Lock()
+
+
+def _xl_text(b):
+    """Text of an XML element of a cell: entities and the _x000D_ notation of Excel."""
+    s = b.decode("utf-8")
+    if "&" in s:
+        s = html.unescape(s)
+    return re.sub(r"_x([0-9A-Fa-f]{4})_", lambda m: chr(int(m.group(1), 16)), s) if "_x" in s else s
+
+
+def _xl_col(letters):
+    n = 0
+    for c in letters:
+        n = n * 26 + c - 64
+    return n - 1
+
+
+def _xl_letters(i):
+    s, i = "", i + 1
+    while i:
+        i, k = divmod(i - 1, 26)
+        s = chr(65 + k) + s
+    return s
+
+
+def _xl_target(z, name):
+    """(sheet names, chosen name, file of its XML, workbook XML)."""
     from xml.etree import ElementTree as ET
-    with zipfile.ZipFile(path) as z:
-        wb = ET.fromstring(z.read("xl/workbook.xml"))
-    return [sh.get("name", "") for sh in wb.iter() if sh.tag.endswith("}sheet")]
+    ns, rel = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}", "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    raw = z.read("xl/workbook.xml")
+    sheets = [(s.get("name", ""), s.get(rel)) for s in ET.fromstring(raw).iter(ns + "sheet")]
+    rels = {x.get("Id"): x.get("Target", "") for x in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+    have = [(n, rels[i].lstrip("/")) for n, i in sheets if "worksheets/" in rels.get(i, "")]        # no chart sheets
+    if not have:
+        return [], "", "", raw
+    n, f = next((x for x in have if x[0] == name), have[0])
+    return [x[0] for x in have], n, f if f.startswith("xl/") else "xl/" + f, raw
+
+
+class _Sheet:
+    """One sheet of an .xlsx file. rows: [(row number of Excel, [cell texts])] without empty rows; locked: {row number: [columns with a formula or inside a merged cell]}."""
+
+    def __init__(self, path, name):
+        with zipfile.ZipFile(path) as z:
+            self.names, self.name, self.file, self.book = _xl_target(z, name)
+            self.rows, self.locked, self.why, self.hint, self.last = [], {}, "", {}, 0
+            if not self.file:
+                return
+            if z.getinfo(self.file).file_size > XLSX_XML_MAX or sum(i.file_size for i in z.infolist()) > 3 * XLSX_XML_MAX:
+                raise ValueError("this sheet is too large to show here; download the file")
+            self.xml, parts = z.read(self.file), set(z.namelist())
+            self.sst = self._strings(z) if "xl/sharedStrings.xml" in parts else []
+            self.dates = self._dates(z.read("xl/styles.xml")) if "xl/styles.xml" in parts else {}
+        a, b = self.xml.find(b"<sheetData"), self.xml.find(b"</sheetData>")
+        self.span = (self.xml.find(b">", a) + 1, b) if 0 <= a < b else None
+        self.tail = self.xml[b:] if self.span else b""       # what follows the rows: merged cells, links, drop-down lists ...
+        head = self.xml[:200].lower()
+        if b"<worksheet" not in self.xml or (b"encoding=" in head and b"utf-8" not in head) or (self.span is None and b"<sheetData/>" not in self.xml):
+            self.why, self.span = "This file was written in a form that cannot be edited here.", None            # a prefix for every element: read it as before
+            self.rows = [(i + 1, x) for i, x in enumerate(_xlsx_rows(path, self.name))]
+            return
+        self._read()
+        if any(x.startswith("_xmlsignatures/") for x in parts):
+            self.why = "This file is signed: a change would break the signature."
+        elif b"<sheetProtection" in self.xml:
+            self.why = "This sheet is protected in Excel."
+
+    @staticmethod
+    def _strings(z):
+        out = []
+        for m in re.finditer(rb"<si\b[^>]*?(?:/>|>(.*?)</si>)", z.read("xl/sharedStrings.xml"), re.S):
+            body = re.sub(rb"<rPh\b.*?</rPh>", b"", m.group(1) or b"", flags=re.S)
+            out.append("".join(_xl_text(x or b"") for x in _XL_T.findall(body)))
+        return out
+
+    def _dates(self, xml):
+        """{style number: 'd' date, 't' time, 'dt' both} from the number formats."""
+        kinds = {}
+        for a in re.findall(rb"<numFmt\b([^>]*)/?>", xml):
+            d = dict(_XL_ATTR.findall(a))
+            code = re.sub(r'"[^"]*"|\\.|\[(?!h+\]|m+\]|s+\])[^\]]*\]|_.|\*.', "", html.unescape(d.get(b"formatCode", b"").decode("utf-8"))).lower().partition(";")[0]
+            if re.search(r"\[[hms]+\]", code) or not re.search(r"[ymdhs]", code) or "general" in code:
+                continue
+            clock = bool(re.search(r"[hs]", code))
+            day = bool(re.search(r"[yd]", code)) or not clock
+            kinds[int(d.get(b"numFmtId", b"0"))] = "dt" if day and clock else "d" if day else "t"
+        out, m = {}, re.search(rb"<cellXfs\b.*?</cellXfs>", xml, re.S)
+        for i, a in enumerate(re.findall(rb"<xf\b([^>]*)>", m.group(0)) if m else []):
+            f = int(dict(_XL_ATTR.findall(a)).get(b"numFmtId", b"0"))
+            k = kinds.get(f) or ({22: "dt", 18: "t", 19: "t", 20: "t", 21: "t", 45: "t", 46: None, 47: "t"}.get(f, "d") if f in _XL_DATES else None)
+            if k:
+                out[str(i).encode()] = k
+        return out
+
+    @property
+    def epoch(self):
+        return datetime(1904, 1, 1) if re.search(rb'<workbookPr\b[^>]*date1904="(?:1|true)"', self.book) else datetime(1899, 12, 30)
+
+    def value(self, at, body):
+        """(text, kind) of a cell. kind: s text, n number, d / t / dt date and time, b true or false, e error, '' empty."""
+        kind = at.get(b"t", b"n")
+        if kind == b"inlineStr":
+            return "".join(_xl_text(x or b"") for x in _XL_T.findall(re.sub(rb"<rPh\b.*?</rPh>", b"", body or b"", flags=re.S))), "s"
+        m = _XL_V.search(body or b"")
+        v = m.group(1) if m else b""
+        if not v:
+            return "", ""
+        if kind == b"s":
+            return self.sst[int(v)], "s"
+        if kind == b"b":
+            return "TRUE" if v.strip() == b"1" else "FALSE", "b"
+        s = _xl_text(v)
+        if kind != b"n":
+            return s, "e" if kind == b"e" else "s"
+        day = self.dates.get(at.get(b"s"))
+        if day:
+            try:
+                x = self.epoch + timedelta(seconds=round(float(s) * 86400))
+                if day != "t" and not (float(s) == int(float(s)) and day == "d") and (x.hour or x.minute or x.second):
+                    return x.strftime("%Y-%m-%d %H:%M:%S" if x.second else "%Y-%m-%d %H:%M"), "dt"
+                return (x.strftime("%H:%M:%S") if day == "t" and float(s) < 1 else x.strftime("%Y-%m-%d")), "t" if day == "t" and float(s) < 1 else "d"
+            except (ValueError, OverflowError):
+                pass
+        if len(s) > 15 and "." in s:                          # 0.30000000000000004 is shown as Excel shows it
+            try:
+                s = f"{float(s):.15g}"
+            except ValueError:
+                pass
+        return s, "n"
+
+    def cells(self, body):
+        """[(column, attributes, inner XML, whole XML)] of a row."""
+        out, col = [], -1
+        for m in _XL_CELL.finditer(body or b""):
+            at = dict(_XL_ATTR.findall(m.group(1)))
+            ref = _XL_REF.fullmatch(at.get(b"r", b""))
+            if ref is None:
+                self.why = self.why or "This file was written in a form that cannot be edited here."
+            col = _xl_col(ref.group(1)) if ref else col + 1
+            out.append((col, at, m.group(2), m.group(0)))
+        return out
+
+    def _read(self):
+        n, cols = 0, {}
+        for m in _XL_ROW.finditer(self.xml, *self.span) if self.span else ():
+            r = dict(_XL_ATTR.findall(m.group(1))).get(b"r")
+            if r is None:
+                self.why = self.why or "This file was written in a form that cannot be edited here."
+            n = int(r) if r else n + 1
+            row, lock, raw = [], [], m.group(2) or b""
+            quick = _XL_FAST.findall(raw)
+            cells = [(cols.get(a) if a in cols else cols.setdefault(a, _xl_col(a)), {b"s": s, b"t": k or b"n"}, x) for a, s, k, x in quick] if len(quick) == raw.count(b"<c ") else [x[:3] for x in self.cells(raw)]
+            for col, at, body in cells:
+                if at[b"t"] == b"s" if b"t" in at else False:                              # most cells
+                    v = _XL_V.search(body)
+                    text, kind = (self.sst[int(v.group(1))], "s") if v else ("", "")
+                else:
+                    text, kind = self.value(at, body)
+                if body and not text and b"<f" in body:                                     # never calculated: show the formula
+                    text = "=" + _xl_text(_XL_F.search(body).group(1) or b"")
+                if text:
+                    row += [""] * (col + 1 - len(row))
+                    row[col] = text
+                    if self.rows and kind and col not in self.hint:                         # not from the header
+                        self.hint[col] = kind
+                if body and b"<f" in body:
+                    lock.append(col)
+            self.last = max(self.last, n)
+            if row:
+                self.rows.append((n, row))
+            if lock:
+                self.locked[n] = lock
+        merged = re.findall(rb'<mergeCell\b[^>]*ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"', self.tail)
+        for a, r1, b, r2 in merged[:2000]:
+            for r in range(int(r1), min(int(r2), int(r1) + 500) + 1):
+                self.locked.setdefault(r, []).extend(c for c in range(_xl_col(a), min(_xl_col(b), _xl_col(a) + 100) + 1) if (r, c) != (int(r1), _xl_col(a)))
+
+    def no_delete(self, path):
+        """Why rows cannot be deleted ('' = they can): what points to rows would point to the wrong ones."""
+        names = re.findall(rb"<definedName\b([^>]*)>", self.book)
+        if any(x in self.tail for x in (b"<mergeCells", b"<hyperlinks", b"<drawing", b"<legacyDrawing", b"<tableParts", b"<rowBreaks", b"<picture")) or any(b'name="_xlnm.' not in x for x in names):
+            return NO_DELETE
+        name = self.name.replace("'", "''")
+        with zipfile.ZipFile(path) as z:                      # formulas of this sheet, and formulas and charts elsewhere that name it
+            for x in z.namelist():
+                if x == self.file and _XL_F.search(z.read(x)):
+                    return NO_DELETE
+                if x != self.file and x.endswith(".xml") and x.startswith(("xl/worksheets/", "xl/charts/", "xl/pivotCache/")) and name in html.unescape(z.read(x).decode("utf-8", "replace")):
+                    return NO_DELETE
+        return ""
+
+    # ---- save
+    def new_cell(self, ref, style, text, kind):
+        """The XML of a cell with this text. A cell with a date format takes a date, else the kind of the cell before counts: a number stays a number, a text a text."""
+        day = self.dates.get(style)
+        s = b' s="' + style + b'"' if style else b""
+        if text == "":
+            return b'<c r="' + ref + b'"' + s + b"/>" if s else b""
+        if not day and kind in ("n", "") and _XL_NUM.fullmatch(text) and len(re.sub(r"\D", "", text.lower().partition("e")[0]).lstrip("0")) <= 15:
+            return b'<c r="' + ref + b'"' + s + b"><v>" + text.encode() + b"</v></c>"
+        if day:
+            for f in ("%Y-%m-%d", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S") + (("%H:%M:%S", "%H:%M") if day == "t" else ()):
+                try:
+                    x = datetime.strptime(text, f)
+                except ValueError:
+                    continue
+                d = timedelta(hours=x.hour, minutes=x.minute, seconds=x.second) if f.startswith("%H") else x - self.epoch
+                return b'<c r="' + ref + b'"' + s + b"><v>" + f"{d.days + d.seconds / 86400:.10f}".rstrip("0").rstrip(".").encode() + b"</v></c>"
+        if not day and kind == "b" and text.upper() in ("TRUE", "FALSE"):
+            return b'<c r="' + ref + b'"' + s + b' t="b"><v>' + (b"1" if text.upper() == "TRUE" else b"0") + b"</v></c>"
+        if _XL_BAD.search(text):
+            raise HttpError(400, "the text holds a character that cannot be saved in an Excel file")
+        if len(text) > 32767:
+            raise HttpError(400, "a cell of Excel holds at most 32,767 characters")
+        x = re.sub(r"_(?=x[0-9A-Fa-f]{4}_)", "_x005F_", text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\r", "&#13;")
+        return b'<c r="' + ref + b'"' + s + b' t="inlineStr"><is><t xml:space="preserve">' + x.encode("utf-8") + b"</t></is></c>"
+
+    def edit(self, changed, deleted, added):
+        """The new XML of the sheet. changed: {row number: fields}, deleted: {row numbers}, added: [fields]."""
+        old, out, gone, last, wide = dict(self.rows), [], 0, None, 0
+        a, b = self.span
+        at = a
+        for m in _XL_ROW.finditer(self.xml, a, b):
+            n = int(dict(_XL_ATTR.findall(m.group(1)))[b"r"])
+            out.append(self.xml[at:m.start()])
+            at = m.end()
+            if n in deleted:
+                gone += 1
+                continue
+            raw = m.group(0)
+            if n in old:
+                last = m.group(2)
+            if n in changed:
+                want, had, cells = changed[n], old[n], {c: (x, body, whole) for c, x, body, whole in self.cells(m.group(2))}
+                for c in range(max(len(want), len(had))):
+                    v, w = want[c] if c < len(want) else "", had[c] if c < len(had) else ""
+                    if v == w:
+                        continue
+                    if c in self.locked.get(n, ()):
+                        raise HttpError(400, f"Row {n}: the cell in column {_xl_letters(c)} has a formula or belongs to a merged cell and cannot be changed here")
+                    x, body, _ = cells.get(c, ({}, b"", b""))
+                    kind = self.value(x, body)[1] or self.hint.get(c, "")
+                    cells[c] = (x, body, self.new_cell(f"{_xl_letters(c)}{n}".encode(), x.get(b"s", b""), v, kind))
+                    wide = max(wide, c)
+                raw = b"<row" + re.sub(rb'\s+spans="[^"]*"', b"", m.group(1)).rstrip(b"/") + b">" + b"".join(cells[c][2] for c in sorted(cells)) + b"</row>"
+            if gone:
+                raw = re.sub(rb'(<row\b[^>]*?\br=")\d+"', lambda k: k.group(1) + str(n - gone).encode() + b'"', raw, count=1)
+                raw = re.sub(rb'(<c\b[^>]*?\br="[A-Z]+)\d+"', lambda k: k.group(1) + str(n - gone).encode() + b'"', raw)
+            out.append(raw)
+        out.append(self.xml[at:b])
+        style, n = {c: x.get(b"s", b"") for c, x, _, _ in self.cells(last)}, self.last - gone
+        for f in added:
+            n += 1
+            out.append(f'<row r="{n}">'.encode() + b"".join(self.new_cell(f"{_xl_letters(c)}{n}".encode(), style.get(c, b""), v, self.hint.get(c, "")) for c, v in enumerate(f)) + b"</row>")
+            wide = max([wide] + [c for c, v in enumerate(f) if v])
+        head, tail = self.xml[:a], self.xml[b:]
+        d = re.search(rb'<dimension ref="([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?"', head)
+        if d:
+            ref = d.group(1) + d.group(2) + b":" + _xl_letters(max(wide, _xl_col(d.group(3) or d.group(1)))).encode() + str(max(n, int(d.group(2)))).encode()
+            head = head[:d.start()] + b'<dimension ref="' + ref + b'"' + head[d.end():]
+        if deleted:                                           # filters, colours by rule and drop-down lists move up with their rows
+            cut = sorted(deleted)
+
+            def up(k):
+                return k.group(1) + str(max(1, int(k.group(2)) - bisect.bisect_left(cut, int(k.group(2))))).encode()
+            tail = re.sub(rb'\b(?:sqref|ref)="[^"]*"', lambda k: re.sub(rb"([A-Z]+)(\d+)", up, k.group(0)), tail)
+        return head + b"".join(out) + tail
+
+
+NO_DELETE = "Rows cannot be deleted in this sheet: formulas, merged cells, links, pictures, charts or a table would point to the wrong rows."
+
+
+def _sheet(p, name):
+    """The sheet of a file, kept until another one is asked for: a window loads it in parts."""
+    s = p.stat()
+    key = (str(p), s.st_mtime_ns, s.st_size, name)
+    with _XL_LOCK:
+        if _XL_CACHE.get("key") != key:
+            try:
+                v = _Sheet(p, name)
+                v.xml, v.sst = b"", []                        # not needed to show the rows
+                _XL_CACHE.update(key=key, v=v)
+            except (zipfile.BadZipFile, KeyError, IndexError, SyntaxError, UnicodeDecodeError):
+                raise ValueError("this is not a valid Excel file")
+        return _XL_CACHE["v"]
+
+
+def _part(rows, q):
+    """The rows from `offset` on, `limit` of them (0 or nothing = all)."""
+    off, lim = _qint(q.get("offset")) or 0, _qint(q.get("limit"))
+    return rows[off:off + lim] if lim else rows[off:]
 
 
 def sheet_view(q):
-    p = file_path(q.get("id", ""))
+    fid = str(q.get("id", ""))
+    p = file_path(fid)
     if p is None or p.suffix.lower() != ".xlsx":
         return {"error": "workbook not found"}
-    names = _xlsx_sheets(p)
-    if not names:
-        return {"sheets": [], "rows": [], "total": 0}
-    name = q.get("sheet") if q.get("sheet") in names else names[0]
-    rows = _xlsx_rows(p, name)
-    off, lim = _qint(q.get("offset")) or 0, min(_qint(q.get("limit")) or 500, 2000)
-    return {"sheets": names, "sheet": name, "total": len(rows), "offset": off, "rows": rows[off:off + lim]}
+    s = _sheet(p, q.get("sheet") or "")
+    if not s.file:
+        return {"sheets": [], "header": [], "rows": [], "total": 0, "editable": False, "why": "", "note": ""}
+    ok, why, note = _x_rights(fid)
+    why = why or s.why
+    head = s.rows[0] if s.rows else (0, [])
+    part = _part(s.rows[1:], q)
+    small = p.stat().st_size <= EDIT_MAX
+    edit = ok and not why and small and bool(head[1])
+    return {"sheets": s.names, "sheet": s.name, "header": head[1], "rows": [[n, *r] for n, r in part], "total": max(0, len(s.rows) - 1), "offset": _qint(q.get("offset")) or 0, "size": p.stat().st_size,
+            "sha": hashlib.sha256(p.read_bytes()).hexdigest() if edit else "", "editable": ok and not why and bool(head[1]), "why": why, "note": note,
+            "locked": {n: s.locked[n] for n, _ in part if n in s.locked}, "nodelete": s.no_delete(p) if edit and q.get("edit") == "1" else ""}
+
+
+def sheet_save(body, who):
+    """Saves the changed cells and rows of one sheet. Refused like a CSV file: a job is running, or the file changed meanwhile."""
+    key, parts, p = _save_target(body.get("id"), lambda p: p.suffix.lower() == ".xlsx")
+    with X_LOCK:
+        _x_check_busy()
+        try:
+            _same_file(p, body.get("sha"))
+            s = _Sheet(p, str(body.get("sheet") or ""))
+            if s.name != body.get("sheet") or s.why or not s.rows:
+                raise HttpError(400, s.why or "this sheet is not in the file")
+            changed, deleted, added = _table_changes(body, dict(s.rows[1:]), len(s.rows[0][1]))
+            if deleted and s.no_delete(p):
+                raise HttpError(400, NO_DELETE)
+            want = [r if n not in changed else changed[n] for n, r in s.rows if n not in deleted] + added
+            xml, buf, calc = s.edit(changed, deleted, added), io.BytesIO(), bool(s.locked)
+            with zipfile.ZipFile(p) as z, zipfile.ZipFile(buf, "w") as out:
+                for i in z.infolist():
+                    data = xml if i.filename == s.file else z.read(i)
+                    calc = calc or i.filename == "xl/calcChain.xml"
+                    if i.filename == "xl/workbook.xml" and (calc or "xl/calcChain.xml" in z.namelist()) and b"fullCalcOnLoad" not in data:
+                        data = re.sub(rb"<calcPr\b", b'<calcPr fullCalcOnLoad="1"', data, count=1)          # Excel calculates the formulas again when it opens the file
+                    out.writestr(i, data)
+            new = buf.getvalue()
+            tmp = p.with_name(f".check-{secrets.token_hex(8)}.part")
+            try:                                              # must read back exactly as it was typed
+                tmp.write_bytes(new)
+                got = [r for _, r in _Sheet(tmp, s.name).rows]
+            finally:
+                tmp.unlink(missing_ok=True)
+            trim = [x for x in (_xl_trim(r) for r in want) if x]
+            if len(got) != len(trim) or not all(len(g) == len(w) and all(a == b or _xl_same(a, b) for a, b in zip(g, w)) for g, w in zip(got, trim)):
+                raise HttpError(500, "the file would not read back as you see it; nothing was saved")
+            _replace_file(key, parts, p, new, who)
+        except (zipfile.BadZipFile, KeyError, IndexError, SyntaxError):
+            raise HttpError(400, "this is not a valid Excel file")
+        except ValueError as e:
+            raise HttpError(400, str(e))
+        except OSError as e:
+            raise HttpError(500, f"not saved: {_x_why(e)}")
+    audit(who, "file edited", target=_x_id(key, parts), sheet=s.name, changed=len(changed), added=len(added), deleted=len(deleted))
+    return {"ok": True, "size": len(new)}
+
+
+def _xl_trim(r):
+    r = list(r)
+    while r and not r[-1]:
+        r.pop()
+    return r
+
+
+def _xl_same(a, b):
+    """1.50 is saved as the number 1.5, and 2026-01-02 00:00 as the date 2026-01-02."""
+    try:
+        return float(a) == float(b)
+    except ValueError:
+        a, b = a.upper(), b.upper()
+        return bool(re.match(r"\d", a)) and re.sub(r"( 00:00)?(:00)?$", "", a) == re.sub(r"( 00:00)?(:00)?$", "", b) or a == b and a in ("TRUE", "FALSE")
 
 
 def demo_sheet_view(q):
-    hdr = ["schema", "table", "bronze_rows", "silver_rows", "diff"]
-    rows = [hdr] + [[f"bss01{104 + i % 9:03d}", f"table_{i:04d}", str(1000 + i * 7), str(1000 + i * 7 - (i % 11 == 0)), str(int(i % 11 == 0))] for i in range(1200)]
-    off, lim = _qint(q.get("offset")) or 0, min(_qint(q.get("limit")) or 500, 2000)
-    return {"sheets": ["counts", "key_hash"], "sheet": q.get("sheet") or "counts", "total": len(rows), "offset": off, "rows": rows[off:off + lim]}
+    rows = [[i + 2, f"bss01{104 + i % 9:03d}", f"table_{i:04d}", str(1000 + i * 7), str(1000 + i * 7 - (i % 11 == 0)), str(int(i % 11 == 0))] for i in range(5120)]
+    return {"sheets": ["counts", "key_hash"], "sheet": q.get("sheet") or "counts", "header": ["schema", "table", "bronze_rows", "silver_rows", "diff"], "rows": _part(rows, q), "total": len(rows), "offset": _qint(q.get("offset")) or 0,
+            "size": 180000, "sha": "", "editable": False, "why": "Read-only here.", "note": "", "locked": {}, "nodelete": ""}
 
 
 # ---------------------------------------------------------------- CSV files as a table (8.41): read, and in the File Explorer edit and save
 CSV_EXT = {".csv", ".tsv"}
-CSV_EDIT_MAX, CSV_ROWS, CSV_LINE_MAX, CSV_SCAN_S = 10 * 10 ** 6, 500, 4 << 20, 2.0
+CSV_EDIT_MAX, CSV_ROWS, CSV_LINE_MAX, CSV_SCAN_S = EDIT_MAX, 500, 4 << 20, 2.0
 
 
 class _Csv:
@@ -3935,7 +4576,7 @@ def _csv_page(p, at, n, q):
         except csv.Error as e:
             raise ValueError(f"this file cannot be shown as a table: {e}")
     return {"big": True, "header": header, "rows": rows, "next": [pos, n] if more else None, "at": pos, "size": size, "editable": False,
-            "why": f"Files over {CSV_EDIT_MAX // 10 ** 6} MB are shown in parts and cannot be edited here. Download the file to change it."}
+            "why": f"Files over {CSV_EDIT_MAX // 10 ** 6} MB cannot be edited here. Download the file to change it."}
 
 
 def csv_view(q):
@@ -3944,23 +4585,23 @@ def csv_view(q):
     if p is None or p.suffix.lower() not in CSV_EXT:
         raise ValueError("file not found")
     if p.stat().st_size > CSV_EDIT_MAX:
-        return _csv_page(p, _qint(q.get("at")) or 0, _qint(q.get("n")) or 0, (q.get("q") or "").strip().lower())
+        ok, why, _ = _x_rights(fid)
+        d = _csv_page(p, _qint(q.get("at")) or 0, _qint(q.get("n")) or 0, (q.get("q") or "").strip().lower())
+        return {**d, "can": ok, "why": why or d["why"]}
     data = p.read_bytes()
     t = _Csv(data, p.name)
-    key = fid.partition(":")[0]
-    why = "" if key.startswith("x-") and key not in X_READONLY else X_NOTE.get(key, "") if key in X_READONLY else "Read-only here."
-    return {"header": t.header, "rows": [[n, *f] for n, f in t.rows().items()], "sha": hashlib.sha256(data).hexdigest(), "editable": not why and bool(t.header), "why": why,
-            "note": "SWEEP writes this file: the next run of the step can overwrite your changes." if key in X_GENERATED else ""}
+    ok, why, note = _x_rights(fid)
+    rows = list(t.rows().items())
+    return {"header": t.header, "rows": [[n, *f] for n, f in _part(rows, q)], "total": len(rows), "size": len(data), "sha": hashlib.sha256(data).hexdigest(), "editable": ok and bool(t.header), "why": why, "note": note}
 
 
 def demo_csv_view(q):
-    rows = [[i + 2, f"bss01{104 + i % 9:03d}", f"table_{i:04d}", str(1000 + i * 7), "OK" if i % 11 else "DIFF"] for i in range(350)]
-    return {"header": ["schema", "table", "rows", "status"], "rows": rows, "sha": "", "editable": False, "why": "Read-only here.", "note": ""}
+    rows = [[i + 2, f"bss01{104 + i % 9:03d}", f"table_{i:04d}", str(1000 + i * 7), "OK" if i % 11 else "DIFF"] for i in range(5120)]
+    return {"header": ["schema", "table", "rows", "status"], "rows": _part(rows, q), "total": len(rows), "size": 150000, "sha": "", "editable": False, "why": "Read-only here.", "note": ""}
 
 
-def _csv_changes(body, t):
-    """The checked input of a save: ({number: fields}, {numbers}, [fields])."""
-    rows, width = t.rows(), len(t.header)
+def _table_changes(body, rows, width):
+    """The checked input of a save: ({number: fields}, {numbers}, [fields]). rows: {number: fields} of the file, width: columns of its header."""
 
     def fields(f, low, high):
         if not isinstance(f, list) or not low <= len(f) <= high or not all(isinstance(v, str) and "\0" not in v for v in f):
@@ -3984,19 +4625,13 @@ def _csv_changes(body, t):
 
 def csv_save(body, who):
     """Saves the changes of the table editor. The version before goes to the trash. Refused: a job is running, the file changed meanwhile, a wrong table list."""
-    key, _, parts, p = _x_path(body.get("id"))
-    if key in X_READONLY:
-        raise HttpError(403, "this folder is read-only")
-    if p.suffix.lower() not in CSV_EXT or not p.is_file():
-        raise HttpError(404, "file not found")
+    key, parts, p = _save_target(body.get("id"), lambda p: p.suffix.lower() in CSV_EXT)
     with X_LOCK:
         _x_check_busy()
         try:
-            data = p.read_bytes() if p.stat().st_size <= CSV_EDIT_MAX else b""
-            if hashlib.sha256(data).hexdigest() != body.get("sha"):
-                raise HttpError(409, "the file was changed on the server after you opened it. Note your changes, close the file and open it again.")
+            data = _same_file(p, body.get("sha"), CSV_EDIT_MAX)
             t = _Csv(data, p.name)
-            changed, deleted, added = _csv_changes(body, t)
+            changed, deleted, added = _table_changes(body, t.rows(), len(t.header))
             text = _csv_edit(t, changed, deleted, added)
             want = [changed.get(n, f) for n, f in t.rows().items() if n not in deleted] + added
             labels = list(zip([f"Row {n}" for n in t.rows() if n not in deleted] + [f"New row {i + 1}" for i in range(len(added))], want))        # as the page numbers them
@@ -4005,24 +4640,12 @@ def csv_save(body, who):
                 raise HttpError(500, "the file would not read back as you see it; nothing was saved")
             problems = _list_problems(p.name, t.header, labels) if key == "x-layers" else []
             if problems:
-                raise HttpError(400, "\n".join(problems[:20]) + (f"\n… and {len(problems) - 20} more" if len(problems) > 20 else ""))
+                raise HttpError(400, _first(problems))
             try:
                 new = (("\ufeff" if t.bom else "") + text).encode(t.enc)
             except UnicodeEncodeError as e:
                 raise HttpError(400, f"the character {e.object[e.start]!r} cannot be saved: this file is not UTF-8")
-            if len(new) + X_SPARE > shutil.disk_usage(_x_base()).free:
-                raise HttpError(507, "not enough disk space")
-            tmp = p.with_name(f".upload-{secrets.token_hex(8)}.part")
-            try:
-                with open(tmp, "xb") as f:
-                    f.write(new)
-                    f.flush()
-                    os.fsync(f.fileno())
-                shutil.copymode(p, tmp)
-                _x_to_trash(key, parts, p, who, "replaced")
-                os.replace(tmp, p)
-            finally:
-                tmp.unlink(missing_ok=True)
+            _replace_file(key, parts, p, new, who)
         except ValueError as e:
             raise HttpError(400, str(e))
         except OSError as e:
@@ -4030,7 +4653,7 @@ def csv_save(body, who):
     if key == "x-layers":
         _layers_changed()
     audit(who, "file edited", target=_x_id(key, parts), changed=len(changed), added=len(added), deleted=len(deleted))
-    return {"ok": True}
+    return {"ok": True, "size": len(new)}
 
 
 def _list_problems(name, header, rows):
@@ -6689,7 +7312,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.57
+    txt = """[+] Framework Version ------- SWEEP v8.58
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -7740,7 +8363,7 @@ def demo_reports():
 # =====================================================================================================================
 STATE = {"demo": False, "auth": True, "port": 8000, "tls": False, "cert": None}
 MAX_BODY = 64 * 1024
-CSV_BODY = 32 << 20               # the changed rows of a table of at most CSV_EDIT_MAX bytes, as JSON
+CSV_BODY = 64 << 20               # the changed rows of a table, or the text, of a file of at most EDIT_MAX bytes
 UI_DIR = ROOT / "settings"                     # certificate, key, users and logs of the UI, and the settings file; not in git
 CERT_FILE, KEY_FILE = UI_DIR / "sweep_certificate.pem", UI_DIR / "sweep_key.pem"
 AUDIT = UI_DIR / "logs" / "ui_audit.jsonl"
@@ -7776,7 +8399,7 @@ def _qlayer(q):
 
 def api_get(path, q, who):
     data = _api_get(path, q, who)
-    if not isinstance(data, (dict, list)) or STATE["demo"] or path.startswith(("/api/explorer/", "/api/objects")) or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/csv", "/api/lineage", "/api/columns"):
+    if not isinstance(data, (dict, list)) or STATE["demo"] or path.startswith(("/api/explorer/", "/api/objects")) or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/csv", "/api/text", "/api/lineage", "/api/columns"):
         return data
     return ist_times(data, _server_offset() if path in ("/api/jobs", "/api/monitor", "/api/steps") else _db_offset())
 
@@ -7801,6 +8424,8 @@ def _api_get(path, q, who):
         return {"items": _x_trash()}
     if path in ("/api/file", "/api/sheet", "/api/csv") and q.get("id", "").startswith("x-"):
         return _safe({"/api/file": file_view, "/api/sheet": sheet_view, "/api/csv": csv_view}[path], q)
+    if path == "/api/text":
+        return _safe(text_view, q)
     simple = {"/api/databases": "databases", "/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix", "/api/promote/flow": "promote_flow",
               "/api/fe": "fe", "/api/models": "models", "/api/reports": "reports", "/api/reconcile_last": "reconcile_last", "/api/settings": "settings"}
     if path in simple:
@@ -7861,7 +8486,7 @@ def api_post(path, body, who):
     if path == "/api/users":
         return users_change(body, who)
     run = {"/api/explorer/check": lambda b, w: explorer_check(b), "/api/explorer/zip": explorer_zip, "/api/explorer/delete": explorer_delete,
-           "/api/explorer/restore": explorer_restore, "/api/explorer/purge": explorer_purge, "/api/explorer/csv": csv_save, "/api/explorer/model_check": lambda b, w: model_check(b)}.get(path)
+           "/api/explorer/restore": explorer_restore, "/api/explorer/purge": explorer_purge, "/api/explorer/csv": csv_save, "/api/explorer/sheet": sheet_save, "/api/explorer/model_check": lambda b, w: model_check(b)}.get(path)
     if run:
         return run(body, who)
     if path == "/api/counters/reset":
@@ -8651,6 +9276,13 @@ class Handler(BaseHTTPRequestHandler):
             if n < 0 or self.headers.get("Transfer-Encoding"):
                 self.close_connection = True
                 raise HttpError(400, "bad request")
+            if u.path == "/api/explorer/text":
+                if n > CSV_BODY:
+                    raise HttpError(413, "request too large")
+                raw = b"".join(iter(lambda: read(1 << 20), b""))
+                if len(raw) != n:
+                    raise HttpError(400, "the text did not arrive completely; nothing was saved")
+                return self._json(200, text_save(q, raw, who))
             return self._json(200, explorer_upload(q, n, read, who))
         finally:
             if 0 < left[0] <= 1 << 20:
@@ -8736,9 +9368,9 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET" and u.path in ASSETS:
                 data, ctype = ASSETS[u.path]
                 return self._send(200, data if isinstance(data, bytes) else data.encode("utf-8"), ctype)
-            if method == "POST" and u.path == "/api/explorer/upload":
+            if method == "POST" and u.path in ("/api/explorer/upload", "/api/explorer/text"):
                 return self._upload(u, q)
-            body = self._body(CSV_BODY if u.path == "/api/explorer/csv" else 1 << 20 if u.path.startswith("/api/explorer/") else MAX_BODY) if method == "POST" else None
+            body = self._body(CSV_BODY if u.path in ("/api/explorer/csv", "/api/explorer/sheet") else 1 << 20 if u.path.startswith("/api/explorer/") else MAX_BODY) if method == "POST" else None
             if not u.path.startswith("/api/"):
                 raise HttpError(404, "not found")
             who = self._login_state()

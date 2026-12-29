@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.58] - 2026-12-29
+
+Web UI: more room for logs, and all files of the File Explorer can be edited in the browser.
+
+**Update:** nothing to do.
+
+### Added (web UI)
+- **File Explorer: Edit for text, SQL, Python and Excel files,** before only for CSV files. Up to 20 MB, always the whole file.
+  - Text files have an editor with row numbers, undo, and a search that jumps from match to match. Encoding and line ends stay as they are.
+  - In Excel files only the changed cells are written; formats, formulas, charts and other sheets stay. Cells with a formula cannot be changed.
+  - As before for CSV files: the version before goes to the Trash, and a save is refused while a job is running or when somebody else changed the file.
+  - A Python file with a syntax error is only saved after a second question that names the line.
+- **Excel files look like CSV files:** a table with search and sorting, the sheets as tabs. Dates are shown as dates, before as numbers.
+
+### Changed (web UI)
+- **Jobs & Logs:** the log has nearly the whole window. The job list is smaller; above the log are only the search, *Follow the end* and **Show full log**, and **Download** is at the top right. The command of a job is shown when you hold the mouse over it.
+- The log shows the **latest 1,500 lines**. *Show full log* switches *Follow the end* off and loads everything, above 20 MB it offers the download. *Earlier* is gone.
+- **File windows** (File Explorer, Reports) open with the first 2,000 rows, with *Load next 2,000 rows* and *Show full file*. Files open at their first row, before at the end. The window is larger, *Download* is at the top right, and file names are shown as they are written.
+- CSV files can be edited up to 20 MB (before 10 MB).
+
 ## [8.57] - 2026-12-29
 
 Web UI: a fast Jobs & Logs window, and animations that also run on remote desktops.

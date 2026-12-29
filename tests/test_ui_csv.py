@@ -162,7 +162,7 @@ def test_a_large_file_is_shown_in_parts(srv, files, monkeypatch):  # noqa: F811
         at, n = d["next"]
     assert [r[1:] for r in got] == rows and [r[0] for r in got] == list(range(2, 1802)) and pages == 4
     assert [r[1] for r in view(srv, f, q='N "1799"')["rows"]] == ["1799"]
-    assert save(srv, f, deleted=[2], sha=hashlib.sha256(p.read_bytes()).hexdigest())[0] == 409 and trash(srv) == []
+    assert save(srv, f, deleted=[2], sha=hashlib.sha256(p.read_bytes()).hexdigest())[0] == 413 and trash(srv) == [] and d["can"]
 
 
 def test_reports_are_read_only_and_a_viewer_gets_no_file(srv, files, monkeypatch):  # noqa: F811
@@ -181,6 +181,6 @@ def test_demo(monkeypatch):
     d = ui.csv_view({"id": f})
     who = ui.argparse.Namespace(user="t", role="admin", ip="-")
     monkeypatch.setattr(ui, "audit", lambda *a, **k: None)
-    assert d["editable"] and ui.csv_save({"id": f, "sha": d["sha"], "changed": [[2, [*d["rows"][0][1:4], "insert_only", *d["rows"][0][5:]]]]}, who) == {"ok": True}
+    assert d["editable"] and ui.csv_save({"id": f, "sha": d["sha"], "changed": [[2, [*d["rows"][0][1:4], "insert_only", *d["rows"][0][5:]]]]}, who)["ok"] is True
     assert ui.csv_view({"id": f})["rows"][0][4] == "insert_only" and ui.explorer_list({"dir": "x-docs:"})["files"]
     assert json.dumps(ui._api_get("/api/csv", {"id": "rep-oracle:a.csv"}, who))

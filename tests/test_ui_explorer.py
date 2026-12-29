@@ -207,7 +207,7 @@ def test_demo_works_on_a_temporary_folder():
     threading.Thread(target=s.serve_forever, daemon=True).start()
     try:
         assert "sweep_ui_demo_" in str(ui._x_base()) and ls(s, "x-fe:")
-        assert req(s, "GET", "/api/sheet?id=x-vsam-in:vsam_master_mapping.xlsx")[1]["rows"][1][2] == "account"
+        assert req(s, "GET", "/api/sheet?id=x-vsam-in:vsam_master_mapping.xlsx")[1]["rows"][0] == [2, "ACCT.MASTER", "fintec", "account", "ACCTMAST"]
     finally:
         s.shutdown()
         s.server_close()

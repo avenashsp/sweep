@@ -1,4 +1,4 @@
-"""8.56 and 8.57: the Jobs & Logs window on every page, the FE Files page with a list and a detail side, the order of the sidebar."""
+"""8.56 to 8.58: the Jobs & Logs window on every page, the FE Files page with a list and a detail side, the order of the sidebar."""
 import json
 import re
 import threading
@@ -108,7 +108,6 @@ def test_the_log_opens_with_its_last_part_and_a_file_as_before(base, tmp_path):
     assert a["end"] == b["end"] == size and a["text"].startswith("line ") and a["text"].endswith("line 199999\n") and size - 5000 <= a["start"] < size - 4900
     assert ui.CHUNK - 20 < size - b["start"] <= ui.CHUNK                      # never more than one chunk
     assert ui._file_slice(p, None, None, True)["start"] == b["start"]
-    assert "first: 200000, vt: JB.vt" in JS and JS.count("first: ") == 1      # only the log of a job starts small
 
 
 def test_a_poll_only_adds_the_new_lines():
@@ -116,7 +115,17 @@ def test_a_poll_only_adds_the_new_lines():
     poll = v.split("setInterval(async () => {")[1]
     assert "draw()" not in poll and "add(r.text)" in poll and "if (more)" in poll
     assert ".vbl{content-visibility:auto}" in ui.STYLE_CSS
-    assert "S.size > BIG && !confirm(" in v
+    assert "LAST = 1500" in v and "Showing the latest" in v and "Show full log" in v and "S.follow && all() > LAST + 200 && cut()" in v
+    assert "S.size > FBIG ? fvBig(S.size" in v and "FBIG = 20000000" in JS and "Earlier" not in v      # above 20 MB: only the download
+
+
+def test_the_window_has_only_the_search_the_switch_and_the_full_log_above_the_log():
+    w = JS.split("function jobsLog(j) {")[1].split("function jobsClose")[0]
+    assert "j.command" not in w and "jobsHead" not in JS and 'down: $("#jp-dl")' in w
+    head = JS.split('<div class="card jp"')[1].split("</div>")[0]
+    assert head.index('id="jp-dl"') < head.index("data-x")                   # Download at the top right, beside Close
+    row = JS.split('return `<div class="jr ')[1].split("</div>`")[0]
+    assert "j.command" in row.split('title="')[1].split('"><span')[0]         # the command is in the tooltip of the job
 
 
 def test_animations_run_everywhere_and_can_be_switched_off():
