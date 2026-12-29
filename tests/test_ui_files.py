@@ -271,7 +271,7 @@ def test_viewers_cannot_open_or_change_files():
 
 def test_one_thin_scrollbar_for_everything():
     css = ui.STYLE_CSS
-    assert css.count("::-webkit-scrollbar{width:10px;height:10px}") == 1 and "border:3px solid transparent" in css          # 10 px to grab, a line of 4 px
+    assert css.count("::-webkit-scrollbar{width:10px;height:10px}") == 1 and "border:4px solid transparent;border-radius:99px" in css and ":active{border-width:2px 3px 3px 2px;" in css      # 10 px to grab, a line of 2 px, 5 px under the mouse
     assert css.count("scrollbar-width") == 1 and "@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin" in css      # Firefox; in Chrome it would switch the line off
     assert not re.search(r"[\w\])]::-webkit-scrollbar", css.replace("selector(::-webkit-scrollbar)", ""))                   # no page has its own
     assert "html:has(.modal){overflow:hidden}" in css and "<style" not in ui.INDEX_HTML and "<iframe" not in ui.INDEX_HTML + ui.APP_JS

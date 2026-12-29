@@ -28,7 +28,7 @@ Web UI: more room for logs, and all files of the File Explorer can be edited in 
 - The log shows the **latest 1,500 lines**. *Show full log* switches *Follow the end* off and loads everything, above 20 MB it offers the download. *Earlier* is gone.
 - **File windows** (File Explorer, Reports) open with the first 2,000 rows, with *Load next 2,000 rows* and *Show full file*. Files open at their first row, before at the end. The window is larger, *Download* is at the top right, and file names are shown as they are written.
 - CSV files can be edited up to 20 MB (before 10 MB).
-- **Thin scrollbars** on every page, in every window, card and drop-down list: a grey line that becomes darker under the mouse. While a window is open, the page behind it shows no scrollbar.
+- **Thin scrollbars** on every page, in every window, card and drop-down list: a grey line of 2 px that becomes 5 px wide under the mouse. While a window is open, the page behind it shows no scrollbar.
 
 ### Fixed (web UI)
 - **Wide tables in a window** (CSV and Excel files, rejected rows) can be scrolled sideways at any place, and their header row stays on top. Before, the sideways scrollbar was below the last row.
