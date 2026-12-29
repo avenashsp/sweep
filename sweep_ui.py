@@ -276,7 +276,7 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .steps{padding-top:8px}.step{position:relative}.cnt{position:absolute;top:-9px;right:-5px;z-index:1;min-width:26px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:700 11px/16px inherit;font-family:inherit;cursor:pointer}
 .cnt:hover,.cnt:focus-visible{border-color:var(--ok);outline:none}.cnt.bad::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:5px;vertical-align:1px}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
-.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:20}.modal .card{width:520px;max-width:92vw}
+.ewn{width:560px!important}.ewn.rk{border-top:5px solid var(--warn)}.ewn h2{font-size:18px;margin:0 0 12px}.ewn.rk h2 span{color:var(--warn)}.ewn p{margin:0 0 10px;line-height:1.5}.ewn ul{margin:0 0 6px;padding-left:20px;line-height:1.7}.ewl{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;max-height:42vh;overflow:auto}.ewl>div{padding:9px 12px;border-top:1px solid var(--line);overflow-wrap:anywhere}.ewl>div:first-child{border-top:0}.ewl code{font-size:12px;color:var(--mut)}.ewl s{color:var(--mut)}.ewb{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:20}.modal .card{width:520px;max-width:92vw}
 .modal .btn{white-space:nowrap}.toast{pointer-events:none;position:fixed;right:20px;bottom:20px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--run);padding:12px 16px;border-radius:8px;z-index:30;max-width:480px}
 .toast.err{border-left-color:var(--err)}svg text{fill:var(--fg);font-family:inherit}
 @media(max-width:900px){aside{display:none}}
@@ -1843,7 +1843,7 @@ function drawCheck(r) {
     }).join("");
 }
 /* settings file (Settings > Environment): a picture of the connection and one card per topic; a click opens the settings of a topic in a window */
-const EV = { d: null, q: "", f: "" }, ST = { tab: "dbs" }, LP = { d: null, edit: false };
+const EV = { d: null, q: "", f: "", ok: false }, ST = { tab: "dbs" }, LP = { d: null, edit: false };
 const DBI = '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>', S3I = '<path d="M7 18a4.5 4.5 0 01-.5-9A6 6 0 0118 8.5a4.7 4.7 0 01-.5 9.5z"/>';
 const EVG = [["conn", "Database connection", "the server that all layers use", DBI], ["dbs", "Databases of the layers", "one database per layer", '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>'], ["aws", "AWS and S3", "where the source files are", S3I],
   ["load", "Loading", "speed and size of the loads", '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'], ["vsam", "VSAM files", "how VSAM files are read", '<path d="M6 2h9l4 4v16H6zM14 2v5h5M9 12h7M9 16h7"/>'], ["time", "Timeouts and retries", "how long SWEEP waits and tries again", '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'],
@@ -1867,7 +1867,9 @@ const evIco = (g, s) => `<span class="eic">${svgI(EVG.find(x => x[0] === g)[3], 
 async function loadEnv() { const d = await api("/api/env"); if (d.error) throw new Error(d.error); EV.d = d; drawEnv(); }
 function drawEnv() {
   const d = EV.d, V = d.vars, get = n => V.find(v => v.name === n) || { value: "", kind: "text", name: n }, q = EV.q.trim().toLowerCase(), hit = v => !q || `${evM(v)[1]} ${v.name} ${v.layer || ""} ${v.desc}`.toLowerCase().includes(q), own = V.filter(evOwn), shown = v => hit(v) && (!EV.f || evOwn(v));
-  $("#env-c").innerHTML = [["", "All", V.filter(hit).length], ["own", "Changed from default", own.filter(hit).length]].map(([k, t, n]) => `<button class="chip ${EV.f === k ? "on" : ""}" data-ef="${k}">${t}<b>${n}</b></button>`).join(""); $("#env-i").innerHTML = `<span class="mono">${esc(d.file)}</span> · ${fmt(d.backups)} backup${d.backups === 1 ? "" : "s"}`;
+  $("#env-c").innerHTML = [["", "All", V.filter(hit).length], ["own", "Changed from default", own.filter(hit).length]].map(([k, t, n]) => `<button class="chip ${EV.f === k ? "on" : ""}" data-ef="${k}">${t}<b>${n}</b></button>`).join(""); $("#env-i").innerHTML = `<span class="mono">${esc(d.file)}</span> · ${fmt(d.backups)} backup${d.backups === 1 ? "" : "s"} ${EV.ok ? pill("EDITING UNLOCKED", "warn") + ' <button type="button" class="btn g" id="env-lock" style="padding:2px 10px">Lock</button>' : pill("read-only", "")}`;
+  if ($("#env-lock")) $("#env-lock").onclick = () => { EV.ok = false; drawEnv(); };
+  const edit = async f => { if (!EV.ok) { if (!await envUnlock()) return; EV.ok = true; drawEnv(); } f(); };
   document.querySelectorAll("#env-c [data-ef]").forEach(e => e.onclick = () => { EV.f = e.dataset.ef; drawEnv(); });
   const say = (v, c) => `<b class="${c || ""} ${evOwn(v) ? "own" : ""} ${evSay(v) === "not set" ? "mut" : ""}">${esc(evSay(v))}</b>`, line = v => `<div class="ekv" data-ev="${v.name}" title="${esc(`${v.name}${v.kind === "secret" ? "" : " = " + v.value}\n${v.desc}`)}"><span>${v.layer ? `<span style="color:var(${LCOL[v.layer] || "--x"});font-weight:600">${esc(v.layer)}</span>` : esc(evM(v)[1])}</span><span>${say(v)}${v.in_force ? `<small class="warn">in force: ${esc(v.in_force)}</small>` : ""}</span></div>`;
   const card = g => { const [, t, w] = EVG.find(x => x[0] === g), l = evOf(g).filter(shown); return l.length ? `<button type="button" class="ecd" data-eg="${g}"><span class="pen" aria-hidden="true">✎</span><div class="hh">${evIco(g)}<div><b>${t}</b><small>${w}</small></div></div>${l.map(line).join("")}</button>` : ""; };
@@ -1881,8 +1883,20 @@ function drawEnv() {
   $("#env-b").innerHTML = ((!d.tidy || !d.exists) && note.length ? `<div class="setup"><div><b class="t">${d.exists ? "The file can be tidied up" : "Settings file"}</b><span>${esc(note.join(" "))}</span></div>${d.tidy ? "" : `<button class="btn g" id="env-tidy">${d.exists ? "Tidy up…" : "Create the file…"}</button>`}</div>` : "")
     + (q || EV.f ? (cards.length ? `<div class="ecs">${cards.join("")}</div>` : '<div class="card mut">No settings match.</div>') : pic() + `<div class="ecs"><div class="ecl">${card("load")}${card("prom")}</div><div class="ecl">${card("vsam")}${card("time")}</div>${card("more")}</div>`)
     + `<p class="mut" style="font-size:12.5px;margin:0" ${cards.length ? "" : "hidden"}>${own.length ? '<span style="color:var(--run);font-size:9px">●</span> changed from the default. ' : ""}Click a box to change it. Point at a line for the name of the variable.${d.others.length ? ` Also in this file, kept but not shown: <span class="mono">${esc(d.others.join(", "))}</span>` : ""}</p>`;
-  document.querySelectorAll("#env-b [data-eg]").forEach(e => e.onclick = x => { const v = x.target.closest("[data-ev]"); envEdit(e.dataset.eg, v ? v.dataset.ev : e.dataset.ev); }); if ($("#env-tidy")) $("#env-tidy").onclick = () => saveEnv({}).catch(e => toast(e.message, true));
+  document.querySelectorAll("#env-b [data-eg]").forEach(e => e.onclick = x => { const v = x.target.closest("[data-ev]"), n = v ? v.dataset.ev : e.dataset.ev; edit(() => envEdit(e.dataset.eg, n)); }); if ($("#env-tidy")) $("#env-tidy").onclick = () => edit(() => saveEnv({}).catch(e => toast(e.message, true)));
 }
+function envAsk(title, body, no, yes, risky) {                 // a question in a window; resolves to true only with a click on the second button. risky: the first button has the focus
+  return new Promise(done => {
+    const m = document.createElement("div"), had = document.activeElement; m.className = "modal";
+    m.innerHTML = `<div class="card ewn ${risky ? "rk" : ""}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><h2>${risky ? '<span aria-hidden="true">⚠</span> ' : ""}${esc(title)}</h2>${body}<div class="ewb"><button type="button" class="btn g" data-no>${esc(no)}</button><button type="button" class="btn ${risky ? "d" : ""}" data-yes>${esc(yes)}</button></div></div>`;
+    const end = r => { m.remove(); document.removeEventListener("keydown", key, true); if (had && had.isConnected) had.focus({ preventScroll: true }); done(r); }, no_ = m.querySelector("[data-no]"), yes_ = m.querySelector("[data-yes]");
+    const key = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(false); } else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === no_ ? yes_ : no_).focus(); } };
+    no_.onclick = () => end(false); yes_.onclick = () => end(true); m.addEventListener("mousedown", e => { if (e.target === m) end(false); });
+    document.addEventListener("keydown", key, true); document.body.appendChild(m); (risky ? no_ : yes_).focus();
+  });
+}
+const envUnlock = () => envAsk("You are about to change the environment settings", `<p>These settings control how SWEEP works and which databases and S3 buckets it connects to. <b>A wrong value can stop loads or connect SWEEP to the wrong database.</b></p>
+  <ul><li>The changes apply to <b>all users</b> and to every job started from now on.</li><li>Jobs that are already running keep their old values.</li><li>A backup of the file is made before every save.</li></ul>`, "Cancel", "I understand, edit settings", true);
 function envField(v) {
   const at = `data-env="${v.name}" data-orig="${esc(v.value)}" aria-label="${esc(evM(v)[1])}"`;
   if (v.kind === "switch") return `<label class="f"><input type="checkbox" ${at} ${v.value === "1" ? "checked" : ""}> <span data-on></span></label>`;
@@ -1911,12 +1925,15 @@ function envEdit(g, name) {                                   // the settings of
 }
 async function saveEnv(ch) {                                  // true = saved; {} = only bring the file into its form
   const d = EV.d, names = Object.keys(ch), of = n => d.vars.find(v => v.name === n), add = d.missing.filter(n => !names.includes(n)), also = [];
-  if (d.commented) also.push(`- ${d.commented} commented-out variable(s) and all notes are removed`);
-  if (add.length) also.push(`- ${add.length} missing variable(s) are added with the value shown`);
-  if (d.dropped.length) also.push(`- removed, not used by SWEEP: ${d.dropped.join(", ")}`);
-  if (d.others.length) also.push(`- kept at the bottom: ${d.others.join(", ")}`);
-  const line = n => { const v = of(n); return `${evM(v)[1]} (${n})${v.kind === "secret" ? ": new password" : `: ${evSay(v)} → ${evSay(v, ch[n])}`}`; };
-  if (!confirm(`${names.length ? `Save to ${d.file}?\n\n${names.map(line).join("\n")}` : `${d.exists ? "Tidy up" : "Create"} ${d.file}?`}${!d.tidy && also.length ? `\n\n${names.length ? "The file is also brought into its new form" : "The file is brought into its new form"}:\n` + also.join("\n") : ""}\n\n${d.exists ? "A backup of the file is made first. " : ""}Steps that are already running keep their old values.`)) return false;
+  if (d.commented) also.push(`${d.commented} commented-out variable(s) and all notes are removed`);
+  if (add.length) also.push(`${add.length} missing variable(s) are added with the value shown`);
+  if (d.dropped.length) also.push(`removed, not used by SWEEP: ${d.dropped.join(", ")}`);
+  if (d.others.length) also.push(`kept at the bottom: ${d.others.join(", ")}`);
+  const line = n => { const v = of(n); return `<div><b>${esc(evM(v)[1])}</b> <code>${esc(n)}</code><div>${v.kind === "secret" ? "will be changed" : `<s>${esc(evSay(v))}</s> → <b>${esc(evSay(v, ch[n]))}</b>`}</div></div>`; };
+  const link = names.filter(n => ["conn", "dbs", "aws"].includes(evM(of(n))[0])), rest = names.filter(n => !link.includes(n)), list = l => `<div class="ewl">${l.map(line).join("")}</div>`;
+  const body = (link.length ? `<p class="err"><b>These changes decide which server, databases and S3 buckets SWEEP uses.</b> Check every name before you save.</p>${list(link)}` : "") + (rest.length ? (link.length ? '<p class="mut">Other changes</p>' : "") + list(rest) : "")
+    + (!d.tidy && also.length ? `<p class="mut">${names.length ? "The file is also brought into its new form" : "The file is brought into its new form"}:</p><ul>${also.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "") + `<p class="mut">${d.exists ? "A backup of the file is made first. " : ""}Steps that are already running keep their old values.</p>`;
+  if (!await envAsk(link.length ? "Save the new connection settings?" : names.length ? "Save the changes?" : d.exists ? "Tidy up the file?" : "Create the file?", body, "Back", names.length ? "Save changes" : d.exists ? "Tidy up" : "Create the file", !!link.length)) return false;
   const r = await post("/api/env/save", { mtime: d.mtime, changes: ch }); toast((r.saved.length ? `Saved ${r.saved.length} change${r.saved.length === 1 ? "" : "s"}` : d.exists ? "File tidied up" : "File created") + (r.backup ? " · backup " + r.backup : "")); await loadEnv(); return true;
 }
 /* layer profiles: values of sweep_layers.json; layer names, their order and manifests are not editable, the database comes from the settings file */
@@ -1974,6 +1991,7 @@ async function profilesTab() {
 }
 async function environmentTab() {
   const ef = await api("/api/env").catch(e => ({ error: e.message })); if (ef.error) return `<div class="card" data-rc="env"><h3>Settings file</h3><div class="err">⚠ ${esc(ef.error)}</div></div>`;
+  EV.ok = false;                                              // the warning comes again with every visit of the tab
   after(() => { EV.d = ef; RFN.env = loadEnv; drawEnv(); $("#env-q").oninput = e => { EV.q = e.target.value; drawEnv(); }; });
   return `<div class="card" data-rc="env" style="padding:12px 16px"><div class="toolbar" style="margin:0;padding-right:26px"><input id="env-q" class="ts" placeholder="🔍 find a setting, for example timeout, S3 or SWEEP_STAGING…" value="${esc(EV.q)}" spellcheck="false" aria-label="Find a setting"><span class="tr"><span class="chips" id="env-c"></span><span id="env-i"></span></span></div></div><div id="env-b"></div>`;
 }

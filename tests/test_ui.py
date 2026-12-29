@@ -235,6 +235,14 @@ def test_env_edit_roundtrip_and_validation(base):
     assert r.status_code == 400 and "every layer needs its own database" in json.dumps(r.json())
 
 
+def test_the_environment_tab_warns_before_the_first_edit_and_lists_the_changes_before_a_save():
+    js = ui.APP_JS
+    draw, save, tab = (js[js.index(a):js.index(b)] for a, b in (("function drawEnv()", "function envAsk("), ("async function saveEnv(ch)", "const LPF ="), ("async function environmentTab()", "function formDialog(")))
+    assert "if (!EV.ok) { if (!await envUnlock()) return; EV.ok = true;" in draw and draw.count("edit(() => envEdit(") == 1 and "edit(() => saveEnv({})" in draw and js.count("envEdit(") == 2      # its definition and one call
+    assert "confirm(" not in save and "await envAsk(" in save and save.index("await envAsk(") < save.index("/api/env/save") and '"will be changed"' in save       # the new password is not shown
+    assert '["conn", "dbs", "aws"].includes(' in save and "EV.ok = false" in tab                                                                                # every visit starts locked
+
+
 def test_env_view_lists_the_offered_variables_in_order(base):
     vs = get(base, "/api/env").json()["vars"]
     assert [v["name"] for v in vs] == [n for _, names in ui.ENV_SECTIONS for n in names] and len(vs) == 44
@@ -1052,7 +1060,7 @@ def test_every_setting_has_a_topic_and_a_readable_name():
 def test_the_password_never_reaches_the_new_page_and_a_save_is_confirmed():
     js = ui.APP_JS
     edit = js[js.index("function envField(v)"):js.index("/* layer profiles: values")]
-    assert 'v.kind === "secret" ? ": new password"' in edit and "confirm(" in edit and '"/api/env/save", { mtime: d.mtime, changes: ch }' in edit
+    assert '${v.kind === "secret" ? "will be changed" : `' in edit and "if (!await envAsk(" in edit and '"/api/env/save", { mtime: d.mtime, changes: ch }' in edit
     assert 'if (v.kind === "secret") return v.set ? "••••••••" : "not set"' in js
 
 

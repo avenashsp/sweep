@@ -27,6 +27,7 @@ Fewer steps on day 1: views, sequences and table lists are created by themselves
 ### Changed (web UI)
 - **Objects Explorer:** for a missing view it says that the next chain creates it, or why it is not created.
 - **Promote & Purge:** a note when the table lists do not exist yet.
+- **Settings > ENVIRONMENT:** a warning before the first change of a visit, because the settings affect all users, databases and S3 buckets. The tab shows *EDITING UNLOCKED* and locks again with **Lock** or when you leave it. The list of changes before a save is a window of its own, with a red warning for connection settings.
 
 ### Fixed
 - `run-all --track all` stopped at Oracle step 5 without `--layer`.
