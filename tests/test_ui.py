@@ -380,7 +380,7 @@ def test_lineage_and_names_endpoints(base):
     assert {"createdby", "modifieddate"} <= {c["target"].rpartition(".")[2] for c in dm1["columns"] if c["type"] == "audit"}
     n = get(base, "/api/names").json()
     assert any(x["name"] == "bss01104.cusip" and x["src"] == "Oracle" for x in n["tables"])
-    assert any(not x["active"] for x in n["schemas"])
+    assert any(x["name"] == "bss00098" and x["src"] == "VSAM" for x in n["schemas"]) and any(x["name"] == "stg_ftxref_v" and x["src"] == "VSAM" for x in n["tables"])
     c = get(base, "/api/columns?layer=silver&tables=bcs.program_bank_capacity").json()
     assert "bank_capacity" in c["tables"]["bcs.program_bank_capacity"]
     assert call(base, "/api/columns?layer=nope&tables=x.y", H).status_code == 400
@@ -463,7 +463,7 @@ def test_log_and_file_endpoints_demo(base):
     r = get(base, "/api/logs?tail=1").json()
     assert r["end"] == r["size"] and r["text"].count("\n") >= 4000
     r2 = get(base, "/api/logs?start=1000&end=5000").json()
-    assert r2["start"] >= 1000 and r2["end"] == 5000 and r2["text"].startswith("07:")
+    assert r2["start"] >= 1000 and r2["end"] == 5000 and r2["text"].startswith("[2026-12-15 05:28:")
     f = get(base, "/api/files?group=pre&layer=silver").json()
     assert f["total"] >= 2 and all(x["group"] == "pre" and x["layer"] == "silver" for x in f["rows"]) and f["counts"]["post"] >= 1
     assert get(base, "/api/files?q=bcs_").json()["total"] >= 1
@@ -696,17 +696,17 @@ def test_delta_board_days_and_one_delta(base):
     d = get(base, "/api/deltas/board").json()
     assert d["kpi"]["missing"] == d["counts"]["missing"] == 1 and d["kpi"]["behind"] == d["counts"]["behind"] > 0 and d["layers"] == list(ui.LAYERS)
     first = d["tables"][0]                                      # problems first
-    assert (first["schema"], first["table"], first["missing"]) == ("bss01104", "ledger", 1) and 3 not in {x["seq"] for x in first["bars"]}
+    assert (first["schema"], first["table"], first["missing"]) == ("bss01104", "investoraccount", 1) and 3 not in {x["seq"] for x in first["bars"]}
     b = get(base, "/api/deltas/board?f=behind").json()["tables"]
     assert len(b) == d["kpi"]["behind"] and all(any(v["behind"] for v in x["layers"].values()) for x in b)
-    assert {x["table"] for x in get(base, "/api/deltas/board?q=ledger").json()["tables"]} == {"ledger", "ledger_entry", "stg_genledger"}
+    assert {x["table"] for x in get(base, "/api/deltas/board?q=entry").json()["tables"]} == {"dailyaccountentry"}
     assert get(base, "/api/deltas/board?layer=x").json() == {"error": "bad layer"}
     days = get(base, "/api/deltas/days").json()
     assert days["more"] and [x["day"] for x in days["days"]] == sorted({x["day"] for x in days["days"]}, reverse=True)
     assert all(len(x["top"]) <= 8 and x["n"] >= len(x["top"]) and [r["rows"] for r in x["top"]] == sorted((r["rows"] for r in x["top"]), reverse=True) for x in days["days"])
-    one = get(base, "/api/deltas/one?schema=bss01104&table=ledger&seq=4").json()
+    one = get(base, "/api/deltas/one?schema=bss01104&table=investoraccount&seq=4").json()
     assert one["rows_inserted"] + one["rows_updated"] == one["rows_total"] and [x["name"] for x in one["layers"]] == list(ui.LAYERS)
-    assert "error" in get(base, "/api/deltas/one?schema=bss01104&table=ledger&seq=3").json()
+    assert "error" in get(base, "/api/deltas/one?schema=bss01104&table=investoraccount&seq=3").json()
     assert ui.delta_one({"schema": "a", "table": "b", "seq": "1; DROP"}) == {"error": "bad name"}
 
 
@@ -755,12 +755,12 @@ def test_rejects_board_and_the_saved_rows(base, monkeypatch):
     monkeypatch.setattr(ui, "audit", lambda who, event, **kw: seen.append((event, kw)))
     d = get(base, "/api/rejects/board").json()["tables"]
     assert [x["rows"] for x in d] == sorted((x["rows"] for x in d), reverse=True) and "row_data" not in json.dumps(d) and not seen
-    t = d[0]
+    t = next(x for x in d if x["track"] == "oracle" and {"BAD_VALUE", "DUP_IN_FILE"} <= {y["reason"] for y in x["reasons"]})
     assert t["again"] == sum(x["rows"] for x in t["reasons"] if x["again"]) < t["rows"]
     url = f"/api/rejects/rows?schema={t['schema']}&table={t['table']}&reason=BAD_VALUE"
     r = get(base, url).json()
     n = next(x["rows"] for x in t["reasons"] if x["reason"] == "BAD_VALUE")
-    assert r["total"] == n and len(r["rows"]) == 50 and r["pages"] == -(-n // 50) and [r["cols"][i]["name"] for i in r["rows"][0]["bad"]] == ["trade_dt"]
+    assert r["total"] == n and len(r["rows"]) == 50 and r["pages"] == -(-n // 50) and [r["cols"][i]["name"] for i in r["rows"][0]["bad"]] == ["tradedate"]
     assert all(len(x["v"]) == len(r["cols"]) for x in r["rows"])
     f = get(base, url + "&q=N/A").json()
     assert 0 < f["total"] < n and all("N/A" in x["v"] for x in f["rows"])
@@ -938,7 +938,7 @@ def test_chain_graph_and_browser_icon(base):
     assert r.status_code == 200 and ui.ICON_PNG[:8] == b"\x89PNG\r\n\x1a\n" and 'rel="icon"' in ui.INDEX_HTML and "/static/icon.png" in ui.INDEX_HTML
     assert ui.build("chain", {"until": "models", "skip_load": True, "dry_run": True})[0] == ["chain", "--until", "models", "--skip-load", "--dry-run"]
     assert d["last"]["rows"][2][0] == "err" and d["fe"]["waiting"] == 2 and d["new_tables"] and call(base, "/api/monitor").json()["copy"]["pct"] == 64
-    assert {x["table"] for x in call(base, "/api/tables").json()["tables"] if x["fresh"]} == {"trade_fee", "trade_note"}
+    assert {x["table"] for x in call(base, "/api/tables").json()["tables"] if x["fresh"]} == {"customer_account_interest_override", "customer_account_interest_override_a"}
     # the arrow to an empty main layer starts a copy; into diamond with the typed confirmation, never with --replace
     assert ui.build("copy", {"from": "bronze", "to": "silver"}) == (["layers", "copy", "--from", "bronze", "--to", "silver"], False, True, "copy bronze->silver")
     assert ui.build("copy", {"from": "gold", "to": "diamond"})[1:3] == (True, True) and ui.build("copy", {"from": "gold", "to": "diamond", "dry_run": True})[1:3] == (False, False)
@@ -970,7 +970,7 @@ def test_table_explorer_demo_and_labels(base):
         p = call(base, f"/api/tables/page?schema={x['schema']}&table={x['table']}").json()
         c = call(base, f"/api/reset_check?table={x['schema']}.{x['table']}").json()
         assert "error" not in p and "error" not in c and [n["name"] for n in c["layers"]] == list(ui.LAYERS)
-    assert "row_data" not in json.dumps(call(base, "/api/rejects?schema=bss01104&table=ledger_entry").json())
+    assert "row_data" not in json.dumps(call(base, "/api/rejects?schema=bss01104&table=dailyaccountentry").json())
     assert "<th>Nullability</th>" in ui.APP_JS
     from engine.pipeline.sweep_rejects import NOT_RETRIED
     how = ui.APP_JS.split("const HOW = {")[1].split("};")[0]

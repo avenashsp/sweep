@@ -65,4 +65,4 @@ def test_files_show_their_name_and_keep_the_full_path():
     d = ui.demo_loadtime({"by": "file"})
     assert d["cols"][1]["kind"] == "s3" and d["chart"][0]["uri"].startswith("s3://") and "s3://" not in d["chart"][0]["label"]
     assert ui.demo_data_page({"ds": "load_log", "_export": "1"})["rows"][0]["uri"].startswith("s3://")      # CSV
-    assert ui.demo_data_page({"ds": "load_log", "q": "migration/vsam/bcs"})["rows"]                         # search in the path
+    assert ui.demo_data_page({"ds": "load_log", "q": "vsam-migration-qa/fdicswp"})["rows"]                         # search in the path

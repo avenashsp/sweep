@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.60] - 2026-12-29
+
+Web UI: the demo uses the real schema and table names, and the lists of Loads & Deltas have more room.
+
+**Update:** nothing to do.
+
+### Added (web UI)
+- **Demo: a started job appears in Jobs & Logs,** with a real job name such as `ORACLE_06_Loaddata_Bronze_1798531200`. It runs for 20 seconds, then it is finished, so the message *1 new job was added*, the *+1 new* badge and the run counters can be tried. *Stop* works too. Nothing is executed, and these jobs are gone after a restart.
+- The message of a new job has an arrow that points to the Jobs & Logs button.
+- The search of a list also finds `schema.table`, for example `bss01104.investoraccount`.
+
+### Changed (web UI)
+- **Demo: real names everywhere.** Schemas and tables are the ones of the Oracle, VSAM and data model lists of the project (1,649 tables in 22 schemas; the outputs of the data models are not Oracle tables). S3 files, run ids, jobs, logs, reports and DDL files have the formats SWEEP writes. Columns, row counts, dates and values are made up.
+- **Load Log and Load Time:** the boxes *Schema*, *Table* and *File* are gone; the search finds all three. The search has its own row over the full width, and the lists, dates and paging fill the row below it. The other lists with this bar (all attempts, all deltas, runs, control tables) look the same.
+- **Table lineage** shows long table names in full, in smaller letters. Before, they were cut and ran over the edge of the box.
+- A click on a failed table on the Dashboard opens the load attempts with the table in the search box.
+- A Viewer's search in Load Time finds schemas as well as tables.
+
+### Fixed (web UI)
+- A time could be shown as `13m 60s`; it is `14m 00s` now.
+
 ## [8.58] - 2026-12-29
 
 Web UI: more room for logs, and all files of the File Explorer can be edited in the browser.

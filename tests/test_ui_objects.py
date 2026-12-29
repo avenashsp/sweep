@@ -159,10 +159,10 @@ def test_board_and_table_map(get):
     assert [x["k"] for x in b["types"]] == list(ui.OBJ_TYPES) and sum(h["n"] for h in b["schemas"]) == next(x["n"] for x in b["types"] if x["k"] == "fk")
     red = [(h["schema"], ly) for h in b["schemas"] for ly, m in zip(b["layers"], h["missing"]) if m]
     assert red and all(get(f"/api/objects?type=fk&schema={s}&missing={ly}")[1]["total"] for s, ly in red)           # a red field leads to what is missing
-    m = get("/api/objects/map?table=bcs.account")[1]
+    m = get("/api/objects/map?table=bcs.broker")[1]
     assert m["columns"] and m["groups"]["pk"] and m["children"] and all(o["table"] for o in m["children"] + m["parents"])
-    assert get("/api/objects/tables?q=bcs.acc")[1]["tables"][0] == "bcs.account" and "error" in get("/api/objects/map?table=x.y")[1]
-    v = get("/api/objects/map?table=bcs.account", True)[1]                                                         # a Viewer: no columns, no expressions
+    assert get("/api/objects/tables?q=bcs.brok")[1]["tables"][0] == "bcs.broker" and "error" in get("/api/objects/map?table=x.y")[1]
+    v = get("/api/objects/map?table=bcs.broker", True)[1]                                                         # a Viewer: no columns, no expressions
     assert "columns" not in v and all(o["text"] == "" for o in v["groups"]["check"] + v["groups"]["index"]) and "CHECK (" not in json.dumps(v)
     assert get("/api/objects/board?type=pk", True)[0] == 200 and get("/api/objects/tables?q=acc", True)[0] == 200
 
@@ -187,7 +187,7 @@ def test_schemas_tables_and_what_belongs_to_them(get):
     t = get(f"/api/objects/table?table=bcs.{bad[0]}")[1]
     assert dict((g["k"], len(g["rows"])) for g in t["groups"]) == d["tables"][0]["c"] and all(f"bcs.{bad[0]}" in o["tables"].split(", ") for g in t["groups"] for o in g["rows"])
     assert "error" in get("/api/objects/table?table=x.y")[1] and "error" in get("/api/objects/schema?schema=nope")[1]
-    v = get("/api/objects/table?table=bcs.account", True)[1]                                                       # a Viewer: the same lists without expressions
+    v = get("/api/objects/table?table=bcs.bankscorecard", True)[1]                                                       # a Viewer: the same lists without expressions
     assert {g["k"] for g in v["groups"]} >= {"check", "index"} and "CHECK (" not in json.dumps(v) and "btree" not in json.dumps(v) and all(o["d1"] for g in v["groups"] for o in g["rows"] if g["k"] == "pk")
     assert get("/api/objects/tree", True)[0] == 200 and "open, closed" not in json.dumps(get("/api/objects/schema?schema=bcs", True)[1])
 

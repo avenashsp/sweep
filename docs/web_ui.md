@@ -77,6 +77,7 @@ python3 sweep_ui.py --bg
 
 - **Settings → SECURITY** (Admins, read-only) shows the days left, expiry date, covered names, issuer, file paths, whether the key matches and has safe permissions, and whether a replaced certificate needs a restart. Admins get a notice at the top of every page from 30 days before expiry (red from 7 days). Certificates are created and replaced in the terminal; the key is never shown.
 - The login protects the UI only: whoever has SSH access to the host can run `sweep.py` directly.
+- `--demo` shows the real schema and table names with made-up columns, numbers and values. A started job appears in Jobs & Logs for 20 seconds as running and then as finished; nothing is executed.
 - `--demo` has no login; *Preview as Viewer* in the user menu shows the Viewer pages.
 
 ## Loads & Deltas, Data Overview, switches and filters
@@ -85,7 +86,7 @@ python3 sweep_ui.py --bg
 
 | Tab | Shows |
 |---|---|
-| Load log | one row per loaded file (`oracle_load_log` + `vsam_load_log`) or, with the toggle, every attempt (`load_history`) |
+| Load log | one row per loaded file (`oracle_load_log` + `vsam_load_log`) or, with the toggle, every attempt (`load_history`). The search looks into schema, table, `schema.table`, file and message |
 | Load time | load time grouped **by file, by table or by schema**, with totals (files, rows, time, rows/s) and a chart of the 10 slowest |
 | Delta registry | `delta_registry` **by table** (a bar for each of the last 12 deltas, missing numbers, how many deltas each layer is behind), **by day** (IST), or all deltas as a list with filters and CSV; click a bar or a line for the details of a delta. *Behind* is counted against the layer a table is filled from: bronze, or gold for an extra layer |
 | Runs | `load_audit` |

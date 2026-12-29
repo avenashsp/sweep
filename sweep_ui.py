@@ -272,6 +272,7 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .go{cursor:pointer}.card.go:hover,.layer.go:hover,.go:focus-visible{border-color:var(--run)}[data-go]:focus-visible{outline:2px solid var(--run);outline-offset:1px}tr[data-go]:focus-visible{outline-offset:-2px}
 .dg{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:start}.dg>*,.fm>*{min-width:0}@media(max-width:1100px){.dg{grid-template-columns:minmax(0,1fr)}}.dc{display:flex;flex-direction:column;gap:16px}.fm{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 #dash-obj td{padding:5px 8px}.lc{display:flex;gap:18px;margin-top:8px;font-size:12px;color:var(--mut)}.lc b{color:var(--fg);font-size:14px;margin-right:4px}
+.dtb{container-type:inline-size}.dtb .toolbar .ts{flex:0 0 calc(100% - 28px)}.dtb .tr{display:contents}.dtb .tr>.dr{flex:1000 1 auto}.dtb .tr>.dr:has([data-size]){flex:1 1 auto}.dtb .dr [type=date]{width:128px}.dtb .dr [data-size],.dtb .dr .btn{flex:1 1 auto;text-align:center}@container (max-width:1100px){.dtb .tr>select,.dtb .dr [data-size]{padding-left:6px;padding-right:2px}.dtb .dr .btn{padding-left:7px;padding-right:7px}.dtb .dr [data-size]{flex-basis:60px}.dtb .dr .mut{font-size:13px}.dtb .dr [type=date]{width:118px;padding-left:6px;padding-right:6px}.dtb .toolbar,.dtb .dr{column-gap:6px}}
 .toolbar .btn{white-space:nowrap}.tr .dr [data-size]{flex:0 0 74px}.tr .dr:has([data-size]){justify-content:flex-end}
 @media(max-width:800px){.dr{flex-wrap:wrap}}
 .tabs .btn+.btn{margin-left:0!important}.tabs:has(.btn){flex-wrap:wrap}.tabs .btn{margin-left:auto;align-self:center;padding:4px 12px;font-size:12px}
@@ -280,7 +281,7 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
 .ewn{width:560px!important}.ewn.rk{border-top:5px solid var(--warn)}.ewn h2{font-size:18px;margin:0 0 12px}.ewn.rk h2 span{color:var(--warn)}.ewn p{margin:0 0 10px;line-height:1.5}.ewn ul{margin:0 0 6px;padding-left:20px;line-height:1.7}.ewl{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;max-height:42vh;overflow:auto}.ewl>div{padding:9px 12px;border-top:1px solid var(--line);overflow-wrap:anywhere}.ewl>div:first-child{border-top:0}.ewl code{font-size:12px;color:var(--mut)}.ewl s{color:var(--mut)}.ewb{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}#jfab{position:fixed;right:22px;bottom:20px;z-index:15;display:flex;align-items:center;gap:10px;padding:11px 18px 11px 15px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-weight:600;font-size:13.5px;line-height:1.2;cursor:pointer;box-shadow:0 6px 22px #0003}#jfab:hover,#jfab.on{border-color:var(--run)}
 #jfab .sp{width:15px;height:15px;border-radius:50%;border:2.5px solid var(--runbg);border-top-color:var(--run);animation:jsp 1s steps(8) infinite;flex:none}@keyframes jsp{to{transform:rotate(360deg)}}#jfab .nw{position:absolute;top:-15px;right:14px;background:#b62324;color:#fff;border-radius:99px;font-size:11.5px;padding:3px 9px}
-#jflag{position:fixed;right:22px;bottom:84px;z-index:15;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 15px;font-size:13.5px;font-weight:600;box-shadow:0 6px 22px #0003;cursor:pointer;max-width:min(420px,88vw);overflow-wrap:anywhere}#jflag small{display:block;font-weight:500;opacity:.75;margin-top:2px;font-size:12.5px}body[data-page=overview] #jfab,body[data-page=overview] #jflag{display:none}body[data-page]:not([data-page=overview]) .content{padding-bottom:84px}
+#jflag{position:fixed;right:22px;bottom:84px;z-index:15;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 15px;font-size:13.5px;font-weight:600;box-shadow:0 6px 22px #0003;cursor:pointer;max-width:min(420px,88vw);overflow-wrap:anywhere}#jflag::after{content:"";position:absolute;right:26px;bottom:-7px;border:solid transparent;border-width:8px 8px 0;border-top-color:var(--fg)}#jflag small{display:block;font-weight:500;opacity:.75;margin-top:2px;font-size:12.5px}body[data-page=overview] #jfab,body[data-page=overview] #jflag{display:none}body[data-page]:not([data-page=overview]) .content{padding-bottom:84px}
 .modal .card.jp{width:98vw;max-width:none;height:96vh;padding:0;display:flex;flex-direction:column;overflow:hidden}.jph{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;padding:9px 16px;border-bottom:1px solid var(--line)}.jph h2{font-size:17px}.jpb{flex:1;min-height:0;display:grid;grid-template-columns:400px minmax(0,1fr)}
 .jpl{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}.jtb .chips{gap:4px}.jtb .chip{padding:3px 7px;font-size:11px}.jtb .chip b{margin-left:3px}.vtb{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:9px;flex:none}.vtb .vq{flex:1 1 220px;min-width:0}.vtb .vs,.vtb .ff{font-size:13px;white-space:nowrap}.vtb .vs b:not(.warn){color:var(--fg)}.jtb{padding:10px 12px 9px;display:flex;flex-direction:column;gap:9px}.jpl .li{overflow:auto;flex:1;min-height:0}
 .jr{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:4px 9px;padding:8px 12px;border-top:1px solid var(--line);cursor:pointer;align-items:center}.jr>b{grid-column:2/-1}.jr:hover{background:var(--card2)}.jr.on{background:var(--hov);box-shadow:inset 3px 0 0 var(--run)}.jr .dot{margin:0}.jr b{font:600 13px ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jr small{grid-column:2;color:var(--mut);font-size:12.5px}.jrt{display:flex;align-items:center;gap:5px;justify-self:end}.jrt .pill{font-size:11px;padding:1px 8px}.jr .btn{padding:1px 10px;font-size:12px}
@@ -531,7 +532,7 @@ const GO = {
   log: () => { Object.assign(LD, { tab: "log", src: "load_log", layer: "bronze", sel: null }); TS["ld-load_log"] = fresh(); return "loads"; },
   time: () => { Object.assign(LD, { tab: "time", by: "table", layer: "bronze", sel: null }); TS["ld-time-table"] = fresh(); return "loads"; },
   rejects: () => { Object.assign(LD, { tab: "rejects", layer: "bronze", sel: null }); Object.assign(RJB, { v: "over", q: "", track: "", from: "", to: "", open: "", more: 0 }); return "loads"; },
-  failed: t => { if (!isAdmin()) return GO.time(); const [s, n] = (t || "").split("."); Object.assign(LD, { tab: "log", src: "attempts", layer: "bronze", sel: null }); TS["ld-attempts"] = fresh(Object.assign({ status: "FAILED" }, n ? { schema: s, table: n } : {})); return "loads"; },
+  failed: t => { if (!isAdmin()) return GO.time(); Object.assign(LD, { tab: "log", src: "attempts", layer: "bronze", sel: null }); TS["ld-attempts"] = { ...fresh({ status: "FAILED" }), q: t || "" }; return "loads"; },
   jobs: () => { if (!isAdmin()) return "monitor"; jobsOpen(); return ""; },
   purge: () => { PT.tab = "purge"; return "promote"; },
   delta: v => { const [k, x] = (v || "").split(":"); Object.assign(LD, { tab: "deltas", layer: LAYERS[0], sel: null }); Object.assign(DLB, { v: k === "day" ? "all" : "table", q: "", f: k === "day" ? "" : v, page: 1, day: 1 }); if (k === "day") TS["ld-deltas"] = { ...fresh({ status: "SUCCESS" }), from: x, to: x }; return "loads"; },
@@ -1783,7 +1784,7 @@ function drawGraph(el, g, opts = {}) {
     ${es.map(e => { const a = L.pos[e[0]], b = L.pos[e[1]], x1 = a.x + W, y1 = a.y + Hh / 2, x2 = b.x, y2 = b.y + Hh / 2, k = Math.max(30, (x2 - x1) / 2);
       return `<path class="ge" data-a="${esc(e[0])}" data-b="${esc(e[1])}" d="M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2 - 3},${y2}" fill="none" stroke="var(--mut)" stroke-width="1.5" marker-end="url(#ar)"/>`; }).join("")}
     ${L.ns.map(n => { const p = L.pos[n.id]; return `<g class="gn" data-id="${esc(n.id)}"><rect x="${p.x}" y="${p.y}" width="${W}" height="${Hh}" rx="8" fill="var(--card)" stroke="${n.c}" stroke-width="${st.pin === n.id ? 3.5 : 1.8}"/>
-      <text x="${p.x + 10}" y="${p.y + 20}" font-size="12" font-weight="600">${esc(n.label.length > 30 ? n.label.slice(0, 29) + "…" : n.label)}</text><text x="${p.x + 10}" y="${p.y + 37}" font-size="10" style="fill:var(--mut)">${esc(n.sub)}</text><title>${esc(n.label)} · ${esc(n.sub)}</title></g>`; }).join("")}</svg></div>`;
+      <text x="${p.x + 10}" y="${p.y + 20}" font-size="${Math.min(12, 330 / n.label.length).toFixed(1)}" font-weight="600">${esc(n.label)}</text><text x="${p.x + 10}" y="${p.y + 37}" font-size="10" style="fill:var(--mut)">${esc(n.sub)}</text><title>${esc(n.label)} · ${esc(n.sub)}</title></g>`; }).join("")}</svg></div>`;
     const hl = id => {
       const cl = id ? graphClosure(g, id) : null;
       el.querySelectorAll(".gn").forEach(x => x.classList.toggle("dim", !!cl && !cl.has(x.dataset.id)));
@@ -2258,7 +2259,7 @@ async function usersTab() {
 /* ---- generic filterable, sortable, paged table (search, filters, date range, page size, CSV export) ---- */
 const TS = {}; let DSM = null;
 const dsMeta = async () => DSM || (DSM = await api("/api/datasets"));
-const dur = s => { s = Number(s); if (!isFinite(s)) return "—"; if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}m`; if (s >= 60) return `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, "0")}s`; return s.toFixed(1) + "s"; };
+const dur = s => { s = Number(s); if (!isFinite(s)) return "—"; if (s >= 59.95) s = Math.round(s); if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}m`; if (s >= 60) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`; return s.toFixed(1) + "s"; };
 /* a file shows its name; a click opens the full S3 path with Copy */
 const s3f = v => v ? `<a class="s3f mono" role="button" tabindex="0" data-s3="${esc(v)}" title="Show the full path">${esc(String(v).replace(/\/+$/, "").split("/").pop())}</a>` : '<span class="mut">—</span>';
 function cell(v, kind) {
@@ -2283,10 +2284,10 @@ async function mountTable(el, cfg) {
   const filt = meta.filters.map(f => f.options
     ? `<select data-f="${f.k}" title="${esc(f.label)}"><option value="">${esc(f.label)}: any</option>${f.options.map(o => `<option ${S.f[f.k] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
     : `<input data-f="${f.k}" placeholder="${esc(f.label)}…" value="${esc(S.f[f.k] || "")}" style="width:130px">`).join("");
-  el.innerHTML = `<div class="toolbar"><input data-q placeholder="🔍 search…" value="${esc(S.q)}" class="ts"><span class="tr">${filt}
+  el.innerHTML = `<div class="dtb"><div class="toolbar"><input data-q placeholder="🔍 search…" value="${esc(S.q)}" class="ts"><span class="tr">${filt}
     ${meta.date ? `<span class="dr"><span class="mut">from</span><input type="date" data-from value="${esc(S.from)}"><span class="mut">to</span><input type="date" data-to value="${esc(S.to)}"></span>` : ""}
     <span class="dr"><select data-size>${[25, 50, 100, 200, 500].map(n => `<option ${n === S.size ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn g" data-prev disabled>‹ Prev</button><span class="mut" data-page style="white-space:nowrap">page 1</span><button class="btn g" data-next disabled>Next ›</button>
-    <button class="btn g" data-clear>Clear</button>${isAdmin() ? '<a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a>' : ""}</span></span></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
+    <button class="btn g" data-clear>Clear</button>${isAdmin() ? '<a class="btn g" data-export download style="text-decoration:none">⬇ CSV</a>' : ""}</span></span></div></div><div class="dt-extra"></div><div class="dt-body"><span class="mut">Loading…</span></div>`;
   const body = el.querySelector(".dt-body"), prev = el.querySelector("[data-prev]"), next = el.querySelector("[data-next]");
   prev.onclick = () => { S.page = Math.max(0, S.page - 1); prev.disabled = next.disabled = true; draw(); };
   next.onclick = () => { S.page++; prev.disabled = next.disabled = true; draw(); };
@@ -2441,7 +2442,7 @@ V.loads = async () => {
     if (LD.tab === "log") mountTable(host, { id: "ld-" + LD.src, ds: LD.src, endpoint: "/api/data", layer });
     else if (LD.tab === "time") mountTable(host, { id: "ld-time-" + LD.by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by: LD.by }),
       extra: d => { const t = d.totals || {}, mx = Math.max(1, ...(d.chart || []).map(c => +c.seconds));
-        return `<div class="row" style="margin-bottom:12px"><div class="card kpi"><h3>Files</h3><div class="v">${fmt(t.files)}</div></div><div class="card kpi"><h3>Rows</h3><div class="v">${big(t.rows)}</div></div>
+        return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px"><div class="card kpi"><h3>Files</h3><div class="v">${fmt(t.files)}</div></div><div class="card kpi"><h3>Rows</h3><div class="v">${big(t.rows)}</div></div>
           <div class="card kpi"><h3>Total load time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div><div class="s">${bytes(t.size_bytes)} loaded</div></div></div>
           <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(LD.by)}s (by total load time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${c.uri ? s3f(c.uri) + " · " : ""}${esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
     else mountTable(host, { id: "ld-runs", ds: "runs", endpoint: "/api/data", layer });
@@ -3762,24 +3763,236 @@ def log_range(q):
     return {"file": str(p), **_file_slice(p, _qint(q.get("start")), _qint(q.get("end")), q.get("tail") == "1", q.get("exact") == "1", _qint(q.get("n")))}
 
 
+# ---------------------------------------------------------------- demo catalogue: the real schema and table names of the migration.
+# Only names. Every row count, column, key, file date and value of the demo is made up, and nothing is read from a database.
+_DEMO_BCS = """accesscontrollist aclpermission apiendpoint bank bank_a bankinstitution bankinvoice bankscorecard branch broker broker_a brokercontact brokerdeposittype brokerevaluationdate brokerproduct brokerscorecard
+capacityhistory capacityplan capacityplan_a cashflow catalog category comparisonoperator cusip cusipcusipgroup cusipgroup dailyaccrualoverride dailyaccrualoverride_a daysinyear emaillistusetype
+emailtyperecipient entry factor factordatatype factortype flattier highlighthistoryproduct hogan_product_config holiday holiday_a holidayname importhistory indexedtier interestcalculation interval journal
+journalentry metric metricinstance metrictype notification notification_a notificationrecipient notificationrecipient_a override_change_request overridereason overridetype page pageelement
+pageelementdefaultdaterange plan processstatus product program_bank_capacity_history program_bank_change_request program_bank_draft program_bank_setup_audit publishedindex publishedindexfactors
+publishedindexvalue publishedindexvalue_a rate rate_a ratetier ratetype registrationcodes registrationcodes_a registrationeditreason registrationeditreason_a report reportoptionkeys reportoptiontype
+requestclass roundingmethod servicelevelagreement slaevaluation slaevaluationmetricinstance slatimerule source_company_audit source_company_change_request source_company_draft sweep_override_logic_audit
+sweeprole sweeprolepage sysconfigparm sysconfigparm_a sysfunc sysfunc_a sysfuncconfigparm sysfuncconfigparm_a tenant_behavior_config tenant_registry timeunit tranchetier umbfee umbfee_a umbfeeschedule
+user_page_activity userloginhistory waterfall_change_request waterfall_draft waterfall_program_bank_rate waterfall_program_bank_rate_tier waterfall_setup_audit"""
+_DEMO_BCS_CODE = """brokerdriver_temp err$_metricinstance_errlog err$_monthlyinterest_errlog err_metricinstance_errlog err_monthlyinterest_errlog"""
+_DEMO_BSS = (
+    ("*", """accountaudit balanceoverride balanceoverride_a bank bankcapacityprojection bankcapacityprojection_a bankdailysummary broker brokeraccount brokeraccountdetail brokerholiday brokerholiday_a brokerproduct
+                brokerproductdailysummary cashflow cusip dailyaccountentry dailyaccountentry_a depositprojection emailaddress emailaddress_a emaildomain emaildomain_a emaillist emaillist_a emaillistaddress
+                emaillistaddress_a highlighthistorybank incident incidentcomment investoraccount investoraccountdetail monthlyinterest notification notification_a notificationrecipient notificationrecipient_a
+                rateprojection reportbatch revenuesummary scheduledreport scheduledreport_a scheduledreportbatch umbcapacitybillingfee"""),
+    ("001 106 107 108 110 112 115 116 120", """brokeraccount_ref brokeraccount_temp investoraccount_ref umbaccount_refresh"""),
+    ("001 104 105 108 110 112 115 116", """account_level_reconciliation brokeraccountdetail_holidays fdic_daily_activity investoraccountdetail_holidays now_mmda_reallocation optout_change_request programbank_baidetail programbank_reconciliation
+                reconciliation_result reconciliation_result_account reconciliation_run reg_d_counter_audit umbcapacitybillingfeeconfig"""),
+    ("001 104 108 112 115 116", """waterfall_customer_opt_out_bank"""),
+    ("105 108 115 116", """customer_account_interest_override customer_account_interest_override_a"""),
+    ("001", """waterfall_customer"""),
+)
+_DEMO_CODE = (
+    ("*", """brokeraccount_ext brokeraccountdetail_ext err$_accountaudit_errlog err$_brokeraccount_errlog err$_brokeraccountdtl_errlog err$_brokeracct_errlog err$_dailyaccountentry_errlog err$_investoraccount_errlog
+                err$_investoraccountdtl_errlog err_accountaudit_errlog err_brokeraccount_errlog err_brokeraccountdtl_errlog err_brokeracct_errlog err_dailyaccountentry_errlog err_investoraccount_errlog
+                err_investoraccountdtl_errlog investoraccount_ext investoraccountdetail_ext metrics_ext monthly_audit_temp monthlyinterest_ext omnibus_amounts_ext program_bank_totals_ext"""),
+    ("001 105 108 110 112 115 116", """broker_temp brokeracct_fdlty_ext brokeracctdetail_fdlty_ext err$_umbaccount_errlog err$_umbaccountdtl_errlog err_umbaccount_errlog err_umbaccountdtl_errlog umbaccount_ext umbaccountdetail_ext"""),
+    ("001 108 110 112 115 116", """err$_monthlyinterest_errlog err_monthlyinterest_errlog"""),
+)
+_DEMO_VSAM = """accumulated_transactions achfile balance_history bcsxref_rec blkfund_wrk_rec branchnameadd broker_tot_rec capital_gains citynameaddrec closedx_rec costcenternumrec customer_rec ddmast districtnameaddrec
+fdic_rec fdicxref feeparameters_rec fidxref ftxref fund_balance fund_history fund_master genledgeinterface helpscrnmsgrec ismast management_feerates msdda msname msrcfl mxsdebit mxsexcfd mxsopt_wrk
+mxstatus_rec mxstbl_rec newcustomerdefaultrec next_model_info_rec nsstmr_rec officernamaddrec organization_parameters orgnameaddrec predeterminationsweeprec product_info_rec_type4 product_info_rec_type7
+productdefparameter_rec program_bank_primary_rec program_table_bank_rec regionnameaddrec reportparamrec securitydef signonparametersrec ssnblk statement_msg_rec statenameaddrec stmprior taxstatuscoderec
+tradeprocesingparametersrec transactionaccessrec transactiondescrec transcodedescptrec xlk_email_record"""
+_DEMO_OUT = {"bcs": "brokerglpair ledger_config program_bank_capacity program_bank_rate program_bank_rate_tier waterfall waterfall_program_bank",             # the tables that the data models write
+             "*": "cusip_amount_range ledger_config"}
+_DEMO_WC, _DEMO_OPT = ("bss01104", "bss01105", "bss01108", "bss01110", "bss01112", "bss01115", "bss01116"), ("bss01105", "bss01110")
+_DEMO_DM = ("bss01001", *_DEMO_WC)                              # the schemas of the data models
+_DEMO_VS = ("bcs", "bss00098", *_DEMO_DM)                       # the schemas of the VSAM track
+_DEMO_FAILED = {("bss01104", "dailyaccountentry"): "count mismatch: the file has {n:,} rows, {m:,} were accounted for; rolled back", ("bss00098", "stg_genledgeinterface_v"): "Too many rejected rows: 1000 (limit 1000). First: amount",
+                ("bss01112", "cashflow"): "psql: error: connection to server was lost"}
+_DEMO_NEW = (("bss01105", "customer_account_interest_override"), ("bss01105", "customer_account_interest_override_a"))
+_DEMO_NEVER_LOADED = {("bcs", "tenant_registry"), ("bcs", "tenant_behavior_config"), ("bss01120", "scheduledreport_a")}
+_DEMO_NOT_IN_DIAMOND = {("bcs", "importhistory"), ("bss01112", "reg_d_counter_audit")}
+_DEMO_PARTS = {"dailyaccountentry", "cashflow", "brokeraccountdetail"}      # partitioned tables
+_DEMO_S3 = "s3://your-migration-bucket/{}-migration-qa/"        # the example of the settings file
+_DEMO_CO = {s: c for c, l in {"SWP": "bcs bss00098", "FDIC": "bss01104 bss01112", "FINTEC": "bss01115 bss01116", "AGILETIC": "bss01001 bss01105 bss01108 bss01110"}.items() for s in l.split()}
+_DEMO_CAT = {}
+
+
+def _demo_catalog():
+    """{(schema, table): track} of the demo, sorted."""
+    if not _DEMO_CAT:
+        out = {("bcs", t): "oracle" for t in _DEMO_BCS.split()} | {("bcs_code", t): "oracle" for t in _DEMO_BCS_CODE.split()}
+        for groups, every, end in ((_DEMO_BSS, "001 104 105 106 107 108 110 112 115 116 120", ""), (_DEMO_CODE, "001 104 105 108 110 112 115 116", "_code")):
+            for who, tables_ in groups:
+                out.update({(f"bss01{n}{end}", t): "oracle" for n in (every if who == "*" else who).split() for t in tables_.split()})
+        out.update({(s, f"stg_{t}_v"): "vsam" for s in _DEMO_VS for t in _DEMO_VSAM.split()})
+        out.update({k: "model_output" for k in _demo_outputs()})
+        _DEMO_CAT.update(sorted(out.items()))
+    return _DEMO_CAT
+
+
+def _demo_outputs():
+    return [("bcs", t) for t in _DEMO_OUT["bcs"].split()] + [(s, t) for s in _DEMO_DM for t in _DEMO_OUT["*"].split()] + [(s, "waterfall_customer") for s in _DEMO_WC] + [(s, "waterfall_customer_opt_out_bank") for s in _DEMO_OPT]
+
+
+def _demo_model_list():
+    """[(name, models it waits for, inputs, outputs, last status)] of the data models."""
+    of = lambda t, ss=_DEMO_DM: [f"{s}.{t}" for s in ss]      # noqa: E731
+    p4, bk, opt = "stg_product_info_rec_type4_v", "stg_program_table_bank_rec_v", "stg_mxsopt_wrk_v"
+    return [("DM01_cusip", "", of("cusip") + of(bk) + ["bcs.stg_mxstbl_rec_v"], of("cusip_amount_range"), "SUCCESS"), ("DM02_bank", "", ["bcs.stg_program_bank_primary_rec_v"], ["bcs.bank"], "SUCCESS"),
+            ("DM03_waterfall", "", of(p4, _DEMO_WC) + ["bcs.broker"], ["bcs.waterfall"], "SUCCESS"),
+            ("DM04_waterfall_program_bank", "DM03_waterfall", of(bk, _DEMO_WC) + of(p4, _DEMO_WC) + of("cusip", _DEMO_WC) + ["bcs.waterfall"], ["bcs.waterfall_program_bank"], "FAILED"),
+            ("DM05_waterfall_customer", "DM03_waterfall", of("investoraccount", _DEMO_WC) + of(opt, _DEMO_WC) + ["bcs.waterfall"], of("waterfall_customer", _DEMO_WC), "SUCCESS"),
+            ("DM06_waterfall_customer_opt_out_bank", "DM03_waterfall DM04_waterfall_program_bank DM05_waterfall_customer",
+             of("cusip", _DEMO_OPT) + of("investoraccount", _DEMO_OPT) + of(opt, _DEMO_OPT) + of("waterfall_customer", _DEMO_OPT) + ["bcs.waterfall", "bcs.waterfall_program_bank"], of("waterfall_customer_opt_out_bank", _DEMO_OPT), "SKIPPED"),
+            ("DM07_program_bank_capacity", "DM02_bank", ["bcs.bank", "bcs.capacityplan", "bcs.cusip"], ["bcs.program_bank_capacity"], "SUCCESS"),
+            ("DM08_program_bank_rate", "DM02_bank", ["bcs.bank", "bcs.cusip", "bcs.daysinyear", "bcs.rate", "bcs.ratetier"], ["bcs.program_bank_rate"], "SUCCESS"),
+            ("DM09_program_bank_rate_tier", "DM08_program_bank_rate", ["bcs.flattier", "bcs.indexedtier", "bcs.program_bank_rate", "bcs.ratetier"], ["bcs.program_bank_rate_tier"], "SUCCESS"),
+            ("DM10_brokerglpair", "", ["bcs.broker", "bss00098.stg_genledgeinterface_v"], ["bcs.brokerglpair"], "SUCCESS"),
+            ("DM11_ledger_config", "", of("stg_transcodedescptrec_v", ("bcs", *_DEMO_DM)), of("ledger_config", ("bcs", *_DEMO_DM)), "RUNNING")]
+
+
+_DEMO_HAS = {}
+
+
+def _demo_has(k):
+    """The main layers that hold a table: VSAM tables that no data model reads stay in bronze, the outputs of the models start in silver."""
+    if not _DEMO_HAS:
+        used = {tuple(x.split(".")) for m in _demo_model_list() for x in m[2]}
+        for x, track in _demo_catalog().items():
+            has = LAYERS[1:] if track == "model_output" else LAYERS[:1] if x in _DEMO_NEW or track == "vsam" and x not in used else LAYERS
+            _DEMO_HAS[x] = tuple(ly for ly in has if not (ly == "diamond" and x in _DEMO_NOT_IN_DIAMOND))
+    return _DEMO_HAS.get(k, ())
+
+
+def _demo_size(k):
+    """Rows of a table, always the same."""
+    s, t = k
+    big = {"dailyaccountentry": 88_402_771, "cashflow": 41_300_000, "brokeraccountdetail": 26_900_000, "investoraccountdetail": 12_400_000, "accountaudit": 9_800_000, "stg_accumulated_transactions_v": 61_200_000, "stg_balance_history_v": 38_500_000,
+           "stg_fund_history_v": 29_700_000, "dailyaccountentry_a": 7_100_000}
+    rnd = random.Random(f"{s}.{t}")
+    if k in _DEMO_NEVER_LOADED:
+        return 0
+    if k in _demo_tables():
+        return 8_840_277 if k == ("bss01104", "dailyaccountentry") else int(1e6 * (rnd.uniform(.2, .9) if s == "bcs" else rnd.uniform(.6, 6)))
+    if t in big:
+        return int(big[t] * rnd.uniform(.15, 1.1))
+    return int(10 ** (rnd.uniform(0, 2.6) if t.startswith("err") else rnd.uniform(1.2, 3.6) if _demo_catalog().get(k) == "model_output" or s == "bcs" else rnd.uniform(1.5, 6.2)))
+
+
+def _demo_uri(k, day, part=0):
+    """S3 file of a table as SWEEP expects it: BSS01104.INVESTORACCOUNT_001.csv.gz, FDICSWP_<company>_<source>_FLAT_<day>.csv.gz"""
+    s, t = k
+    if _demo_catalog().get(k) == "vsam":
+        return f"{_DEMO_S3.format('vsam')}FDICSWP_{_DEMO_CO[s]}_{t[4:-2].upper()}_FLAT_{day.replace('-', '')}.csv.gz"
+    return f"{_DEMO_S3.format('oracle')}{s.upper()}.{t.upper()}_{f'{part:03d}' if part else day.replace('-', '')}.csv.gz"
+
+
+def _demo_run(day, clock="06:10:00"):
+    """Run id, e.g. 20261214_061000_48211 (start and process id)."""
+    return f"{day.replace('-', '')}_{clock.replace(':', '')}_{48000 + random.Random(day + clock).randint(0, 999)}"
+
+
+def _demo_now():
+    return datetime(1970, 1, 1) + timedelta(seconds=time.time() + IST)          # the demo shows its times as they are, so they are IST from the start
+
+
+def _demo_tables():
+    """The tables with loads and deltas in the last days."""
+    return [("bss01001", "investoraccount"), ("bss01104", "dailyaccountentry"), ("bss01104", "investoraccount"), ("bcs", "stg_mxstbl_rec_v"), ("bss01105", "investoraccount"), ("bcs", "bank"), ("bss01108", "brokeraccount"),
+            ("bss01112", "cashflow"), ("bss00098", "stg_genledgeinterface_v"), ("bcs", "broker"), ("bss01116", "dailyaccountentry"), ("bss01110", "monthlyinterest"), ("bcs", "cusip"), ("bss01104", "stg_mxsopt_wrk_v"),
+            ("bss01115", "bankdailysummary"), ("bcs", "publishedindexvalue"), ("bss01001", "brokeraccountdetail"), ("bss01112", "stg_product_info_rec_type4_v"), ("bss01106", "revenuesummary"), ("bcs", "rate"),
+            ("bss01108", "cusip"), ("bss01105", "stg_transcodedescptrec_v"), ("bss01107", "accountaudit"), ("bcs", "capacityplan"), ("bss01120", "broker"), ("bss01116", "stg_program_table_bank_rec_v")]
+
+
+def _demo_reject_map():
+    """{(schema, table): [(reason, rows, detail)]} of the demo, the most rows first."""
+    if "reject_map" not in _DEMO_MEMO:
+        what = {"BAD_VALUE": "tradedate", "NOT_NULL": "branchid", "FK_MISSING": "fk_{t}_{r} -> {s}.{r}({r}id)", "ALT_KEY_CONFLICT": "key ak_{t} (accountno) is used by another row", "DUP_IN_FILE": "key pk_{t} (id)", "PK_BLANK": "PK column id is NULL / empty / blank", "ALL_NULL": ""}
+        out = {}
+        for k in _demo_tables()[:14]:
+            rnd, vsam = random.Random("rej" + ".".join(k)), _demo_catalog()[k] == "vsam"
+            why = rnd.sample(("BAD_VALUE", "NOT_NULL", "PK_BLANK", "ALL_NULL") if vsam else ("BAD_VALUE", "NOT_NULL", "FK_MISSING", "ALT_KEY_CONFLICT", "DUP_IN_FILE"), rnd.randint(1, 4))
+            out[k] = sorted(((x, rnd.randint(4, max(60, min(1400, _demo_size(k) // 900))), what[x].format(s=k[0], t=k[1], r="broker" if k[1] == "bank" else "bank")) for x in why), key=lambda x: -x[1])
+        _DEMO_MEMO["reject_map"] = out
+    return _DEMO_MEMO["reject_map"]
+
+
+_DEMO_MEMO = {}
+_DEMO_FE = {1: "programbanksetup", 2: "addsource_company", 3: "waterfall_new", 4: "bcs.report_viewer_config", 5: "fdic_batch", 6: "makerchecker", 7: "wireinstructions", 8: "querynotinscripts", 9: "hogan_product_update",
+            10: "closed_acct_ach", 11: "report_viewer_favorite", 12: "hogan_product_config_history", 13: "user_page_activity", 14: "sweepscript", 15: "fdiccutover", 16: "add_region_to_broker", 17: "data_region_values"}
+
+
+def _demo_columns(k):
+    """[(column, type, may be empty)], a made-up structure."""
+    s, t = k
+    if _demo_catalog().get(k) == "vsam":                       # raw bronze: text columns
+        return [("korg", "character varying(20)", False), ("record_type", "character varying(4)", True), ("account_number", "character varying(17)", True), ("branch", "character varying(6)", True), ("amount", "character varying(18)", True), ("eff_date", "character varying(10)", True)]
+    a = re.sub(r"_(a|ref|temp|ext)$", "", t)
+    return [(f"{a}id"[:60], "bigint", False), ("accountno", "character varying(20)", True), ("branchid", "integer", True), ("name", "character varying(80)", True), ("status", "character(1)", True), ("tradedate", "date", True), ("amount", "numeric(18,2)", True),
+            ("createdby", "character varying(40)", True), ("createddate", "timestamp without time zone", True), ("modifiedby", "character varying(40)", True), ("modifieddate", "timestamp without time zone", True)]
+
+
+DEMO_JOB_S = 20                                                # a job started in the demo is shown as running for this long
+
+
+def _demo_add_job(name, command):
+    """The demo runs nothing, but a started job appears in the list: first RUNNING, then FINISHED. Gone after a restart."""
+    STATE["demo_jobs"] = [{"name": name, "command": command, "start": time.time()}, *STATE.get("demo_jobs", [])][:50]
+
+
+def _demo_job_name(kind, params, start):
+    """The name that SWEEP gives such a job; start: its time in IST."""
+    p = {"values": {}, **params}
+    after = [p.get("track", ""), p.get("step", "")] + ([x for f, v in p["values"].items() for x in (f, v)] if kind == "step" else [])
+    return job_name(kind, p, after, (datetime.fromisoformat(start) - datetime(1970, 1, 1)).total_seconds() - IST)
+
+
 def _demo_text(key, n=4000):
-    rows = []
-    for i in range(n):
-        if key.startswith("ddl:") or key.endswith(".sql"):
-            rows.append(f"CREATE TABLE bss01{104 + i % 9:03d}.demo_table_{i:04d} (id BIGINT NOT NULL, name VARCHAR(80), created_at TIMESTAMP);" if i % 3 == 0
-                        else f"ALTER TABLE bss01{104 + i % 9:03d}.demo_table_{i - i % 3:04d} ADD CONSTRAINT pk_demo_{i:04d} PRIMARY KEY (id);" if i % 3 == 1 else "")
-        else:
-            lv = "ERROR" if i % 397 == 0 else "WARN " if i % 83 == 0 else "INFO "
-            rows.append(f"07:{i // 60 % 60:02d}:{i % 60:02d} {lv} oracle_06 bss01001.account_hist part {i} -> staging (cluster)")
+    rows, keys = [], [k for k, tr in _demo_catalog().items() if tr == "oracle"]
+    if key.startswith("ddl:") or key.endswith(".sql"):
+        for i in range(n):
+            s, t = keys[(i // 3 * 7) % len(keys)]
+            rows.append(f'CREATE TABLE {s}."{t}" (' + ", ".join(f"{c} {ty}{'' if null else ' NOT NULL'}" for c, ty, null in _demo_columns((s, t))[:5]) + ");" if i % 3 == 0 else f'ALTER TABLE {s}."{t}" ADD CONSTRAINT "pk_{t}" PRIMARY KEY ({_demo_columns((s, t))[0][0]});' if i % 3 == 1 else "")
+    else:                                                      # the log of a load as SWEEP writes it
+        kind = "vsam" if key.startswith("VSAM") else "promote" if key.startswith("PROMOTE") else "oracle"
+        T = [k for k in _demo_tables() if "silver" in _demo_has(k) and k[1] != "bankdailysummary"] if kind == "promote" else [k for k in _demo_tables() if _demo_catalog()[k] == kind]
+        who, start = {"vsam": "vsam_07_load_data", "promote": "sweep_promote", "oracle": "oracle_06_load_data"}[kind], datetime(2026, 12, 15, 5, 28)
+        for i in range(n):
+            m, no, k = i // 2, i // 2 + 1, T[(i // 2) % len(T)]
+            f, name, r = _demo_uri(k, "2026-12-15", m // len(T) + 1).rsplit("/", 1)[1], ".".join(k), random.Random(m).randint(900, 900_000)
+            lv, bad = "ERROR" if i % 397 == 396 else "WARNING" if i % 83 == 82 else "INFO", "count mismatch: rows read and rows accounted for differ; rolled back"
+            if lv == "WARNING":
+                text = f"{name}: 12 row(s) rejected, see sweep_ctl.load_rejects"
+            elif kind == "promote":
+                text = f"{name}: delta {m // len(T) + 1} -> silver: " + (bad if lv == "ERROR" else f"inserted {r}, updated {r // 9}, unchanged 0, rejected 0")
+            elif i % 2 == 0 and lv == "INFO":
+                text = f"[Worker {m % 8 + 1}] Started" + (f": {f} -> {name} (upsert on korg)" if kind == "vsam" else f" stream: {f} ({r / 9000:.1f} MB) -> {name} (delta load)")
+            elif kind == "vsam":
+                text = f"[FAILED] {name} <- {f} (0 rows, 0.1s)" if lv == "ERROR" else f"[SUCCESS] {name} <- {f} ({r} rows, {r / 128_000:.1f}s)"
+            else:
+                text = f"[{no}/{n // 2}] FAILED: {f} -> {bad}" if lv == "ERROR" else f"[{no}/{n // 2}] OK: {f} -> {name} ({r:,} rows in {r / 128_000:.1f}s ~ 128,000 r/s; inserted {r:,}, updated 0, rejected 0, duplicates dropped 0)"
+            rows.append(f"[{start + timedelta(seconds=i)} IST] [{lv}] [{who}] {text}")
     return ("\n".join(rows) + "\n").encode("utf-8")
 
 
+def _demo_log(name=""):
+    """The log of a demo job. Loads and promotes have a long one, the other jobs only their first and last line."""
+    j = next((x for x in demo_jobs() if x["name"] + ".log" == name), None)
+    if j is None:
+        return _demo_text("log")
+    at = datetime.fromisoformat(j["started_at"])
+    head, end = f"=== [START JOB: {j['name']}] PID: {j['pid'] or 47000} at {at} ===\n{j['command']}\n", "" if j["alive"] else f"\n=== [END JOB: {j['name']}] Status: {j['status']} (Code: {int(j['status'] != 'FINISHED')}) Duration: {j['runtime']} ===\n"
+    if j["pid"] == 52000:
+        body = b"This is the demo: nothing is run, no database is changed.\n"
+    else:
+        body = _demo_text(j["name"]) if re.match(r"(ORACLE|VSAM)_\d+_Loaddata|PROMOTE", j["name"]) else b""
+    return head.encode("utf-8") + body + end.encode("utf-8")
+
+
 def demo_log_range(q):
-    data = _demo_text("log")
+    data = _demo_log(q.get("file") or "")
     size = len(data)
     tail = q.get("tail") == "1"
     start, end = (max(0, size - min(_qint(q.get("n")) or CHUNK, CHUNK)), size) if tail else (_qint(q.get("start")) or 0, _qint(q.get("end")))
-    return {"file": "demo.log", **_slice_range(lambda o, n: data[o:o + n], size, start, end, exact=q.get("exact") == "1"), "mtime": time.time()}
+    return {"file": q.get("file") or "demo_bronze_oracle_06_load_data_20261215_052800.log", **_slice_range(lambda o, n: data[o:o + n], size, start, end, exact=q.get("exact") == "1"), "mtime": time.time()}
 
 
 # ---------------------------------------------------------------- reports and generated DDL (read-only viewer)
@@ -3843,20 +4056,16 @@ def files_list(q):
     return _files_filter(_scan_files(), q)
 
 
-_DEMO_FILES = [("report", "oracle", "", "validate_silver_20261215.xlsx", 48211, "sheet"), ("report", "vsam", "", "type_gate_vsam.csv", 91823, "text"),
-               ("pre", "oracle", "silver", "bss01104_ddl.sql", 182733, "text"), ("pre", "oracle", "silver", "bcs_ddl.sql", 77020, "text"), ("pre", "vsam", "silver", "fintec_ddl.sql", 51200, "text"),
-               ("pre", "oracle", "diamond", "bss01105_ddl.sql", 160110, "text"), ("post", "oracle", "silver", "bss01104_post_load.sql", 90412, "text"),
-               ("post", "oracle", "silver", "bcs_post_load.sql", 33001, "text"), ("fe", "oracle", "", "FE1_create_program_bank_capacity.sql", 2210, "text"),
-               ("in-oracle", "oracle", "", "oracle_master_ddl.sql", 48211000, "text"), ("in-vsam", "vsam", "", "vsam_master_mapping.xlsx", 88120, "sheet"),
-               ("in-vsam", "vsam", "", "copybooks/ACCTMAST.txt", 4210, "text"), ("model", "", "", "DM01_cusip.py", 31200, "text"), ("model", "", "", "DM02_bank.py", 28800, "text"),
-               ("report", "oracle", "", "demo_bronze_oracle_08_validate_report_20261214_181502.xlsx", 96120, "sheet"), ("report", "vsam", "", "demo_bronze_vsam_08_validate_report_20261214_190011.xlsx", 71230, "sheet"),
-               ("report", "oracle", "", "demo_gold_layers_reconcile_silver_to_gold_20261214_201530.xlsx", 38804, "sheet"),
-               ("report", "oracle", "", "demo_bronze_oracle_03_type_gate_report_20261213_140205.xlsx", 210333, "sheet")]
-
-
 def _demo_file_rows():
-    return [{"id": f"demo-{i}:{n}", "name": (ly + "/" if ly else "") + n, "group": g, "track": t, "layer": ly, "size": sz, "mtime": 1765782000 - i * 3600, "kind": k}
-            for i, (g, t, ly, n, sz, k) in enumerate(_DEMO_FILES)]
+    day = "20261215"
+    files = [("report", "oracle", "", f"demo_silver_layers_reconcile_bronze_to_silver_{day}_074102.xlsx", 48211, "sheet"), ("report", "vsam", "", f"demo_bronze_vsam_03_type_gate_report_{day}_055210.xlsx", 91823, "sheet"),
+             *(("pre", "oracle", ly, f"{s}_tables.sql", n, "text") for ly, s, n in (("silver", "bss01104", 182733), ("silver", "bcs", 77020), ("diamond", "bss01105", 160110))), ("pre", "vsam", "silver", "bss00098.sql", 51200, "text"),
+             ("post", "oracle", "silver", "bss01104_unique_and_pk.sql", 90412, "text"), ("post", "oracle", "silver", "bcs_indexes.sql", 33001, "text"), ("fe", "oracle", "", f"FE1_{_DEMO_FE[1]}.sql", 2210, "text"),
+             ("in-oracle", "oracle", "", "oracle_master_ddl.sql", 48211000, "text"), ("in-vsam", "vsam", "", "vsam_master_mapping.xlsx", 88120, "sheet"), ("in-vsam", "vsam", "", "vsam_master_overrides.xlsx", 21400, "sheet"),
+             ("in-vsam", "vsam", "", "copybooks/ACHFILE.txt", 4210, "text"), *(("model", "", "", f"{m[0]}.py", 31200 - 900 * i, "text") for i, m in enumerate(_demo_model_list())),
+             ("report", "oracle", "", "demo_bronze_oracle_08_validate_report_20261214_181502.xlsx", 96120, "sheet"), ("report", "vsam", "", "demo_bronze_vsam_08_validate_report_20261214_190011.xlsx", 71230, "sheet"),
+             ("report", "oracle", "", "demo_gold_layers_reconcile_silver_to_gold_20261214_201530.xlsx", 38804, "sheet"), ("report", "oracle", "", "demo_bronze_oracle_03_type_gate_report_20261213_140205.xlsx", 210333, "sheet")]
+    return [{"id": f"demo-{i}:{n}", "name": (ly + "/" if ly else "") + n, "group": g, "track": t, "layer": ly, "size": sz, "mtime": 1765782000 - i * 3600, "kind": k} for i, (g, t, ly, n, sz, k) in enumerate(files)]
 
 
 def demo_files_list(q):
@@ -4425,9 +4634,10 @@ def _xl_same(a, b):
 
 
 def demo_sheet_view(q):
-    rows = [[i + 2, f"bss01{104 + i % 9:03d}", f"table_{i:04d}", str(1000 + i * 7), str(1000 + i * 7 - (i % 11 == 0)), str(int(i % 11 == 0))] for i in range(5120)]
-    return {"sheets": ["counts", "key_hash"], "sheet": q.get("sheet") or "counts", "header": ["schema", "table", "bronze_rows", "silver_rows", "diff"], "rows": _part(rows, q), "total": len(rows), "offset": _qint(q.get("offset")) or 0,
-            "size": 180000, "sha": "", "editable": False, "why": "Read-only here.", "note": "", "locked": {}, "nodelete": ""}
+    keys = [k for k in _demo_catalog() if {"bronze", "silver"} <= set(_demo_has(k))]
+    rows = [[i + 2, s, t, str(n), str(n - (i % 97 == 5)), str(int(i % 97 == 5))] for i, (s, t) in enumerate(keys) for n in [_demo_size((s, t))]]
+    return {"sheets": ["Summary", "Reconcile"], "sheet": q.get("sheet") or "Summary", "header": ["schema", "table", "rows_bronze", "rows_silver", "difference"], "rows": _part(rows, q), "total": len(rows), "offset": _qint(q.get("offset")) or 0,
+            "size": 48211, "sha": "", "editable": False, "why": "Read-only here.", "note": "", "locked": {}, "nodelete": ""}
 
 
 # ---------------------------------------------------------------- CSV files as a table (8.41): read, and in the File Explorer edit and save
@@ -4599,8 +4809,8 @@ def csv_view(q):
 
 
 def demo_csv_view(q):
-    rows = [[i + 2, f"bss01{104 + i % 9:03d}", f"table_{i:04d}", str(1000 + i * 7), "OK" if i % 11 else "DIFF"] for i in range(5120)]
-    return {"header": ["schema", "table", "rows", "status"], "rows": _part(rows, q), "total": len(rows), "size": 150000, "sha": "", "editable": False, "why": "Read-only here.", "note": ""}
+    rows = [[i + 2, s, t, str(_demo_size((s, t))), "OK" if i % 97 else "DIFF"] for i, (s, t) in enumerate(_demo_catalog())]
+    return {"header": ["schema", "table", "rows", "status"], "rows": _part(rows, q), "total": len(rows), "size": 58000, "sha": "", "editable": False, "why": "Read-only here.", "note": ""}
 
 
 def _table_changes(body, rows, width):
@@ -4707,42 +4917,58 @@ def _x_base():
 
 
 def _x_demo_files(d):
-    sql = _demo_text("ddl:", 600)
-    names = ["track_oracle/inputs/oracle_master_ddl.sql", "track_vsam/inputs/vsam_master_mapping.xlsx", "track_oracle/outputs/oracle_metadata/columns.csv", "track_vsam/outputs/approvals/fintec_approved.json",
-             "fe_ddl/FE1_create_program_bank_capacity.sql", "fe_ddl/FE2_add_cusip_status.sql", "fe_ddl/FE3_widen_account_name.sql", "data_models/DM01_cusip.py", "data_models/DM02_bank.py", "data_models/DM03_program.py",
-             "data_models/config/dm10_brokerglpair/pairs.csv", "data_models/analysis/dm01_cusip.md", "data_models/lineage/dm01_cusip.json"]
-    names += [f"track_vsam/inputs/copybooks/{n}.cpy" for n in ("ACCTMAST", "BANKMAST", "CUSTXREF", "TRANHIST")]
-    names += [f"track_oracle/outputs/pre_load/{ly}/{s}_ddl.sql" for ly in ("silver", "diamond") for s in ("bcs", "bss01104", "bss01105")] + ["track_oracle/outputs/post_load/silver/bcs_post_load.sql"]
-    names += [f"track_vsam/outputs/gen_ddl/silver/{s}_ddl.sql" for s in ("fintec", "bcs")]
-    for f in (ROOT / "docs").glob("*.md"):
-        (d / "docs").mkdir(exist_ok=True)
-        shutil.copyfile(f, d / "docs" / f.name)
-    (d / "docs").mkdir(exist_ok=True)
-    (d / "manifest").mkdir()
-    for ly in LAYERS:
-        rows = [f"oracle,{s},{t},upsert,source_wins,true,table,\n" for s in ("bcs", "bss01104", "bss01105") for t in ("account", "bank", "broker", "cusip", "customer", "position", "program", "trade")]
-        (d / "manifest" / f"{ly}_tables.csv").write_text("track,schema,table,promote_mode,conflict_policy,enabled,kind,parent\n" + "".join(rows), encoding="utf-8")
-        (d / "manifest" / f"{ly}_objects.csv").write_text("object_type,schema,name,reads,source,enabled,note\nview,bcs,v_active_account,bcs.account;bcs.customer,oracle_dump,true,\n", encoding="utf-8")
-    for i, n in enumerate(names):
-        p = d / n
+    def put(name, data):
+        p = d / name
         p.parent.mkdir(parents=True, exist_ok=True)
-        if p.suffix == ".xlsx":
-            _x_demo_xlsx(p)
-        else:
-            p.write_bytes({".sql": sql[:4000 + 9137 * i % len(sql)], ".cpy": b"       01  RECORD-AREA.\n           05  ACCT-ID      PIC 9(10).\n           05  ACCT-NAME    PIC X(40).\n" * (i % 7 + 1),
-                           ".py": b'"""Data model script (demo)."""\nimport sys\n\n\ndef main():\n    print("demo")\n\n\nif __name__ == "__main__":\n    sys.exit(main())\n' * (i % 5 + 1)}.get(p.suffix, b"demo,file\n1,2\n" * (i + 3)))
-        t = time.time() - 7000 * (i + 1)
+        p.write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
+        put.n += 1
+        t = time.time() - 7000 * put.n
         os.utime(p, (t, t))
+    put.n = 0
+    cat, sql, models = _demo_catalog(), _demo_text("ddl:", 600), [m[0] for m in _demo_model_list()]
+    csv_ = lambda head, rows: "".join(",".join(map(str, r)) + "\n" for r in [head, *rows])      # noqa: E731
+    put("track_oracle/inputs/oracle_master_ddl.sql", sql)
+    sheets = {"schema_mapping": [["schemaname", "sourcecompany", "brokername", "status"], *([s, c, "", "active"] for s, c in _DEMO_CO.items())],
+              "copybook_mapping": [["filename", "copybook", "postgres_tablename", "korg", "pkey"], *([t.upper(), t.upper(), f"stg_{t}_v", "korg", "korg"] for t in _DEMO_VSAM.split())]}
+    for name, sh in (("vsam_master_mapping.xlsx", sheets), ("vsam_master_overrides.xlsx", {"korg_overrides": [["sourcecompany", "filename", "korg", "pkey"], ["SWP", "ACHFILE", "korg", "korg"]]})):
+        (d / "track_vsam/inputs").mkdir(parents=True, exist_ok=True)
+        _x_demo_xlsx(d / "track_vsam/inputs" / name, sh)
+    put("track_oracle/outputs/oracle_metadata/oracle_01_metadata_tables.csv", csv_(("owner", "table_name"), [(s.upper(), t.upper()) for (s, t), tr in cat.items() if tr == "oracle"]))
+    put("track_oracle/outputs/oracle_02_s3_file_map.csv", csv_(("target_schema", "target_table", "s3_uri"), [(*k, _demo_uri(k, "2026-12-15", 1)) for k, tr in cat.items() if tr == "oracle"]))
+    put("track_vsam/outputs/vsam_02_inventory.csv", csv_(("schema", "table", "s3_filename"), [(*k, _demo_uri(k, "2026-12-15").rsplit("/", 1)[1]) for k, tr in cat.items() if tr == "vsam"]))
+    for no, name in _DEMO_FE.items():
+        put(f"fe_ddl/FE{no}_{name}.sql", demo_fe_sql(f"FE{no}_{name}.sql")["sql"])
+    for i, m in enumerate(models):
+        put(f"data_models/{m}.py", '"""Data model script (demo)."""\nimport sys\n\n\ndef main():\n    print("demo")\n\n\nif __name__ == "__main__":\n    sys.exit(main())\n' * (i % 5 + 1))
+    put("data_models/config/dm10_brokerglpair/hogan_broker_map.csv", "demo,file\n1,2\n" * 9)
+    put(f"data_models/analysis/{models[0]}.analysis.md", f"# {models[0]}\n\nDemo text.\n")
+    put(f"data_models/lineage/{models[0]}.lineage.json", "{}\n")
+    for i, t in enumerate(("achfile", "customer_rec", "ftxref", "fund_master", "genledgeinterface")):
+        put(f"track_vsam/inputs/copybooks/{t.upper()}.txt", "       01  RECORD-AREA.\n           05  KORG             PIC X(20).\n           05  ACCOUNT-NUMBER   PIC X(17).\n           05  AMOUNT           PIC S9(13)V99 COMP-3.\n" * (i % 7 + 1))
+    for ly in ("silver", "diamond"):
+        for i, s in enumerate(("bcs", "bss01104", "bss01105")):
+            put(f"track_oracle/outputs/pre_load/{ly}/{s}_tables.sql", sql[:4000 + 9137 * i])
+    put("track_oracle/outputs/post_load/silver/bcs_indexes.sql", sql[:3000])
+    for s in ("bcs", "bss00098"):
+        put(f"track_vsam/outputs/gen_ddl/silver/{s}.sql", "".join(f'CREATE TABLE {s}."{t}" (' + ", ".join(f"{c} {ty}" for c, ty, _ in _demo_columns((s, t))) + ");\n" for x, t in cat if x == s and cat[(x, t)] == "vsam"))
+    for ly in LAYERS:
+        put(f"manifest/{ly}_tables.csv", csv_(("track", "schema", "table", "promote_mode", "conflict_policy", "enabled", "kind", "parent"),
+                                              [(tr, *k, "insert_only" if k[1] == "brokeraccountdetail" else "upsert", "source_wins", "true", "table", "") for k, tr in cat.items() if ly in _demo_has(k)]))
+        put(f"manifest/{ly}_objects.csv", "object_type,schema,name,reads,source,enabled,note\nview,bcs,v_bank_broker,bcs.bank;bcs.broker,oracle_dump,true,\n")
+    (d / "docs").mkdir(exist_ok=True)
+    for f in (ROOT / "docs").glob("*.md"):
+        shutil.copyfile(f, d / "docs" / f.name)
 
 
-def _x_demo_xlsx(p):
-    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
-    rows = [["vsam_file", "schema", "table", "copybook"], ["ACCT.MASTER", "fintec", "account", "ACCTMAST"], ["BANK.MASTER", "bcs", "bank", "BANKMAST"]]
-    body = "".join(f'<row r="{i}">' + "".join(f'<c r="{"ABCD"[j]}{i}" t="inlineStr"><is><t>{v}</t></is></c>' for j, v in enumerate(r)) + "</row>" for i, r in enumerate(rows, 1))
+def _x_demo_xlsx(p, sheets):
+    ns, rel = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("xl/workbook.xml", f'<workbook {ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="mapping" sheetId="1" r:id="rId1"/></sheets></workbook>')
-        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
-        z.writestr("xl/worksheets/sheet1.xml", f"<worksheet {ns}><sheetData>{body}</sheetData></worksheet>")
+        z.writestr("xl/workbook.xml", f'<workbook {ns} xmlns:r="{rel}"><sheets>' + "".join(f'<sheet name="{n}" sheetId="{i}" r:id="rId{i}"/>' for i, n in enumerate(sheets, 1)) + "</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + "".join(
+            f'<Relationship Id="rId{i}" Type="{rel}/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in range(1, len(sheets) + 1)) + "</Relationships>")
+        for n, rows in enumerate(sheets.values(), 1):
+            body = "".join(f'<row r="{i}">' + "".join(f'<c r="{"ABCDEFGH"[j]}{i}" t="inlineStr"><is><t>{v}</t></is></c>' for j, v in enumerate(r)) + "</row>" for i, r in enumerate(rows, 1))
+            z.writestr(f"xl/worksheets/sheet{n}.xml", f"<worksheet {ns}><sheetData>{body}</sheetData></worksheet>")
 
 
 def _x_hidden(name):
@@ -6178,15 +6404,13 @@ def names(refresh=False):
 
 
 def demo_names(refresh=False):
-    sc = [("bss01001", "Oracle", True), ("bss01104", "Oracle", True), ("bss01105", "Oracle", True), ("bss01108", "Oracle", True), ("bcs", "Oracle", True),
-          ("fintec", "VSAM", True), ("brokerx", "VSAM", True), ("legacyco", "VSAM", False)]
-    tb = ["cusip", "bank", "waterfall", "waterfall_customer", "investoraccount", "ledger_config", "program_bank_rate", "account_hist", "txn", "ledger_entry"]
-    vt = ["vs_master_account", "vs_txn_detail", "vs_balance_snap"]
-    t = [{"name": x, "src": "Oracle", "active": True} for x in tb] + [{"name": x, "src": "VSAM", "active": True} for x in vt]
-    for s, src, act in sc:
-        for x in (tb if src == "Oracle" else vt):
-            t.append({"name": f"{s}.{x}", "src": src, "active": act})
-    return {"schemas": [{"name": s, "src": src, "active": a} for s, src, a in sc], "tables": sorted(t, key=lambda x: x["name"]), "notes": [], "sources": {"oracle": "oracle_master_ddl.sql (demo)", "vsam": "vsam_master_mapping.xlsx (demo)"}}
+    src, sc, tb = {"oracle": "Oracle", "vsam": "VSAM"}, {}, {}
+    for (s, t), track in sorted(_demo_catalog().items(), key=lambda x: x[1]):
+        sc.setdefault(s, src.get(track, "Oracle"))
+        tb.setdefault(t, src.get(track, "Oracle"))
+        tb.setdefault(f"{s}.{t}", src.get(track, "Oracle"))
+    out = lambda d: [{"name": n, "src": x, "active": True} for n, x in sorted(d.items())]      # noqa: E731
+    return {"schemas": out(sc), "tables": out(tb), "notes": [], "sources": {"oracle": "oracle_master_ddl.sql (demo)", "vsam": "vsam_master_mapping.xlsx (demo)"}}
 
 
 # ---------------------------------------------------------------- validate / reports
@@ -6315,13 +6539,14 @@ _LOAD_LOG = ("(SELECT 'oracle' AS track, uri, target_schema AS schema, target_ta
              "SELECT 'vsam', uri, target_schema, target_table, size_bytes, loaded_rows, seconds::numeric, rows_per_sec, worker_id, status, loaded_at, "
              "left(message,300) FROM sweep_ctl.vsam_load_log) x")
 _STATUS = ["SUCCESS", "FAILED"]
+_FULL_NAME = '("schema" || \'.\' || "table")'                # the search also finds schema.table; the filter "name" is this alone (the search of a Viewer) and has no box on the page
 DATASETS = {
     "load_log": {"title": "Load log (files)", "sql": _LOAD_LOG, "date": "loaded_at", "order": '"loaded_at" DESC',
                  "cols": [_c("track", "Track"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("uri", "File", "s3"), _c("size_bytes", "Size", "bytes"),
                           _c("rows", "Rows", "int"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Rows/s", "int"), _c("worker_id", "Worker", "int"),
                           _c("status", "Status", "status"), _c("loaded_at", "Loaded at", "ts"), _c("message", "Message", "long")],
                  "search": ["uri", "schema", "table", "message"],
-                 "filters": {"track": ("eq", ["oracle", "vsam"]), "schema": ("like", None), "table": ("like", None), "uri": ("like", None), "status": ("eq", _STATUS + ["ERROR"])}},
+                 "filters": {"track": ("eq", ["oracle", "vsam"]), "status": ("eq", _STATUS + ["ERROR"]), "name": ("name", None)}},
     "attempts": {"title": "All load attempts (history)", "date": "finished_at", "order": '"finished_at" DESC',
                  "sql": ("(SELECT id, run_id, track, layer, source, uri, target_schema AS schema, target_table AS \"table\", status, rows_read, rows_inserted, rows_updated, "
                          "rows_unchanged, rows_rejected, rows_duplicates, round(extract(epoch FROM (finished_at - started_at))::numeric, 1) AS seconds, started_at, "
@@ -6330,7 +6555,7 @@ DATASETS = {
                           _c("status", "Status", "status"), _c("rows_read", "Read", "int"), _c("rows_inserted", "Inserted", "int"), _c("rows_updated", "Updated", "int"),
                           _c("rows_rejected", "Rejected", "int"), _c("seconds", "Time", "secs"), _c("finished_at", "Finished", "ts"), _c("message", "Message", "long")],
                  "search": ["uri", "schema", "table", "message", "run_id"],
-                 "filters": {"track": ("eq", ["oracle", "vsam"]), "source": ("eq", ["s3", "promote"]), "schema": ("like", None), "table": ("like", None), "status": ("eq", _STATUS)}},
+                 "filters": {"track": ("eq", ["oracle", "vsam"]), "source": ("eq", ["s3", "promote"]), "status": ("eq", _STATUS)}},
     "deltas": {"title": "Delta registry", "date": "applied_at", "order": '"applied_at" DESC',
                "sql": ("(SELECT delta_id, seq, run_id, target_schema AS schema, target_table AS \"table\", origin_layer, rows_inserted, rows_updated, rows_total, full_copy, "
                        "delta_table, (purged_at IS NOT NULL) AS purged, status, created_at, applied_at, left(source_uris,20000) AS source_uris, left(message,300) AS message "
@@ -6401,7 +6626,7 @@ def datasets_meta():
         lab = {c["k"]: c["label"] for c in ds["cols"]}
         opts = {"target_layer": list(layer_names()[1:])}
         out[key] = {"title": ds["title"], "cols": ds["cols"], "date": ds["date"],
-                    "filters": [{"k": k, "label": lab.get(k, k), "type": t, "options": opts.get(k, o)} for k, (t, o) in ds["filters"].items()]}
+                    "filters": [{"k": k, "label": lab.get(k, k), "type": t, "options": opts.get(k, o)} for k, (t, o) in ds["filters"].items() if t != "name"]}
     out["load_log"]["ctl"] = False
     return {"datasets": out, "ctl": CTL_DATASETS}
 
@@ -6421,11 +6646,13 @@ def build_where(ds, p):
     w = []
     s = _clean(p.get("q", ""))
     if s:
-        w.append("(" + " OR ".join(f'"{c}"::text ILIKE {_lit("%" + s + "%")}' for c in ds["search"]) + ")")
+        cols = [f'"{c}"' for c in ds["search"]] + [_FULL_NAME] * ({"schema", "table"} <= set(ds["search"]))
+        w.append("(" + " OR ".join(f'{c}::text ILIKE {_lit("%" + s + "%")}' for c in cols) + ")")
     for k, (kind, _opts) in ds["filters"].items():
         v = _clean(p.get("f_" + k, ""))
         if v:
-            w.append(f'"{k}"::text ILIKE {_lit("%" + v + "%")}' if kind == "like" else f'"{k}"::text = {_lit(v)}')
+            col = _FULL_NAME if kind == "name" else f'"{k}"'
+            w.append(f'{col}::text = {_lit(v)}' if kind == "eq" else f'{col}::text ILIKE {_lit("%" + v + "%")}')
     if ds.get("date"):
         w += _ist_days(f'"{ds["date"]}"', p)
     return ("WHERE " + " AND ".join(w)) if w else ""
@@ -7303,7 +7530,7 @@ def demo_layers_check():
         txt += (f"== {name} ({db}) ==\n  [OK  ] database reachable: {db}\n  [OK  ] PostgreSQL >= 16: server version 16\n"
                 "  [OK  ] session_replication_role: can be set (triggers are switched off per transaction)\n"
                 f"  [{migrated}] sweep_ctl migrated: schema version {11 if name == 'diamond' else 12} (current 12); run: python3 sweep.py migrate --layer {name}\n"
-                f"  [OK  ] manifest: 412 enabled table(s) in {name}.csv\n")
+                f"  [OK  ] manifest: {_demo_layer_facts()[name][0]:,} enabled table(s) in {name}_tables.csv\n")
         if up:
             txt += f"  [{'WARN' if name == 'silver' else 'OK  '}] schema drift vs {up}: " + ("1 table(s) lack source columns (bcs.bank: region_cd); 0 table(s) missing\n" if name == "silver" else "none\n")
         txt += "  [OK  ] sequences: all sequences are at or beyond max(column)\n  [OK  ] staging leftovers: sweep_stage is empty\n"
@@ -7315,7 +7542,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.58
+    txt = """[+] Framework Version ------- SWEEP v8.60
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -7330,7 +7557,7 @@ def demo_check():
 [+] PostgreSQL version ----- SUCCESS (PostgreSQL 16.4; 16 or later required)
 [+] pg_dump check ---------- SUCCESS (/usr/bin/pg_dump, version 16)
 [+] Region ----------------- us-east-2
-[+] Oracle S3 Bucket ------- SUCCESS (s3://demo-bucket/oracle/)
+[+] Oracle S3 Bucket ------- SUCCESS (s3://your-migration-bucket/oracle-migration-qa/)
 [+] VSAM S3 Bucket --------- NOT CONFIGURED (VSAM_S3_BUCKET not set in settings/sweep_settings.env)
 [+] Boto3 SDK Check -------- SUCCESS
 [+] AWS CLI Check ---------- WARNING (aws not found)
@@ -7703,7 +7930,7 @@ def demo_databases():
     rows = [{"number": i, "name": n, "database": f"demo_{n}", "extra": False, "state": "ready", "last_promote": {"status": "OK", "at": "2026-12-14 23:40:00"} if i > 1 else None} for i, n in enumerate(LAYERS, 1)]
     for n, i, db, src in _demo_extra():
         rows.append({"number": i, "name": n, "database": db, "extra": True, "state": "ready" if src else "empty",
-                     **({"copied_from": src, "copied_at": "2026-12-15 08:05:00", "copied_tables": 4975, "copied_rows": 2_710_000_000, "last_promote": {"status": "OK", "at": "2026-12-14 23:40:00"}} if src else {})})
+                     **({"copied_from": src, "copied_at": "2026-12-15 08:05:00", "copied_tables": _demo_layer_facts()["diamond"][0], "copied_rows": _demo_layer_facts()["diamond"][2], "last_promote": {"status": "OK", "at": "2026-12-14 23:40:00"}} if src else {})})
     return {"file": "settings/" + SETTINGS_NAME, "rows": rows, "problems": []}
 
 
@@ -7714,76 +7941,78 @@ def demo_copy_check(frm, to):
     return {"facts": facts, "notes": [f"rights of the database demo_{frm} that {db} lacks and a copy does not carry over (GRANT ... ON DATABASE): app_user: CONNECT"], "blockers": [], "filled": bool(src), "database": db}
 
 
-def _demo_tables():
-    return [("bss01001", "customer"), ("bss01001", "account"), ("bss01001", "event"), ("bss01104", "ledger_entry"), ("bss01104", "ledger"), ("bss01112", "txn"),
-            ("bss01112", "broker"), ("bss00098", "stg_genledger"), ("bcs", "bank"), ("bcs", "customer_xref"), ("bcs", "cusip"), ("bcs", "program")]
-
-
 def _demo_rows(ds):
-    rnd = random.Random(sum(map(ord, ds)) + 7)
-    T = _demo_tables()
+    if ds not in _DEMO_MEMO:
+        _DEMO_MEMO[ds] = _demo_make_rows(ds)
+    return [dict(r) for r in _DEMO_MEMO[ds]]
+
+
+def _demo_make_rows(ds):
+    rnd, T, cat = random.Random(sum(map(ord, ds)) + 7), _demo_tables(), _demo_catalog()
     rows = []
     if ds in ("load_log", "attempts"):
-        for i in range(160):
-            s, t = T[i % len(T)]
-            tr = "vsam" if s in ("bcs", "bss00098", "bss01112") else "oracle"
-            n = rnd.randint(10_000, 90_000_000)
-            sec = round(n / rnd.randint(60_000, 220_000) + rnd.random() * 3, 1)
-            st = "FAILED" if i % 37 == 5 else "SUCCESS"
-            r = {"track": tr, "schema": s, "table": t, "uri": f"s3://migration/{tr}/{s}/{t}_p{i // len(T)}.csv.gz", "size_bytes": n * 90, "rows": n, "seconds": sec,
-                 "rows_per_sec": round(n / sec), "worker_id": 1 + i % 8, "status": st, "loaded_at": f"2026-12-{10 + i // 40:02d} {6 + i % 12:02d}:{(i * 7) % 60:02d}:00",
-                 "message": "count mismatch" if st == "FAILED" else ""}
+        for i in range(6 * len(T)):
+            k, part = T[i % len(T)], i // len(T) + 1
+            n = max(120, int(_demo_size(k) * rnd.uniform(.05, .3)))
+            sec, at = round(n / rnd.randint(60_000, 220_000) + rnd.uniform(.2, 3), 1), f"2026-12-{10 + i // 40:02d} {6 + i % 12:02d}:{(i * 7) % 60:02d}:00"
+            bad = k in _DEMO_FAILED and part == 6
+            r = {"track": cat[k], "schema": k[0], "table": k[1], "uri": _demo_uri(k, f"2026-12-{9 + part:02d}", part), "size_bytes": n * 90, "rows": n, "seconds": sec, "rows_per_sec": round(n / sec), "worker_id": 1 + i % 8,
+                 "status": "FAILED" if bad else "SUCCESS", "loaded_at": at, "message": _DEMO_FAILED[k].format(n=n, m=n - 2) if bad else ""}
             if ds == "attempts":
-                r.update({"id": i + 1, "source": "s3" if i % 9 else "promote", "rows_read": n, "rows_inserted": n if st == "SUCCESS" else 0, "rows_updated": 0, "rows_unchanged": 0,
-                          "rows_rejected": rnd.choice([0, 0, 0, 12, 310]), "rows_duplicates": 0, "finished_at": r["loaded_at"], "run_id": "20261215-0742"})
+                src = "s3" if i % 9 else "promote"
+                r.update({"id": i + 1, "source": src, "rows_read": n, "rows_inserted": 0 if bad else n, "rows_updated": 0, "rows_unchanged": 0, "rows_rejected": 0 if bad else rnd.choice([0, 0, 0, 12, 310]), "rows_duplicates": 0, "finished_at": at,
+                          "run_id": _demo_run(at[:10]), **({"uri": f"promote://bronze/{k[0]}.{k[1]}#{part}"} if src == "promote" else {})})
             rows.append(r)
     elif ds == "deltas":
-        for i in range(90):
-            s, t = T[i % len(T)]
-            seq = i // len(T) + 1
-            if (s, t) == ("bss01104", "ledger") and seq == 3:
+        for i in range(7 * len(T) + 10):
+            k, seq = T[i % len(T)], i // len(T) + 1
+            if k == ("bss01104", "investoraccount") and seq == 3:
                 continue                                              # a gap on purpose
-            n = rnd.randint(100, 400_000)
-            rows.append({"seq": seq, "schema": s, "table": t, "origin_layer": "bronze", "rows_inserted": n, "rows_updated": rnd.randint(0, n // 5), "rows_total": n, "full_copy": "true" if seq == 1 else "false",
-                         "purged": "true" if seq == 1 and i % 2 else "false", "status": "SUCCESS", "run_id": f"2026121{seq}-0610", "applied_at": f"2026-12-1{seq} 06:{10 + i % 40}:00",
-                         "delta_id": i + 1, "delta_table": f"sweep_delta.{s}__{t}", "source_uris": ",".join(f"s3://migration/{s}/{t}_p{seq}{x}.csv.gz" for x in "ab"), "message": ""})
+            n, day = _demo_size(k) if seq == 1 else max(20, int(_demo_size(k) * rnd.uniform(.01, .35))), f"2026-12-{7 + seq:02d}"
+            up = 0 if seq == 1 else rnd.randint(0, n // 3)
+            rows.append({"seq": seq, "schema": k[0], "table": k[1], "origin_layer": "bronze", "rows_inserted": n - up, "rows_updated": up, "rows_total": n, "full_copy": "true" if seq == 1 else "false",
+                         "purged": "true" if seq == 1 and i % 2 else "false", "status": "SUCCESS", "run_id": _demo_run(day), "applied_at": f"{day} 06:{10 + i % 40}:00", "delta_id": i + 1, "delta_table": f"sweep_delta.{k[0]}__{k[1]}",
+                         "source_uris": ",".join(_demo_uri(k, day, x) for x in ((1, 2) if seq == 1 and cat[k] == "oracle" else (0,))), "message": ""})
     elif ds == "runs":
+        steps = {"oracle": ("oracle_02_inventory", "oracle_03_type_gate", "oracle_04_generate_ddl", "oracle_05_apply_ddl", "oracle_06_load_data", "oracle_08_validate"), "vsam": ("vsam_02_inventory", "vsam_03_type_gate", "vsam_04_generate_ddl", "vsam_05_apply_ddl", "vsam_07_load_data", "vsam_08_validate")}
         for i in range(24):
-            rows.append({"id": i + 1, "track": "oracle" if i % 2 else "vsam", "step_name": ["inventory", "gate", "gen-ddl", "apply-ddl", "load-data", "validate"][i % 6], "status": "FAILED" if i == 17 else "SUCCESS",
-                         "total_files": rnd.randint(1, 4000), "total_rows": rnd.randint(1000, 900_000_000), "total_bytes": rnd.randint(10**6, 10**12), "duration_sec": rnd.randint(20, 9000),
-                         "run_id": f"2026121{i % 6}-0700", "started_at": f"2026-12-1{i % 6} 0{i % 9}:10:00", "message": ""})
+            tr, day = "oracle" if i % 2 else "vsam", f"2026-12-1{i % 6}"
+            rows.append({"id": i + 1, "track": tr, "step_name": steps[tr][i % 6], "status": "FAILED" if i == 17 else "SUCCESS", "total_files": rnd.randint(1, 1400), "total_rows": rnd.randint(1000, 900_000_000), "total_bytes": rnd.randint(10**6, 10**11),
+                         "duration_sec": rnd.randint(20, 9000), "run_id": _demo_run(day, f"0{i % 9}:10:00"), "started_at": f"{day} 0{i % 9}:10:00", "message": ""})
     elif ds == "rejects":
-        for i in range(60):
-            s, t = T[i % len(T)]
-            rows.append({"id": i + 1, "track": "vsam" if i % 3 else "oracle", "schema": s, "table": t, "uri": f"s3://migration/{s}/{t}_p0.csv.gz", "row_no": rnd.randint(1, 10**7),
-                         "reason": rnd.choice(["BAD_VALUE", "NOT_NULL", "PK_BLANK", "ALL_NULL"]), "detail": "column trade_dt: invalid date", "file_status": "LOADED", "rejected_at": f"2026-12-15 0{i % 9}:31:00"})
+        M = [(k, *x) for k, v in _demo_reject_map().items() for x in v]
+        for i in range(120):
+            k, why, _, detail = M[i % len(M)]
+            rows.append({"id": i + 1, "track": cat[k], "schema": k[0], "table": k[1], "uri": _demo_uri(k, "2026-12-15", 1 + i % 2), "row_no": rnd.randint(1, 10**6), "reason": why, "detail": detail, "file_status": "LOADED", "rejected_at": f"2026-12-15 0{i % 9}:31:00"})
     elif ds == "reject_summary":
-        agg = {}
-        for r in _demo_rows("rejects"):
-            k = (r["track"], r["schema"], r["table"], r["reason"])
-            agg[k] = agg.get(k, 0) + rnd.randint(1, 900)
-        rows = [{"track": a, "schema": b, "table": c, "reason": d, "rows": n} for (a, b, c, d), n in agg.items()]
+        rows = [{"track": cat[k], "schema": k[0], "table": k[1], "reason": why, "rows": n} for k, v in _demo_reject_map().items() for why, n, _ in v]
     elif ds == "promote_log":
         for i in range(40):
-            s, t = T[i % len(T)]
-            rows.append({"id": i + 1, "source_layer": "bronze" if i % 3 else "silver", "target_layer": "silver" if i % 3 else "gold", "schema": s, "table": t, "seq": i // len(T) + 1, "mode": "delta",
-                         "inserted": rnd.randint(0, 90000), "updated": rnd.randint(0, 5000), "status": "FAILED" if i == 11 else "SUCCESS", "started_at": f"2026-12-1{i % 6} 07:{i % 60:02d}:00", "message": ""})
+            k = T[i % len(T)]
+            rows.append({"id": i + 1, "source_layer": "bronze" if i % 3 else "silver", "target_layer": "silver" if i % 3 else "gold", "schema": k[0], "table": k[1], "seq": i // len(T) + 1, "mode": "upsert",
+                         "inserted": rnd.randint(0, 90000), "updated": rnd.randint(0, 5000), "status": "FAILED" if i == 1 else "SUCCESS", "started_at": f"2026-12-1{i % 6} 07:{i % 60:02d}:00", "message": ""})
     elif ds == "ddl_history":
         for i in range(30):
-            rows.append({"id": i + 1, "action_time": f"2026-12-1{i % 6} 05:{i % 60:02d}:00", "username": "qardsuser", "client_ip": "10.19.176.174", "command_tag": rnd.choice(["CREATE TABLE", "ALTER TABLE", "CREATE INDEX"]),
-                         "object_type": "table", "object_identity": ".".join(T[i % len(T)]), "query_text": "ALTER TABLE ... ADD COLUMN region varchar(8)"})
+            s, t = T[i % len(T)]
+            tag = rnd.choice(["CREATE TABLE", "ALTER TABLE", "CREATE INDEX"])
+            rows.append({"id": i + 1, "action_time": f"2026-12-1{i % 6} 05:{i % 60:02d}:00", "username": "sweep", "client_ip": "10.0.0.12", "command_tag": tag, "object_type": "index" if tag == "CREATE INDEX" else "table",
+                         "object_identity": f"{s}.ix_{t}_status" if tag == "CREATE INDEX" else f"{s}.{t}", "query_text": {"CREATE TABLE": f"CREATE TABLE {s}.{t} (...)", "ALTER TABLE": f"ALTER TABLE {s}.{t} ADD COLUMN region varchar(8)"}.get(tag, f"CREATE INDEX ix_{t}_status ON {s}.{t} (status)")})
     elif ds == "fe_ddl_log":
         for i in range(8):
-            rows.append({"order_no": i + 1, "file_name": f"FE{i + 1}_demo_change.sql", "status": "FAILED" if i == 6 else "APPLIED", "applied_by": "qardsuser", "applied_at": f"2026-12-1{i} 04:10:00", "duration_sec": rnd.randint(1, 90), "message": ""})
+            rows.append({"order_no": i + 1, "file_name": f"FE{i + 1}_{_DEMO_FE[i + 1]}.sql", "status": "FAILED" if i == 7 else "APPLIED", "applied_by": "sweep", "applied_at": f"2026-12-1{i} 04:10:00", "duration_sec": rnd.randint(1, 90), "message": ""})
     elif ds == "model_run_log":
+        names_ = [m[0].lower() for m in _demo_model_list()]
         for i in range(22):
-            rows.append({"id": i + 1, "model": f"dm{i % 11 + 1:02d}", "status": "FAILED" if i == 9 else "SUCCESS", "mode": "delta", "started_at": f"2026-12-1{i % 6} 04:1{i % 9}:00", "ended_at": f"2026-12-1{i % 6} 04:2{i % 9}:00",
-                         "exit_code": 0, "run_id": f"2026121{i % 6}-0400", "message": ""})
+            rows.append({"id": i + 1, "model": names_[i % 11], "status": "FAILED" if i == 14 else "SUCCESS", "mode": "delta", "started_at": f"2026-12-1{i % 6} 04:1{i % 9}:00", "ended_at": f"2026-12-1{i % 6} 04:2{i % 9}:00",
+                         "exit_code": 1 if i == 14 else 0, "run_id": _demo_run(f"2026-12-1{i % 6}", "04:00:00"), "message": ""})
     elif ds == "object_log":
         for i in range(14):
-            rows.append({"id": i + 1, "layer": "silver", "object_type": rnd.choice(["view", "function"]), "schema_name": "bcs", "name": f"v_demo_{i}", "status": "APPLIED", "applied_at": "2026-12-14 08:00:00", "message": ""})
+            s, t = T[i % len(T)]
+            rows.append({"id": i + 1, "layer": "silver", "object_type": "view" if i % 3 else "function", "schema_name": s, "name": f"v_{t}" if i % 3 else f"fn_{t}", "status": "APPLIED", "applied_at": "2026-12-14 08:00:00", "message": ""})
     elif ds == "schema_version":
-        rows = [{"version": i, "name": f"migration_{i}", "applied_at": "2026-12-01 09:00:00", "applied_by": "qardsuser"} for i in range(1, 8)]
+        rows = [{"version": i, "name": n, "applied_at": "2026-12-01 09:00:00", "applied_by": "sweep"} for i, n in enumerate(
+            ("log_tables_delta_registry_promote_log", "fwd_ddl_load_history_model_runs", "audit_trigger_function_ddl_capture", "object_log", "sweep_stage_schema", "object_log_all_objects_timestamp", "fe_ddl_tables_renamed", "layer_identity",
+             "layer_identity_copy", "layer_app_is_diamond", "fe_ddl_statements"), 1)]
     return rows
 
 
@@ -7792,9 +8021,10 @@ def _demo_match(ds_key, rows, p):
     s = p.get("q", "").strip().lower()
     out = []
     for r in rows:
-        if s and not any(s in str(r.get(c, "")).lower() for c in meta["search"]):
+        full = f"{r.get('schema')}.{r.get('table')}".lower()
+        if s and not (any(s in str(r.get(c, "")).lower() for c in meta["search"]) or {"schema", "table"} <= set(meta["search"]) and s in full):
             continue
-        ok = True
+        ok = p.get("f_name", "").strip().lower() in full
         for f in meta["filters"]:
             v = p.get("f_" + f["k"], "").strip().lower()
             if v and not ((v == str(r.get(f["k"], "")).lower()) if f["type"] == "eq" else (v in str(r.get(f["k"], "")).lower())):
@@ -7873,37 +8103,33 @@ def demo_loadtime(p):
 
 
 def demo_overview_tables(p=None):
-    rnd = random.Random(5)
     tabs = []
-    model_tabs = sorted({tuple(x.split(".", 1)) for m in demo_models()["models"] for x in m["inputs"] + m["outputs"]})
-    seen_t = set(_demo_tables())
-    for s, t in _demo_tables() + [x for x in model_tabs if x not in seen_t] + [("bcs", f"ref_{i}") for i in range(30)]:
-        n = rnd.randint(1_000, 900_000_000)
-        row = {"schema": s, "table": t, "kind": "p" if t in ("event", "ledger_entry") else "r"}
-        for i, ly in enumerate(("bronze", "silver", "gold", "diamond")):
-            if i == 3 and t in ("customer_xref", "program"):
-                continue                                            # missing in diamond on purpose
-            row[ly] = {"rows": None if (t == "cusip" and i == 1) else int(n * (1 - 0.001 * i)), "size": n * 90}
+    for k in _demo_catalog():
+        n, has = _demo_size(k), _demo_has(k)
+        row = {"schema": k[0], "table": k[1], "kind": "p" if k[1] in _DEMO_PARTS else "r"}
+        for i, ly in enumerate(LAYERS):
+            if ly in has:
+                row[ly] = {"rows": None if k == ("bcs", "cusip") and i == 1 else int(n * (1 - 0.001 * i)), "size": n * 240}
         row.update({n: row["diamond"] for n, _, _, src in _demo_extra() if src and "diamond" in row})
         tabs.append(row)
     return {"layers": list(layer_names()), "tables": tabs, "errors": {n: NOT_FILLED for n, _, _, src in _demo_extra() if not src}, "note": "Demo data. Row counts are estimates; use Exact count for one table."}
 
 
 def demo_table_count(p):
-    return {"count": random.Random(p.get("table", "x")).randint(1000, 10**8), "seconds": 3.4}
+    return {"count": _demo_size((p.get("schema"), p.get("table"))) or random.Random(p.get("table", "x")).randint(1000, 10**6), "seconds": 3.4}
 
 
 def _demo_deltas():
-    """({(schema, table): deltas}, {layer: last delta}) of the demo; gold and diamond are behind for some tables."""
+    """({(schema, table): deltas}, {layer: last delta}) of the demo; later layers are behind for some tables."""
     by = {}
     for x in _demo_rows("deltas"):
         by.setdefault((x["schema"], x["table"]), []).append(x)
     extra, regs = _demo_extra(), {ly: {} for ly in LAYERS}
     for i, k in enumerate(sorted(by)):
         n = max(x["seq"] for x in by[k])
-        regs["bronze"][k] = regs["silver"][k] = n
-        regs["gold"][k] = n - (i % 4 == 1)
-        regs["diamond"][k] = regs["gold"][k] - (i % 5 == 1)
+        for ly, late in (("bronze", 0), ("silver", i % 9 == 2), ("gold", (i % 9 == 2) + (i % 4 == 1)), ("diamond", (i % 9 == 2) + (i % 4 == 1) + (i % 5 == 1))):
+            if ly in _demo_has(k):
+                regs[ly][k] = n - late
     for n, _, _, src in extra:
         regs[n] = dict(regs[src]) if src else None
     return by, regs, [(ly, False) for ly in LAYERS] + [(n, True) for n, *_ in extra]
@@ -7911,20 +8137,20 @@ def _demo_deltas():
 
 def _demo_board_rows(by, reg):
     """({table: its deltas}, rows like _BOARD_SQL) of one demo layer."""
-    seen = {k: [x for x in l if x["seq"] <= reg[k]] for k, l in by.items()}
+    seen = {k: [x for x in l if x["seq"] <= reg[k]] for k, l in by.items() if k in reg}
     return seen, [{"s": k[0], "t": k[1], "n": len(l), "last": l[-1]["seq"], "first": l[0]["seq"], "missing": l[-1]["seq"] - l[0]["seq"] + 1 - len(l), "purged": sum(x["purged"] == "true" for x in l), "failed": 0, "applied_at": l[-1]["applied_at"]}
             for k, l in seen.items()]
 
 
 def demo_deltas_overview(p):
     by, regs, layers = _demo_deltas()
-    seen, rows = _demo_board_rows(by, regs["bronze"])
+    _, rows = _demo_board_rows(by, regs["bronze"])
     days = {}
     for x in sorted(_demo_rows("deltas"), key=lambda x: x["applied_at"]):
         d = days.setdefault(x["applied_at"][:10], {"day": x["applied_at"][:10], "n": 0, "rows": 0})
         d.update(n=d["n"] + 1, rows=d["rows"] + x["rows_total"], applied_at=x["applied_at"])
     new = sorted(days.values(), key=lambda x: x["day"], reverse=True)
-    return _delta_overview(_delta_state(rows, regs, {ly: seen for ly in regs}, layers), new, new[0]["day"], layers, {ly: NOT_FILLED for ly in regs if regs[ly] is None})
+    return _delta_overview(_delta_state(rows, regs, {ly: r or {} for ly, r in regs.items()}, layers), new, new[0]["day"], layers, {ly: NOT_FILLED for ly in regs if regs[ly] is None})
 
 
 def demo_deltas_board(p):
@@ -7965,51 +8191,58 @@ _DEMO_NEVER = ("DUP_IN_FILE", "ALL_NULL", "PK_BLANK", "PK_SENTINEL")
 
 
 def demo_rejects_board(p):
-    by = {}
-    for x in _demo_rows("reject_summary") if (p.get("layer") or "bronze") == "bronze" else []:
-        o = by.setdefault((x["schema"], x["table"]), {"schema": x["schema"], "table": x["table"], "track": x["track"], "rows": 0, "again": 0, "reasons": {}})
-        o["reasons"][x["reason"]] = o["reasons"].get(x["reason"], 0) + x["rows"]
-    for o in by.values():
-        o.update(rows=sum(o["reasons"].values()), again=sum(n for k, n in o["reasons"].items() if k not in _DEMO_NEVER),
-                 reasons=[{"reason": k, "rows": n, "again": k not in _DEMO_NEVER} for k, n in sorted(o["reasons"].items(), key=lambda x: -x[1])])
-    return {"tables": sorted(by.values(), key=lambda o: -o["rows"])}
+    m = _demo_reject_map() if (p.get("layer") or "bronze") == "bronze" else {}
+    out = [{"schema": k[0], "table": k[1], "track": _demo_catalog()[k], "rows": sum(n for _, n, _ in v), "again": sum(n for w, n, _ in v if w not in _DEMO_NEVER), "reasons": [{"reason": w, "rows": n, "again": w not in _DEMO_NEVER} for w, n, _ in v]} for k, v in m.items()]
+    return {"tables": sorted(out, key=lambda o: -o["rows"])}
 
 
 def demo_reject_rows(p, who):
-    o = next((o for o in demo_rejects_board({})["tables"] if (o["schema"], o["table"]) == (p.get("schema"), p.get("table"))), None)
-    total = next((x["rows"] for x in o["reasons"] if x["reason"] == p.get("reason")), 0) if o else 0
+    k = (p.get("schema"), p.get("table"))
+    total, detail = next(((n, d) for w, n, d in _demo_reject_map().get(k, ()) if w == p.get("reason")), (0, ""))
     if not total:
         return {"error": "there are no rejected rows of this reason"}
-    audit(who, "rejects_view", layer="bronze", table=f"{o['schema']}.{o['table']}", reason=p.get("reason"), page=max(1, _qint(p.get("page")) or 1))
-    bad = {"BAD_VALUE": "trade_dt", "NOT_NULL": "branch_id", "PK_BLANK": "id"}.get(p["reason"])
-    cols = [("id", "bigint"), ("customer_id", "bigint"), ("branch_id", "integer"), ("account_no", "character varying(20)"), ("status", "character(1)"), ("trade_dt", "date"), ("amount", "numeric(18,2)"), ("currency", "character(3)"), ("created_ts", "timestamp without time zone")]
-    rows = []
+    audit(who, "rejects_view", layer="bronze", table=".".join(k), reason=p.get("reason"), page=max(1, _qint(p.get("page")) or 1))
+    cols, why, rows = [c[:2] for c in _demo_columns(k)], p["reason"], []
+    first, vsam = cols[0][0], _demo_catalog()[k] == "vsam"
+    bad = {"BAD_VALUE": "amount" if vsam else "tradedate", "NOT_NULL": "branch" if vsam else "branchid", "FK_MISSING": "branchid", "ALT_KEY_CONFLICT": "accountno", "PK_BLANK": first, "DUP_IN_FILE": first}.get(why)
+    detail = {"FK_MISSING": detail, "ALL_NULL": ""}.get(why, bad if why in ("BAD_VALUE", "NOT_NULL") else detail.replace("(id)", f"({first})").replace("column id", f"column {first}"))
     for i in range(total):
         n = 880000 + i * 37
-        v = {"id": n, "customer_id": 40000 + n % 9000, "branch_id": 100 + n % 60, "account_no": f"ACC-{n * 3}", "status": "AC"[n % 2], "trade_dt": f"2026-11-{10 + n % 18}", "amount": f"{n % 5000}.{n % 90 + 10}", "currency": "USD", "created_ts": f"2026-12-1{n % 5} 08:{10 + n % 49}:00"}
-        if p["reason"] == "ALL_NULL":
+        v = {"korg": f"K{n}", "record_type": "01", "account_number": f"{n * 3:011d}", "branch": f"{100 + n % 60:04d}", "eff_date": f"2611{10 + n % 18}"} if vsam else {
+            first: n, "accountno": f"ACC-{n * 3}", "branchid": 100 + n % 60, "name": f"NAME {n % 900}", "status": "AC"[n % 2], "tradedate": f"2026-11-{10 + n % 18}", "createdby": "demo", "createddate": f"2026-12-1{n % 5} 08:{10 + n % 49}:00", "modifiedby": None, "modifieddate": None}
+        v["amount"] = f"{n % 5000}.{n % 90 + 10}"
+        if why == "ALL_NULL":
             v = dict.fromkeys(v)
-        elif bad:
-            v[bad] = ("2026-13-45", "31/02/2026", "N/A", "0000-00-00")[i % 4] if bad == "trade_dt" else None
-        rows.append({"row_no": 1200 + i * 131, "uri": f"s3://migration/{o['schema']}/{o['table']}_p{i % 2}.csv.gz", "detail": bad or "", "rejected_at": f"2026-12-15 0{5 + i % 3}:31:00", "row_data": json.dumps(v)})
+        elif why == "BAD_VALUE":
+            v[bad] = ("12A.50", "--", "N/A", "9,99,")[i % 4] if vsam else ("2026-13-45", "31/02/2026", "N/A", "0000-00-00")[i % 4]
+        elif why in ("NOT_NULL", "PK_BLANK"):
+            v[bad] = None
+        rows.append({"row_no": 1200 + i * 131, "uri": _demo_uri(k, "2026-12-15", 1 + i % 2), "detail": detail, "rejected_at": f"2026-12-15 0{5 + i % 3}:31:00", "row_data": json.dumps(v)})
     s = str(p.get("q") or "").strip().lower()
     if p.get("uri"):                                           # a row that was clicked in the list of all rows
         rows = [{**rows[0], "row_no": p.get("row"), "uri": p["uri"]}]
     rows = [x for x in rows if not s or s.replace(",", "") == str(x["row_no"]) or s in x["uri"].lower() or any(s in str(v).lower() for v in json.loads(x["row_data"]).values() if v is not None)]
     page = min(max(1, _qint(p.get("page")) or 1), max(1, -(-len(rows) // REJECT_PAGE)))
-    return _reject_table(rows[(page - 1) * REJECT_PAGE: page * REJECT_PAGE], [{"name": a, "type": b} for a, b in cols], {}, page, len(rows), 0)
+    return _reject_table(rows[(page - 1) * REJECT_PAGE: page * REJECT_PAGE], [{"name": a, "type": b} for a, b in cols], {detail.split(" ")[0]: ["branchid"]} if why == "FK_MISSING" else {}, page, len(rows), 0)
 
 
 def demo_datasets_meta():
     return datasets_meta()
 
 
+def _demo_layer_facts():
+    """{layer: (tables, schemas, rows)} of the main layers."""
+    if "facts" not in _DEMO_MEMO:
+        _DEMO_MEMO["facts"] = {ly: (len(ks), len({s for s, _ in ks}), sum(map(_demo_size, ks))) for ly in LAYERS for ks in [[k for k in _demo_catalog() if ly in _demo_has(k)]]}
+    return _DEMO_MEMO["facts"]
+
+
 def demo_layers():
-    L = [("bronze", "demo_bronze", None, 5120, 2_840_000_000, "OK", "07:12"), ("silver", "demo_silver", "bronze", 4980, 2_790_000_000, "RUNNING", "07:24"),
-         ("gold", "demo_gold", "silver", 4975, 2_710_000_000, "OK", "Dec 14"), ("diamond", "demo_diamond", "gold", 4975, 2_710_000_000, "OK", "Dec 14")]
-    return [{"name": n, "database": d, "upstream": u, "tables": t, "schemas": 38, "rows": r, "last_promote": {"run_id": "412", "status": s, "at": at}, "extra": False} for n, d, u, t, r, s, at in L] + [
-        {"name": n, "database": d, "upstream": "gold", "extra": True, **({"tables": 4975, "schemas": 38, "rows": 2_710_000_000, "last_promote": {"run_id": "412", "status": "OK", "at": "Dec 14"}}
-                                                                                                if src else {"error": NOT_FILLED})} for n, _, d, src in _demo_extra()]
+    F = _demo_layer_facts()
+    L = [("bronze", None, "OK", "07:12", "2026-12-15"), ("silver", "bronze", "RUNNING", "07:24", "2026-12-15"), ("gold", "silver", "OK", "Dec 14", "2026-12-14"), ("diamond", "gold", "OK", "Dec 14", "2026-12-14")]
+    facts = lambda n: dict(zip(("tables", "schemas", "rows"), F[n]))      # noqa: E731
+    return [{"name": n, "database": f"demo_{n}", "upstream": u, **facts(n), "last_promote": {"run_id": _demo_run(day, "07:12:00"), "status": s, "at": at}, "extra": False} for n, u, s, at, day in L] + [
+        {"name": n, "database": d, "upstream": "gold", "extra": True, **({**facts("diamond"), "last_promote": {"run_id": _demo_run("2026-12-14", "07:12:00"), "status": "OK", "at": "Dec 14"}} if src else {"error": NOT_FILLED})} for n, _, d, src in _demo_extra()]
 
 
 _DEMO_OBJ = {}
@@ -8030,56 +8263,64 @@ def _demo_objects():
 def _demo_main_objects():
     if _DEMO_OBJ:
         return _DEMO_OBJ
-    rnd, layers = random.Random(9), ("bronze", "silver", "gold", "diamond")
-    schemas = ["bcs", "bss00098", "bss01001"] + [f"bss01{i}" for i in range(104, 139)]
-    names = ["bank", "program", "account", "customer", "ledger", "ledger_entry", "event", "broker", "cusip", "txn", "program_bank_rate", "customer_xref"]
-    out, tracks = {ly: [] for ly in layers}, {}
+    rnd, layers = random.Random(9), LAYERS
+    out, tracks, by = {ly: [] for ly in layers}, {}, {}
+    for (s, t), track in _demo_catalog().items():
+        by.setdefault(s, []).append(t)
 
-    def add(typ, s, name, tables="", d1="", d2="", bronze=True, p=0.002):
-        r = {"type": typ, "schema": s, "name": name, "tables": tables, "d1": d1, "d2": d2, "n": "0"}
+    def add(typ, s, name, tables="", d1="", d2="", bronze=True, p=0.002, has=LAYERS):
+        r = {"type": typ, "schema": s, "name": name[:63], "tables": tables, "d1": d1, "d2": d2, "n": "0"}
         gone = rnd.random() < p and rnd.choice((2, 3, 3))
         for i, ly in enumerate(layers):
-            if (i or bronze) and not (gone and i >= gone):
+            if (i or bronze) and ly in has and not (gone and i >= gone):
                 out[ly].append(r)
-    for si, s in enumerate(schemas):
-        for ti in range(135 if si else 125):
-            t = names[ti] if ti < len(names) else f"{names[ti % 12]}_{ti:03d}"
-            f, k = f"{s}.{t}", t.split("_")[0]
-            tracks[f] = {"VSAM"} if s == "bss00098" or ti % 6 == 5 else {"Oracle"}
-            for ly in layers:
+    for si, (s, tabs) in enumerate(by.items()):
+        own = [t for t in tabs if _demo_catalog()[(s, t)] != "vsam" and not s.endswith("_code")]
+        refs = [t for t in ("bank", "broker", "cusip", "brokeraccount", "investoraccount", "product") if t in own]
+        for ti, t in enumerate(tabs):
+            f, track, has, key = f"{s}.{t}", _demo_catalog()[(s, t)], _demo_has((s, t)), _demo_columns((s, t))[0][0]
+            tracks[f] = {{"oracle": "Oracle", "vsam": "VSAM"}.get(track, track)}
+            for ly in has:
                 out[ly].append({"type": "#name", "schema": s, "name": t, "tables": f})
+            if track == "vsam":
+                if ti % 4 == 0:
+                    add("pk", s, f"pk_{t}", f, key, has=has)
+                continue
+            if t not in own:
+                continue                                        # the _ext, _temp and error log tables of the code schemas have no keys
             if ti % 12 != 11:
-                add("pk", s, f"pk_{t}", f, f"{k}_id")
-            if ti % 5 < 3 and ti:
-                ref = names[ti % 8]
-                add("fk", s, f"fk_{t}_{ref}", f, f"{ref}_id", f"{s}.{ref} ({ref}_id)")
+                add("pk", s, f"pk_{t}", f, key, has=has)
+            if ti % 5 < 3 and refs and t not in refs:
+                ref = refs[ti % len(refs)]
+                add("fk", s, f"fk_{t}_{ref}", f, f"{ref}id", f"{s}.{ref} ({ref}id)", has=has)
             if ti % 4 == 1:
-                add("uk", s, f"ak_{t}_code", f, f"{k}_code")
+                add("uk", s, f"ak_{t}", f, "accountno", has=has)
             if ti % 7 < 3:
-                add("check", s, f"ck_{t}_status", f, "CHECK ((status = ANY (ARRAY['A'::bpchar, 'C'::bpchar])))")
-            for c in ("open_date", "status")[: 1 + ti % 2]:
-                add("index", s, f"ix_{t}_{c}", f, f"btree ({c})", "yes" if ti % 40 == 3 else "")
+                add("check", s, f"ck_{t}_status", f, "CHECK ((status = ANY (ARRAY['A'::bpchar, 'C'::bpchar])))", has=has)
+            for c in ("tradedate", "status")[: 1 + ti % 2]:
+                add("index", s, f"ix_{t}_{c}", f, f"btree ({c})", "yes" if ti % 40 == 3 else "", has=has)
             if ti % 15 == 2:
-                add("sequence", s, f"seq_{t}_id", f, f"{k}_id", "bigint")
+                add("sequence", s, f"seq_{t}", f, key, "bigint", has=has)
             if ti % 5 == 1:
-                add("trigger", s, f"trg_{t}_audit", f, "BEFORE INSERT OR UPDATE", f"{s}.fn_audit_{ti % 3}", bronze=False)
-        for i in range(6):
-            a, b = names[i], names[i + 2]
-            add("view", s, f"v_{a}_{b}", f"{s}.{a}, {s}.{b}", bronze=False, p=0.01)
+                add("trigger", s, f"trg_{t}_audit", f, "BEFORE INSERT OR UPDATE", f"{s}.fn_audit_{ti % 3}", bronze=False, has=has)
+        if not own:
+            continue
+        for a, b in zip(refs, refs[1:]):
+            add("view", s, f"v_{a}_{b}", f"{s}.{a}, {s}.{b}", bronze=False, p=0.02)
         for i in range(3):
-            add("trigfunc", s, f"fn_audit_{i}", ", ".join(f"{s}.{names[x]}" for x in range(12) if x % 5 == 1 and x % 3 == i), bronze=False)
+            add("trigfunc", s, f"fn_audit_{i}", ", ".join(f"{s}.{t}" for x, t in enumerate(tabs) if t in own and x % 5 == 1 and x % 3 == i)[:900], bronze=False)
         for i, n in enumerate(("fn_balance", "fn_rate_at", "fn_status_text", "fn_fiscal_year")):
-            add("function", s, n, "", ("account_id bigint", "program_id bigint, day date", "code character", "day date")[i], ("numeric", "numeric", "text", "integer")[i], bronze=False)
+            add("function", s, n, "", ("accountid bigint", "bankid bigint, day date", "code character", "day date")[i], ("numeric", "numeric", "text", "integer")[i], bronze=False)
         add("procedure", s, "sp_close_day", "", "IN day date", "", bronze=False)
         if si % 3 == 0:
-            add("matview", s, "mv_daily_totals", f"{s}.ledger, {s}.account", bronze=False)
+            add("matview", s, "mv_daily_totals", f"{s}.{refs[0]}, {s}.{refs[1]}", bronze=False)
         if si % 4 == 0:
             add("type", s, "t_status", "", "enum", "open, closed, hold")
-    size = {x["name"]: x for x in demo_layers()}
-    for i, ly in enumerate(layers):
-        for si, s in enumerate(schemas):
-            k = size[ly]["tables"] // 38 + (si < size[ly]["tables"] % 38)
-            out[ly] += [{"type": "#table", "schema": s, "n": str(k)}, {"type": "#partition", "schema": s, "n": "48"}]
+    for ly in layers:
+        for s, tabs in by.items():
+            here = [t for t in tabs if ly in _demo_has((s, t))]
+            if here:
+                out[ly] += [{"type": "#table", "schema": s, "n": str(len(here))}, {"type": "#partition", "schema": s, "n": str(12 * len(_DEMO_PARTS & set(here)))}]
     _DEMO_OBJ.update(_obj_merge(out, tracks), errors={})
     return _DEMO_OBJ
 
@@ -8115,8 +8356,9 @@ def demo_objects_map(p, viewer=False):
     m["layer"], seen = _map_layer(m, p), {}
     for o in m["groups"]["pk"] + m["groups"]["uk"] + m["parents"]:
         for c in o["text"].split(", "):
-            seen.setdefault(c, "bigint" if c.endswith("_id") else "character varying(12)")
-    m["columns"] = [{"name": k, "type": v} for k, v in {**seen, "name": "character varying(80)", "status": "character(1)", "open_date": "date", "modifieddate": "timestamp without time zone"}.items()]
+            seen.setdefault(c, "bigint" if c.endswith("id") else "character varying(20)")
+    s, _, t = str(p.get("table") or "").partition(".")
+    m["columns"] = [{"name": k, "type": v} for k, v in {**seen, **{c: ty for c, ty, _ in _demo_columns((s, t))}}.items()]
     return m
 
 
@@ -8140,164 +8382,191 @@ def demo_object_sql(p):
 
 
 def demo_scripts():
-    return {"fe": {"total": 17, "applied": {"silver": 15, "gold": 13, "diamond": 12, **{n: 12 if src else None for n, _, _, src in _demo_extra()}}}, "models": {"total": 11, "ok": 9, "failed": 1, "never": 1, "unknown": False}}
+    M = [m[4] for m in _demo_model_list()]
+    return {"fe": {"total": 17, "applied": {"silver": 15, "gold": 13, "diamond": 12, **{n: 12 if src else None for n, _, _, src in _demo_extra()}}}, "models": {"total": len(M), "ok": len(M) - 2, "failed": 1, "never": 1, "unknown": False}}
 
 
 def demo_overview():
-    return {"layers": demo_layers(), "kpi": {"ok_tables": 4812, "failed_tables": 14, "rows": 2_840_000_000, "rejected": 18402, "bytes": 3_100_000_000_000, "manifest_tables": 5120},
-            "jobs": demo_jobs()[:5], "failed": [{"t": "bss01104.ledger_entry", "m": "count mismatch read=88402771 accounted=88402769"}]}
+    tabs = [x for x in demo_tables()["tables"] if x["track"] != "model_output"]
+    n = sum(x["rows"] or 0 for x in tabs if "bronze" in x["has"])
+    return {"layers": demo_layers(), "kpi": {"ok_tables": sum(x["status"] == "SUCCESS" for x in tabs), "failed_tables": len(_DEMO_FAILED), "rows": n, "rejected": sum(x["rows"] for x in demo_rejects_board({})["tables"]), "bytes": n * 150, "manifest_tables": len(tabs)},
+            "jobs": demo_jobs()[:5], "failed": [{"t": ".".join(k), "m": m.format(n=_demo_size(k), m=_demo_size(k) - 2)} for k, m in _DEMO_FAILED.items()]}
 
 
 def demo_jobs():
-    out = [{"name": "oracle_load_data", "pid": 48211, "alive": True, "status": "RUNNING", "runtime": "2:14:08", "started_at": "2026-12-15T05:28:00", "log_file": ""},
-            {"name": "vsam_load_data", "pid": 48230, "alive": True, "status": "RUNNING", "runtime": "1:41:55", "started_at": "2026-12-15T06:00:00", "log_file": ""},
-            {"name": "promote_bronze_silver", "pid": 51877, "alive": True, "status": "RUNNING", "runtime": "0:18:20", "started_at": "2026-12-15T07:24:00", "log_file": ""},
-            {"name": "models_run", "pid": 0, "alive": False, "status": "FINISHED", "runtime": "0:06:02", "started_at": "2026-12-15T07:30:00", "log_file": ""},
-            {"name": "vsam_load_data_prev", "pid": 0, "alive": False, "status": "ERRORED", "runtime": "0:41:10", "started_at": "2026-12-14T21:00:00", "log_file": ""}]
-    for j, c in zip(out, ("oracle load-data --layer bronze", "vsam gen-ddl --layer bronze", "promote", "models", "vsam load-data --layer silver")):
-        j["command"] = "python3 sweep.py " + c
-    runs = [("oracle extract", 1, 0), ("oracle inventory", 2, 0), ("oracle gate", 3, 1), ("oracle gen-ddl --layer bronze", 3, 0), ("oracle apply-ddl --layer bronze", 2, 1), ("oracle load-data --layer bronze", 4, 1),
-            ("vsam extract", 1, 0), ("vsam inventory", 1, 0), ("vsam type-gate", 4, 2), ("vsam gen-ddl --layer bronze", 1, 0), ("oracle gen-ddl --layer silver", 1, 0),
-            ("migrate --layer bronze", 1, 0), ("migrate --layer silver", 1, 0), ("layers init-manifests", 1, 0), ("layers scan-models", 2, 0), ("layers schema-obj --layer silver", 2, 1),
-            ("oracle load-data --layer bronze --dry-run", 2, 0)]
+    def job(kind, params, command, start, status, runtime, pid=0):
+        name = _demo_job_name(kind, params, start)
+        return {"name": name, "pid": pid, "alive": status == "RUNNING", "status": status, "runtime": runtime, "started_at": start, "log_file": name + ".log", "command": "python3 sweep.py " + command}
+
+    def step(command, start, status, runtime, pid=0):
+        w = command.split()
+        track, st = ("layers", w[0]) if w[0] == "migrate" else (w[0], w[1])
+        opt = w[1:] if w[0] == "migrate" else w[2:]
+        return job("step", {"track": track, "step": st, "values": {opt[0]: opt[1]} if len(opt) > 1 else {}}, command, start, status, runtime, pid)
+    out = [step("oracle load-data", "2026-12-15T05:28:00", "RUNNING", "2:14:08", 48211), step("vsam load-data", "2026-12-15T06:00:00", "RUNNING", "1:41:55", 48230),
+           job("promote", {"from": "bronze", "to": "silver"}, "promote --from bronze --to silver", "2026-12-15T07:24:00", "RUNNING", "0:18:20", 51877), job("models", {"op": "run"}, "models run", "2026-12-15T07:30:00", "FINISHED", "0:06:02"),
+           step("vsam load-data", "2026-12-14T21:00:00", "ERRORED", "0:41:10")]
+    old = []
+    runs = [("oracle extract", 1, 0), ("oracle inventory", 2, 0), ("oracle gate", 3, 1), ("oracle gen-ddl", 3, 0), ("oracle apply-ddl", 2, 1), ("oracle load-data", 4, 1), ("vsam extract", 1, 0), ("vsam inventory", 1, 0), ("vsam type-gate", 4, 2), ("vsam gen-ddl", 1, 0),
+            ("vsam apply-ddl", 1, 0), ("migrate --layer bronze", 1, 0), ("migrate --layer silver", 1, 0), ("layers init-manifests", 1, 0), ("layers scan-models", 2, 0), ("layers schema-obj --layer silver", 2, 1), ("oracle load-data --dry-run", 2, 0)]
     for i, (cmd, n, bad) in enumerate(runs):                  # older runs: the last ones of a step are the good ones
-        w = cmd.split()
-        for k in range(n):
-            out.append({"name": "_".join(x.strip("-").replace("-", "_") for x in w if x != "--layer") + f"_{k + 1}", "pid": 0, "alive": False, "status": "ERRORED" if k < bad else "FINISHED", "runtime": f"0:{3 + i:02d}:{10 + k}",
-                        "started_at": f"2026-12-{8 + k:02d}T{8 + i // 2:02d}:{10 + 30 * (i % 2)}:00", "log_file": "", "command": "python3 sweep.py " + cmd})
-    return out[:5] + sorted(out[5:], key=lambda j: j["started_at"], reverse=True)
+        old += [step(cmd, f"2026-12-{8 + k:02d}T{8 + i // 2:02d}:{10 + 30 * (i % 2)}:00", "ERRORED" if k < bad else "FINISHED", f"0:{3 + i:02d}:{10 + k:02d}") for k in range(n)]
+    new = []
+    for x in STATE.get("demo_jobs", []):                       # what was started in this demo
+        age = time.time() - x["start"]
+        sec, stop = int(min(age, DEMO_JOB_S)), x["name"] in STATE.get("demo_stopped", ())
+        new.append({"name": x["name"], "pid": 52000, "alive": age < DEMO_JOB_S and not stop, "status": "STOPPED" if stop else "RUNNING" if age < DEMO_JOB_S else "FINISHED", "runtime": f"0:00:{sec:02d}",
+                    "started_at": (datetime(1970, 1, 1) + timedelta(seconds=int(x["start"]) + IST)).isoformat(), "log_file": x["name"] + ".log", "command": x["command"]})
+    for j in out:
+        if j["alive"] and j["name"] in STATE.get("demo_stopped", ()):
+            j.update(alive=False, status="STOPPED")
+    return new + out + sorted(old, key=lambda j: j["started_at"], reverse=True)
 
 
 def demo_monitor():
     random.seed(3)
     rate = [round(41000 + 9000 * math.sin(i / 3) + random.random() * 3000) for i in range(200)]
-    tops = [("ORACLE", "bss01001.account", 412_800_000, 2292, 180000), ("VSAM", "bss01112.txn", 301_200_000, 1780, 169000), ("ORACLE", "bss01104.ledger", 88_400_000, 441, 200000),
-            ("ORACLE", "bss01104.ledger_entry", 77_038_143, 415, 185768), ("VSAM", "bcs.customer_xref", 54_707_483, 334, 163844), ("VSAM", "bcs.program", 67_789_180, 470, 144171),
-            ("ORACLE", "bss01001.event", 49_739_942, 454, 109608), ("VSAM", "bss00098.stg_genledger", 26_341_595, 237, 111240), ("ORACLE", "bss01001.customer", 13_109_970, 147, 89488),
-            ("VSAM", "bcs.cusip", 21_298_929, 106, 200744), ("ORACLE", "bss01105.account_hist", 9_842_404, 89, 110341)]
-    return {"oracle": {"pct": 78, "done": 3112, "total": 3990, "status": "RUNNING", "rows_loaded": 6_214_882_104, "speed": 128400, "runtime": "14h 22m", "daemon": "oracle_06_load_data", "pid": 48211,
-                       "alive": True, "gb_loaded": 5120.4, "gb_planned": 6561.9, "eta": "3h 41m"},
-            "copy": {"from": "gold", "to": next((n for n, _, _, src in _demo_extra() if not src), "diamond"), "step": 3, "text": "copying the rows", "pct": 64, "tables": 3187, "tables_total": 4975, "rows": 1_790_000_000, "gb": 2004.6, "gb_total": 3104.2, "speed": 212000,
-                     "runtime": "2h 21m", "eta": "1h 19m"},
-            "vsam": {"pct": 91, "done": 984, "total": 1080, "status": "RUNNING", "rows_loaded": 1_902_113_870, "speed": 143900, "runtime": "9h 05m", "daemon": "vsam_07_load_data", "pid": 48230,
-                     "alive": True, "gb_loaded": 1480.2, "gb_planned": 1626.6, "eta": "52m 10s"}, "rate": rate,
-            "now": datetime.now().isoformat(timespec="seconds"),
-            "workers": [{"id": f"W{i}", "track": "ORACLE" if i % 2 else "VSAM", "pid": 48300 + i, "table": t, "unit": u, "mb": mb, "rows": r * 60, "seconds": 60 + i * 11, "rate": r, "pct": p}
-                        for i, (t, u, r, p, mb) in enumerate(
-                [("bss01001.account_hist", "part 2024_Q3", 6210, 71, 812), ("bss01104.ledger_entry", "part 2025_Q1", 5880, 44, 540), ("bss01112.txn", "file 7/9", 7030, 83, 1310),
-                 ("bss01001.event", "part 2023_Q4", 4310, 29, 207), ("bss00098.stg_genledger", "file 2/2", 8940, 96, 1760), ("bcs.customer_xref", "file 1/1", 3100, 12, 95)], 1)],
-            "top": [{"track": tk, "table": tb, "rows": rw, "dur": _dur(sc), "rate": rt} for tk, tb, rw, sc, rt in tops[:10]]}
+    J, F, T = {j["command"].split()[2]: j for j in demo_jobs()[:12][::-1] if j["pid"] and j["pid"] != 52000}, _demo_layer_facts(), _demo_tables()
+    big = sorted((k for k in _demo_catalog() if "bronze" in _demo_has(k) and k not in _DEMO_FAILED), key=_demo_size, reverse=True)[:10]
+
+    def track(name, share, status_pct, total, speed, runtime, eta):
+        rows = sum(_demo_size(k) for k, tr in _demo_catalog().items() if tr == name)
+        gb = rows * 150 / 1e9
+        return {"pct": status_pct, "done": round(total * share), "total": total, "status": "RUNNING", "rows_loaded": int(rows * share), "speed": speed, "runtime": runtime, "daemon": J[name]["name"] if name in J else "", "pid": 48211 if name == "oracle" else 48230, "alive": True,
+                "gb_loaded": round(gb * share, 1), "gb_planned": round(gb, 1), "eta": eta}
+    copy_t, copy_r, copy_gb = F["gold"][0], F["gold"][2], F["gold"][2] * 240 / 1e9
+    return {"oracle": track("oracle", .78, 78, 1482, 128400, "2h 14m", "31m 20s"), "vsam": track("vsam", .91, 91, 600, 143900, "1h 41m", "9m 10s"),
+            "copy": {"from": "gold", "to": next((n for n, _, _, src in _demo_extra() if not src), "diamond"), "step": 3, "text": "copying the rows", "pct": 64, "tables": round(copy_t * .64), "tables_total": copy_t, "rows": int(copy_r * .64),
+                     "gb": round(copy_gb * .64, 1), "gb_total": round(copy_gb, 1), "speed": 212000, "runtime": "2h 21m", "eta": "1h 19m"},
+            "rate": rate, "now": _demo_now().isoformat(timespec="seconds"),
+            "workers": [{"id": f"{tr[0].upper()}{48300 + i}", "track": tr.upper(), "pid": 48300 + i, "table": ".".join(k), "unit": f"{mb} MB", "mb": mb, "rows": r * 60, "seconds": 60 + i * 11, "rate": r, "pct": p}
+                        for i, (k, r, p, mb) in enumerate(zip([T[1], T[2], T[3], T[7], T[8], T[13]], (6210, 5880, 7030, 4310, 8940, 3100), (71, 44, 83, 29, 96, 12), (812, 540, 131, 207, 176, 95)), 1) for tr in [_demo_catalog()[k]]],
+            "top": [{"track": _demo_catalog()[k].upper(), "table": _demo_uri(k, "2026-12-15", 1).rsplit("/", 1)[1], "rows": n, "dur": _dur(n / r), "rate": r} for i, k in enumerate(big) for n, r in [(_demo_size(k), 90_000 + 11_000 * i)]]}
 
 
 def demo_promote_matrix():
-    seqs = ["412", "411", "410", "409", "408", "407"]
-    ok = lambda: {"status": "ok", "at": "2026-12-14 22:03", "tables": 812, "error": None}  # noqa: E731
-    cells = {"silver": {s: ok() for s in seqs[1:]}, "gold": {s: ok() for s in seqs[2:] if s != "409"}, "diamond": {s: ok() for s in seqs[2:] if s != "409"}}
-    cells["silver"]["412"] = {"status": "running", "at": "07:24", "tables": 500, "error": None}
-    cells["gold"]["409"] = {"status": "failed", "at": "2026-12-14 09:40", "tables": 3, "error": "statement_timeout 30min on bss01001.account_hist"}
+    seqs, n = [str(x) for x in range(8, 2, -1)], len(_demo_tables())
+    cell = lambda s, h: {"status": "ok", "at": f"2026-12-1{s} {h}", "tables": n if s != "8" else 10, "error": None}      # noqa: E731
+    cells = {"silver": {s: cell(s, "07:03") for s in seqs[1:]}, "gold": {s: cell(s, "07:21") for s in seqs[2:] if s != "5"}, "diamond": {s: cell(s, "07:40") for s in seqs[2:] if s != "5"}}
+    cells["silver"]["8"] = {"status": "running", "at": "07:24", "tables": 6, "error": None}
+    cells["gold"]["5"] = {"status": "failed", "at": "2026-12-15 07:20", "tables": 3, "error": "canceling statement due to lock timeout on bss01104.dailyaccountentry"}
     cells.update({n: dict(cells["diamond"]) if src else {"error": NOT_FILLED} for n, _, _, src in _demo_extra()})
     return {"layers": list(layer_names()[1:]), "seqs": seqs, "cells": cells}
 
 
 def demo_promote_flow():
-    return {"layers": [x for x in demo_layers() if not x.get("extra")], "waiting": {"bronze>silver": 74, "silver>gold": 53, "gold>diamond": 0}, "running": ["bronze>silver"], "models": {"total": 11, "ok": 9},
-            "fe": {"waiting": 2, "total": 17}, "note": "All layers have data: SWEEP promotes only the deltas.", "new_tables": ["bss01105.trade_fee", "bss01105.trade_note"],
+    _, regs, _ = _demo_deltas()
+    wait = {f"{a}>{b}": sum(max(0, n - regs[b].get(k, n)) for k, n in regs[a].items()) for a, b in zip(LAYERS, LAYERS[1:])}
+    n = len(regs["silver"])
+    return {"layers": [x for x in demo_layers() if not x.get("extra")], "waiting": wait, "running": ["bronze>silver"], "models": {"total": 11, "ok": 9},
+            "fe": {"waiting": 2, "total": 17}, "note": "All layers have data: SWEEP promotes only the deltas.", "new_tables": [".".join(k) for k in _DEMO_NEW],
             "last": {"title": "finished, 2 stages failed", "cls": "err", "running": False, "when": "chain until diamond · 2026-12-14 06:30 to 07:58",
                      "rows": [["ok", "Bronze load (Oracle)", "finished", ""], ["ok", "Bronze load (VSAM)", "finished", ""],
-                              ["err", "Bronze to silver", "73 table(s) applied, 1 failed: bss01104.ledger_entry", "The deltas stay open and the next run tries them again. All other tables moved on."],
+                              ["err", "Bronze to silver", f"{n - 1} table(s) applied, 1 failed: bss01104.dailyaccountentry", "The deltas stay open and the next run tries them again. All other tables moved on."],
                               ["warn", "FE files in silver", "17 file(s), 402 statement(s) ok or skipped, 3 failed in FE8, FE14", "See FE Files for the errors and the solutions. Everything else moves on."],
-                              ["err", "Data models", "9 ok, 1 failed: DM04, 1 skipped: DM06", "The next run starts them again. The other models are not affected."], ["ok", "Silver to gold", "73 table(s) applied", ""],
-                              ["warn", "Gold to diamond", "73 table(s) applied, extra rows in bcs.broker", "Added in the target, for example by an FE file. No row is missing."]]}}
+                              ["err", "Data models", "9 ok, 1 failed: DM04, 1 skipped: DM06", "The next run starts them again. The other models are not affected."], ["ok", "Silver to gold", f"{n - 1} table(s) applied", ""],
+                              ["warn", "Gold to diamond", f"{n - 1} table(s) applied, extra rows in bcs.broker", "Added in the target, for example by an FE file. No row is missing."]]}}
 
 
 def demo_purge_overview(refresh=False):
-    rows = (("bronze", ["silver", "gold", "diamond"], 38, 96, 74, 44), ("silver", ["gold", "diamond"], 35, 91, 53, 44), ("gold", ["diamond"], 31, 87, 12, 44))
-    return {"days": 14, "behind": [], "unchecked": [], "layers": [{"name": n, "later": later, "tables": t, "saved": a + b + c, "ready": a, "needed": b, "new": c} for n, later, t, a, b, c in rows]}
+    by, regs, _ = _demo_deltas()
+    out = []
+    for i, n in enumerate(LAYERS[:3]):
+        keep = [(k, x["seq"]) for k, l in by.items() for x in l if x["seq"] <= regs[n].get(k, 0) and x["purged"] != "true"]
+        need = sum(any(k in regs[ly] and regs[ly][k] < s for ly in LAYERS[i + 1:]) for k, s in keep)
+        new = sum(s >= 6 for _, s in keep) - need
+        out.append({"name": n, "later": list(LAYERS[i + 1:]), "tables": len({k for k, _ in keep}), "saved": len(keep), "ready": len(keep) - need - new, "needed": need, "new": new})
+    return {"days": 2, "behind": [], "unchecked": [], "layers": out}
 
 
 def demo_tables(refresh=False):
-    rnd, out = random.Random(4), []
-    names_ = {"bcs": "bank broker cusip customer_xref ledger_config program rate ratetier ref_country", "bss00098": "stg_customer stg_genledger stg_txn_day", "bss01001": "account account_hist address customer event event_type fee_schedule",
-              "bss01104": "ledger ledger_entry ledger_split posting_rule", "bss01105": "account_hist address customer trade", "bss01112": "broker broker_fee settlement txn txn_detail"}
-    for s, l in names_.items():
-        for t in l.split():
-            n = rnd.choice([4812, 98000, 1240000, 26900000, 412800000])
-            st = "MODEL" if t == "ledger_config" else "FAILED" if t in ("ledger_entry", "stg_txn_day") else "" if t in ("ref_country", "trade") else "SUCCESS"
-            out.append({"schema": s, "table": t, "track": "model_output" if st == "MODEL" else "vsam" if s in ("bcs", "bss00098") else "oracle", "status": st, "at": "2026-12-15 06:58:00" if st in ("SUCCESS", "FAILED") else "",
-                        "rows": None if not st else 88402771 if t == "ledger_entry" else n, "rejects": bool(_demo_rejects(s, t)), "lag": t in ("ledger_entry", "txn"),
-                        "has": [] if not st else ["silver", "gold", "diamond"] if st == "MODEL" else list(LAYERS), "fresh": False})
-    for t, n in (("trade_fee", 48210), ("trade_note", 1204)):
-        out.append({"schema": "bss01105", "table": t, "track": "oracle", "status": "SUCCESS", "at": "2026-12-15 06:41:00", "rows": n, "rejects": False, "lag": False, "has": ["bronze"], "fresh": True})
-    return {"tables": out, "errors": {}}
+    if "tables" not in _DEMO_MEMO:
+        by, regs, _ = _demo_deltas()
+        rej, out = _demo_reject_map(), []
+        for k, track in _demo_catalog().items():
+            st = "MODEL" if track == "model_output" else "FAILED" if k in _DEMO_FAILED else "" if k in _DEMO_NEVER_LOADED else "SUCCESS"
+            n = regs["bronze"].get(k)
+            out.append({"schema": k[0], "table": k[1], "track": track, "status": st, "at": "" if st in ("", "MODEL") else "2026-12-15 07:55:00" if st == "FAILED" else "2026-12-15 06:41:00" if k in _DEMO_NEW else by[k][-1]["applied_at"] if k in by else "2026-12-08 06:30:00", "rows": _demo_size(k),
+                        "rejects": k in rej, "lag": bool(n) and any(k in regs[ly] and regs[ly][k] < n for ly in LAYERS[1:]), "has": list(_demo_has(k)), "fresh": k in _DEMO_NEW})
+        _DEMO_MEMO["tables"] = {"tables": out, "errors": {}}
+    return _DEMO_MEMO["tables"]
 
 
-def _demo_rejects(schema, table):
-    return {"ledger_entry": [("BAD_VALUE", 811, "trade_dt: invalid date"), ("FK_MISSING", 301, "account_no is not in bss01001.account"), ("NOT_NULL", 104, "account_no is empty")],
-            "stg_genledger": [("BAD_VALUE", 1204, "amount: not a number"), ("ALL_NULL", 310, "")], "account": [("ALT_KEY_CONFLICT", 96, "account_no is used twice"), ("DUP_IN_FILE", 12, "")]}.get(table, []) if schema != "bss01105" else []
+def _demo_table(name, table=None):
+    """One table of the Table Explorer, by schema and table or 'schema.table'."""
+    k = (name, table) if table is not None else tuple(str(name).partition(".")[::2])
+    if "by" not in _DEMO_MEMO:
+        _DEMO_MEMO["by"] = {(x["schema"], x["table"]): x for x in demo_tables()["tables"]}
+    return _DEMO_MEMO["by"].get(k)
 
 
 def demo_rejects_of(p):
-    x = _demo_rejects(p.get("schema", ""), p.get("table", ""))
-    if not x:                                                  # the tables of the Loads & Deltas page
-        by = {}
-        for r in _demo_rows("reject_summary"):
-            if (r["schema"], r["table"]) == (p.get("schema"), p.get("table")):
-                by[r["reason"]] = by.get(r["reason"], 0) + r["rows"]
-        x = [(k, n, "") for k, n in by.items()]
-    return {"track": "vsam" if p.get("schema") in ("bcs", "bss00098") else "oracle", "total": sum(n for _, n, _ in x),
-            "reasons": [{"reason": a, "rows": n, "detail": d, "again": a not in ("DUP_IN_FILE", "ALL_NULL", "PK_BLANK", "PK_SENTINEL")} for a, n, d in x]}
+    k = (p.get("schema", ""), p.get("table", ""))
+    x = _demo_reject_map().get(k, [])
+    return {"track": _demo_catalog().get(k, ""), "total": sum(n for _, n, _ in x), "reasons": [{"reason": a, "rows": n, "detail": d, "again": a not in _DEMO_NEVER} for a, n, d in x]}
 
 
 def demo_table_page(p):
     s, t, layer = p.get("schema", ""), p.get("table", ""), p.get("layer") or "bronze"
-    x = next((x for x in demo_tables()["tables"] if (x["schema"], x["table"]) == (s, t)), None)
+    x, k = _demo_table(s, t), (s, t)
     if not x:
         return {"error": "bad table name"}
-    failed, lag = x["status"] == "FAILED", 1 if x["lag"] else 0
+    by, regs, _ = _demo_deltas()
     lay = [(n, False) for n in LAYERS] + [(n, True) for n, _, _, src in _demo_extra() if src]
-    layers = [{"name": n, "extra": e, "expected": n in x["has"] or e or not x["status"] or x["fresh"], "there": n in x["has"] or (e and bool(x["status"]) and not x["fresh"]), "rows": x["rows"], "size": (x["rows"] or 0) * 240, "parts": 12 if t in ("ledger_entry", "event") else 0,
-               "seq": 0 if x["status"] == "MODEL" or x["fresh"] and i else 1 if x["fresh"] else 5 - (lag if i > 1 else 0), "behind": None if not i or x["status"] in ("MODEL", "") else lag if i > 1 and not e else 0} for i, (n, e) in enumerate(lay)]
-    H = lambda i, st, n, u, same, rj, at, sec, msg="": {"id": i, "track": x["track"], "source": "s3" if layer == "bronze" else "promote", "status": st, "message": msg, "at": at, "sec": sec,      # noqa: E731
-        "uri": f"s3://migration/{x['track']}/{t}_{at[:10].replace('-', '')}.csv.gz" if layer == "bronze" else f"promote://{LAYERS[max(0, list(LAYERS).index(layer) - 1)] if layer in LAYERS else 'gold'}/{s}.{t}#{'full' if i == 1 else i}",
-        "rows_read": n + u + same + rj, "rows_inserted": n, "rows_updated": u, "rows_unchanged": same, "rows_rejected": rj, "rows_duplicates": 0}
-    hist = [H(6, "FAILED", 0, 0, 0, 0, "2026-12-15 07:03:00", 141, "count mismatch: the file has 88,402,771 rows, 88,402,769 were accounted for; rolled back")] if failed and layer == "bronze" else []
-    hist += [H(5, "SUCCESS", 11651, 48210, 902114, 0, "2026-12-14 06:30:00", 212), H(4, "SUCCESS", 9820, 51077, 0, 1204, "2026-12-13 06:31:00", 198), H(3, "SUCCESS", 10440, 0, 0, 0, "2026-12-12 06:29:00", 61),
-             H(1, "SUCCESS", x["rows"] or 0, 0, 0, 12, "2026-12-11 02:14:00", 6912)]
-    if x["fresh"]:
-        hist = [H(1, "SUCCESS", x["rows"], 0, 0, 0, "2026-12-15 06:41:00", 9)] if layer == "bronze" else []
+    seq = {n: (regs[n] or {}).get(k, 0 if x["status"] in ("", "MODEL") or n not in x["has"] + ["bronze"] and not e else 1) for n, e in lay}
+    layers = []
+    for i, (n, e) in enumerate(lay):
+        there = n in x["has"] or e and "diamond" in x["has"]
+        layers.append({"name": n, "extra": e, "expected": there or x["fresh"], "there": there, "rows": x["rows"], "size": (x["rows"] or 0) * 240, "parts": 12 if t in _DEMO_PARTS else 0, "seq": seq[n] if there else 0,
+                       "behind": None if not i or x["status"] in ("MODEL", "") or not (there or x["fresh"]) else max(0, seq["bronze"] - (seq[n] if there else 0))})
+
+    def H(i, st, n, u, same, rj, at, sec, msg=""):
+        up = LAYERS[max(0, LAYERS.index(layer) - 1)] if layer in LAYERS else "gold"
+        return {"id": i, "track": x["track"], "source": "s3" if layer == "bronze" else "promote", "status": st, "message": msg, "at": at, "sec": sec, "uri": _demo_uri(k, at[:10], int(i == 1)) if layer == "bronze" else f"promote://{up}/{s}.{t}#{'full' if i == 1 else i}",
+                "rows_read": n + u + same + rj, "rows_inserted": n, "rows_updated": u, "rows_unchanged": same, "rows_rejected": rj, "rows_duplicates": 0}
+    hist, rj = [], sum(n for _, n, _ in _demo_reject_map().get(k, ())) if layer == "bronze" else 0
+    if x["status"] == "FAILED" and layer == "bronze":
+        hist.append(H(9, "FAILED", 0, 0, 0, 0, "2026-12-15 07:55:00", 141, _DEMO_FAILED[k].format(n=x["rows"], m=x["rows"] - 2)))
+    mine = [d for d in by.get(k, []) if d["seq"] <= seq.get(layer, 0)]
+    for j, d in enumerate(reversed(mine)):
+        hist.append(H(d["seq"], "SUCCESS", d["rows_inserted"], d["rows_updated"], 0, rj if not j else 0, d["applied_at"], max(3, d["rows_total"] // 120_000)))
+    if not mine and x["status"] == "SUCCESS" and (layer in x["has"] or layer not in LAYERS and "diamond" in x["has"]):
+        hist.append(H(1, "SUCCESS", x["rows"], 0, 0, 0, x["at"], max(3, x["rows"] // 120_000)))
     for h in hist:
         h["total"] = len(hist)
-    cols = (("ledger_id", "bigint", 0), ("entry_no", "integer", 0), ("account_no", "character varying(20)", 0), ("trade_dt", "date", 1), ("amount", "numeric(18,4)", 1), ("currency", "character(3)", 1),
-            ("createddate", "timestamp without time zone", 1), ("modifieddate", "timestamp without time zone", 1)) if t.startswith("ledger") else ((t + "_id", "bigint", 0), ("name", "character varying(80)", 1), ("status", "character(1)", 1), ("modifieddate", "timestamp without time zone", 1))
-    return {"schema": s, "table": t, "layer": layer, "track": x["track"], "layers": layers, "history": [] if x["status"] in ("", "MODEL") else hist, "rejects": demo_rejects_of(p) if x["rejects"] and layer == "bronze" else {"track": "", "total": 0, "reasons": []},
-            "columns": [{"name": n, "type": ty, "nullable": bool(z)} for n, ty, z in cols] if x["status"] else [], "pk": ["ledger_id", "entry_no"] if t.startswith("ledger") else [t + "_id"]}
+    cols = _demo_columns(k)
+    return {"schema": s, "table": t, "layer": layer, "track": x["track"], "layers": layers, "history": hist, "rejects": demo_rejects_of(p) if x["rejects"] and layer == "bronze" else {"track": "", "total": 0, "reasons": []},
+            "columns": [{"name": n, "type": ty, "nullable": null} for n, ty, null in cols], "pk": [cols[0][0]]}
 
 
 def demo_reset_check(p):
-    s, _, t = str(p.get("table", "")).partition(".")
-    x = next((x for x in demo_tables()["tables"] if (x["schema"], x["table"]) == (s, t)), None)
+    k = tuple(str(p.get("table", "")).partition(".")[::2])
+    x = _demo_table(*k)
     if not x:
         return {"error": "bad table name"}
-    rj = sum(n for _, n, _ in _demo_rejects(s, t))
-    rem = {"bronze": {"load_history": 6, "load_rejects": rj, "delta_registry": 5}, "silver": {"delta_registry": 5, "promote_log": 5}, "gold": {"delta_registry": 4, "promote_log": 4}, "diamond": {"delta_registry": 4, "promote_log": 4}}
-    return {"table": f"{s}.{t}", "layers": [{"name": n, "lock": n == "diamond", "there": n in x["has"], "filled": True, "rows": x["rows"] or 0, "removed": {k: v for k, v in rem[n].items() if v}, "linked": []} for n in LAYERS],
-            "linked": ["bss01104.ledger_split"] if (s, t) == ("bss01104", "ledger_entry") else [], "problem": f"{s}.{t} is written by a data model, not by a load: run the model again (python3 sweep.py models run --full)" if x["status"] == "MODEL" else "",
-            "insert_only": False, "files": 5, "bytes": 4_100_000_000, "busy": []}
+    s, t = k
+    n, rj = max(1, max((r or {}).get(k, 0) for r in _demo_deltas()[1].values())), sum(n for _, n, _ in _demo_reject_map().get(k, ()))
+    rem = {"bronze": {"load_history": n + 1, "load_rejects": rj, "delta_registry": n}, "silver": {"delta_registry": n, "promote_log": n}, "gold": {"delta_registry": n, "promote_log": n}, "diamond": {"delta_registry": n, "promote_log": n}}
+    kids = {("bss01104", "investoraccount"): ["bss01104.investoraccountdetail"], ("bss01104", "dailyaccountentry"): ["bss01104.dailyaccountentry_a"]}
+    return {"table": f"{s}.{t}", "layers": [{"name": n, "lock": n == "diamond", "there": n in x["has"], "filled": True, "rows": x["rows"] or 0, "removed": {a: v for a, v in rem[n].items() if v}, "linked": []} for n in LAYERS],
+            "linked": kids.get(k, []), "problem": f"{s}.{t} is written by a data model, not by a load: run the model again (python3 sweep.py models run --full)" if x["status"] == "MODEL" else "",
+            "insert_only": False, "files": n + 1, "bytes": (x["rows"] or 0) * 150, "busy": []}
 
 
 def demo_table_detail(layer, schema, table):
-    return {"history": [{"id": 3, "track": "oracle", "source": "s3", "uri": "s3://migration/oracle/ledger_p2.csv.gz", "status": "FAILED", "rows_read": 88402771, "rows_inserted": 0, "rows_updated": 0, "rows_rejected": 0, "message": "read != inserted+updated+unchanged+rejected+duplicates; rolled back", "at": "07:03"},
-                       {"id": 2, "track": "oracle", "source": "s3", "uri": "s3://migration/oracle/ledger_p1.csv.gz", "status": "SUCCESS", "rows_read": 41000000, "rows_inserted": 41000000, "rows_updated": 0, "rows_rejected": 0, "message": "", "at": "06:30"}],
-            "rejects": [], "columns": [{"name": "ledger_id", "type": "bigint", "nullable": "NO"}, {"name": "amount", "type": "numeric", "nullable": "YES"}]}
+    p = demo_table_page({"schema": schema, "table": table, "layer": layer})
+    if "error" in p:
+        return p
+    return {"history": [{a: h[a] for a in ("id", "track", "source", "uri", "status", "rows_read", "rows_inserted", "rows_updated", "rows_rejected", "message")} | {"at": h["at"][11:16]} for h in p["history"][:20]], "rejects": [],
+            "columns": [{"name": c["name"], "type": c["type"], "nullable": "YES" if c["nullable"] else "NO"} for c in p["columns"]]}
 
 
 def demo_fe():
-    T = {1: "programbanksetup", 2: "addsource_company", 3: "waterfall_new", 4: "bcs.report_viewer_config", 5: "fdic_batch", 6: "makerchecker", 7: "wireinstructions", 8: "querynotinscripts", 9: "hogan_product_update",
-         10: "closed_acct_ach", 11: "report_viewer_favorite", 12: "hogan_product_config_history", 13: "user_page_activity", 14: "sweepscript", 15: "fdiccutover", 16: "add_region_to_broker", 17: "data_region_values"}
+    T = _DEMO_FE
     counts = {1: 499, 2: 120, 3: 642, 5: 210, 6: 27, 7: 7, 8: 118, 9: 72, 12: 15, 14: 270}
     bad = {8: [["108 to 111", 'syntax error at or near "ALTER"', "A semicolon is missing before ALTER in line 109."], ["315 to 329", 'syntax error at or near "JOF"', "A quote is not closed. Check line 319: `in ('JOO','JOA)`"]],
-           14: [["39 to 40", 'column "modifiedby" of relation "sweep_role" contains null values', "Rows without a value exist. Fill them first: `UPDATE bcs.sweep_role SET modifiedby = ... WHERE modifiedby IS NULL;` or add a default value."],
-                ["135", 'column "resource_key" of relation "sweep_resource" contains null values', "Rows without a value exist. Fill them first: `UPDATE bcs.sweep_resource SET resource_key = ... WHERE resource_key IS NULL;` or add a default value."]]}
+           14: [["39 to 40", 'column "modifiedby" of relation "sweeprole" contains null values', "Rows without a value exist. Fill them first: `UPDATE bcs.sweeprole SET modifiedby = ... WHERE modifiedby IS NULL;` or add a default value."],
+                ["135", 'column "createdby" of relation "sweeprolepage" contains null values', "Rows without a value exist. Fill them first: `UPDATE bcs.sweeprolepage SET createdby = ... WHERE createdby IS NULL;` or add a default value."]]}
     files, info, stat = [], {}, {}
     for no, t in T.items():
         n = f"FE{no}_{t}.sql"
@@ -8313,34 +8582,25 @@ def demo_fe():
 
 def demo_fe_sql(name):
     if name.startswith("FE8_"):
-        body = [f"update bss0{1104 + k % 4}.investoraccountdetail set account_holder_type = 'J' where investoraccountid = {4100 + k};" for k in range(340)]
-        body[107:111] = ["comment on table bcs.report_viewer_config is 'Reports per broker'", "ALTER TABLE bcs.report_viewer_config", "    ADD CONSTRAINT uq_report_viewer_config_broker_bank_report", "        UNIQUE (brokerid, bankid, report_name);"]
-        body[314:329] = ["select h.accountnumber, h.cust_acct_rltnshp_type", "  from bss01105.hogid_v1 h", " where h.branch = 8", "   and h.accountnumber is not null", "   and h.cust_acct_rltnshp_type in ('JOO','JOA)", *[f"   and h.accountnumber <> {k}" for k in range(9)], "   and h.cust_acct_rltnshp_type <> 'JOF';"]
+        body = [f"update bss0{1104 + k % 2}.investoraccountdetail set status = 'J' where investoraccountdetailid = {4100 + k};" for k in range(340)]
+        body[107:111] = ["comment on table bcs.reportoptiontype is 'Reports per broker'", "ALTER TABLE bcs.reportoptiontype", "    ADD CONSTRAINT uq_reportoptiontype_accountno_branchid", "        UNIQUE (accountno, branchid);"]
+        body[314:329] = ["select h.accountno, h.status", "  from bss01105.investoraccount h", " where h.branchid = 8", "   and h.accountno is not null", "   and h.status in ('JOO','JOA)", *[f"   and h.accountno <> {k}" for k in range(9)], "   and h.status <> 'JOF';"]
         return {"file": name, "sql": "\n".join(body) + "\n", "cut": False}
-    return {"file": name, "sql": "-- demo\nALTER TABLE bcs.brokeraccountdetail\n  ADD COLUMN region varchar(8),\n  ALTER COLUMN name TYPE varchar(120);\n", "cut": False}
+    return {"file": name, "sql": "-- demo\nALTER TABLE bcs.broker\n  ADD COLUMN region varchar(8),\n  ALTER COLUMN name TYPE varchar(120);\n", "cut": False}
 
 
 def demo_fe_changes(name):
     f = next((x for x in demo_fe()["files"] if x["file"] == name), {})
     has = [ly for ly in LAYERS[1:] if f.get(ly) in ("APPLIED", "PARTLY", "CHANGED")]
-    rows = [("added", "column", "bcs.brokeraccountdetail.region"), ("changed", "column", "bcs.brokeraccountdetail.name"), ("added", "index", "bcs.brokeraccountdetail.ix_brokeraccountdetail_region")]
+    rows = [("added", "column", "bcs.broker.region"), ("changed", "column", "bcs.broker.name"), ("added", "index", "bcs.broker.ix_broker_region")]
     return {"layers": list(LAYERS[1:]), "rows": [{"action": a, "kind": k, "object": o, "layers": has} for a, k, o in rows] if has else [], "cut": False}
 
 
 def demo_models():
-    M = [("DM01_cusip", "", ["bss01104.cusip", "bss01105.cusip", "bss01108.cusip", "bcs.stg_mxstbl_rec_v"], ["bcs.cusip_amount_range"], "SUCCESS"), ("DM02_bank", "", ["bcs.bank_raw", "bcs.stg_program_bank_primary_rec_v"], ["bcs.bank"], "SUCCESS"),
-         ("DM03_waterfall", "", ["bss01104.stg_product_info_rec_type4_v", "bss01105.stg_product_info_rec_type4_v"], ["bcs.waterfall"], "SUCCESS"),
-         ("DM04_waterfall_program_bank", "DM03_waterfall", [f"bss0{i}.{t}" for t in ("stg_program_table_bank_rec_v", "stg_product_info_rec_type4_v", "cusip") for i in (1104, 1105, 1108, 1110, 1112, 1115, 1116)] + ["bcs.waterfall"],
-          ["bcs.waterfall_program_bank"], "FAILED"),
-         ("DM05_waterfall_customer", "DM03_waterfall", ["bcs.waterfall", "bss01104.customer"], ["bcs.waterfall_customer"], "SUCCESS"),
-         ("DM06_waterfall_customer_opt_out_bank", "DM03_waterfall DM04_waterfall_program_bank DM05_waterfall_customer", ["bcs.waterfall", "bcs.waterfall_program_bank", "bcs.waterfall_customer"], ["bcs.waterfall_customer_opt_out_bank"], "SKIPPED"),
-         ("DM07_program_bank_capacity", "DM02_bank", ["bcs.capacityplan", "bcs.bank"], ["bcs.program_bank_capacity"], "SUCCESS"),
-         ("DM08_program_bank_rate", "DM02_bank", ["bcs.rate", "bcs.bank"], ["bcs.program_bank_rate"], "SUCCESS"), ("DM09_program_bank_rate_tier", "DM08_program_bank_rate", ["bcs.ratetier", "bcs.program_bank_rate"], ["bcs.program_bank_rate_tier"], "SUCCESS"),
-         ("DM10_brokerglpair", "", ["bss00098.stg_genledgeinterface_v", "bcs.broker"], ["bcs.brokerglpair"], "SUCCESS"), ("DM11_ledger_config", "", ["bcs.ledger", "bcs.stg_transcodedescptrec_v"], ["bcs.ledger_config"], "RUNNING")]
     rows = [{"file": n + ".py", "name": n.lower(), "inputs": i, "outputs": o, "depends_on": d.lower().split(), "source": "header", "warnings": [], "hints": [],
              "last": {"status": s, "mode": "" if s == "RUNNING" else "delta", "at": "" if s == "RUNNING" else f"2026-12-15 04:{10 + 6 * min(k, 3) if s != 'SKIPPED' else 29}:00",
-                      "message": {"FAILED": "exit code 1: duplicate key value violates unique constraint on bcs.waterfall_program_bank", "SKIPPED": "dependency dm04_waterfall_program_bank failed"}.get(s, "")}} for k, (n, d, i, o, s) in enumerate(M)]
-    return {"models": rows, "problem": "", "runs_error": None, "notes": ["3 FE files wait in silver: FE12, FE16, FE17. A model that needs their columns may fail.", "1 table waits for its delta from bronze: bss01104.ledger_entry"]}
+                      "message": {"FAILED": "exit code 1: duplicate key value violates unique constraint on bcs.waterfall_program_bank", "SKIPPED": "dependency dm04_waterfall_program_bank failed"}.get(s, "")}} for k, (n, d, i, o, s) in enumerate(_demo_model_list())]
+    return {"models": rows, "problem": "", "runs_error": None, "notes": ["3 FE files wait in silver: FE12, FE16, FE17. A model that needs their columns may fail.", "1 table waits for its delta from bronze: bss01104.stg_mxsopt_wrk_v"]}
 
 
 def demo_settings():
@@ -8353,12 +8613,13 @@ def demo_settings():
 
 
 def demo_reconcile_last():
-    return {"from": "bronze", "to": "silver", "at": "2026-12-15 07:41", "exact": False, "tables": 4980, "equal": 4979, "listed": 1, "report": "",
-            "rows": [{"table": "bcs.broker", "source": 212, "target": 213, "state": "warn", "text": "1 more row(s) in silver, e.g. added by an FE file; no sampled key of bronze is missing"}]}
+    n = _demo_layer_facts()["silver"][0] - len(_demo_outputs())
+    return {"from": "bronze", "to": "silver", "at": "2026-12-15 07:41", "exact": False, "tables": n, "equal": n - 1, "listed": 1, "report": "",
+            "rows": [{"table": "bcs.broker", "source": _demo_size(("bcs", "broker")), "target": _demo_size(("bcs", "broker")) + 1, "state": "warn", "text": "1 more row(s) in silver, e.g. added by an FE file; no sampled key of bronze is missing"}]}
 
 
 def demo_reports():
-    return [{"name": "validate_silver_20261215.xlsx", "size": 48211, "mtime": 1765782000}]
+    return [{"name": "demo_silver_layers_reconcile_bronze_to_silver_20261215_074102.xlsx", "size": 48211, "mtime": 1765782000}]
 
 
 # =====================================================================================================================
@@ -8547,10 +8808,11 @@ def api_post(path, body, who):
                 STATE.setdefault("demo_copied", {})[to] = after[after.index("--from") + 1]
         audit(who, "run", action=label, argv=after, app=live, dry=not mutating)
         shown = shlex.join(["python3", "sweep.py"] + after)
-        if STATE["demo"]:
-            return {"started": True, "demo": True, "job": "demo_" + str(int(time.time())), "command": shown}
-        from engine.monitor.sweep_jobs import start_background_job
         job = job_name(body.get("kind"), body.get("params"), after)
+        if STATE["demo"]:
+            _demo_add_job(job, shown)
+            return {"started": True, "demo": True, "job": job, "command": shown}
+        from engine.monitor.sweep_jobs import start_background_job
         track = "vsam" if "vsam" in after[0] else ("oracle" if "oracle" in after[0] else None)
         start_background_job(job, argv(after), track=track)
         return {"started": True, "job": job, "command": shown}
@@ -8561,6 +8823,7 @@ def api_post(path, body, who):
             raise HttpError(400, str(e))
         audit(who, "stop", argv=after)
         if STATE["demo"]:
+            STATE.setdefault("demo_stopped", set()).update([body["name"]] if body.get("name") else [j["name"] for j in demo_jobs() if j["alive"]])
             return {"stopped": True, "demo": True}
         from engine.monitor.sweep_jobs import stop_jobs
         return {"stopped": stop_jobs(body.get("name") or None, bool(body.get("kill_db")))}
@@ -8983,17 +9246,17 @@ def _v_overview_tables(q, who):
 
 
 def _v_loadtime(q, who):
-    p = _pick(q, "layer", "by", "f_track", "f_schema", "f_table", "f_status", "from", "to", "sort", "dir", "page", "size")
+    p = _pick(q, "layer", "by", "f_track", "f_status", "from", "to", "sort", "dir", "page", "size")
     if p.get("by", "table") not in ("table", "schema"):                 # by file would list the S3 paths
         raise HttpError(403, "not available for the Viewer role")
     if q.get("q"):                                                      # the normal search also looks into paths and messages
-        p["f_table"] = q["q"]
+        p["f_name"] = q["q"]
     return api_get("/api/loadtime", p, who)
 
 
 def _v_datasets(q, who):
     m = api_get("/api/datasets", {}, who)["datasets"]["load_log"]
-    return {"datasets": {"load_log": {**_pick(m, "title", "date"), "cols": [], "filters": [f for f in m["filters"] if f["k"] in ("track", "schema", "table", "status")]}}, "ctl": []}
+    return {"datasets": {"load_log": {**_pick(m, "title", "date"), "cols": [], "filters": [f for f in m["filters"] if f["k"] in ("track", "status")]}}, "ctl": []}
 
 
 def _v_models(q, who):
@@ -9311,7 +9574,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _download(self, path, q, who=None):
         if STATE["demo"] and not q.get("id", "").startswith("x-"):
-            data = _demo_text("log" if "logs" in path else "ddl:x")
+            data = _demo_log(q.get("file") or "") if "logs" in path else _demo_text("ddl:x")
             return self._send(200, data, "text/plain; charset=utf-8", {"Content-Disposition": 'attachment; filename="demo.txt"'})
         p = log_path(q.get("file") or None) if "logs" in path else file_path(q.get("id", ""))
         if p is None:
