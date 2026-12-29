@@ -1,4 +1,4 @@
-"""8.56: the Jobs & Logs window on every page, the FE Files page with a list and a detail side, the order of the sidebar."""
+"""8.56 and 8.57: the Jobs & Logs window on every page, the FE Files page with a list and a detail side, the order of the sidebar."""
 import json
 import re
 import threading
@@ -94,3 +94,36 @@ def test_changes_on_a_real_database(pg_db, monkeypatch):
 def test_routes(base, path):
     d = json.loads(urllib.request.urlopen(base + path).read())
     assert "error" not in d
+
+
+# ---------------------------------------------------------------- 8.57: log viewer and animations
+def test_the_log_opens_with_its_last_part_and_a_file_as_before(base, tmp_path):
+    get = lambda p: json.loads(urllib.request.urlopen(base + p).read())      # noqa: E731
+    r, full = get("/api/logs?tail=1&n=20000"), get("/api/logs?tail=1")
+    assert r["end"] == r["size"] and 19000 < r["end"] - r["start"] <= 20000 and full["text"].endswith(r["text"]) and full["start"] == 0
+    p = tmp_path / "x.log"
+    p.write_text("".join(f"line {i}\n" for i in range(200000)))
+    size = p.stat().st_size
+    a, b = ui._file_slice(p, None, None, True, n=5000), ui._file_slice(p, None, None, True, n=10**9)
+    assert a["end"] == b["end"] == size and a["text"].startswith("line ") and a["text"].endswith("line 199999\n") and size - 5000 <= a["start"] < size - 4900
+    assert ui.CHUNK - 20 < size - b["start"] <= ui.CHUNK                      # never more than one chunk
+    assert ui._file_slice(p, None, None, True)["start"] == b["start"]
+    assert "first: 200000, vt: JB.vt" in JS and JS.count("first: ") == 1      # only the log of a job starts small
+
+
+def test_a_poll_only_adds_the_new_lines():
+    v = JS.split("function mountViewer(el, o) {")[1].split("\nconst plTabs")[0]
+    poll = v.split("setInterval(async () => {")[1]
+    assert "draw()" not in poll and "add(r.text)" in poll and "if (more)" in poll
+    assert ".vbl{content-visibility:auto}" in ui.STYLE_CSS
+    assert "S.size > BIG && !confirm(" in v
+
+
+def test_animations_run_everywhere_and_can_be_switched_off():
+    css = ui.STYLE_CSS
+    assert "prefers-reduced-motion" not in css + JS
+    names = set(re.findall(r"@keyframes (\w+)", css))
+    used = re.findall(r"animation:(\w+) [^;}]*", css)
+    assert set(used) - {"none"} <= names and all("steps(" in x for x in re.findall(r"animation:(?!none)[^;}]*", css))      # few pictures per second
+    assert "[data-motion=off] *" in css and "animation:none!important" in css and 'id="motion"' in ui.INDEX_HTML and '<span>Turn ${on ? "off" : "on"} Animation</span><svg' in JS and '"sweep.motion"' in JS
+    assert not re.search(r"aside\{[^}]*transition", css)

@@ -31,7 +31,7 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 
 **First start:** while the control tables (`sweep_ctl`) are missing in a database, the pages say *not set up yet*. The Dashboard shows a note with the button **Create control tables…**, which runs `python3 sweep.py migrate --all-layers` as a job. Other database problems are shown as errors.
 
-The user menu at the top right holds the role, *Switch to Dark Mode* (or *Light*), change password and log out. The UI starts in light mode; the choice is remembered in the browser. A click on **DCC | FDICSWEEP** opens the Dashboard.
+The user menu at the top right holds the role, *Switch to Dark Mode* (or *Light*), change password and log out. The UI starts in light mode; the choice is remembered in the browser. *Turn off Animation* in the same menu stops the small animations (running step, dotted line, loading symbols), for example on a slow remote desktop; *Turn on Animation* starts them again. They run also when Windows asks for less motion. A click on **DCC | FDICSWEEP** opens the Dashboard.
 
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, connection from `settings/sweep_settings.env` like the CLI) and the job registry.
   A layer that cannot be read shows its error on the page; the rest keeps working.
@@ -179,7 +179,7 @@ Four tabs, for Admins only.
 - The button at the bottom right is on **every page except the Dashboard** and shows how many jobs run. It opens one large window over the page: the jobs on the left, the log of the chosen job on the right. The page behind it does not change.
 - **A new job never opens the window.** The button shows *1 new job was added* and *+1 new* until you open the window. This also works for jobs started on the command line in the same folder.
 - The job list has a search (name, status, command), the filters All, Running, Failed and Finished, and a stop button for running jobs. On the Dashboard, a click on *Active jobs* opens the same window.
-- Click a job to see its log and the command that was started. There is **no line limit**: it loads the last 1 MB, *Earlier* adds 1 MB at a time, *Whole file* loads everything, *follow the end* keeps it live, the search box shows only matching lines, *Download* gets the file.
+- Click a job to see its log and the command that was started. There is **no line limit**: it loads the last 200 KB, *Earlier* adds 1 MB at a time, *Whole file* loads everything (it asks first above 20 MB), *follow the end* keeps it live and leaves the last 1 to 2 MB on the page, the search box shows only matching lines, *Download* gets the file.
 - Job names are `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Others: `LAYERS_AcceptDrafts_<ts>`, `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `PURGE_Bronze_<ts>`, `FE_Apply_Silver_<ts>` (FE files), `MODELS_Run_<ts>`.
 
 **REPORTS** (both tracks, read-only): Excel reports are shown as sheets (500 rows per page), CSV reports as a table; filter by track, layer and file name, download. DDL files, inputs and data model scripts are in the File Explorer.

@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.57] - 2026-12-29
+
+Web UI: a fast Jobs & Logs window, and animations that also run on remote desktops.
+
+**Update:** nothing to do.
+
+### Fixed (web UI)
+- **The Jobs & Logs window no longer gets stuck.** It opened the last 1 MB of a log and built all of it again every 3 seconds, also without new lines. Now it opens the last 200 KB, adds only the new lines and draws only what is visible. On a computer 6 times slower than normal the page was blocked for 3.8 of 12 seconds, now for none. The windows for text files use the same viewer.
+- **The green fade of a running step, the dotted line in Promote & Chain and the loading symbols run on every computer.** They stood still when Windows (or a remote desktop) tells the browser to show no animations.
+
+### Added (web UI)
+- **Turn off Animation / Turn on Animation** in the user menu, for slow remote desktops. The choice is remembered in the browser.
+
+### Changed (web UI)
+- The animations show only a few pictures per second. Without a graphics card a page with a running job needs 8 to 9% of a processor core instead of 23 to 29%.
+- The sidebar opens and closes at once, without the motion.
+- **Log viewer:** *Earlier* keeps the place where you read and switches *follow the end* off. *Whole file* asks first above 20 MB. While it follows a long run, only the last 1 to 2 MB stay on the page; *Earlier* and *Whole file* read the rest again, so there is still no line limit.
+
 ## [8.56] - 2026-12-29
 
 Web UI: jobs and logs from every page, a new FE Files page, a new order of the sidebar.

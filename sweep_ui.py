@@ -83,8 +83,8 @@ STYLE_CSS = r'''
 *{box-sizing:border-box;margin:0;padding:0}
 div.setup,div.card.setup{border-left:4px solid var(--run);display:flex;align-items:center;gap:18px;flex-wrap:wrap}.setup:not(.card){padding:10px 14px;background:var(--card2);border-radius:8px}.setup>div{flex:1;min-width:260px}.setup b.t{display:block;font-size:15px;margin-bottom:4px}
 .fl{overflow-x:auto;margin:0 -4px}.fl svg{display:block;width:100%;min-width:900px;height:auto}.fl text{font-family:inherit;fill:var(--fg)}.fl .m{fill:var(--mut)}
-.fl .ln{fill:none;stroke:var(--line);stroke-width:4;stroke-linecap:round}.fl .ln.on{stroke:var(--run);stroke-dasharray:3 11;animation:flow 1.1s linear infinite}.fl .ln.bg{stroke:var(--run);opacity:.18;stroke-width:10}
-@keyframes flow{to{stroke-dashoffset:-14}}@media(prefers-reduced-motion:reduce){.fl .ln.on{animation:none}}
+.fl .ln{fill:none;stroke:var(--line);stroke-width:4;stroke-linecap:round}.fl .ln.on{stroke:var(--run);stroke-dasharray:3 11;animation:flow 1.1s steps(4) infinite}.fl .ln.bg{stroke:var(--run);opacity:.18;stroke-width:10}
+@keyframes flow{to{stroke-dashoffset:-14}}
 .fl g[data-n],.fl g[data-h],.fl g[data-t]{cursor:pointer;outline:none}.fl .off{opacity:.38}.fl .off:hover{opacity:.75}.fl .ring{fill:var(--card2);stroke-width:3.5;transition:stroke-width .15s}.fl g[data-n]:hover .ring,.fl g:focus-visible .ring{stroke-width:6}
 .fl .hop{fill:var(--card);stroke:var(--run);stroke-width:2;transition:fill .15s}.fl g[data-h]:hover .hop,.fl g[data-h].sel .hop,.fl g:focus-visible .hop{fill:var(--run)}.fl g[data-h] path{stroke:var(--run)}.fl g[data-h]:hover path,.fl g[data-h].sel path,.fl g:focus-visible path{stroke:var(--card)}
 .fgo{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;background:var(--card2);padding:12px 16px;margin-top:6px}.fgo>div:first-child{flex:1;min-width:280px}.fst{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:600}.fst i{font-style:normal;color:var(--mut)}
@@ -208,7 +208,7 @@ input[type=checkbox][data-flag="--force-truncate"]:checked{background:var(--err)
 input[type=checkbox][data-flag="--full"]:checked,input[type=checkbox][data-flag="--reload"]:checked,input[type=checkbox][data-flag="--fast-bulk"]:checked{background:var(--warn);border-color:var(--warn)}
 label.f:has(input[data-flag="--force-truncate"]:checked){color:var(--err)}
 label.f:has(input[data-flag="--full"]:checked),label.f:has(input[data-flag="--reload"]:checked),label.f:has(input[data-flag="--fast-bulk"]:checked){color:var(--warn)}
-tr.sel td{background:var(--line)}.vpre div{min-height:1em}
+tr.sel td{background:var(--line)}.vpre .vl{min-height:1em}.vbl{content-visibility:auto}.vbl:nth-last-child(-n+2){content-visibility:visible}
 .sgbox{position:fixed;z-index:60;display:none;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:13px}.sgl{overflow-y:auto;overscroll-behavior:contain}.sgi{display:flex;justify-content:space-between;align-items:center;gap:12px;height:34px;padding:0 10px;cursor:pointer}.sgi.on,.sgi:hover{background:var(--line)}.sgi.off{opacity:.5}.sgn,.sgf{padding:6px 10px;color:var(--mut);font-size:12px}.sgf{border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}.sgf .one{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.sgf a{cursor:pointer;color:var(--run);white-space:nowrap}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 /* every page: the search bar (.ts) fills the row up to the filters / paging (.tr) on its right; filters that do not fit get their own row and share its full width */
@@ -222,11 +222,11 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--fg)}
 .ck.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.ck.err{background:var(--err);box-shadow:0 0 8px var(--err)}.ck.warn{background:var(--warn)}.ck.skip,.ck.info{background:var(--line);color:var(--mut)}
 .ck-sum{display:flex;gap:8px;margin-bottom:12px}.ck-g{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px 12px;background:var(--card2)}.ck-h,.ck-g summary{display:flex;gap:8px;align-items:center;margin-bottom:4px;cursor:default}.ck-g summary{cursor:pointer}
 .ck-row{display:grid;grid-template-columns:30px 220px 1fr;gap:6px;align-items:center;padding:3px 0;border-top:1px solid var(--line);font-size:13px}.ck-row.sub{padding-left:28px}.ck-d{color:var(--mut);overflow-wrap:anywhere}
-.ck-run{display:flex;gap:10px;align-items:center;color:var(--mut)}.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--run);border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.ck-run{display:flex;gap:10px;align-items:center;color:var(--mut)}.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--run);border-radius:50%;animation:sp .8s steps(8) infinite}@keyframes sp{to{transform:rotate(360deg)}}
 
-aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf{display:none}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
+body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf{display:none}body.mini .nav{justify-content:center;padding:9px 0}body.mini .logo{text-align:center;padding:4px 0 16px}
 #burger{padding:5px 11px;font-size:16px}
-@media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%);transition:transform .15s}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #brand .lf{display:revert}body.mini #brand .mk{display:none}}
+@media(max-width:800px){aside{position:fixed;z-index:15;transform:translateX(-100%)}body.navopen aside{transform:none;box-shadow:0 0 40px #0008}body.mini aside{width:220px}body.mini .nl,body.mini .lf,body.mini #brand .lf{display:revert}body.mini #brand .mk{display:none}}
 #me{position:relative;flex:none}#me-b{display:flex;align-items:center;gap:9px;padding:4px 12px 4px 5px;border:1px solid var(--line);border-radius:99px;background:var(--card);cursor:pointer;color:var(--fg);font:600 13px Inter,system-ui,Segoe UI,Arial,sans-serif}#me-n{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#me .av{width:26px;height:26px;border-radius:50%;background:var(--btn);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
 #me .mm{display:none;position:absolute;right:0;top:100%;padding-top:8px;width:230px}#me:hover .mm,#me.open .mm,#me:has(.mm :focus-visible) .mm{display:block}#me .mb{background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:6px}#me .mi{display:flex;width:100%;justify-content:space-between;align-items:center;padding:9px 10px;border-radius:7px;font:13px Inter,system-ui,Segoe UI,Arial,sans-serif;background:none;border:0;color:var(--fg);text-align:left;cursor:pointer}#me .mi:not(.ro):hover{background:var(--hov)}#me .ro{border-bottom:1px solid var(--line);border-radius:0;margin-bottom:4px;cursor:default}
 @media(max-width:560px){.tabs{flex-wrap:wrap}#me-n,#hdr>.mut{display:none}#me-b{padding:4px}header{padding:0 12px;gap:8px}}
@@ -257,13 +257,13 @@ aside{transition:width .15s}body.mini aside{width:62px;padding:16px 6px}body.min
 .step.done .c{background:var(--ok);color:#fff}.step.done .c::after{content:" ✓"}.step.failed{border-color:var(--err)}.step.failed .c{background:var(--err);color:#fff}.step .st{display:block;font-size:10px;color:var(--mut);min-height:13px}
 /* selected step = thick green border only; running step = green fill that fades softly in and out (both: the border sits outside the fill) */
 .step.on{border-color:var(--ok);box-shadow:inset 0 0 0 2px var(--ok)}
-.step.running{border-color:var(--btn);background:var(--btn);color:#fff;animation:stepfade 1.1s ease-in-out infinite alternate}.step.running .c{background:#fff;color:var(--btn)}.step.running .st{color:#fff}
+.step.running{border-color:var(--btn);background:var(--btn);color:#fff;animation:stepfade 1.2s steps(5) infinite alternate}.step.running .c{background:#fff;color:var(--btn)}.step.running .st{color:#fff}
 .step.running.on{box-shadow:none;outline:3px solid var(--ok);outline-offset:2px}
 @keyframes stepfade{to{background:color-mix(in srgb,var(--btn) 45%,var(--card2))}}[data-theme=light] .step.running{animation-name:stepfadel}@keyframes stepfadel{to{background:color-mix(in srgb,var(--btn) 72%,#fff)}}
-@media(prefers-reduced-motion:reduce){.step.running,.rb.busy span{animation:none}}
+[data-motion=off] *,[data-motion=off] ::before,[data-motion=off] ::after{animation:none!important;transition:none!important}
 .stephelp{margin-top:12px;font-size:13px;color:var(--mut)}.stephelp b{color:var(--fg);margin-right:6px}
 .rb{width:26px;height:26px;padding:0;border-radius:7px;border:1px solid transparent;background:none;color:var(--mut);font-size:16px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-.rb:hover,.rb:focus-visible{color:var(--fg);border-color:var(--line);background:var(--card2);outline:none}.rb span{display:block}.rb.busy{color:var(--run);cursor:default}.rb.busy span{animation:sp .8s linear infinite}
+.rb:hover,.rb:focus-visible{color:var(--fg);border-color:var(--line);background:var(--card2);outline:none}.rb span{display:block}.rb.busy{color:var(--run);cursor:default}.rb.busy span{animation:sp .8s steps(8) infinite}
 header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card);color:var(--fg);font-size:17px}
 [data-rc]{position:relative}[data-rc]>.rb{position:absolute;top:9px;right:9px}[data-rc]>h3,[data-rc]>.toolbar:first-child,[data-rc]>div:first-child>.toolbar:first-child{padding-right:28px}
 .go{cursor:pointer}.card.go:hover,.layer.go:hover,.go:focus-visible{border-color:var(--run)}[data-go]:focus-visible{outline:2px solid var(--run);outline-offset:1px}tr[data-go]:focus-visible{outline-offset:-2px}
@@ -276,7 +276,7 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .cnt:hover,.cnt:focus-visible{border-color:var(--ok);outline:none}.cnt.bad::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:5px;vertical-align:1px}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
 .ewn{width:560px!important}.ewn.rk{border-top:5px solid var(--warn)}.ewn h2{font-size:18px;margin:0 0 12px}.ewn.rk h2 span{color:var(--warn)}.ewn p{margin:0 0 10px;line-height:1.5}.ewn ul{margin:0 0 6px;padding-left:20px;line-height:1.7}.ewl{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;max-height:42vh;overflow:auto}.ewl>div{padding:9px 12px;border-top:1px solid var(--line);overflow-wrap:anywhere}.ewl>div:first-child{border-top:0}.ewl code{font-size:12px;color:var(--mut)}.ewl s{color:var(--mut)}.ewb{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}#jfab{position:fixed;right:22px;bottom:20px;z-index:15;display:flex;align-items:center;gap:10px;padding:11px 18px 11px 15px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-weight:600;font-size:13.5px;line-height:1.2;cursor:pointer;box-shadow:0 6px 22px #0003}#jfab:hover,#jfab.on{border-color:var(--run)}
-#jfab .sp{width:15px;height:15px;border-radius:50%;border:2.5px solid var(--runbg);border-top-color:var(--run);animation:jsp 1s linear infinite;flex:none}@keyframes jsp{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#jfab .sp{animation:none}}#jfab .nw{position:absolute;top:-15px;right:14px;background:#b62324;color:#fff;border-radius:99px;font-size:11.5px;padding:3px 9px}
+#jfab .sp{width:15px;height:15px;border-radius:50%;border:2.5px solid var(--runbg);border-top-color:var(--run);animation:jsp 1s steps(8) infinite;flex:none}@keyframes jsp{to{transform:rotate(360deg)}}#jfab .nw{position:absolute;top:-15px;right:14px;background:#b62324;color:#fff;border-radius:99px;font-size:11.5px;padding:3px 9px}
 #jflag{position:fixed;right:22px;bottom:84px;z-index:15;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 15px;font-size:13.5px;font-weight:600;box-shadow:0 6px 22px #0003;cursor:pointer;max-width:min(420px,88vw);overflow-wrap:anywhere}#jflag small{display:block;font-weight:500;opacity:.75;margin-top:2px;font-size:12.5px}body[data-page=overview] #jfab,body[data-page=overview] #jflag{display:none}body[data-page]:not([data-page=overview]) .content{padding-bottom:84px}
 .modal .card.jp{width:min(1700px,96vw);max-width:none;height:91vh;padding:0;display:flex;flex-direction:column;overflow:hidden}.jph{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line)}.jph h2{font-size:18px}.jpb{flex:1;min-height:0;display:grid;grid-template-columns:minmax(420px,40%) minmax(0,1fr)}
 .jpl{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}.jtb{padding:12px 16px 10px;display:flex;flex-direction:column;gap:9px}.jpl .li{overflow:auto;flex:1;min-height:0}
@@ -590,32 +590,45 @@ function jobsTable(js, stop) {
   return `<table><tr><th>Job</th><th>Started</th><th>Runtime</th><th>Status</th>${stop ? "<th></th>" : ""}</tr>${js.map(j => `<tr><td>${esc(j.name)}</td><td class="mono">${esc((j.started_at || "").replace("T", " ").slice(5, 16))}</td><td class="mono">${esc(j.runtime)}</td><td>${pill(j.status, sc(j.status))}</td>${stop ? `<td>${j.alive && can("operator") ? `<button class="btn d" style="padding:2px 10px" data-stop="${esc(j.name)}">stop</button>` : ""}</td>` : ""}</tr>`).join("")}</table>`;
 }
 
-/* ---- chunked viewer for logs and generated files: no line limit, search, follow, download ---- */
+/* ---- viewer for logs and generated files: no line limit, search, follow, download. The lines are in blocks of 200; the browser only draws the blocks that are visible, and a poll
+   only adds the new lines. While it follows a job it keeps the last 1 to 2 MB on the page (Earlier and Whole file read the rest again). ---- */
 let VT = [];
 const vClear = () => { VT.forEach(clearInterval); VT = []; };
 function mountViewer(el, o) {
-  const S = { start: 0, end: 0, size: 0, text: "", follow: !!o.follow, busy: false };
+  const S = { start: 0, end: 0, size: 0, text: "", n: 0, follow: !!o.follow, busy: false }, CHUNK = 1000000, FIRST = o.first || CHUNK, KEEP = 2000000, BLOCK = 200, BIG = 20000000;
   const qs = p => "?" + new URLSearchParams(Object.assign({}, o.q, p)).toString();
   el.innerHTML = `<div class="toolbar"><input class="vq" placeholder="🔍 show only lines containing…" style="flex:1;min-width:180px">${o.follow ? '<label class="f"><input type="checkbox" class="vf" checked> follow the end</label>' : ""}<button class="btn g vb">↑ Earlier</button><button class="btn g vw">Whole file</button><span class="mut vs"></span></div><pre class="log vpre" style="max-height:${o.tall || "60vh"};white-space:pre-wrap;word-break:break-all"></pre><div style="text-align:center;margin-top:14px"><button class="btn vd">⬇ Download</button></div>`;
   $(".vd", el).onclick = () => { location.href = o.dl + qs({}); };
-  const pre = $(".vpre", el), st = $(".vs", el), q = $(".vq", el), eb = $(".vb", el);
-  const draw = () => {
-    const f = q.value.toLowerCase(), all = S.text.split("\n"); if (all.length && all[all.length - 1] === "") all.pop();
-    const ls = f ? all.filter(l => l.toLowerCase().includes(f)) : all;
-    pre.innerHTML = ls.map(l => `<div class="${/ERROR|Traceback|FAILED/.test(l) ? "err" : /WARN/.test(l) ? "warn" : ""}">${esc(l) || "&nbsp;"}</div>`).join("");
-    st.textContent = `${fmt(ls.length)}${f ? " matching" : ""} lines · bytes ${fmt(S.start)}–${fmt(S.end)} of ${fmt(S.size)}`; eb.disabled = S.start <= 0;
-    if (S.follow && !S.busy) pre.scrollTop = pre.scrollHeight;
+  const pre = $(".vpre", el), st = $(".vs", el), q = $(".vq", el), eb = $(".vb", el), wb = $(".vw", el), fo = $(".vf", el);
+  const lines = x => { const a = x.split("\n"); if (a[a.length - 1] === "") a.pop(); const f = q.value.toLowerCase(); return f ? a.filter(l => l.toLowerCase().includes(f)) : a; };
+  const html = ls => ls.map(l => `<div class="vl${/ERROR|Traceback|FAILED/.test(l) ? " err" : /WARN/.test(l) ? " warn" : ""}">${esc(l) || "&nbsp;"}</div>`).join("");
+  const blocks = ls => { const f = document.createDocumentFragment(); for (let k = 0; k < ls.length; k += BLOCK) { const p = ls.slice(k, k + BLOCK), b = document.createElement("div"); b.className = "vbl"; b.style.containIntrinsicSize = `auto ${Math.round(p.length * 19.2)}px`; b.innerHTML = html(p); f.append(b); } return f; };
+  const state = () => { st.textContent = `${fmt(S.n)}${q.value ? " matching" : ""} lines · bytes ${fmt(S.start)}–${fmt(S.end)} of ${fmt(S.size)}`; eb.disabled = wb.disabled = S.start <= 0; };
+  const toEnd = () => { if (S.follow) pre.scrollTop = pre.scrollHeight; };
+  const draw = () => { const ls = lines(S.text); S.n = ls.length; pre.replaceChildren(blocks(ls)); state(); toEnd(); };
+  const add = x => {                                          // new lines at the end; the last line can be half written
+    if (!$(".vbl", pre)) pre.replaceChildren();
+    const open = S.text.slice(S.text.lastIndexOf("\n") + 1), l = pre.lastElementChild; S.text += x;
+    if (S.follow && S.text.length > KEEP) { const c = S.text.indexOf("\n", S.text.length - KEEP / 2) + 1; if (c) { S.start += new TextEncoder().encode(S.text.slice(0, c)).length; S.text = S.text.slice(c); return draw(); } }
+    if (open && l && lines(open).length) { l.lastElementChild.remove(); S.n--; if (!l.childElementCount) l.remove(); }
+    const ls = lines(open + x), b = pre.lastElementChild; S.n += ls.length;
+    if (b && b.childElementCount + ls.length <= BLOCK) { b.insertAdjacentHTML("beforeend", html(ls)); b.style.containIntrinsicSize = `auto ${Math.round(b.childElementCount * 19.2)}px`; } else pre.append(blocks(ls));
+    state(); toEnd();
   };
   const get = async p => { const r = await api(o.api + qs(p)); if (r.error && !r.text) { pre.innerHTML = `<div class="mut">${esc(r.error)}</div>`; st.textContent = ""; return null; } return r; };
-  const earlier = async all => { S.busy = true; try { do { const r = await get({ start: Math.max(0, S.start - CHUNK), end: S.start }); if (!r || r.end <= r.start && r.start >= S.start) break; S.text = r.text + S.text; S.start = r.start; } while (all && S.start > 0); } finally { S.busy = false; } draw(); };
-  const CHUNK = 1000000;
-  eb.onclick = () => earlier(false); $(".vw", el).onclick = () => { S.follow = false; const f = $(".vf", el); if (f) f.checked = false; earlier(true); };
-  q.oninput = draw; const fo = $(".vf", el); if (fo) fo.onchange = () => { S.follow = fo.checked; draw(); };
-  (async () => { const r = await get({ tail: 1 }); if (!r) return; Object.assign(S, { start: r.start, end: r.end, size: r.size, text: r.text }); draw(); pre.scrollTop = pre.scrollHeight; })();
+  const set = r => { Object.assign(S, { start: r.start, end: r.end, size: r.size, text: r.text }); draw(); };
+  const earlier = async all => {                              // reads the part before, or everything before; the lines on the page stay where they are
+    if (S.busy) return; S.busy = true; S.follow = false; if (fo) fo.checked = false; eb.disabled = wb.disabled = true;
+    try { do { const r = await get({ start: Math.max(0, S.start - CHUNK), end: S.start }); if (!r || r.end <= r.start && r.start >= S.start || !el.isConnected) break;
+      const ls = lines(r.text), first = pre.firstElementChild, y = first ? first.getBoundingClientRect().top : 0; S.text = r.text + S.text; S.start = r.start; S.n += ls.length; pre.prepend(blocks(ls)); if (first) pre.scrollTop += first.getBoundingClientRect().top - y; state(); } while (all && S.start > 0); } finally { S.busy = false; state(); }
+  };
+  eb.onclick = () => earlier(false); wb.onclick = () => { if (S.start > 0 && S.size > BIG && !confirm(`This file has ${bytes(S.size)}. The browser can become slow when it shows all of it; Download is faster.\n\nShow the whole file anyway?`)) return; earlier(true); };
+  let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(draw, 200); }; if (fo) fo.onchange = () => { S.follow = fo.checked; toEnd(); };
+  (async () => { const r = await get({ tail: 1, n: FIRST }); if (!r) return; set(r); pre.scrollTop = pre.scrollHeight; })();
   if (o.follow) { const iv = setInterval(async () => {
     if (!document.body.contains(el)) { clearInterval(iv); return; } if (S.busy) return; S.busy = true;
-    try { const r = await api(o.api + qs({ start: S.end, exact: 1 })); if (r.size < S.end) { const t = await get({ tail: 1 }); if (t) Object.assign(S, { start: t.start, end: t.end, size: t.size, text: t.text }); } else if (r.end > S.end) { S.text += r.text; S.end = r.end; S.size = r.size; } else S.size = r.size; } catch (e) { /* next poll */ }
-    S.busy = false; draw();
+    try { const r = await api(o.api + qs({ start: S.end, exact: 1 })); if (r.size < S.end) { const t = await get({ tail: 1, n: FIRST }); if (t) set(t); } else { const more = r.end > S.end; S.size = r.size; if (more) { S.end = r.end; add(r.text); } } } catch (e) { /* next poll */ }
+    S.busy = false;
   }, 3000); (o.vt || VT).push(iv); }
 }
 const plTabs = () => `<div class="tabs">${["oracle", "vsam", "layers", "reports"].map(t => `<div class="${t === PL.track ? "on" : ""}" data-track="${t}">${t === "layers" || t === "reports" ? t.toUpperCase() : t.toUpperCase() + " track"}</div>`).join("")}${can("admin") ? '<button class="btn g" id="pl-reset-n" title="Start every ×N counter again, in all tabs and all layers">↺ Reset counters</button><button class="btn" id="pl-pf" title="Python modules, psql, the database connection, S3 access and the input files">▶ Pre-Flight Check</button><button class="btn" id="pl-lc" title="Every layer: connection, PostgreSQL version, privileges, sweep_ctl, manifests, drift, sequences">▶ Layers Check</button>' : ""}</div>`;
@@ -667,7 +680,7 @@ function jobsLog(j) {                                          // the log of the
   jbStop(); const v = $("#jp-v"); if (!j) { v.innerHTML = '<div class="mut">Choose a job on the left.</div>'; return; }
   JB.sel = jbKey(j); v.innerHTML = `<div class="jh" id="jp-h">${jobsHead(j)}</div>${j.command ? `<div class="log jc1">${esc(j.command)}</div>` : ""}<div id="jp-w"></div>`;
   if (!j.log_file && !ME.demo) { $("#jp-w").innerHTML = '<div class="mut" style="margin-top:12px">This job has no log file.</div>'; return; }
-  mountViewer($("#jp-w"), { api: "/api/logs", dl: "/api/logs/download", q: j.log_file ? { file: j.log_file } : {}, follow: j.alive !== false, vt: JB.vt });
+  mountViewer($("#jp-w"), { api: "/api/logs", dl: "/api/logs/download", q: j.log_file ? { file: j.log_file } : {}, follow: j.alive !== false, first: 200000, vt: JB.vt });
 }
 function jobsClose() { const m = $("#jp"); if (!m) return; jbStop(); m.remove(); document.removeEventListener("keydown", jobsKey); JB.mark.clear(); const b = $("#jfab"); if (b) b.focus({ preventScroll: true }); }
 const jobsKey = e => { if (e.key === "Escape" && !CP) jobsClose(); };
@@ -2668,6 +2681,9 @@ function applyTheme(t) {
 }
 applyTheme(localStorage.getItem("sweep.theme") === "dark" ? "dark" : "light");          // light, until the person chooses dark (the older key "sweep-theme" also held themes that nobody chose)
 $("#rb-page").onclick = () => refresh();
+const applyMotion = on => { document.documentElement.dataset.motion = on ? "on" : "off"; $("#motion").innerHTML = `<span>Turn ${on ? "off" : "on"} Animation</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${on ? '<circle cx="12" cy="12" r="9.5"/><path d="M10 9v6M14 9v6"/>' : '<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/>'}</svg>`; };
+applyMotion(localStorage.getItem("sweep.motion") !== "off");          // on, also when the computer asks for less motion (remote desktops do): they are small and show that something runs
+$("#motion").onclick = () => { const on = document.documentElement.dataset.motion === "off"; applyMotion(on); localStorage.setItem("sweep.motion", on ? "on" : "off"); meOpen(false); $("#me-b").focus(); };
 $("#theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; applyTheme(t); localStorage.setItem("sweep.theme", t); meOpen(false); $("#me-b").focus(); };
 /* user menu: opens on hover, on click / touch and with the keyboard; Esc or a click elsewhere closes it */
 const meOpen = on => { $("#me").classList.toggle("open", on); $("#me-b").setAttribute("aria-expanded", on); };
@@ -2727,7 +2743,7 @@ INDEX_HTML = """<!doctype html>
 <main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
 <button class="rb" id="rb-page" title="Refresh this page" aria-label="Refresh this page"><span>↻</span></button>
 <div id="me" hidden><button id="me-b" aria-haspopup="true" aria-expanded="false"><span class="av"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.3 2.7-5 6-5s6 1.7 6 5z"/></svg></span><span id="me-n"></span></button>
-<div class="mm"><div class="mb"><div class="mi ro"><span class="mut">Role</span><span id="me-r"></span></div><button class="mi" id="theme"></button><div id="me-x"></div></div></div></div></header>
+<div class="mm"><div class="mb"><div class="mi ro"><span class="mut">Role</span><span id="me-r"></span></div><button class="mi" id="theme"></button><button class="mi" id="motion"></button><div id="me-x"></div></div></div></div></header>
 <div class="content" id="view">Loading…</div></main>
 <script src="/static/app.js"></script></body></html>
 """
@@ -3570,7 +3586,8 @@ def _slice_range(read, size, start, end, cap=CHUNK_MAX, exact=False):
     return {"size": size, "start": start, "end": start + len(data) - cut, "text": text}
 
 
-def _file_slice(p, start, end, tail, exact=False):
+def _file_slice(p, start, end, tail, exact=False, n=None):
+    """n: bytes at the end of the file for `tail` (at most one CHUNK)."""
     size = p.stat().st_size
 
     def read(off, n):
@@ -3578,7 +3595,7 @@ def _file_slice(p, start, end, tail, exact=False):
             fh.seek(off)
             return fh.read(n)
     if tail:
-        start, end = max(0, size - CHUNK), size
+        start, end = max(0, size - min(n or CHUNK, CHUNK)), size
     elif start is None:
         start = 0
     r = _slice_range(read, size, start, end, exact=exact)
@@ -3606,7 +3623,7 @@ def log_range(q):
     p = log_path(q.get("file") or None)
     if p is None:
         return {"error": "log file not allowed" if q.get("file") else "no log yet", "file": None, "size": 0, "start": 0, "end": 0, "text": ""}
-    return {"file": str(p), **_file_slice(p, _qint(q.get("start")), _qint(q.get("end")), q.get("tail") == "1", q.get("exact") == "1")}
+    return {"file": str(p), **_file_slice(p, _qint(q.get("start")), _qint(q.get("end")), q.get("tail") == "1", q.get("exact") == "1", _qint(q.get("n")))}
 
 
 def _demo_text(key, n=4000):
@@ -3625,7 +3642,7 @@ def demo_log_range(q):
     data = _demo_text("log")
     size = len(data)
     tail = q.get("tail") == "1"
-    start, end = (max(0, size - CHUNK), size) if tail else (_qint(q.get("start")) or 0, _qint(q.get("end")))
+    start, end = (max(0, size - min(_qint(q.get("n")) or CHUNK, CHUNK)), size) if tail else (_qint(q.get("start")) or 0, _qint(q.get("end")))
     return {"file": "demo.log", **_slice_range(lambda o, n: data[o:o + n], size, start, end, exact=q.get("exact") == "1"), "mtime": time.time()}
 
 
@@ -6672,7 +6689,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.56
+    txt = """[+] Framework Version ------- SWEEP v8.57
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
