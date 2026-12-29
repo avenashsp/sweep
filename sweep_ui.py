@@ -1484,24 +1484,24 @@ function txPage() {
 /* a load, reset or reload was started from this page: look again when it is probably done */
 document.addEventListener("jobstarted", () => { if (!$("#tx-h") || ME.demo) return; [4000, 12000, 30000].forEach(t => setTimeout(() => { if (!$("#tx-h") || document.querySelector(".modal")) return; if (RFN.list) RFN.list().catch(() => { }); txLoad(); }, t)); });
 
-/* ---- FE Files: a board; a file moves from Waiting to silver, gold and diamond ---- */
+/* ---- FE Files: all files on the left, the chosen file on the right; a file goes to silver, then gold, then diamond ---- */
 const FEX = { sel: "", q: "", f: "", tab: "" };      // tab "" = the failed statements when there are any, else the file
 const feT = f => { const m = /^FE0*(\d+)_(.*)\.sql$/.exec(f) || [0, "?", f], w = m[2].split("_"), k = w[0].toLowerCase(), t = [w[0]].concat(w.slice(1)).join(" "); return { no: m[1], kind: ["create", "alter", "drop", "rename"].includes(k) ? k : "", title: t[0].toUpperCase() + t.slice(1) }; };
 const KDC = { create: ["--ok", "--okbg"], alter: ["--run", "--runbg"], drop: ["--err", "--errbg"], rename: ["--warn", "--warnbg"] }, feKd = k => k ? `<span class="kdx" style="color:var(${KDC[k][0]});background:var(${KDC[k][1]})">${k}</span>` : "";
 const FEDT = '<span class="kdx" style="color:var(--warn);background:var(--warnbg)" title="This file inserts or changes rows">data</span>';
-/* apply, promote or check the FE files: the files that are due, dry run; files that change rows in diamond need the typed confirmation. to = "" is the check of everything that waits */
+/* apply or check the FE files: the files that are due, dry run; files that change rows in diamond need the typed confirmation. to = "" is the check of everything that waits */
 function feRun(d, to, from) {
   const ok = f => ["PENDING", "FAILED", "CHANGED"].includes(f[to]), chk = !to, first = LAYERS[1], L = chk ? d.files.filter(f => ["PENDING", "FAILED", "CHANGED"].includes(f[first])) : d.files.filter(f => ok(f) && (!from || ["APPLIED", "PARTLY"].includes(f[from]))), data = d.data || [], n = L.length, nd = L.filter(f => data.includes(f.file)).length;
   const prof = LAYERS.indexOf(to) > 3 ? "diamond" : to, not = f => !chk && ((d.only || {})[f.file] || [prof]).indexOf(prof) < 0, live = LAYERS.indexOf(to) >= 3, chg = chk ? [] : L.filter(f => f[to] === "CHANGED"), files = `${n} file${n === 1 ? "" : "s"}`, m = document.createElement("div"), had = document.activeElement; m.className = "modal";
-  m.innerHTML = `<div class="card few" role="dialog"><h2>${chk ? "Check the files that wait" : `Run ${files} in ${esc(to)}`}</h2><div class="mut" style="font-size:13.5px">${chk ? "A rehearsal: every file runs and is rolled back, nothing is written." : n ? `They run in this order. Every statement runs on its own. After an error SWEEP goes on and lists it at the end. What already exists is skipped.` : "No file is due."}</div>
+  m.innerHTML = `<div class="card few" role="dialog"><h2>${chk ? "Check the files that wait" : `Apply ${files} to ${esc(to)}`}</h2><div class="mut" style="font-size:13.5px">${chk ? "A rehearsal: every file is applied and rolled back, nothing is written." : n ? `They are applied in this order, statement by statement. After an error SWEEP goes on and lists it at the end. What already exists is skipped.` : "No file is due."}</div>
     ${n ? `<div class="fwl">${L.map(f => { const t = feT(f.file); return `<div title="${esc(f.file)}"><span class="nb">${esc(t.no)}</span><span>${esc(t.title)}${not(f) ? ` <small class="mut">not for ${esc(to)}: skipped</small>` : ""}</span>${data.includes(f.file) ? FEDT : ""}${feKd(t.kind)}</div>`; }).join("")}</div>` : '<div style="height:14px"></div>'}
-    ${chg.length ? `<p style="margin-bottom:12px;font-size:13px"><b class="warn">Changed:</b> of ${esc(chg.map(f => "FE" + feT(f.file).no).join(", "))} only the new or changed statements run.</p>` : ""}
+    ${chg.length ? `<p style="margin-bottom:12px;font-size:13px"><b class="warn">Changed:</b> of ${esc(chg.map(f => "FE" + feT(f.file).no).join(", "))} only the new or changed statements are applied.</p>` : ""}
     <div data-ph hidden><p class="err" style="margin:0 0 6px"><b>${nd === 1 ? "One of these files changes" : nd + " of these files change"} rows in ${esc(to.toUpperCase())}, ${to === "diamond" ? "the live database" : "an extra layer"}.</b> Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input data-cf style="width:100%;margin-bottom:14px" autocomplete="off" aria-label="Confirmation"></div>
-    <div class="log" data-cmd style="margin-bottom:16px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn g" data-x>Cancel</button>${chk ? "" : `<button class="btn g" data-dry ${n ? "" : "disabled"}>Dry run</button>`}<button class="btn ${live ? "d" : ""}" data-go>${chk ? "Check" : `Run ${files}`}</button></div></div>`;
-  const $m = s => m.querySelector(s), go = $m("[data-go]"), cf = $m("[data-cf]"), base = chk ? { op: "check" } : from ? { op: "promote", from, to } : { op: "apply", layer: to };
+    <div class="log" data-cmd style="margin-bottom:16px"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn g" data-x>Cancel</button>${chk ? "" : `<button class="btn g" data-dry ${n ? "" : "disabled"}>Dry run</button>`}<button class="btn ${live ? "d" : ""}" data-go>${chk ? "Check" : `Apply ${files}`}</button></div></div>`;
+  const $m = s => m.querySelector(s), go = $m("[data-go]"), cf = $m("[data-cf]"), base = chk ? { op: "check" } : { op: "apply", layer: to };
   const close = () => { m.remove(); document.removeEventListener("keydown", key); if (had && had.isConnected) had.focus({ preventScroll: true }); }, key = e => { if (e.key === "Escape") close(); };
   const mark = () => { const ask = nd > 0 && live; $m("[data-ph]").hidden = !ask; go.disabled = !chk && !n || ask && cf.value.trim() !== ME.confirm_phrase;
-    $m("[data-cmd]").textContent = "python3 sweep.py fe-ddl " + (chk ? "check" : from ? `promote --from ${from} --to ${to}` : `apply --layer ${to}`); };
+    $m("[data-cmd]").textContent = "python3 sweep.py fe-ddl " + (chk ? "check" : `apply --layer ${to}`); };
   const run = async dry => { const b = dry ? $m("[data-dry]") : go; b.disabled = true; try { const r = await post("/api/action", { kind: "fe", params: { ...base, dry_run: dry || undefined }, confirm: cf.value }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Jobs & Logs)"); close(); document.dispatchEvent(new Event("jobstarted")); } catch (e) { toast(e.message, true); b.disabled = false; mark(); } };
   m.addEventListener("input", mark); m.addEventListener("mousedown", e => { if (e.target === m) close(); }); document.addEventListener("keydown", key); $m("[data-x]").onclick = close; go.onclick = () => run(false); if ($m("[data-dry]")) $m("[data-dry]").onclick = () => run(true);
   document.body.appendChild(m); mark(); $m("[data-x]").focus();
@@ -1509,9 +1509,9 @@ function feRun(d, to, from) {
 const shq = t => /^[\w@%+=:,.\/-]+$/.test(t) ? t : "'" + t.replace(/'/g, "'\"'\"'") + "'";      // a word of a shell command, in quotes when it needs them
 function feAgain(f, d) {                                       // e.g. a data file whose table was still empty on day 1
   const t = feT(f.file), main = d.layers.filter(l => LAYERS.slice(1, 4).includes(l) && !["PENDING", "error", "not set up"].includes(f[l])), rows = (d.data || []).includes(f.file);
-  const m = askDialog(`Run FE${t.no} again`, `<p>All statements of <b class="mono" style="overflow-wrap:anywhere">${esc(f.file)}</b> run again. What already exists is skipped.</p><p class="mut" style="margin:10px 0">Useful for a file that changes rows, when its table received its first rows later.</p>
+  const m = askDialog(`Apply FE${t.no} again`, `<p>All statements of <b class="mono" style="overflow-wrap:anywhere">${esc(f.file)}</b> are applied again. What already exists is skipped.</p><p class="mut" style="margin:10px 0">Useful for a file that changes rows, when its table received its first rows later.</p>
     <b>Layers</b><div style="display:flex;gap:18px;margin:8px 0 14px;flex-wrap:wrap">${main.map(l => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-l="${esc(l)}" ${l === "diamond" ? "" : "checked"}> <b style="color:var(${LCOL[l]})">${esc(l)}</b></label>`).join("")}</div>
-    <div class="log" data-cmd style="white-space:pre-wrap;overflow-wrap:anywhere"></div><div data-ph hidden><p class="err" style="margin:12px 0 6px"><b>This file changes rows in DIAMOND, the live database.</b> Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input data-cf style="width:100%" autocomplete="off" aria-label="Confirmation"></div>`, "Run again", async dry => {
+    <div class="log" data-cmd style="white-space:pre-wrap;overflow-wrap:anywhere"></div><div data-ph hidden><p class="err" style="margin:12px 0 6px"><b>This file changes rows in DIAMOND, the live database.</b> Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input data-cf style="width:100%" autocomplete="off" aria-label="Confirmation"></div>`, "Apply again", async dry => {
     try { for (const l of on()) await post("/api/action", { kind: "fe", params: { op: "apply", layer: l, file: f.file, again: true, dry_run: dry || undefined }, confirm: cf.value }); toast(`Started for ${on().join(", ")} (see Jobs & Logs)`); m.remove(); document.dispatchEvent(new Event("jobstarted")); } catch (e) { toast(e.message, true); } });
   const cf = m.querySelector("[data-cf]"), on = () => [...m.querySelectorAll("[data-l]:checked")].map(x => x.dataset.l);
   const mark = () => { const L = on(), ask = rows && L.includes("diamond"); m.querySelector("[data-ph]").hidden = !ask; m.querySelector("[data-cmd]").textContent = L.map(l => `python3 sweep.py fe-ddl apply --layer ${l} --file ${shq(f.file)} --again`).join("\n") || "Choose a layer.";
@@ -1524,7 +1524,7 @@ V.fe = async () => {                                          // a strip with th
   const at = f => { let n = 0; while (n < main.length && isIn(f[main[n]]) && f[main[n]] !== "CHANGED") n++; return n; };            // the number of layers that have the file = the place of the next one
   const bad = f => d.layers.some(l => f[l] === "FAILED" || f[l] === "PARTLY"), sta = f => (d.stat || {})[f.file], fst = f => (d.failed || {})[f.file] || [], info = (f, l) => ((d.info || {})[f.file] || {})[l] || {}, isData = f => (d.data || []).includes(f.file), chg = f => d.layers.some(l => f[l] === "CHANGED");
   const S = { APPLIED: ["ok", "✓", "done"], PARTLY: ["err", "!", "some statements failed"], CHANGED: ["warn", "+", "new statements wait"], FAILED: ["err", "✕", "failed"], PENDING: ["", "", "waiting"] }, ofL = (f, l) => S[f[l]] || ["", "?", noSetup(errs[l]) || f[l] === "not set up" ? "not set up yet" : "could not be read"];
-  const tags = f => (isData(f) ? " " + FEDT : "") + (chg(f) ? ' <span class="kdx" style="color:var(--run);background:var(--runbg)" title="Only the new or changed statements run">changed</span>' : ""), nFiles = n => `${fmt(n)} file${n === 1 ? "" : "s"}`;
+  const tags = f => (isData(f) ? " " + FEDT : "") + (chg(f) ? ' <span class="kdx" style="color:var(--run);background:var(--runbg)" title="Only the new or changed statements are applied">changed</span>' : ""), nFiles = n => `${fmt(n)} file${n === 1 ? "" : "s"}`;
   const flt = [["", "All", () => true], ["bad", "Failed", bad], ["chg", "Changed", chg], ["new", "Waiting", f => at(f) < main.length]].filter(x => !["bad", "chg"].includes(x[0]) || F.some(x[2])); if (!flt.some(x => x[0] === FEX.f)) FEX.f = "";
   const groups = [["Needs attention", bad], ["Waiting", f => !bad(f) && at(f) < main.length], ["Finished", f => !bad(f) && at(f) === main.length]];
   if (!F.some(f => f.file === FEX.sel)) { FEX.sel = ((groups.map(g => F.find(g[1])).find(Boolean)) || {}).file || ""; FEX.tab = ""; }
@@ -1544,10 +1544,10 @@ V.fe = async () => {                                          // a strip with th
   const detail = () => { const f = cur(); if (!f) return '<div class="mut">Choose a file on the left.</div>'; const t = feT(f.file), x = sta(f) || [0, 0, 0], n = fst(f).length, ran = isAdmin() && d.layers.some(l => isIn(f[l]) || f[l] === "FAILED"), tab = FEX.tab || (n ? "bad" : "sql");
     const step = (l, i) => { const s = ofL(f, l), v = info(f, l), skip = /^not applicable/.test(v.message || ""); return `${i ? `<div class="ln ${isIn(f[l]) ? "ok" : ""}"></div>` : ""}<div class="st"><span class="fxo ${skip ? "" : s[0]}">${skip ? "–" : s[1]}</span><div><b style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</b><small>${skip ? "not for this layer" : esc(s[2])}</small>${v.at && f[l] !== "PENDING" && !skip ? `<small>${esc(v.at.slice(0, 16))}</small>` : ""}</div></div>`; };
     return `<h2 class="fxh">FE${esc(t.no)} · ${esc(t.title)}${tags(f)}</h2><div class="mut mono" style="font-size:12.5px;margin-top:3px;overflow-wrap:anywhere">${esc(f.file)}</div><div class="fxs">${main.map(step).join("")}</div>
-      ${((d.notes || {})[f.file] || []).map(n => `<div class="warn" style="font-size:12.5px;margin-bottom:10px;overflow-wrap:anywhere">⚠ ${esc(n)}</div>`).join("")}${chg(f) && (d.fresh || {})[f.file] ? `<div style="margin-bottom:12px"><b class="run">${fmt(d.fresh[f.file])} new or changed statement${d.fresh[f.file] === 1 ? " waits" : "s wait"}.</b> Only ${d.fresh[f.file] === 1 ? "it runs" : "they run"} next time.</div>` : ""}
+      ${((d.notes || {})[f.file] || []).map(n => `<div class="warn" style="font-size:12.5px;margin-bottom:10px;overflow-wrap:anywhere">⚠ ${esc(n)}</div>`).join("")}${chg(f) && (d.fresh || {})[f.file] ? `<div style="margin-bottom:12px"><b class="run">${fmt(d.fresh[f.file])} new or changed statement${d.fresh[f.file] === 1 ? " waits" : "s wait"}.</b> Only ${d.fresh[f.file] === 1 ? "it is" : "they are"} applied next time.</div>` : ""}
       ${sta(f) ? `<div class="fxn"><div><b>${fmt(x[0] + x[1] + x[2])}</b><span>statements</span></div><div><b class="ok">${fmt(x[0])}</b><span>passed</span></div><div><b class="mut">${fmt(x[1])}</b><span>skipped, exist already</span></div><div><b class="${x[2] ? "err" : "mut"}">${fmt(x[2])}</b><span>failed</span></div></div>` : ""}
       <div class="tabs fxt">${[...(n ? [["bad", `FAILED STATEMENTS ${pill(fmt(x[2] || n), "err")}`]] : []), ["sql", "SQL FILE"], ["chg", "CHANGES"]].map(([k, w]) => `<div role="button" tabindex="0" class="${k === tab ? "on" : ""}" data-ft="${k}">${w}</div>`).join("")}</div>
-      <div id="fe-p">${tab === "bad" ? fails(f) : tab === "chg" ? changes(f) : code(f)}</div>${ran ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">${n ? `<button type="button" class="btn" data-again-bad>Run the ${(x[2] || n) === 1 ? "failed statement" : fmt(x[2] || n) + " failed statements"} again</button>` : ""}<button type="button" class="btn g" data-again-all>Run this file again…</button></div>` : ""}`; };
+      <div id="fe-p">${tab === "bad" ? fails(f) : tab === "chg" ? changes(f) : code(f)}</div>${ran ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">${n ? `<button type="button" class="btn" data-again-bad>Apply the ${(x[2] || n) === 1 ? "failed statement" : fmt(x[2] || n) + " failed statements"} again</button>` : ""}<button type="button" class="btn g" data-again-all>Apply this file again…</button></div>` : ""}`; };
   const need = async () => { const f = cur(); if (!f) return; const n = fst(f).length, tab = FEX.tab || (n ? "bad" : "sql"), box = tab === "sql" ? sql : tab === "chg" ? chgs : null; if (!box || box[f.file]) return;
     const r = await api(`/api/fe/${tab === "sql" ? "sql" : "changes"}?name=` + encodeURIComponent(f.file)).catch(e => ({ error: e.message })); box[f.file] = r; if (cur() === f && $("#fe-d")) paint(); };
   const paint = () => { const p = $("#fe-d"); if (!p) return; p.innerHTML = detail(); need(); };
@@ -1560,10 +1560,10 @@ V.fe = async () => {                                          // a strip with th
     $("#fe-d").onclick = act; $("#fe-d").onkeydown = e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-ft]")) { e.preventDefault(); act(e); } };
     document.querySelectorAll("[data-fgo]").forEach(e => e.onclick = () => { const to = e.dataset.fgo; feRun(d, to, to === main[0] ? "" : main.includes(to) ? main[main.indexOf(to) - 1] : "gold"); }); $("#fe-check").onclick = () => feRun(d, "", ""); $("#fe-xl").onclick = () => { location.href = "/api/fe/report"; };
   });
-  const have = l => F.filter(f => f[l] === "APPLIED" || f[l] === "PARTLY").length, strip = (l, n, e) => `<div><div class="t"><b style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</b><span>${e ? "—" : fmt(have(l))} <small class="mut">of ${fmt(F.length)}</small></span></div>${bar(F.length && !e ? 100 * have(l) / F.length : 0, "ok")}<div class="b">${e ? errLine(e) : n ? `<button type="button" class="btn ${l === "diamond" ? "d" : ""}" data-fgo="${esc(l)}">Run ${nFiles(n)}</button>` : have(l) === F.length ? '<span class="ok" style="font-weight:600">✓ up to date</span>' : `<span class="mut">waits for ${esc(main.includes(l) && l !== main[0] ? main[main.indexOf(l) - 1] : "gold")}</span>`}</div></div>`;
+  const have = l => F.filter(f => f[l] === "APPLIED" || f[l] === "PARTLY").length, strip = (l, n, e) => `<div><div class="t"><b style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</b><span>${e ? "—" : fmt(have(l))} <small class="mut">of ${fmt(F.length)}</small></span></div>${bar(F.length && !e ? 100 * have(l) / F.length : 0, "ok")}<div class="b">${e ? errLine(e) : n ? `<button type="button" class="btn ${l === "diamond" ? "d" : ""}" data-fgo="${esc(l)}">Apply ${nFiles(n)}</button>` : have(l) === F.length ? '<span class="ok" style="font-weight:600">✓ up to date</span>' : `<span class="mut">waits for ${esc(main.includes(l) && l !== main[0] ? main[main.indexOf(l) - 1] : "gold")}</span>`}</div></div>`;
   const lost = main.filter(l => errs[l]), x = extra.filter(l => !/^not filled yet/.test(errs[l] || ""));
   return `${lost.length && lost.every(l => noSetup(errs[l])) ? setupCard() : ""}<div class="card fxa" data-rc="fe"><div class="fxp">${main.map((l, i) => strip(l, F.filter(f => at(f) === i).length, errs[l])).join("")}<div class="to"><button type="button" class="btn g" id="fe-xl" ${F.length ? "" : "disabled"}>⬇ Excel report</button><button type="button" class="btn g" id="fe-check" ${F.length ? "" : "disabled"}>Check pending…</button></div></div>
-     <p class="mut" style="font-size:12.5px;margin-top:12px">The chain runs the FE files by itself. Use these buttons to run only the FE files.</p></div>
+     <p class="mut" style="font-size:12.5px;margin-top:12px">The chain applies the FE files by itself. Use these buttons to apply only the FE files.</p></div>
    ${F.length ? "" : '<div class="card mut">There are no FE files in the folder fe_ddl.</div>'}<div class="tx fxx" ${F.length ? "" : "hidden"}><div class="card txl"><div class="top"><input id="fe-q" class="ts" style="padding-right:12px" placeholder="🔍 search FE files…" value="${esc(FEX.q)}" spellcheck="false"><span class="chips" id="fe-c"></span></div><div class="fxl" id="fe-l"></div></div><div><div class="card" id="fe-d"></div></div></div>
    ${x.length ? `<div class="card"><h3>Extra layers <span class="mut" style="text-transform:none">get the FE files from gold</span></h3><div class="fxp">${x.map(l => strip(l, F.filter(f => isIn(f.gold) && !isIn(f[l])).length, errs[l])).join("")}</div></div>` : ""}`;
 };
@@ -1833,7 +1833,7 @@ function dmAdd() {                                            // a new script is
   m.ondragover = e => { e.preventDefault(); }; m.ondrop = e => { e.preventDefault(); take(e.dataTransfer.files[0]); };
   go.onclick = () => { m.remove(); xpUpload([{ file, path: file.name }], "x-models:", { path: "data_models" }); };
 }
-document.addEventListener("jobstarted", () => { if (ME.demo) return; [4000, 12000, 30000].forEach(t => setTimeout(() => { if (document.querySelector(".modal")) return; if ($("#dm-b")) dmLoad().catch(() => { }); else if ($("#fe-bd")) refresh("fe"); }, t)); });
+document.addEventListener("jobstarted", () => { if (ME.demo) return; [4000, 12000, 30000].forEach(t => setTimeout(() => { if (document.querySelector(".modal")) return; if ($("#dm-b")) dmLoad().catch(() => { }); else if ($("#fe-d")) refresh("fe"); }, t)); });
 V.models = async () => {
   const d = await api("/api/models"); if (d.error) return err(d);
   if (DMS.tab === "graph") return dmGraph(d);
@@ -3081,25 +3081,22 @@ def build(kind, p):
         label = f"chain --until {until}"
     elif kind == "fe":
         op = p.get("op")
-        if op not in ("status", "check", "apply", "promote"):
-            raise ActionError("op: status|check|apply|promote")
+        if op not in ("status", "check", "apply"):
+            raise ActionError("op: status|check|apply")
         a = ["fe-ddl", op]
-        if op == "promote":
-            frm, to = _a_layer(p.get("from"), "from"), _a_layer(p.get("to"), "to")
-            a += ["--from", frm, "--to", to]
-        elif p.get("layer"):
+        if p.get("layer"):
             a += ["--layer", _a_layer(p["layer"])]
         name = p.get("file")
-        if name and op in ("apply", "promote"):
+        if name and op == "apply":
             if name not in _fe_names():
                 raise ActionError("file: not an FE file")
             a += ["--file", name]
             _opt(a, p, "again", "--again", "flag")
-        if op in ("apply", "promote"):
+        if op == "apply":
             _opt(a, p, "dry_run", "--dry-run", "flag")
-        mut = op in ("apply", "promote") and p.get("dry_run") is not True
+        mut = op == "apply" and p.get("dry_run") is not True
         # files that may change rows, into the live database or an extra layer: the same typed confirmation as promoting data
-        live = mut and not {p.get("layer"), p.get("to")}.isdisjoint({"diamond", *extra_names()}) and _fe_data_due(p.get("layer") or p.get("to"), name)
+        live = mut and p.get("layer") in {"diamond", *extra_names()} and _fe_data_due(p["layer"], name)
         label = "fe-ddl " + op
     elif kind == "models":
         op = p.get("op", "run")

@@ -534,8 +534,8 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 | `promote` | `--from L`, `--to L`, `--tables`, `--schemas` (aliases `--owners`, `--schema`), `--full`, `--dry-run`, `--workers N`, `--transport {auto,program,stream}`, `--staging {auto,cluster,temp}`, `--staging-min-mb MB`, `--status` (with `--limit N`: deltas per table), `--purge` (with `--layer L`: one layer) |
 | `chain` | `--schemas` (limits the bronze loads too), `--until {bronze,silver,models,gold,diamond}`, `--skip-models`, `--models a,b`, `--force-models`, `--tracks oracle,vsam`, `--skip-load` (no S3, no new tables), `--skip-inventory` (use the last file list), `--workers N`, `--transport`, `--staging`, `--staging-min-mb`, `--tables`, `--skip-objects` (do not create views and other schema-level objects), `--dry-run` |
 | `fe-ddl status` / `check` / `report` | `--layer L` (optional: all layers); `check` also `--file F` |
-| `fe-ddl apply` | `--layer L` (silver, gold or diamond; default silver, bronze is refused), `--file F1,F2`, `--again` (with `--file`: every statement of the files again), `--dry-run` |
-| `fe-ddl promote` | `--from L`, `--to L` (required; silver -> gold -> diamond), `--file F1,F2`, `--again`, `--dry-run` |
+| `fe-ddl apply` | `--layer L` (silver, gold or diamond; default silver, bronze is refused; gold and diamond get what the layer before has done), `--file F1,F2`, `--again` (with `--file`: every statement of the files again), `--dry-run` |
+| `fe-ddl promote` | the name before 8.56: `--from L --to L` is the same as `fe-ddl apply --layer L` of the target |
 | `validate` | `--layer L` (required), `--tables a,b`, `--exact`, `--tracks oracle,vsam` (bronze only) |
 | `models list` / `status` | - |
 | `models run` | `--models a,b`, `--with-deps`, `--full`, `--force`, `--workers N`, `--dry-run` |

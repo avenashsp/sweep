@@ -14,7 +14,7 @@ FE asks for tables to be created and Oracle / VSAM tables to be altered (add / d
     for `ALTER TABLE ... RENAME COLUMN` need no pragma (8.52);
   * the compatibility check compares, for every table the file touches, the SOURCE columns (Oracle: the Step 01 metadata; VSAM: the Step 02 column map) with the
     table after the file and WARNS when the next delta load would fail;
-  * `fe-ddl promote` runs in the next layer what is done in the layer before (the layers are separate databases).
+  * `fe-ddl apply --layer gold` (or diamond) applies what the layer before has done (the layers are separate databases); `fe-ddl promote` is its name before 8.56.
 """
 import bisect
 import hashlib
@@ -649,7 +649,7 @@ def warnings_of(f, statements=None):
 # commands
 # -----------------------------------------------------------------------------
 NOT_IN_BRONZE = ("FE files are never applied in {name}: bronze is the raw mirror of the source. Apply them in silver "
-                 "(`python3 sweep.py fe-ddl apply --layer silver`); `fe-ddl promote` moves them silver -> gold -> diamond")
+                 "(`python3 sweep.py fe-ddl apply --layer silver`), then in gold and diamond")
 
 
 def fe_layers():
@@ -731,16 +731,27 @@ def print_result(res, changes_max=40):
         print(f"    NOTE {x}")
 
 
+def _not_there_yet(layer, source, files):
+    """The files with statements that the layer before has not done (they never ran there, or they failed), and this one neither."""
+    if source is None:
+        return []
+    here = {x.file.name: x for x in layer_state(layer, files) or []}
+    return [x.file.name for x in layer_state(source, files) or [] if x.file.name in here and any(not x.done(s) and not here[x.file.name].done(s) for s in x.file.statements)]
+
+
 def _run(args, layer, source=None):
-    """apply / promote: runs, prints, writes the Excel report. Returns the exit code."""
+    """apply: runs, prints, writes the Excel report. `source` = the layer before (none for silver). Returns the exit code."""
     from engine.evolution import sweep_fe_run as fr
     dry, again = bool(getattr(args, "dry_run", False)), bool(getattr(args, "again", False))
     files, chosen = _all_files(args)
     if again and len(chosen) == len(files) and not (getattr(args, "file", None) or getattr(args, "filename", None)):
         raise FeError("--again needs --file: it runs every statement of the file again, also those that insert or change rows")
     res = fr.run_files(layer, chosen, source=source, again=again, dry=dry)
+    late = _not_there_yet(layer, source, chosen)
+    if late:
+        print(f"[{layer.name}] {len(late)} file(s) wait for {source.name}: {_numbers(late)}. Apply or correct them there first (python3 sweep.py fe-ddl apply --layer {source.name})")
     if not res.files:
-        print(f"layer {layer.name}: " + (f"nothing to promote from {source.name}" if source is not None else "no pending FE files"))
+        print(f"layer {layer.name}: " + ("nothing to apply" if late else "no pending FE files"))
         return 0
     if dry:
         for f in chosen:
@@ -762,19 +773,22 @@ def _run(args, layer, source=None):
 
 
 def cmd_apply(args):
+    """Applies what is due in one layer. Silver: every new, changed and failed statement. Gold, diamond and extra layers: only what the layer before has done, in the same order;
+    statements that failed there are left out until they are corrected."""
     layer = ensure_layer(args, logger, default="silver", db=False)
     if layer.upstream is None:
         print(f"Error: {NOT_IN_BRONZE.format(name=layer.name)}")
         return 2
     try:
-        return _run(args, layer)
+        before = get_layer(layer.upstream)
+        return _run(args, layer, before if before.upstream is not None else None)      # silver has no layer before it that gets FE files
     except (FeError, LayerError, RuntimeError) as e:
         print(f"Error: {e}")
         return 1
 
 
 def cmd_promote(args):
-    """Runs in the next layer what is done in the layer before, in the same order; statements that failed there are left out until they are corrected."""
+    """The name before 8.56: the same as `apply --layer <to>`."""
     try:
         src, tgt = get_layer(args.from_layer), get_layer(args.to_layer)
         if tgt.upstream != src.name:

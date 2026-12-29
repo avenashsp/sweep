@@ -216,10 +216,11 @@ def test_a_broken_statement_and_a_set_stay_inside_their_file(fwd):
 def test_what_failed_in_silver_waits_and_moves_on_when_it_is_corrected(fwd, capsys):
     text = "ALTER TABLE app.customer ADD COLUMN a int;\nALTER TABLE app.customer ADD COLUMN b NOT NULL;\nCREATE TABLE app.fe_t (id int);\n"
     fwd.write("FE1_x.sql", text)
-    hop = lambda: fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold"))  # noqa: E731
+    hop = lambda: fd.cmd_apply(fwd.args("gold"))  # noqa: E731
     assert fd.cmd_apply(fwd.args()) == 1 and hop() == 1
     assert "not run: it failed in silver" in capsys.readouterr().out and _cols(fwd.env, "gold").endswith("a") and _states("gold")["FE1_x.sql"] == ("PARTLY", 2, 0, 1, 0)
-    assert hop() == 0 and "nothing to promote from silver" in capsys.readouterr().out                                   # it does not run until silver has it
+    out = (hop(), capsys.readouterr().out)
+    assert out[0] == 0 and "1 file(s) wait for silver: FE1" in out[1] and "nothing to apply" in out[1]                                   # it does not run until silver has it
     fwd.write("FE1_x.sql", text.replace("b NOT NULL", "b int"))
     assert _states("gold")["FE1_x.sql"][0] == "CHANGED" and hop() == 0 and _cols(fwd.env, "gold").endswith("a")
     assert fd.cmd_apply(fwd.args()) == 0 and hop() == 0 and _cols(fwd.env, "gold").endswith("a,b") and _states("gold")["FE1_x.sql"] == ("APPLIED", 3, 0, 0, 0)
@@ -386,13 +387,29 @@ def test_fe_ddl_promote_goes_one_hop_in_order_and_app_follows_gold(fwd, capsys):
     fwd.write("FE2_b.sql", "ALTER TABLE app.customer ADD COLUMN b int;\n")
     assert fd.cmd_apply(fwd.args("silver")) == 0
     assert fd.cmd_promote(fwd.args("diamond", from_layer="gold", to_layer="diamond")) == 0              # gold applied nothing: nothing to take
-    assert "nothing to promote" in capsys.readouterr().out and _cols(fwd.env, "diamond") == "id,name,qty,modifieddate"
+    assert "2 file(s) wait for gold: FE1, FE2" in capsys.readouterr().out and _cols(fwd.env, "diamond") == "id,name,qty,modifieddate"
     assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold")) == 0
     assert _cols(fwd.env, "gold").endswith("a,b") and _cols(fwd.env, "diamond") == "id,name,qty,modifieddate"
     assert fd.cmd_promote(fwd.args(from_layer="gold", to_layer="diamond")) == 0
     assert _cols(fwd.env, "diamond").endswith("a,b")
-    assert fd.cmd_promote(fwd.args(from_layer="gold", to_layer="diamond")) == 0 and "nothing to promote" in capsys.readouterr().out
+    assert fd.cmd_promote(fwd.args(from_layer="gold", to_layer="diamond")) == 0 and "no pending FE files" in capsys.readouterr().out
     assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="diamond")) == 1 and "ONE hop" in capsys.readouterr().out
+
+
+def test_apply_in_gold_takes_only_what_silver_has_done(fwd, capsys):
+    """8.56: `apply --layer gold` is the only command for the next layer; before, it ran every file that waited in gold."""
+    fwd.write("FE1_a.sql", "ALTER TABLE app.customer ADD COLUMN a int;\n")
+    assert fd.cmd_apply(fwd.args("gold")) == 0 and _cols(fwd.env, "gold") == "id,name,qty,modifieddate"
+    assert "1 file(s) wait for silver: FE1. Apply or correct them there first (python3 sweep.py fe-ddl apply --layer silver)" in capsys.readouterr().out
+    assert fd.cmd_apply(fwd.args()) == 0
+    fwd.write("FE2_b.sql", "ALTER TABLE app.customer ADD COLUMN b int;\n")                    # new, silver has not seen it
+    fwd.write("FE3_gold_only.sql", "-- sweep:layers gold,diamond\nALTER TABLE app.customer ADD COLUMN c int;\n")
+    assert fd.cmd_apply(fwd.args("gold", dry_run=True)) == 0 and _cols(fwd.env, "gold") == "id,name,qty,modifieddate"
+    capsys.readouterr()
+    assert fd.cmd_apply(fwd.args("gold")) == 0 and _cols(fwd.env, "gold").endswith("modifieddate,a,c")          # a file that is not for silver does not wait for it
+    out = capsys.readouterr().out
+    assert "wait for silver: FE2." in out and "2 statement(s) ok or skipped, 0 failed" in out
+    assert fd.cmd_apply(fwd.args("gold", file="FE1_a.sql", again=True)) == 0 and "1 skipped" in capsys.readouterr().out
 
 
 def test_fe_files_never_run_in_bronze(fwd, capsys):
@@ -443,7 +460,7 @@ def test_data_promote_between_fe_layers_warns_about_pending_fe_files_and_a_table
     assert sp.promote("bronze", "silver", transport="program")[1] == 0                                    # bronze has no FE files: no gate there
     said = grab(sp.logger)
     results, code = sp.promote("silver", "gold", transport="program")
-    assert any("gold lacks 1 FE file(s) that silver applied: FE1_a.sql" in x and "fe-ddl promote --from silver --to gold" in x for x in said)
+    assert any("gold lacks 1 FE file(s) that silver applied: FE1_a.sql" in x and "fe-ddl apply --layer gold" in x for x in said)
     assert code == 0 and psql(fwd.env.dbs["gold"], "SELECT name FROM app.customer WHERE id = 2") == "b2", results     # the delta does not hold the new column
     assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold")) == 0
     assert sp.promote("silver", "gold", transport="program")[1] == 0                               # gate open now

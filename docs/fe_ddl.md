@@ -42,13 +42,14 @@ The rules are stored in `sweep_ctl.fe_ddl_rules` of **each layer's database**. *
 python3 sweep.py fe-ddl status  [--layer L]
 python3 sweep.py fe-ddl check   [--layer L]                                  # try everything that waits, change nothing
 python3 sweep.py fe-ddl apply   [--layer silver] [--file F] [--again] [--dry-run]
-python3 sweep.py fe-ddl promote --from silver --to gold [--dry-run]          # then --from gold --to diamond
+python3 sweep.py fe-ddl apply   --layer gold                                 # what silver has done; then --layer diamond
 python3 sweep.py fe-ddl report  [--layer L]                                  # Excel report
 ```
 
-* **bronze is refused:** `apply --layer bronze`, `promote --from bronze ...` and `check --layer bronze` end with exit code 2 and the message `FE files are never applied in bronze`.
+* **bronze is refused:** `apply --layer bronze` and `check --layer bronze` end with exit code 2 and the message `FE files are never applied in bronze`.
 * **apply** runs what is due in one layer (default silver): new, changed and failed statements, file by file in numeric order. `--file` limits it to these files (comma-separated).
-* **promote** runs in the next layer what the layer before has done. A statement that failed there is left out and moves on by itself once it is corrected.
+* **apply in gold, diamond and extra layers** takes only what the layer before has done. A statement that failed there is left out and is applied by itself once it is corrected. Files that the layer before has not applied yet are named and wait.
+* `fe-ddl promote --from silver --to gold` is the name before 8.56 of `apply --layer gold`. It still works. In SWEEP *promote* now means only: move rows to the next layer.
 * **`--again`** (with `--file`) runs every statement of a file again. What exists already is skipped. Useful for a file that changes rows when its table received its first rows later.
 * **check** and `--dry-run` rehearse the statements in **one transaction that is rolled back** and print what they would change. Statements that cannot run in a transaction (`CREATE INDEX CONCURRENTLY`) are listed as *not tried*.
 * **status** shows for each layer the files that are not completely applied. `status` and `check` read every layer without `--layer`.
@@ -94,7 +95,7 @@ Add the missing pragma or a default before the next load.
 
 ### Keys before FE files
 
-Before it applies a pending file, `fe-ddl apply` and `fe-ddl promote` check that every table a FOREIGN KEY of the file REFERENCES has a primary / unique key in that layer. If not, a warning names the file, the table and the command: `python3 sweep.py oracle load-obj --layer <L> --stage pk`. In a layer that was copied the keys are there; in a layer you build by hand they are created by the key stage after the DDL. A parent table that does not exist yet (an earlier file creates it) is not checked. `chain` runs the key stage automatically for a layer before it applies that layer's FE files. Order for gold and diamond: DDL, source views, keys (`--stage pk`), FE files, data, remaining objects (indexes, foreign keys), validate.
+Before it applies a pending file, `fe-ddl apply` checks that every table a FOREIGN KEY of the file REFERENCES has a primary / unique key in that layer. If not, a warning names the file, the table and the command: `python3 sweep.py oracle load-obj --layer <L> --stage pk`. In a layer that was copied the keys are there; in a layer you build by hand they are created by the key stage after the DDL. A parent table that does not exist yet (an earlier file creates it) is not checked. `chain` runs the key stage automatically for a layer before it applies that layer's FE files. Order for gold and diamond: DDL, source views, keys (`--stage pk`), FE files, data, remaining objects (indexes, foreign keys), validate.
 
 ## 5. Order of a Day-2 run
 

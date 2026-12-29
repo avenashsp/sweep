@@ -939,7 +939,7 @@ def promote(from_layer, to_layer, tables=None, full=False, dry_run=False, worker
         pending = fe_pending_between(src, tgt)
         if pending:
             logger.warning(f"{tgt.name} lacks {len(pending)} FE file(s) that {src.name} applied: {', '.join(pending[:5])}{' ...' if len(pending) > 5 else ''}. A table that needs "
-                           f"them fails, the others move on (python3 sweep.py fe-ddl promote --from {src.name} --to {tgt.name})")
+                           f"them fails, the others move on (python3 sweep.py fe-ddl apply --layer {tgt.name})")
     if src.name == "silver" and any(r["track"] == "model_output" for r in rows):
         import engine.evolution.sweep_models as sweep_models
         stale = sweep_models.stale_outputs(src)

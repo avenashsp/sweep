@@ -1071,18 +1071,18 @@ def test_tab_names_of_data_models():
 def test_fe_files_that_change_rows_need_a_confirmation_for_diamond_only(base, monkeypatch):
     build = lambda **p: ui.build("fe", p)  # noqa: E731
     monkeypatch.setitem(ui.STATE, "demo", True)
-    into = {"op": "promote", "from": "gold", "to": "diamond"}
+    into = {"op": "apply", "layer": "diamond"}
     d = ui.demo_fe()
     assert any(f["file"] in d["data"] and f["diamond"] == "PENDING" for f in d["files"])
     assert build(op="apply", layer="silver")[:3] == (["fe-ddl", "apply", "--layer", "silver"], False, True)
-    assert build(op="promote", **{"from": "silver", "to": "gold"})[:3] == (["fe-ddl", "promote", "--from", "silver", "--to", "gold"], False, True)
-    assert build(**into)[:3] == (["fe-ddl", "promote", "--from", "gold", "--to", "diamond"], True, True)
-    assert build(**into, dry_run=True)[:3] == (["fe-ddl", "promote", "--from", "gold", "--to", "diamond", "--dry-run"], False, False)
+    assert build(op="apply", layer="gold")[:3] == (["fe-ddl", "apply", "--layer", "gold"], False, True)
+    assert build(**into)[:3] == (["fe-ddl", "apply", "--layer", "diamond"], True, True)
+    assert build(**into, dry_run=True)[:3] == (["fe-ddl", "apply", "--layer", "diamond", "--dry-run"], False, False)
     assert build(op="check")[:3] == (["fe-ddl", "check"], False, False) and build(op="status")[0] == ["fe-ddl", "status"]
     r = post(base, "fe", into)
-    assert r.status_code == 412 and b"changing data in diamond" in r.raw and post(base, "fe", {"op": "apply", "layer": "diamond"}).status_code == 412
+    assert r.status_code == 412 and b"changing data in diamond" in r.raw
     assert post(base, "fe", into, confirm=ui.CONFIRM_PHRASE).status_code == 200 and post(base, "fe", {**into, "dry_run": True}).status_code == 200
-    assert post(base, "fe", {"op": "promote", "from": "silver", "to": "gold"}).status_code == 200
+    assert post(base, "fe", {"op": "apply", "layer": "gold"}).status_code == 200
     monkeypatch.setattr(ui, "demo_fe", lambda: {**d, "data": []})                                   # structure only: no phrase
     assert build(**into)[1] is False and post(base, "fe", into).status_code == 200
 

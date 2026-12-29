@@ -22,10 +22,12 @@ Web UI: jobs and logs from every page, a new FE Files page, a new order of the s
 
 ### Changed
 - **The tab JOBS & LOGS of the Pipelines page is gone.** After a step is started the page stays where it is. The ×N counters and *Active jobs* on the Dashboard open the window.
-- **FE Files** has all files on the left (*Needs attention*, *Waiting*, *Finished*) and the chosen file on the right. The buttons are called *Run N files*. The commands behind them are the same.
+- **FE Files** has all files on the left (*Needs attention*, *Waiting*, *Finished*) and the chosen file on the right. The buttons are called *Apply N files* in every layer.
 - **Sidebar order:** Dashboard, Pipelines, Promote & Purge, FE Files, Data Models, Live Monitor, Loads & Deltas, Table Explorer, Objects Explorer, Data Overview, Validate & Reconcile, File Explorer, Settings.
 - Short messages appear at the top right, so they do not cover the button.
-- FE jobs are named `FE_Promote_<ts>` (before: `FWD_…`, a leftover of the rename in 8.12).
+- **One word for FE files: apply.** `fe-ddl apply --layer gold` replaces `fe-ddl promote --from silver --to gold`; *promote* now only means moving rows. The old command still works.
+- `fe-ddl apply` in gold, diamond and extra layers takes only what the layer before has done and names the files that wait for it. Before, it also ran files and failed statements that silver did not have.
+- FE jobs are named `FE_Apply_<Layer>_<ts>` (before: `FWD_Apply_…` and `FWD_Promote_…`).
 
 ## [8.55] - 2026-12-28
 

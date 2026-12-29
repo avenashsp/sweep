@@ -12,7 +12,7 @@ Put the forward-engineering (FE) SQL files here: changes of the table structure 
 python3 sweep.py fe-ddl status                                             # applied / pending per layer
 python3 sweep.py fe-ddl check --layer silver                               # try the pending files, change nothing
 python3 sweep.py fe-ddl apply --layer silver
-python3 sweep.py fe-ddl promote --from silver --to gold                    # then --from gold --to diamond
+python3 sweep.py fe-ddl apply --layer gold                                 # what silver has done; then --layer diamond
 python3 sweep.py fe-ddl report                                             # Excel: failed statements and what to do
 ```
 

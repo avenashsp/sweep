@@ -444,9 +444,9 @@ python3 sweep.py vsam   load-data --layer bronze --workers 4        #   and VSAM
 python3 sweep.py promote --from bronze --to silver                   # 2
 python3 sweep.py fe-ddl apply --layer silver                        # 3
 python3 sweep.py models run                                          # 4
-python3 sweep.py fe-ddl promote --from silver --to gold
+python3 sweep.py fe-ddl apply --layer gold
 python3 sweep.py promote --from silver --to gold  # 5
-python3 sweep.py fe-ddl promote --from gold --to diamond
+python3 sweep.py fe-ddl apply --layer diamond
 python3 sweep.py promote --from gold --to diamond    # 6
 ```
 
@@ -550,17 +550,17 @@ table (an unexpected change is never hidden). A new `NOT NULL` column without a 
 python3 sweep.py fe-ddl status [--layer silver]                 # applied, pending, failed and changed files per layer
 python3 sweep.py fe-ddl check  [--layer silver]                 # tries every pending file and rolls it back
 python3 sweep.py fe-ddl apply  --layer silver [--file F] [--again] [--dry-run]
-python3 sweep.py fe-ddl promote --from silver --to gold
-python3 sweep.py fe-ddl promote --from gold --to diamond
+python3 sweep.py fe-ddl apply  --layer gold                     # what silver has done
+python3 sweep.py fe-ddl apply  --layer diamond                  # what gold has done
 python3 sweep.py fe-ddl report                                  # Excel: failed statements and what to do
 ```
 
-* `apply` runs the pending files of silver in order and lists the failed statements with a solution, on the screen and in an Excel report. After each file the tool records what really changed (before/after catalog snapshot) in
+* `apply` runs the pending files of a layer in order and lists the failed statements with a solution, on the screen and in an Excel report. After each file the tool records what really changed (before/after catalog snapshot) in
   `sweep_ctl.fe_ddl_changes` and adds the six audit columns and the audit trigger to every table the file created or altered.
 * The **compatibility check** warns when the next promote of a table would fail: (a) a source column is missing in the table although no FE file
   dropped or renamed it, (b) a `NOT NULL` column without default is not in the source. The file is applied anyway. Dropped and renamed columns
   and dropped tables need no pragma.
-* `fe-ddl promote` runs in the next layer what silver has done (each layer is its own database). A statement that failed in silver moves on when it is corrected.
+* In gold and diamond `apply` takes only what the layer before has done (each layer is its own database). A statement that failed in silver waits there until it is corrected. *Promote* is only about rows, never about FE files.
 * A **data promote** from silver to gold (or gold to diamond) names FE files that the target layer still lacks and goes on. A table that
   needs them fails until they are applied; `chain` applies them first.
 * A foreign key in an FE file needs the referenced table to have a primary/unique key in that layer; if not, a warning
@@ -722,7 +722,7 @@ Excel reports are in `track_oracle/reports/` (also those of `promote`, `validate
 | "No space left on device" during a big load or promote | Use cluster staging: `--staging cluster` (or leave `auto`). Remove leftovers with `python3 sweep.py layers cleanup-stage --layer X`. |
 | A background job runs too long / must stop | `python3 sweep.py stop` (add `--kill-db` to also end the database sessions of the stopped jobs; `--all-sessions` ends every SWEEP session on the server and asks first). |
 | `promote` says a table failed with schema drift | A column differs. If an FE change is meant, add the missing pragma in a **new** FE file (`ignore-column`, `rename-column`, `default-column`) and apply it; otherwise fix the source/DDL. |
-| `promote` warns: "lacks FE file(s)" | `python3 sweep.py fe-ddl status`; apply them (`fe-ddl apply` in silver, `fe-ddl promote` for the next layer) and promote again. |
+| `promote` warns: "lacks FE file(s)" | `python3 sweep.py fe-ddl status`; apply them (`fe-ddl apply --layer <target>`) and promote again. |
 | `promote` refuses a model output | The model has no SUCCESS newer than its inputs: `python3 sweep.py models run`, or look at `models status` for the failure. |
 | A model was not run | The message names the input table that does not exist, or the model it waits for. Fix that, run again. |
 | A model failed | Read `data_models/logs/<db>_<model>_<time>.log`. Fix the cause and run `models run` again (a failed model only blocks the models after it). |
@@ -871,7 +871,7 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Promote & Purge | the chain as a graph: click a layer or an arrow, then Dry-run or Run; the delta x layer matrix; EXTRA LAYERS; PURGE DELTAS deletes stored deltas nobody needs any more |
 | Table Explorer | find a table, see where it stands in every layer, its loads and rejected rows; Reset table |
 | Data Overview | tables in all four layers side by side, row estimates, exact counts |
-| FE Files | see which FE file is in which layer, its failed statements with solutions, and what it changed; run the files that wait |
+| FE Files | see which FE file is in which layer, its failed statements with solutions, and what it changed; apply the files that wait |
 | Data Models | see the run order and the last result of the models, run them, add a script; lineage and column lineage |
 | Validate & Reconcile | verdicts, Excel reports |
 | File Explorer | view, upload, download and delete files in the inputs, outputs, `manifest`, `fe_ddl` and `data_models` folders; edit CSV files as a table; read `docs` as formatted pages |

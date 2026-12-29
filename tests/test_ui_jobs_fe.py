@@ -39,11 +39,19 @@ def test_jobs_show_the_command_that_was_started(monkeypatch):
     assert [(j["name"], j["command"]) for j in ui.jobs()] == [("c", ""), ("b", ""), ("a", "python3 sweep.py oracle gate")]
 
 
-def test_fe_buttons_say_run_and_the_commands_stay_the_same():
+def test_fe_files_are_applied_everywhere_never_promoted():
     page = JS.split("V.fe = async () => {", 1)[1].split("\n};\n", 1)[0]
-    assert ">Run ${nFiles(n)}</button>" in page and "Promote " not in page and "Apply " not in page
     win = JS.split("function feRun(", 1)[1].split("\n}\n", 1)[0]
-    assert "promote --from ${from} --to ${to}" in win and "apply --layer ${to}" in win and "`Run ${files} in ${esc(to)}`" in win
+    assert ">Apply ${nFiles(n)}</button>" in page and "`Apply ${files} to ${esc(to)}`" in win and "`apply --layer ${to}`" in win
+    assert not re.search(r"[Pp]romote|>Run |`Run ", page + win)
+    assert '$("#fe-d")) refresh("fe")' in JS and 'id="fe-d"' in page                             # the page looks again after a job
+
+
+def test_fe_jobs_have_the_layer_in_their_name():
+    n = lambda **p: ui.job_name("fe", p, ["fe-ddl", p["op"]]).rsplit("_", 1)[0]  # noqa: E731
+    assert (n(op="apply", layer="silver"), n(op="apply", layer="gold"), n(op="check")) == ("FE_Apply_Silver", "FE_Apply_Gold", "FE_Check")
+    with pytest.raises(ui.ActionError):
+        ui.build("fe", {"op": "promote", "from": "silver", "to": "gold"})
 
 
 def test_demo_has_the_sql_and_the_changes_of_a_file():

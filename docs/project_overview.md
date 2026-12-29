@@ -272,7 +272,7 @@ Steps that touch a database need `--layer`.
 | Stage | Command | What |
 | :--- | :--- | :--- |
 | Promote | `python3 sweep.py promote --from bronze --to silver` | the captured deltas; the FE rules of silver are applied here |
-| FE files | `python3 sweep.py fe-ddl apply --layer silver`, then `fe-ddl promote --from silver --to gold` and `--from gold --to diamond` | structure, never in bronze |
+| FE files | `python3 sweep.py fe-ddl apply --layer silver`, then `--layer gold` and `--layer diamond` | structure, never in bronze |
 | Models | `python3 sweep.py models run` | the `data_models/` scripts in silver (only when an input changed) |
 | Promote | `promote --from silver --to gold`, then `--to diamond` | deltas and model outputs |
 | Views | by the copy and `chain`; `python3 sweep.py layers schema-obj --layer L` repairs single ones | views and sequences of the Oracle dump |

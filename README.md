@@ -83,7 +83,7 @@ python3 sweep.py oracle load-data --layer bronze               # S3 is read into
 python3 sweep.py promote --from bronze --to silver             # one hop, applying the captured deltas in sequence order
 python3 sweep.py promote --from silver --to gold --dry-run
 python3 sweep.py fe-ddl status                                 # FE SQL files (fe_ddl/) applied / pending per layer
-python3 sweep.py fe-ddl apply --layer silver                   # FE files run in silver only; then: fe-ddl promote --from silver --to gold ...
+python3 sweep.py fe-ddl apply --layer silver                   # FE files, first in silver; then --layer gold and --layer diamond
 python3 sweep.py models run                                     # the data models (data_models/) in silver, when an input changed
 python3 sweep.py layers schema-obj --layer silver              # repair: the views and sequences of one layer (normally done by Oracle step 7 and by chain)
 python3 sweep.py validate --layer silver                        # one report and a verdict per layer

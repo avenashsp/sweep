@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-sweep_fe_run.py - runs FE files statement by statement (8.53). Used by `sweep.py fe-ddl apply | promote | check` and by `chain`.
+sweep_fe_run.py - runs FE files statement by statement (8.53). Used by `sweep.py fe-ddl apply | check` and by `chain`.
 
   * every statement is a transaction of its own (CREATE INDEX CONCURRENTLY works too); an error does not stop the file;
   * what a statement creates exists already -> SKIPPED; something it needs is missing -> it is tried again after the last file, as long as

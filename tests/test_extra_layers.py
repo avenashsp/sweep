@@ -423,7 +423,7 @@ def test_ui_add_copy_promote_and_remove(demo):
     assert "app_1" in refused(412, "/api/action", {"kind": "promote", "params": p})
     assert api("/api/action", {"kind": "promote", "params": {**p, "dry_run": True}})["started"] and api("/api/action", {"kind": "promote", "params": p, "confirm": ui.CONFIRM_PHRASE})["started"]
     refused(400, "/api/action", {"kind": "promote", "params": {"from": "diamond", "to": "app_1"}})
-    assert ui.build("fe", {"op": "promote", **p})[0][-1] == "app_1" and ui.job_name("copy", {"from": "diamond", "to": "app_1"}, [], 7) == "COPY_Diamond_App1_7"
+    assert ui.build("fe", {"op": "apply", "layer": "app_1"})[0] == ["fe-ddl", "apply", "--layer", "app_1"] and ui.job_name("copy", {"from": "diamond", "to": "app_1"}, [], 7) == "COPY_Diamond_App1_7"
     with pytest.raises(ui.ActionError, match="command line"):
         ui.check_reset({"--tables": "a.b", "--layers": "bronze,app_1"})
     r = api("/api/databases/remove", {"name": "app_1"})
