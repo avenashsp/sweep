@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.56] - 2026-12-29
+
+Web UI: jobs and logs from every page, a new FE Files page, a new order of the sidebar.
+
+**Update:** nothing to do.
+
+### Added
+- **Jobs & Logs button** at the bottom right of every page except the Dashboard (Admins). It shows how many jobs run and opens one large window with all jobs on the left and the log of the chosen job on the right, with the command that was started.
+- **"1 new job was added"** next to the button when a job starts, also from the command line. The window never opens by itself.
+- **FE Files > CHANGES**: what a file changed in the structure of each layer. **SQL FILE** has line numbers and marks the failed lines; *Show in the file* jumps to them.
+
+### Changed
+- **The tab JOBS & LOGS of the Pipelines page is gone.** After a step is started the page stays where it is. The ×N counters and *Active jobs* on the Dashboard open the window.
+- **FE Files** has all files on the left (*Needs attention*, *Waiting*, *Finished*) and the chosen file on the right. The buttons are called *Run N files*. The commands behind them are the same.
+- **Sidebar order:** Dashboard, Pipelines, Promote & Purge, FE Files, Data Models, Live Monitor, Loads & Deltas, Table Explorer, Objects Explorer, Data Overview, Validate & Reconcile, File Explorer, Settings.
+- Short messages appear at the top right, so they do not cover the button.
+- FE jobs are named `FE_Promote_<ts>` (before: `FWD_…`, a leftover of the rename in 8.12).
+
 ## [8.55] - 2026-12-28
 
 Fewer steps on day 1: views, sequences and table lists are created by themselves.

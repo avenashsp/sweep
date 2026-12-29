@@ -971,7 +971,7 @@ def test_table_explorer_demo_and_labels(base):
         c = call(base, f"/api/reset_check?table={x['schema']}.{x['table']}").json()
         assert "error" not in p and "error" not in c and [n["name"] for n in c["layers"]] == list(ui.LAYERS)
     assert "row_data" not in json.dumps(call(base, "/api/rejects?schema=bss01104&table=ledger_entry").json())
-    assert "<th>Nullability</th>" in ui.APP_JS and "}⏳</span>" in ui.APP_JS and " running</span>`" not in ui.APP_JS.split("const plTabs")[1].split("\n")[0]
+    assert "<th>Nullability</th>" in ui.APP_JS
     from engine.pipeline.sweep_rejects import NOT_RETRIED
     how = ui.APP_JS.split("const HOW = {")[1].split("};")[0]
     assert all(f"{r}: " in how for r in NOT_RETRIED["vsam"] + ("BAD_VALUE", "NOT_NULL", "CHECK", "FK_MISSING", "ALT_KEY_CONFLICT", "KEY_EXISTS", "DUPLICATE_KEY"))      # a hint for every reason

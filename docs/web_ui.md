@@ -16,14 +16,14 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | Page | What it is for |
 |---|---|
 | Dashboard | state of all layers, delta overview, object counts, purge overview |
-| Pipelines | tabs ORACLE, VSAM (the steps), LAYERS (migrate, manifests, views, reset-table), JOBS & LOGS, REPORTS |
+| Pipelines | tabs ORACLE, VSAM (the steps), LAYERS (migrate, manifests, views, reset-table), REPORTS |
 | Live Monitor | progress, speed, time left and workers of running loads |
 | Promote & Purge | delta x layer matrix, promote, chain, extra layers, purge of stored deltas |
 | Loads & Deltas | load log, load time, delta registry, runs, rejects |
 | Data Overview | tables of all layers side by side, control tables |
 | Objects Explorer | keys, indexes, views, triggers and other objects by schema and table or by type, and what is missing |
 | Table Explorer | all tables with their state; one table in all layers, its loads, columns and rejected rows; reset table |
-| FE Files | a board: which FE file is in which layer, its passed, skipped and failed statements with solutions; check, apply, promote |
+| FE Files | all files on the left, the chosen file on the right: its layers, its failed statements with solutions, its SQL, what it changed |
 | Data Models | run order, one model with its tables, run, add a script; lineage and column lineage |
 | Validate & Reconcile | validate a layer, compare two layers, the result of the last comparison, Excel reports |
 | File Explorer | view, upload, download, edit and delete files |
@@ -141,10 +141,10 @@ Four tabs, for Admins only.
   - **Run…** runs one model, **Run due models…** all that have something to do. *Run even if nothing changed* is `--force`; without it a model with nothing new is left out.
   - **Add script…** checks a new script and saves it in `data_models`. ✕ stops it (for example an unknown model in `depends_on`), ! is a warning. The script is not run by this.
   - ⚠ on a circle: the script has no `SWEEP_MODEL` header, or it reads a table of another model without waiting for it.
-- **FE Files**: every file is in the column of the last layer that has it. The button of a column applies or promotes **all files that are due** for the next layer, not only one. The button opens a window with these files, the command, and a **Dry run**. Files that insert or change rows have the tag *data*; applying such a file in diamond asks for the typed confirmation. Extra layers get the files from gold and have their own card.
-  - Every card shows how many statements passed, were skipped (exist already) and failed. Files with failed statements come first; they are in the later layers too, only the failed statements wait.
-  - Click a file for its state per layer. For failed statements it lists the lines, the error and a **solution**. *Run the N failed statements again* runs only these; *Run this file again…* runs all statements in the layers you choose.
-  - A file with new statements has the tag *changed* and waits again; only the new statements run.
+- **FE Files**: the strip at the top shows how many files each layer has. *Run N files* runs **all files that are due** in that layer: in silver the new ones, in gold and diamond the ones the layer before already has. The button opens a window with these files, the command, and a **Dry run**. The chain runs the FE files by itself; the buttons are for running only the FE files. Files that insert or change rows have the tag *data*; running such a file in diamond asks for the typed confirmation. Extra layers get the files from gold and have their own card.
+  - The list on the left has three groups: *Needs attention* (files with failed statements; they are in the later layers too, only the failed statements wait), *Waiting* and *Finished*. The three dots are silver, gold and diamond.
+  - The right side shows the chosen file: its state per layer, its statements (passed, skipped because they exist already, failed) and three tabs. **FAILED STATEMENTS** lists the lines, the error and a **solution**; *Show in the file* jumps to the lines. **SQL FILE** is the file with line numbers, failed lines in red. **CHANGES** is what the file changed in the structure of each layer (from `sweep_ctl.fe_ddl_changes`; changed rows are not listed).
+  - *Run the N failed statements again* runs only these; *Run this file again…* runs all statements in the layers you choose. A file with new statements has the tag *changed* and waits again; only the new statements run.
   - *Excel report* downloads files, failed statements with solutions, skipped statements and changes of all layers.
 - **Data Models > Table lineage**: hover a table or model to highlight everything upstream and downstream of it, click to focus on it (the rest is hidden, columns are listed below; *Show all* goes back). It shows source, S3, bronze, silver, model output, gold and diamond for every table the models use, with estimated row counts; a red border means the table is missing in that layer.
 
@@ -174,11 +174,13 @@ Four tabs, for Admins only.
 | `cleanup-stage` | drops leftover staging tables after a failed or killed load or promote |
 | `reset-table` | empties a table and its log entries, see the end of this page |
 
-**JOBS & LOGS**
+**Jobs & Logs** (Admins)
 
-- Jobs are shown 20 at a time (10 / 20 / 50 / 100) with a filter and a stop button; the tab shows the number of running jobs. After you start a step the page switches to this tab and highlights the new job.
-- Click a job to open its log in a pop-up. There is **no line limit**: it loads the last 1 MB, *Earlier* adds 1 MB at a time, *Whole file* loads everything, *follow the end* keeps it live, the search box shows only matching lines, *Download* gets the file.
-- Job names are `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Others: `LAYERS_AcceptDrafts_<ts>`, `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `PURGE_Bronze_<ts>`, `FWD_Apply_Silver_<ts>` (FE files), `MODELS_Run_<ts>`.
+- The button at the bottom right is on **every page except the Dashboard** and shows how many jobs run. It opens one large window over the page: the jobs on the left, the log of the chosen job on the right. The page behind it does not change.
+- **A new job never opens the window.** The button shows *1 new job was added* and *+1 new* until you open the window. This also works for jobs started on the command line in the same folder.
+- The job list has a search (name, status, command), the filters All, Running, Failed and Finished, and a stop button for running jobs. On the Dashboard, a click on *Active jobs* opens the same window.
+- Click a job to see its log and the command that was started. There is **no line limit**: it loads the last 1 MB, *Earlier* adds 1 MB at a time, *Whole file* loads everything, *follow the end* keeps it live, the search box shows only matching lines, *Download* gets the file.
+- Job names are `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Others: `LAYERS_AcceptDrafts_<ts>`, `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `PURGE_Bronze_<ts>`, `FE_Apply_Silver_<ts>` (FE files), `MODELS_Run_<ts>`.
 
 **REPORTS** (both tracks, read-only): Excel reports are shown as sheets (500 rows per page), CSV reports as a table; filter by track, layer and file name, download. DDL files, inputs and data model scripts are in the File Explorer.
 
@@ -196,7 +198,7 @@ Four tabs, for Admins only.
 - `python3 sweep_ui.py --bg` starts the UI detached from the terminal (add `--port` / `--host` / `--demo` as usual); `--status` and `--stop` manage it. PID: `settings/logs/sweep_ui.pid`, output: `settings/logs/sweep_ui.out`. Stopping the UI does not stop jobs.
 - **On Windows** (for example to look at the demo): type `python` instead of `python3`, open `http://localhost:8000`. `--bg`, `--status` and `--stop` work the same.
 - The ORACLE and VSAM step cards show **running / completed / failed** for bronze: the steps of both tracks always work on bronze (8.52), so there is no choice of a layer. The source is the job registry (jobs started from the UI or with `--bg`); commands run in a terminal without `--bg` are not shown. A dry run never marks a step completed.
-- **×N on a step** is how many times it ran, from the same job registry: completed, failed, stopped and running runs (LAYERS tab: all layers together). Dry runs are listed in the tooltip but not counted; run-all adds one to each step it started. A red dot means that at least one run failed. Click it to see only those runs in JOBS & LOGS. A `--bg` run that reuses a job name replaces the earlier entry, and the count starts again when `.sweep_bg_jobs.json` is deleted or not copied to a new folder.
+- **×N on a step** is how many times it ran, from the same job registry: completed, failed, stopped and running runs (LAYERS tab: all layers together). Dry runs are listed in the tooltip but not counted; run-all adds one to each step it started. A red dot means that at least one run failed. Click it to see only those runs in *Jobs & Logs*. A `--bg` run that reuses a job name replaces the earlier entry, and the count starts again when `.sweep_bg_jobs.json` is deleted or not copied to a new folder.
 - **Reset counters** (Admins, right end of the tab row) starts every ×N again, in all tabs and layers. Jobs, logs and step status are kept. Only runs started after the reset are counted. The reset time is in `.sweep_run_counters.json`; copy it together with `.sweep_bg_jobs.json` when you move to a new folder.
 - **Refresh icons (↻)**: the one in the top bar fetches the whole page again, the one on a card only that card. Filters, tabs, typed text and open details stay; the tooltip shows the time of the last update. An environment file that is being edited is not reloaded, and refreshing never starts a job or a check.
 - All times are shown in **IST**; log files are written in IST too.
