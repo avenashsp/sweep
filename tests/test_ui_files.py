@@ -267,3 +267,17 @@ def test_viewers_cannot_open_or_change_files():
     for p in ("/api/text", "/api/file", "/api/csv"):
         with pytest.raises(ui.HttpError):
             ui.viewer_get(p, {"id": "x-models:DM01.py"}, who)
+
+
+def test_one_thin_scrollbar_for_everything():
+    css = ui.STYLE_CSS
+    assert css.count("::-webkit-scrollbar{width:10px;height:10px}") == 1 and "border:3px solid transparent" in css          # 10 px to grab, a line of 4 px
+    assert css.count("scrollbar-width") == 1 and "@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin" in css      # Firefox; in Chrome it would switch the line off
+    assert not re.search(r"[\w\])]::-webkit-scrollbar", css.replace("selector(::-webkit-scrollbar)", ""))                   # no page has its own
+    assert "html:has(.modal){overflow:hidden}" in css and "<style" not in ui.INDEX_HTML and "<iframe" not in ui.INDEX_HTML + ui.APP_JS
+
+
+def test_a_table_in_a_scrolling_box_gets_no_second_box():
+    wrap = ui.APP_JS.split("const wrapTables = root => ")[1].split("\n")[0]
+    assert "/auto|scroll/.test(getComputedStyle(t.parentElement).overflowX)" in wrap      # else its header does not stay and the sideways bar is below the last row
+    assert ".ctw{overflow:auto" in ui.STYLE_CSS and ".r5t{overflow:auto" in ui.STYLE_CSS
