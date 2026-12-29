@@ -280,8 +280,8 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .cnt:hover,.cnt:focus-visible{border-color:var(--ok);outline:none}.cnt.bad::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:5px;vertical-align:1px}
 .step .c{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--line)}
 .ewn{width:560px!important}.ewn.rk{border-top:5px solid var(--warn)}.ewn h2{font-size:18px;margin:0 0 12px}.ewn.rk h2 span{color:var(--warn)}.ewn p{margin:0 0 10px;line-height:1.5}.ewn ul{margin:0 0 6px;padding-left:20px;line-height:1.7}.ewl{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;max-height:42vh;overflow:auto}.ewl>div{padding:9px 12px;border-top:1px solid var(--line);overflow-wrap:anywhere}.ewl>div:first-child{border-top:0}.ewl code{font-size:12px;color:var(--mut)}.ewl s{color:var(--mut)}.ewb{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}#jfab{position:fixed;right:22px;bottom:20px;z-index:15;display:flex;align-items:center;gap:10px;padding:11px 18px 11px 15px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-weight:600;font-size:13.5px;line-height:1.2;cursor:pointer;box-shadow:0 6px 22px #0003}#jfab:hover,#jfab.on{border-color:var(--run)}
-#jfab .sp{width:15px;height:15px;border-radius:50%;border:2.5px solid var(--runbg);border-top-color:var(--run);animation:jsp 1s steps(8) infinite;flex:none}@keyframes jsp{to{transform:rotate(360deg)}}#jfab .nw{position:absolute;top:-15px;right:14px;background:#b62324;color:#fff;border-radius:99px;font-size:11.5px;padding:3px 9px}
-#jflag{position:fixed;right:22px;bottom:84px;z-index:15;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 15px;font-size:13.5px;font-weight:600;box-shadow:0 6px 22px #0003;cursor:pointer;max-width:min(420px,88vw);overflow-wrap:anywhere}#jflag::after{content:"";position:absolute;right:26px;bottom:-7px;border:solid transparent;border-width:8px 8px 0;border-top-color:var(--fg)}#jflag small{display:block;font-weight:500;opacity:.75;margin-top:2px;font-size:12.5px}body[data-page=overview] #jfab,body[data-page=overview] #jflag{display:none}body[data-page]:not([data-page=overview]) .content{padding-bottom:84px}
+#jfab .sp{width:15px;height:15px;border-radius:50%;border:2.5px solid var(--runbg);border-top-color:var(--run);animation:jsp 1s steps(8) infinite;flex:none}@keyframes jsp{to{transform:rotate(360deg)}}
+#jflag{position:fixed;right:22px;bottom:72px;z-index:15;background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 15px;font-size:13.5px;font-weight:600;box-shadow:0 6px 22px #0003;cursor:pointer;max-width:min(420px,88vw);overflow-wrap:anywhere}#jflag::after{content:"";position:absolute;right:26px;bottom:-7px;border:solid transparent;border-width:8px 8px 0;border-top-color:var(--fg)}#jflag small{display:block;font-weight:500;opacity:.75;margin-top:2px;font-size:12.5px}body[data-page=overview] #jfab,body[data-page=overview] #jflag{display:none}body[data-page]:not([data-page=overview]) .content{padding-bottom:84px}
 .modal .card.jp{width:98vw;max-width:none;height:96vh;padding:0;display:flex;flex-direction:column;overflow:hidden}.jph{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;padding:9px 16px;border-bottom:1px solid var(--line)}.jph h2{font-size:17px}.jpb{flex:1;min-height:0;display:grid;grid-template-columns:400px minmax(0,1fr)}
 .jpl{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}.jtb .chips{gap:4px}.jtb .chip{padding:3px 7px;font-size:11px}.jtb .chip b{margin-left:3px}.vtb{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:9px;flex:none}.vtb .vq{flex:1 1 220px;min-width:0}.vtb .vs,.vtb .ff{font-size:13px;white-space:nowrap}.vtb .vs b:not(.warn){color:var(--fg)}.jtb{padding:10px 12px 9px;display:flex;flex-direction:column;gap:9px}.jpl .li{overflow:auto;flex:1;min-height:0}
 .jr{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:4px 9px;padding:8px 12px;border-top:1px solid var(--line);cursor:pointer;align-items:center}.jr>b{grid-column:2/-1}.jr:hover{background:var(--card2)}.jr.on{background:var(--hov);box-shadow:inset 3px 0 0 var(--run)}.jr .dot{margin:0}.jr b{font:600 13px ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jr small{grid-column:2;color:var(--mut);font-size:12.5px}.jrt{display:flex;align-items:center;gap:5px;justify-self:end}.jrt .pill{font-size:11px;padding:1px 8px}.jr .btn{padding:1px 10px;font-size:12px}
@@ -300,8 +300,8 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-button{display:none}::-webkit-scrollbar-thumb{border:4px solid transparent;border-radius:99px;background:color-mix(in srgb,var(--mut) 85%,transparent) padding-box;min-height:40px;min-width:40px}::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{border-width:2px 3px 3px 2px;background-color:var(--mut)}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--mut) 85%,transparent) transparent}}html:has(.modal){overflow:hidden}
 .modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:20}.modal .card{width:520px;max-width:92vw}
-.modal .btn{white-space:nowrap}.toast{pointer-events:none;position:fixed;right:20px;top:68px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--run);padding:12px 16px;border-radius:8px;z-index:30;max-width:480px}
-.toast.err{border-left-color:var(--err)}svg text{fill:var(--fg);font-family:inherit}
+.modal .btn{white-space:nowrap}#toasts{pointer-events:none;position:fixed;right:22px;bottom:22px;z-index:75;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(480px,88vw)}body:not([data-page=overview]):has(#jfab) #toasts{bottom:72px}body:not([data-page=overview]):has(#jflag) #toasts{bottom:calc(82px + var(--jfh,62px))}
+.toast{background:var(--fg);color:var(--bg);border-radius:10px;padding:10px 15px;font-size:13.5px;font-weight:600;box-shadow:0 6px 22px #0003;overflow-wrap:anywhere}.toast.err::before{content:"⚠";margin-right:8px;color:#ff8182}[data-theme=dark] .toast.err::before{color:#b62324}svg text{fill:var(--fg);font-family:inherit}
 @media(max-width:900px){aside{display:none}}
 .ctw{overflow:auto;border:1px solid var(--line);border-radius:8px}.ctw:focus-visible{outline:none;border-color:var(--run)}.ct{border-collapse:separate;border-spacing:0;font-size:12.5px;table-layout:fixed}.ct th{text-transform:none;letter-spacing:0;position:sticky;top:0;z-index:2;background:var(--card2);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--line)}
 .ct td{box-sizing:border-box;height:28px;padding:0 8px;white-space:pre;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,Menlo,Consolas,monospace;border-right:1px solid var(--line)}.ct .no{position:sticky;left:0;z-index:1;background:var(--card2);color:var(--mut);text-align:right;cursor:default}.ct th.no{z-index:3}.ct td.gap{padding:0;border:0}
@@ -356,7 +356,11 @@ async function api(path, opts) {
   return body;
 }
 const post = (path, data) => api(path, { method: "POST", body: JSON.stringify(data || {}) });
-function toast(msg, err) { const t = document.createElement("div"); t.className = "toast" + (err ? " err" : ""); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 6000); }
+/* short messages: bottom right, above the Jobs & Logs button and the message of a new job, the newest one at the bottom */
+function toast(msg, err) {
+  let b = $("#toasts"); if (!b) { b = document.createElement("div"); b.id = "toasts"; b.setAttribute("role", "status"); document.body.appendChild(b); }
+  const t = document.createElement("div"); t.className = "toast" + (err ? " err" : ""); t.textContent = msg; b.appendChild(t); setTimeout(() => t.remove(), 6000);
+}
 const pill = (t, c) => `<span class="pill ${c || ""}">${esc(t)}</span>`;
 const sc = s => ({ SUCCESS: "ok", APPLIED: "ok", OK: "ok", FINISHED: "ok", RUNNING: "run", FAILED: "err", ERRORED: "err", ERROR: "err", PENDING: "", STOPPED: "warn" }[String(s).toUpperCase()] || "");
 const bar = (p, c) => `<div class="bar ${c || ""}"><b style="width:${Math.max(0, Math.min(100, p || 0))}%"></b></div>`;
@@ -658,22 +662,22 @@ const plBindTabs = () => {
 };
 /* ---- Jobs & Logs: a button on every page except the Dashboard, and one window with the jobs and the log of the chosen job. It never opens by itself: a new job is only announced ---- */
 let JOBS = [];
-const JB = { q: "", f: "", only: null, sel: "", known: null, neu: new Set(), mark: new Set(), more: 100, vt: [], n: 0 };      // only: {label, names} = the runs of one step (click on its counter); neu: new since the window was last open; mark: "new" in the open window
+const JB = { q: "", f: "", only: null, sel: "", known: null, neu: new Set(), more: 100, vt: [], n: 0 };      // only: {label, names} = the runs of one step (click on its counter); neu: the jobs of the message that is shown now
 const jbKey = j => `${j.name}|${j.started_at || ""}`, jbBad = j => ["err"].includes(sc(j.status)), jbAt = j => esc((j.started_at || "").replace("T", " ").slice(0, 16));
 const jbStop = () => { JB.vt.forEach(clearInterval); JB.vt = []; };
 function jobsButton() {
   let b = $("#jfab"); if (!b) { b = document.createElement("button"); b.id = "jfab"; b.type = "button"; b.onclick = () => jobsOpen(); document.body.appendChild(b); }
-  const n = JOBS.filter(j => j.alive).length, k = JB.neu.size, h = `${n ? '<span class="sp" aria-hidden="true"></span>' : '<span aria-hidden="true">☰</span>'} Jobs &amp; Logs${n ? ` <span class="run">${fmt(n)} running</span>` : ""}${k ? `<span class="nw">+${fmt(k)} new</span>` : ""}`;
+  const n = JOBS.filter(j => j.alive).length, h = `${n ? '<span class="sp" aria-hidden="true"></span>' : '<span aria-hidden="true">☰</span>'} Jobs &amp; Logs${n ? ` <span class="run">${fmt(n)} running</span>` : ""}`;
   b.classList.toggle("on", n > 0); if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
 }
 function jobsFlag(j) {
   let f = $("#jflag"); if (!f) { f = document.createElement("div"); f.id = "jflag"; f.setAttribute("role", "status"); document.body.appendChild(f); }
-  const n = JB.neu.size; f.innerHTML = `${fmt(n)} new job${n > 1 ? "s were" : " was"} added<small>${esc(j.name)}</small>`; f.onclick = () => jobsOpen(); clearTimeout(JB.ft); JB.ft = setTimeout(() => f.remove(), 9000);
+  const n = JB.neu.size; f.innerHTML = `${fmt(n)} new job${n > 1 ? "s were" : " was"} added<small>${esc(j.name)}</small>`; f.onclick = () => jobsOpen(); document.body.style.setProperty("--jfh", f.offsetHeight + "px"); clearTimeout(JB.ft); JB.ft = setTimeout(() => { f.remove(); JB.neu.clear(); }, 9000);
 }
 function jobsSet(js) {                                        // a new answer of /api/jobs
   if (!Array.isArray(js)) return; JOBS = js;
   const keys = js.map(jbKey), fresh = JB.known ? js.filter(j => !JB.known.has(jbKey(j))) : []; JB.known = new Set([...(JB.known || []), ...keys]);
-  if (fresh.length) { if ($("#jp")) fresh.forEach(j => JB.mark.add(jbKey(j))); else { fresh.forEach(j => JB.neu.add(jbKey(j))); jobsFlag(fresh[0]); } }
+  if (fresh.length && !$("#jp")) { fresh.forEach(j => JB.neu.add(jbKey(j))); jobsFlag(fresh[0]); }
   jobsButton(); if ($("#jp")) jobsList();
 }
 async function jobsTick() { if (!isAdmin()) return; try { jobsSet(await api("/api/jobs")); } catch (e) { /* the next one */ } }
@@ -686,7 +690,7 @@ function jobsList() {
   const q = JB.q.trim().toLowerCase(), base = JOBS.filter(j => !JB.only || JB.only.names.includes(j.name)), all = base.filter(JBF.find(x => x[0] === JB.f)[2]).filter(j => !q || `${j.name} ${j.status} ${j.command || ""}`.toLowerCase().includes(q)), run = JOBS.filter(j => j.alive).length;
   $("#jp-n").innerHTML = run ? pill(`${fmt(run)} running`, "run") : pill("nothing is running", "");
   $("#jp-c").innerHTML = JBF.map(([k, t, f]) => `<button type="button" class="chip ${JB.f === k ? "on" : ""}" data-jf="${k}">${t}<b>${fmt(base.filter(f).length)}</b></button>`).join("");
-  const h = all.slice(0, JB.more).map(j => { const k = jbKey(j); return `<div class="jr ${k === JB.sel ? "on" : ""}" role="button" tabindex="0" data-jk="${esc(k)}" title="${esc(`${j.name}\nstarted ${(j.started_at || "").replace("T", " ").slice(0, 16)}${j.command ? "\n" + j.command : ""}`)}"><span class="dot ${sc(j.status)}"></span><b>${esc(j.name)}</b><small>${jbAt(j).slice(5)} · ${esc(j.runtime)}</small><span class="jrt">${JB.mark.has(k) ? pill("new", "err") : ""}${pill(j.status, sc(j.status))}${j.alive && can("operator") ? `<button type="button" class="btn d" data-jstop="${esc(j.name)}">stop</button>` : ""}</span></div>`; }).join("")
+  const h = all.slice(0, JB.more).map(j => { const k = jbKey(j); return `<div class="jr ${k === JB.sel ? "on" : ""}" role="button" tabindex="0" data-jk="${esc(k)}" title="${esc(`${j.name}\nstarted ${(j.started_at || "").replace("T", " ").slice(0, 16)}${j.command ? "\n" + j.command : ""}`)}"><span class="dot ${sc(j.status)}"></span><b>${esc(j.name)}</b><small>${jbAt(j).slice(5)} · ${esc(j.runtime)}</small><span class="jrt">${pill(j.status, sc(j.status))}${j.alive && can("operator") ? `<button type="button" class="btn d" data-jstop="${esc(j.name)}">stop</button>` : ""}</span></div>`; }).join("")
     + (all.length > JB.more ? `<div style="padding:12px 16px"><button type="button" class="btn g" id="jp-more" style="width:100%">Show ${fmt(Math.min(100, all.length - JB.more))} more of ${fmt(all.length)}</button></div>` : "") || `<div class="mut" style="padding:16px">${JOBS.length ? "No job matches." : "No jobs yet. Start a step; it appears here."}</div>`;
   const l = $("#jp-l"); if (JB.h !== h) { JB.h = h; l.innerHTML = h; }
 }
@@ -696,10 +700,10 @@ function jobsLog(j) {                                          // the log of the
   if (!j.log_file && !ME.demo) { $("#jp-w").innerHTML = '<div class="mut">This job has no log file.</div>'; return; }
   mountViewer($("#jp-w"), { api: "/api/logs", dl: "/api/logs/download", q: j.log_file ? { file: j.log_file } : {}, follow: j.alive !== false, down: $("#jp-dl"), vt: JB.vt });
 }
-function jobsClose() { const m = $("#jp"); if (!m) return; jbStop(); m.remove(); document.removeEventListener("keydown", jobsKey); JB.mark.clear(); const b = $("#jfab"); if (b) b.focus({ preventScroll: true }); }
+function jobsClose() { const m = $("#jp"); if (!m) return; jbStop(); m.remove(); document.removeEventListener("keydown", jobsKey); const b = $("#jfab"); if (b) b.focus({ preventScroll: true }); }
 const jobsKey = e => { if (e.key === "Escape" && !CP) jobsClose(); };
 function jobsOpen(only) {
-  jobsClose(); if ($("#jflag")) $("#jflag").remove(); JB.mark = new Set(JB.neu); JB.neu.clear(); Object.assign(JB, { q: "", f: "", only: only || null, more: 100, h: null });
+  jobsClose(); if ($("#jflag")) $("#jflag").remove(); const neu = JB.neu; JB.neu = new Set(); Object.assign(JB, { q: "", f: "", only: only || null, more: 100, h: null });
   const m = document.createElement("div"); m.className = "modal"; m.id = "jp";
   m.innerHTML = `<div class="card jp" role="dialog" aria-label="Jobs and logs"><div class="jph"><h2>Jobs &amp; Logs</h2><span id="jp-n"></span>${JB.only ? `<span class="pill run">Runs of ${esc(JB.only.label)}</span><button type="button" class="btn g" id="jp-all" style="padding:3px 12px">Show all jobs</button>` : ""}<span class="sp"></span><button type="button" class="btn" id="jp-dl" title="Download the log of the chosen job" disabled>⬇ Download</button><button type="button" class="btn g" data-x>✕ Close</button></div>
     <div class="jpb"><div class="jpl"><div class="jtb"><input id="jp-q" placeholder="🔍 search jobs by name, status or command…" spellcheck="false"><span class="chips" id="jp-c"></span></div><div class="li" id="jp-l"></div></div><div class="jpr" id="jp-v"></div></div></div>`;
@@ -709,7 +713,7 @@ function jobsOpen(only) {
     else if (s) { if (!confirm("Stop job " + s.dataset.jstop + "?")) return; s.disabled = true; post("/api/stop", { name: s.dataset.jstop }).then(() => { toast("Stop requested"); jobsTick(); }).catch(x => { toast(x.message, true); s.disabled = false; }); }
     else if (r) { jobsLog(JOBS.find(j => jbKey(j) === r.dataset.jk)); jobsList(); } };
   m.addEventListener("click", pick); m.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.jk) { e.preventDefault(); pick(e); } });
-  const L = JOBS.filter(j => !JB.only || JB.only.names.includes(j.name)); jobsLog(L.find(j => JB.mark.has(jbKey(j))) || L.find(j => j.alive) || L[0]); jobsList(); jobsButton(); jobsTick(); m.querySelector("[data-x]").focus({ preventScroll: true });
+  const L = JOBS.filter(j => !JB.only || JB.only.names.includes(j.name)); jobsLog(L.find(j => neu.has(jbKey(j))) || L.find(j => j.alive) || L[0]); jobsList(); jobsButton(); jobsTick(); m.querySelector("[data-x]").focus({ preventScroll: true });
 }
 window.addEventListener("hashchange", jobsClose);
 document.addEventListener("jobstarted", () => [700, 2000, 4500].forEach(t => setTimeout(jobsTick, t)));
@@ -2548,7 +2552,7 @@ async function obDetail(strict) {
   const L = d.layers, miss = k => k ? `<b class="err">${fmt(k)} missing in a later layer</b>` : '<b class="ok">nothing missing</b>', plural = (k, w) => `${fmt(k)} ${w}${k === 1 ? "" : "s"}`;
   if (one) {
     const rows = d.groups.flatMap(g => g.rows), bad = rows.filter(r => obMis(L, r).length).length;
-    box.innerHTML = `<div class="ohd"><div><div class="mut" style="font-size:12px;font-weight:700">TABLE</div><h2 class="mono"><span>${esc(OB.s)}.</span>${esc(OB.t)}</h2><p>${plural(rows.length, "object")} · ${miss(bad)}${d.absent.length ? ` · <span class="warn">the table is not in ${esc(d.absent.join(", "))}</span>` : ""}</p></div>${rows.length || d.kids.length ? '<span class="sw2" role="group" aria-label="View"><button class="on">☰ List</button><button id="od-map">◫ Map</button></span>' : ""}</div>${obErrs(d.errors)}
+    box.innerHTML = `<div class="ohd"><div><div class="mut" style="font-size:12px;font-weight:700">TABLE</div><h2 class="mono"><span>${esc(OB.s)}.</span>${esc(OB.t)}</h2><p>${plural(rows.length, "object")} · ${miss(bad)}${d.absent.length ? ` · <span class="warn">the table is not in ${esc(d.absent.join(", "))}</span>` : ""}${(d.left || []).length ? ` · <span title="The table list of the layer does not have this table. SWEEP leaves it out, for example a VSAM table that no data model reads.">not planned for ${esc(d.left.join(", "))}</span>` : ""}</p></div>${rows.length || d.kids.length ? '<span class="sw2" role="group" aria-label="View"><button class="on">☰ List</button><button id="od-map">◫ Map</button></span>' : ""}</div>${obErrs(d.errors)}
       ${rows.length || d.kids.length ? obGrid(L, obHead(L, "") + d.groups.map(g => obSec(g.k, OBT[g.k][1], g.rows.length) + g.rows.map(r => obRow(L, r, OB.s)).join("")).join("") + (d.kids.length ? obSec("fk", "Tables that point to this one", d.kids.length) + d.kids.map(r => obRow(L, r, OB.s, `from <b>${esc(r.tables)}</b>, ${r.d1.includes(",") ? "columns" : "column"} ${esc(r.d1)}`)).join("") : "")) : '<span class="mut">This table has no keys, indexes or other objects.</span>'}`;
     if ($("#od-map")) $("#od-map").onclick = () => obOpen(f);
   } else {
@@ -2671,10 +2675,11 @@ V.data = async () => {
   if (OVS.tab === "tables") {
     if (!OVD) OVD = await api("/api/overview_tables");
     const d = OVD, L = d.layers, schemas = [...new Set(d.tables.map(t => t.schema))].sort();
+    const out = (t, l) => (t.left_out || []).includes(l), gone = (t, l) => !t[l] && !out(t, l);
     let rows = d.tables.filter(t => (!OVS.q || (t.schema + "." + t.table).toLowerCase().includes(OVS.q.toLowerCase())) && (!OVS.schema || t.schema === OVS.schema)
-      && (!OVS.presence || (OVS.presence === "all" ? L.every(l => t[l]) : OVS.presence === "any_missing" ? L.some(l => !t[l]) : !t[OVS.presence])));
+      && (!OVS.presence || (OVS.presence === "all" ? L.every(l => t[l]) : OVS.presence === "any_missing" ? L.some(l => gone(t, l)) : gone(t, OVS.presence))));
     rows.sort((a, b) => OVS.sort === "rows" ? ((b.bronze || {}).rows || 0) - ((a.bronze || {}).rows || 0) : OVS.sort === "size" ? ((b.bronze || {}).size || 0) - ((a.bronze || {}).size || 0) : (a.schema + a.table).localeCompare(b.schema + b.table));
-    const pages = rows.slice(OVS.page * OVS.size, OVS.page * OVS.size + OVS.size), cellL = (t, l) => t[l] ? `<span class="n">${t[l].rows === null ? '<span class="mut" title="not analysed yet">?</span>' : "~" + fmt(t[l].rows)}</span> <span class="mut" style="font-size:11px">${bytes(t[l].size)}</span>` : '<span class="err">missing</span>';
+    const pages = rows.slice(OVS.page * OVS.size, OVS.page * OVS.size + OVS.size), cellL = (t, l) => t[l] ? `<span class="n">${t[l].rows === null ? '<span class="mut" title="not analysed yet">?</span>' : "~" + fmt(t[l].rows)}</span> <span class="mut" style="font-size:11px">${bytes(t[l].size)}</span>` : out(t, l) ? '<span class="mut" title="Not planned for this layer: its table list leaves this table out">–</span>' : '<span class="err">missing</span>';
     tableHtml = `${Object.entries(d.errors || {}).map(([l, e]) => `<div class="err">⚠ ${esc(l)}: ${esc(e)}</div>`).join("")}<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(d.note)}</p>
     <div class="toolbar"><input id="ov-q" placeholder="🔍 search schema.table…" value="${esc(OVS.q)}" class="ts"><span class="tr"><select id="ov-s"><option value="">schema: any</option>${schemas.map(s => `<option ${s === OVS.schema ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
     <select id="ov-p"><option value="">presence: any</option><option value="all" ${OVS.presence === "all" ? "selected" : ""}>in all layers</option><option value="any_missing" ${OVS.presence === "any_missing" ? "selected" : ""}>missing somewhere</option>${L.map(l => `<option value="${l}" ${OVS.presence === l ? "selected" : ""}>missing in ${l}</option>`).join("")}</select>
@@ -3853,11 +3858,11 @@ _DEMO_HAS = {}
 
 
 def _demo_has(k):
-    """The main layers that hold a table: VSAM tables that no data model reads stay in bronze, the outputs of the models start in silver."""
+    """The main layers that hold a table: VSAM tables are in bronze, the ones a data model reads also in silver; the outputs of the models start in silver."""
     if not _DEMO_HAS:
         used = {tuple(x.split(".")) for m in _demo_model_list() for x in m[2]}
         for x, track in _demo_catalog().items():
-            has = LAYERS[1:] if track == "model_output" else LAYERS[:1] if x in _DEMO_NEW or track == "vsam" and x not in used else LAYERS
+            has = LAYERS[1:] if track == "model_output" else LAYERS[:1] if x in _DEMO_NEW or track == "vsam" and x not in used else LAYERS[:2] if track == "vsam" else LAYERS
             _DEMO_HAS[x] = tuple(ly for ly in has if not (ly == "diamond" and x in _DEMO_NOT_IN_DIAMOND))
     return _DEMO_HAS.get(k, ())
 
@@ -6834,8 +6839,19 @@ def _obj_tracks():
     return out
 
 
-def _obj_merge(by_layer, tracks):
-    """One row per object with the layers that have it. by_layer: {layer: rows of OBJ_SQL, or None when the layer could not be read}."""
+def _obj_left_out():
+    """
+    {layer: {'schema.table'}}: the tables that a table list has and the list of this layer does not enable. SWEEP does not bring them there, for example the VSAM tables that no data model
+    reads, so they and what belongs to them are not missing. A layer without a list leaves nothing out.
+    """
+    lists = {ly.name: _safe(manifest_rows, ly, include_disabled=True) for ly in _layers()}
+    on = {n: {f"{r['schema']}.{r['table']}" for r in rows if r.get("enabled", True)} for n, rows in lists.items() if isinstance(rows, list) and rows}
+    every = {f"{r['schema']}.{r['table']}" for rows in lists.values() if isinstance(rows, list) for r in rows}
+    return {n: every - names for n, names in on.items()}
+
+
+def _obj_merge(by_layer, tracks, left=None):
+    """One row per object with the layers that have it. by_layer: {layer: rows of OBJ_SQL, or None when the layer could not be read}; left: _obj_left_out()."""
     layers, objs, counts, per, tabs_in, parts = list(by_layer), {}, {}, {}, {}, {}
     for ly, rows in by_layer.items():
         if rows is None:
@@ -6865,10 +6881,16 @@ def _obj_merge(by_layer, tracks):
             return set().union(*(track_of(x, seen | {tab}) for x in views[tab]))
         return tracks.get(tab.lower(), set())
 
-    def states(has):                                           # yes / missing (an earlier layer has it) / no / ? (the layer could not be read)
+    def tables_of(tab, seen=frozenset()):
+        return set().union(*(tables_of(x, seen | {tab}) for x in views[tab] if x not in seen)) if tab in views else {tab}
+
+    def left_out(tab, ly):
+        return bool(left) and tab.lower() in left.get(ly, ()) and ly not in tabs_in.get(tab, ())
+
+    def states(has, needs=(), some=any):                       # yes / missing (an earlier layer has it) / no / ? (the layer could not be read)
         out, up = {}, False
         for ly in layers:
-            out[ly] = "?" if by_layer[ly] is None else "yes" if ly in has else "missing" if up else "no"
+            out[ly] = "?" if by_layer[ly] is None else "yes" if ly in has else "missing" if up and not (needs and some(left_out(x, ly) for x in needs)) else "no"
             up = up or out[ly] == "yes"
         return out
     memo = {}
@@ -6879,8 +6901,10 @@ def _obj_merge(by_layer, tracks):
         if k not in memo:
             memo[k] = ", ".join(sorted(set().union(*(track_of(x, frozenset()) for x in tabs)))) if tabs else "Oracle"
         o["track"], o["real"] = memo[k], ", ".join(x for x in tabs if x not in views)      # real: without the views that a view reads
-        o.update(states(o.pop("has")))
-    return {"layers": layers, "rows": list(objs.values()), "counts": counts, "per": per, "tabs": {f: states(has) for f, has in tabs_in.items()}, "parts": parts}
+        need = set().union(*(tables_of(x) for x in tabs)) | ({o["d2"].rpartition(" (")[0]} if o["type"] == "fk" else set())      # a view needs all of its tables, a foreign key both
+        o.update(states(o.pop("has"), need, all if o["type"] == "trigfunc" else any))
+    tabs_ = {f: states(has, [f]) for f, has in tabs_in.items()}
+    return {"layers": layers, "rows": list(objs.values()), "counts": counts, "per": per, "tabs": tabs_, "parts": parts}
 
 
 def objects_load(refresh=False):
@@ -6891,12 +6915,12 @@ def objects_load(refresh=False):
             return d
         by, errors = {}, {}
         lay = _layers()
-        tracks, *res = _par(_obj_tracks, *[lambda ly=ly: _safe(_ro, ly.name, OBJ_SQL, 60000) for ly in lay])
+        tracks, left, *res = _par(_obj_tracks, _obj_left_out, *[lambda ly=ly: _safe(_ro, ly.name, OBJ_SQL, 60000) for ly in lay])
         for ly, r in zip(lay, res):
             by[ly.name] = r if isinstance(r, list) else None
             if isinstance(r, dict):
                 errors[ly.name] = r["error"][:300]
-        d = {**_obj_merge(by, tracks), "errors": errors}
+        d = {**_obj_merge(by, tracks, left), "errors": errors}
         OBJ_CACHE.update(data=d, at=time.time())
         return d
 
@@ -7020,7 +7044,7 @@ def _obj_table(d, table, viewer=False):
     if name is None:
         return {"error": f"{table}: this table is not in the list any more. Refresh the page."}
     st, by = d.get("tabs", {}).get(name), lambda o: (o["schema"].lower(), o["name"].lower())
-    return {"table": name, "layers": layers, "errors": d["errors"], "absent": [ly for ly in layers if st and st[ly] == "missing"],
+    return {"table": name, "layers": layers, "errors": d["errors"], "absent": [ly for ly in layers if st and st[ly] == "missing"], "left": [ly for i, ly in enumerate(layers) if st and st[ly] == "no" and "yes" in [st[x] for x in layers[:i]]],
             "groups": [{"k": k, "rows": g} for k in _TABLE_GROUPS for g in [[_obj_out(o, layers, viewer) for o in sorted(near, key=by) if o["type"] == k]] if g],
             "kids": [_obj_out(o, layers, viewer) for o in sorted(kids, key=lambda o: o["tables"].lower())]}
 
@@ -7232,8 +7256,8 @@ _OV_SQL = ("SELECT n.nspname AS schema, c.relname AS \"table\", c.relkind AS kin
 
 
 def overview_tables(p=None):
-    """Schema.table with estimated rows and size in every layer database, side by side."""
-    tabs, errors = {}, {}
+    """Schema.table with estimated rows and size in every layer database, side by side. left_out: the layers whose table list leaves the table out, so it is not missing there."""
+    tabs, errors, left = {}, {}, _obj_left_out()
     lay = _layers()
     for ly, res in zip(lay, _par(*[lambda ly=ly: _safe(_ro, ly.name, _OV_SQL, 60000) for ly in lay])):
         if isinstance(res, dict):
@@ -7242,6 +7266,8 @@ def overview_tables(p=None):
         for r in res:
             t = tabs.setdefault((r["schema"], r["table"]), {"schema": r["schema"], "table": r["table"], "kind": r["kind"]})
             t[ly.name] = {"rows": None if r["est_rows"] == "" else _int(r["est_rows"]), "size": _int(r["size_bytes"])}
+    for (s, n), t in tabs.items():
+        t["left_out"] = [ly.name for ly in lay if ly.name not in t and f"{s}.{n}" in left.get(ly.name, ())]
     return {"layers": [ly.name for ly in lay], "tables": list(tabs.values()), "errors": errors,
             "note": "Row counts are estimates from the PostgreSQL statistics (updated by ANALYZE); use Exact count for one table."}
 
@@ -8111,6 +8137,8 @@ def demo_overview_tables(p=None):
             if ly in has:
                 row[ly] = {"rows": None if k == ("bcs", "cusip") and i == 1 else int(n * (1 - 0.001 * i)), "size": n * 240}
         row.update({n: row["diamond"] for n, _, _, src in _demo_extra() if src and "diamond" in row})
+        out = [ly for ly in LAYERS if ly not in has] if _demo_catalog()[k] != "oracle" else []
+        row["left_out"] = out + [n for n, *_ in _demo_extra() if "diamond" in out]
         tabs.append(row)
     return {"layers": list(layer_names()), "tables": tabs, "errors": {n: NOT_FILLED for n, _, _, src in _demo_extra() if not src}, "note": "Demo data. Row counts are estimates; use Exact count for one table."}
 
@@ -8163,7 +8191,7 @@ def demo_deltas_board(p):
     seen, rows = _demo_board_rows(by, regs[layer])
     bars = lambda show: {k: [{"seq": x["seq"], "rows": x["rows_total"], "full": x["full_copy"] == "true", "purged": x["purged"] == "true", "status": "SUCCESS", "applied_at": x["applied_at"]} for x in seen[k][-DELTA_BARS:]]      # noqa: E731
                          for k in [(y["schema"], y["table"]) for y in show]}
-    return _delta_board(p, rows, regs, {ly: seen for ly in regs}, layers, bars)
+    return _delta_board(p, rows, regs, {ly: r or {} for ly, r in regs.items()}, layers, bars)
 
 
 def demo_deltas_days(p):
@@ -8283,8 +8311,7 @@ def _demo_main_objects():
             for ly in has:
                 out[ly].append({"type": "#name", "schema": s, "name": t, "tables": f})
             if track == "vsam":
-                if ti % 4 == 0:
-                    add("pk", s, f"pk_{t}", f, key, has=has)
+                add("pk", s, f"pk_{t}", f, key, has=has)
                 continue
             if t not in own:
                 continue                                        # the _ext, _temp and error log tables of the code schemas have no keys
@@ -8321,7 +8348,8 @@ def _demo_main_objects():
             here = [t for t in tabs if ly in _demo_has((s, t))]
             if here:
                 out[ly] += [{"type": "#table", "schema": s, "n": str(len(here))}, {"type": "#partition", "schema": s, "n": str(12 * len(_DEMO_PARTS & set(here)))}]
-    _DEMO_OBJ.update(_obj_merge(out, tracks), errors={})
+    vsam = [k for k, track in _demo_catalog().items() if track == "vsam"]
+    _DEMO_OBJ.update(_obj_merge(out, tracks, {ly: {".".join(k) for k in vsam if ly not in _demo_has(k)} for ly in layers}), errors={})
     return _DEMO_OBJ
 
 
@@ -8457,15 +8485,15 @@ def demo_promote_matrix():
 def demo_promote_flow():
     _, regs, _ = _demo_deltas()
     wait = {f"{a}>{b}": sum(max(0, n - regs[b].get(k, n)) for k, n in regs[a].items()) for a, b in zip(LAYERS, LAYERS[1:])}
-    n = len(regs["silver"])
+    n, gold = len(regs["silver"]), len(regs["gold"])
     return {"layers": [x for x in demo_layers() if not x.get("extra")], "waiting": wait, "running": ["bronze>silver"], "models": {"total": 11, "ok": 9},
             "fe": {"waiting": 2, "total": 17}, "note": "All layers have data: SWEEP promotes only the deltas.", "new_tables": [".".join(k) for k in _DEMO_NEW],
             "last": {"title": "finished, 2 stages failed", "cls": "err", "running": False, "when": "chain until diamond · 2026-12-14 06:30 to 07:58",
                      "rows": [["ok", "Bronze load (Oracle)", "finished", ""], ["ok", "Bronze load (VSAM)", "finished", ""],
                               ["err", "Bronze to silver", f"{n - 1} table(s) applied, 1 failed: bss01104.dailyaccountentry", "The deltas stay open and the next run tries them again. All other tables moved on."],
                               ["warn", "FE files in silver", "17 file(s), 402 statement(s) ok or skipped, 3 failed in FE8, FE14", "See FE Files for the errors and the solutions. Everything else moves on."],
-                              ["err", "Data models", "9 ok, 1 failed: DM04, 1 skipped: DM06", "The next run starts them again. The other models are not affected."], ["ok", "Silver to gold", f"{n - 1} table(s) applied", ""],
-                              ["warn", "Gold to diamond", f"{n - 1} table(s) applied, extra rows in bcs.broker", "Added in the target, for example by an FE file. No row is missing."]]}}
+                              ["err", "Data models", "9 ok, 1 failed: DM04, 1 skipped: DM06", "The next run starts them again. The other models are not affected."], ["ok", "Silver to gold", f"{gold - 1} table(s) applied", ""],
+                              ["warn", "Gold to diamond", f"{gold - 1} table(s) applied, extra rows in bcs.broker", "Added in the target, for example by an FE file. No row is missing."]]}}
 
 
 def demo_purge_overview(refresh=False):

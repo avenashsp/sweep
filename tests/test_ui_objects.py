@@ -54,6 +54,51 @@ def test_merge_states_counts_and_tracks():
     assert page(type="pk", missing="silver")["total"] == 2 and page(type="pk")["counts"] == {"bronze": 2, "silver": 0, "gold": None, "diamond": 0}
 
 
+def test_what_a_table_list_leaves_out_is_not_missing(monkeypatch):
+    """VSAM tables that no data model reads stay in bronze, the ones a model reads go to silver only: they, their keys and what needs them are "no" there. "missing" stays for what should be there."""
+    from engine.pipeline.sweep_layers import Layer
+    r = lambda t, track="oracle", on=True: {"track": track, "schema": "a", "table": t, "enabled": on}      # noqa: E731
+    lists = {"bronze": [r("ora"), r("off"), r("new"), r("stay", "vsam"), r("read", "vsam")], "silver": [r("ora"), r("off", on=False), r("new"), r("read", "vsam"), r("model", "model_output")],
+             "gold": [r("ora"), r("new"), r("model", "model_output")], "diamond": []}      # diamond has no list yet: nothing is known, so nothing is left out
+    monkeypatch.setattr(ui, "_layers", lambda: [Layer(n) for n in lists])
+    monkeypatch.setattr(ui, "manifest_rows", lambda ly, include_disabled=False: [x for x in lists[ly.name] if include_disabled or x["enabled"]])
+    left = ui._obj_left_out()
+    assert left == {"bronze": {"a.model"}, "silver": {"a.off", "a.stay"}, "gold": {"a.off", "a.stay", "a.read"}}
+    full = [x for t in ("ora", "off", "new", "stay", "read") for x in (row("#name", t, f"a.{t}"), row("pk", f"pk_{t}", f"a.{t}", "id"))] + [
+        row("fk", "fk1", "a.ora", "x", "a.stay (id)"), row("fk", "fk2", "a.ora", "x", "a.new (id)"), row("view", "v1", "a.ora, a.read"), row("view", "v2", "a.v1"), row("index", "i_ora", "a.ora", "x"), row("trigfunc", "f1", "a.ora, a.stay")]
+    silver = [row("#name", "ora", "a.ora"), row("#name", "read", "a.read"), row("pk", "pk_read", "a.read", "id")]
+    d = ui._obj_merge({"bronze": full, "silver": silver, "gold": [row("#name", "off", "a.off")], "diamond": []}, {}, left)
+    got = {x["name"]: "".join({"yes": "+", "no": "-", "missing": "x"}[x[ly]] for ly in d["layers"]) for x in d["rows"]}
+    assert got == {"pk_ora": "+xxx", "pk_new": "+xxx",                                  # planned: missing is a problem
+                   "pk_stay": "+--x", "pk_read": "++-x", "fk1": "+--x", "fk2": "+xxx", "v1": "+x-x", "v2": "+x-x", "i_ora": "+xxx", "f1": "+xxx",
+                   "pk_off": "+-xx"}                                                    # the table is in gold although the list leaves it out: its key is missing there
+    assert d["tabs"]["a.stay"] == {"bronze": "yes", "silver": "no", "gold": "no", "diamond": "missing"} and d["tabs"]["a.new"]["silver"] == "missing"
+    t = ui._obj_table({**d, "errors": {}}, "a.read")
+    assert (t["left"], t["absent"]) == (["gold"], ["diamond"])
+    old = ui._obj_merge({"bronze": full, "silver": silver}, {})                         # without lists everything counts as before
+    assert {x["name"] for x in old["rows"] if x["silver"] == "missing"} >= {"pk_stay", "pk_off"}
+
+
+def test_data_overview_uses_the_same_rule(monkeypatch):
+    here = {"bronze": ["ora", "stay"], "silver": ["model"], "gold": []}
+    monkeypatch.setattr(ui, "_layers", lambda: [SimpleNamespace(name=n) for n in here])
+    monkeypatch.setattr(ui, "_ro", lambda ly, sql, ms=0: [{"schema": "a", "table": x, "kind": "r", "est_rows": "1", "size_bytes": "1"} for x in here[ly]])
+    lists = {"bronze": ["ora", "stay"], "silver": ["ora", "model"], "gold": ["ora", "model"]}
+    monkeypatch.setattr(ui, "manifest_rows", lambda ly, include_disabled=False: [{"schema": "a", "table": x, "track": "", "enabled": True} for x in lists[ly.name]])
+    assert {x["table"]: x["left_out"] for x in ui.overview_tables()["tables"]} == {"ora": [], "stay": ["silver", "gold"], "model": ["bronze"]}
+    monkeypatch.setattr(ui, "manifest_rows", lambda ly, include_disabled=False: [])                         # no lists yet: nothing is left out
+    assert not any(x["left_out"] for x in ui.overview_tables()["tables"])
+
+
+def test_demo_marks_only_real_gaps(get):
+    d = ui._demo_objects()
+    vsam = [x for x in d["rows"] if x["track"] == "VSAM"]
+    assert vsam and not any(x["type"] == "pk" and x[ly] == "missing" and ly not in ui._demo_has(tuple(x["tables"].split("."))) for x in vsam for ly in d["layers"])
+    t = get("/api/objects/table?table=bcs.stg_achfile_v")[1]
+    assert (t["left"], t["absent"]) == (["silver", "gold", "diamond"], []) and get("/api/objects/table?table=bcs.stg_mxstbl_rec_v")[1]["left"] == ["gold", "diamond"]
+    assert get("/api/objects/table?table=bcs.brokerglpair")[1]["left"] == []             # a table of a data model starts in silver
+
+
 def test_every_tab_filters_pages_and_exports(get):
     summary = {x["k"]: x["n"] for x in get("/api/objects/summary")[1]["rows"] if x["k"]}
     assert list(summary) == list(ui.OBJ_TYPES)

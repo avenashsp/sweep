@@ -16,7 +16,7 @@ Web UI: the demo uses the real schema and table names, and the lists of Loads & 
 **Update:** nothing to do.
 
 ### Added (web UI)
-- **Demo: a started job appears in Jobs & Logs,** with a real job name such as `ORACLE_06_Loaddata_Bronze_1798531200`. It runs for 20 seconds, then it is finished, so the message *1 new job was added*, the *+1 new* badge and the run counters can be tried. *Stop* works too. Nothing is executed, and these jobs are gone after a restart.
+- **Demo: a started job appears in Jobs & Logs,** with a real job name such as `ORACLE_06_Loaddata_Bronze_1798531200`. It runs for 20 seconds, then it is finished, so the message *1 new job was added* and the run counters can be tried. *Stop* works too. Nothing is executed, and these jobs are gone after a restart.
 - The message of a new job has an arrow that points to the Jobs & Logs button.
 - The search of a list also finds `schema.table`, for example `bss01104.investoraccount`.
 
@@ -26,8 +26,11 @@ Web UI: the demo uses the real schema and table names, and the lists of Loads & 
 - **Table lineage** shows long table names in full, in smaller letters. Before, they were cut and ran over the edge of the box.
 - A click on a failed table on the Dashboard opens the load attempts with the table in the search box.
 - A Viewer's search in Load Time finds schemas as well as tables.
+- **Jobs & Logs:** the red *+1 new* on the button and the tag *new* in the job list are gone. The message *1 new job was added* is enough.
+- **Short messages** such as *Stop requested* appear at the bottom right, above the Jobs & Logs button, in the colours of the new-job message: dark in the light theme, light in the dark theme. Several messages stack instead of covering each other, and errors have a red ⚠. Before, they were at the top and could cover the user menu.
 
 ### Fixed (web UI)
+- **Objects Explorer and Data Overview: "missing" means a real gap.** Tables that the table list of a layer leaves out (`manifest/<layer>_tables.csv`), for example VSAM tables that no data model reads, were shown as missing in silver, gold and diamond, with their keys. They have a "–" there now, and so have the views and foreign keys that need them. The page of a table in the Objects Explorer says *not planned for* these layers, and the filters for missing tables leave them out. A layer without a table list is shown as before.
 - A time could be shown as `13m 60s`; it is `14m 00s` now.
 
 ## [8.58] - 2026-12-29

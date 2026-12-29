@@ -74,9 +74,9 @@ def test_the_pages_agree_with_each_other():
         n = sum(ly["name"] in x["has"] for x in tabs)
         assert n == ly["tables"] == ui.demo_objects_summary({})["rows"][1]["n"][ly["name"]] == sum(ly["name"] in x for x in ui.demo_overview_tables()["tables"])
     read = {x for m in ui._demo_model_list() for x in m[2]}
-    for x in tabs:                                             # VSAM tables that no data model reads stay in bronze; the outputs of the models start in silver
+    for x in tabs:                                             # VSAM tables are in bronze, the ones a data model reads also in silver; the outputs of the models start in silver
         if x["track"] == "vsam":
-            assert (len(x["has"]) == 1) == (f"{x['schema']}.{x['table']}" not in read)
+            assert x["has"] == list(ui.LAYERS[: 2 if f"{x['schema']}.{x['table']}" in read else 1])
         assert x["track"] != "model_output" or x["has"] == list(ui.LAYERS[1:])
     size = {(x["schema"], x["table"]): x["rows"] for x in tabs}
     assert all(sum(n for _, n, _ in v) < size[k] / 10 for k, v in ui._demo_reject_map().items())          # fewer rejected rows than rows
@@ -111,6 +111,11 @@ def test_a_started_job_is_in_the_list_and_ends(monkeypatch):
 
 def test_the_message_of_a_new_job_points_to_the_button():
     assert "#jflag::after{" in ui.STYLE_CSS
+    assert "jobsFlag(fresh[0])" in ui.APP_JS and 'pill("new"' not in ui.APP_JS and "#jfab .nw" not in ui.STYLE_CSS      # the message is enough: no red badge, no tag in the list
+    css = ui.STYLE_CSS                                         # the short messages: at the bottom, above that message, in the same colours
+    rule = lambda s: css.split(s + "{", 1)[1].split("}", 1)[0]      # noqa: E731
+    assert "bottom:" in rule("#toasts") and "top:" not in rule("#toasts") and "position" not in rule(".toast")
+    assert all(x in rule(".toast") and x in rule("#jflag") for x in ("background:var(--fg)", "color:var(--bg)")) and "--jfh" in css and "--jfh" in ui.APP_JS
 
 
 def test_one_search_finds_schema_table_and_both_together():

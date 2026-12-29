@@ -94,7 +94,7 @@ python3 sweep_ui.py --bg
 
 **The rows in Rejects are real values of the source files.** Only Admins can open them (the server refuses Viewers). The audit log records who opened which table and reason, never the values; the CSV and the log of the web server do not contain them either. Of the rows that are twice in a file (`DUP_IN_FILE`), SWEEP saves only a sample with values.
 
-**Data Overview** has two tabs. *Tables in all layers* lists every `schema.table` with estimated rows and size in bronze, silver, gold and diamond side by side, filter *missing in a layer*, and a click shows the columns/keys plus an **Exact count** button per layer (estimates come from PostgreSQL statistics and may be stale until ANALYZE). *Control tables* browses `promote_log`, `ddl_history`, `fe_ddl_log`, `model_run_log`, `object_log`, `schema_version` and the load tables. It is metadata only: there is no preview of table data.
+**Data Overview** has two tabs. *Tables in all layers* lists every `schema.table` with estimated rows and size in bronze, silver, gold and diamond side by side (– = the table list of the layer leaves the table out), filter *missing in a layer*, and a click shows the columns/keys plus an **Exact count** button per layer (estimates come from PostgreSQL statistics and may be stale until ANALYZE). *Control tables* browses `promote_log`, `ddl_history`, `fe_ddl_log`, `model_run_log`, `object_log`, `schema_version` and the load tables. It is metadata only: there is no preview of table data.
 
 Every table has search, dropdown filters, a date range, click-to-sort headers, a page-size selector and **CSV export** (up to 50,000 rows, the current filter). The Promote matrix, FE Files, Data Models and Jobs have a quick text filter. Timestamps are shown as stored (no time-zone conversion).
 
@@ -178,7 +178,7 @@ Four tabs, for Admins only.
 **Jobs & Logs** (Admins)
 
 - The button at the bottom right is on **every page except the Dashboard** and shows how many jobs run. It opens one large window over the page: the jobs on the left, the log of the chosen job on the right. The page behind it does not change.
-- **A new job never opens the window.** The button shows *1 new job was added* and *+1 new* until you open the window. This also works for jobs started on the command line in the same folder.
+- **A new job never opens the window.** The message *1 new job was added* appears above the button for 9 seconds; a click on it opens the window with the log of that job. This also works for jobs started on the command line in the same folder.
 - The job list has a search (name, status, command), the filters All, Running, Failed and Finished, and a stop button for running jobs. On the Dashboard, a click on *Active jobs* opens the same window.
 - Click a job to see its log; hold the mouse over a job to see the command that was started. The log shows the **latest 1,500 lines**. *Follow the end* adds the new lines as they come. **Show full log** switches it off and loads everything; above 20 MB it offers the download instead. Switch *Follow the end* on again to go back to the latest lines. The search shows only matching lines of what is on the page. **Download** (top right) always gets the complete log.
 - Job names are `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Others: `LAYERS_AcceptDrafts_<ts>`, `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `PURGE_Bronze_<ts>`, `FE_Apply_Silver_<ts>` (FE files), `MODELS_Run_<ts>`.
@@ -215,7 +215,7 @@ A main layer without tables says *empty, will be copied by the next chain*. Extr
 
 - **By schema & table:** choose a schema on the left for its counts and its tables (the ones with something missing first), or a table for everything that belongs to it: keys, checks, indexes, triggers, sequences, the views that read it and the tables that point to it. A click on a count opens the other view for this schema.
 - **By object type:** choose a type at the top; the list below has a search, the schema, the track, *All / Missing*, pages of 50 and CSV (Admins).
-- **Layers** are columns: ✓ = there, red **missing**, – = not in this layer. In the list of tables, *2 missing* counts the objects of that table.
+- **Layers** are columns: ✓ = there, red **missing**, – = not in this layer. A table that the table list of a layer leaves out (`manifest/<layer>_tables.csv`), for example a VSAM table that no data model reads, is not missing there: it has a –, with its keys and what needs it, and its page says *not planned for* the layer. In the list of tables, *2 missing* counts the objects of that table.
 - **Click an object** for a window: what it does in one sentence, its layers and its SQL. For a missing object it says how it is created: a view or sequence by the next chain, a key or index by `load-obj` with its stage. In layers whose `objects` setting is `report` (diamond) SWEEP only reports views, functions and other schema objects; the owner of the layer creates them. Viewers see neither the SQL nor the step.
 - **Map** (on a table): keys, unique constraints, checks and sequences are above the table, indexes, triggers and views below, parent tables on the left, child tables on the right. Click a linked table to go there. A dashed box is missing in a later layer, a pale box is not in the chosen layer.
 
@@ -224,7 +224,7 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 - `public`, the `sweep_*` schemas and objects of extensions are left out.
 - A partitioned table counts once; its partitions have their own row. Keys, indexes and triggers that partitions inherit are not counted again.
 - UK / AK are the unique constraints. Indexes are those that do not belong to a primary or unique key.
-- **missing** (red) = an earlier layer has the object and this one does not. **–** = not in this layer or an earlier one. **?** = the layer could not be read.
+- **missing** (red) = an earlier layer has the object and this one should have it too. **–** = not in this layer or an earlier one, or the table list leaves its table out. **?** = the layer could not be read.
 - **Track** follows the table (layer manifests, then the load history); views follow the tables they read and can be in both. Functions, procedures, types and sequences without a table count as Oracle. Objects on tables made by data models or FE scripts have no track (filter *none*).
 - The list is kept for 5 minutes (1 minute when a layer could not be read). The refresh icon reads it again.
 
