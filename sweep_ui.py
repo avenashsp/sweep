@@ -332,15 +332,15 @@ const extraL = () => LAYERS.slice(4);
 function setLayers(l) {
   if (!l || l.join() === LAYERS.join()) return;
   LAYERS = l; extraL().forEach(n => { LCOL[n] = "--x"; });          // one colour for all extra layers
-  DSM = null; OVD = null; [TB, LD, OVS].forEach(s => { if (!l.includes(s.layer)) s.layer = "bronze"; });
+  DSM = null; OVD = null; [TB, LD, LM, OVS].forEach(s => { if (!l.includes(s.layer)) s.layer = "bronze"; });
   if (PL.spec) api("/api/spec").then(s => { PL.spec = s; }).catch(() => { PL.spec = null; });
 }
 let ME = { role: "viewer" }, timer = null;
 
-let NAV = [["overview", "◈", "Dashboard"], ["pipeline", "▶", "Pipelines"], ["promote", "⇶", "Promote & Purge"], ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["monitor", "≋", "Live Monitor"], ["loads", "⏱", "Loads & Deltas"],
+let NAV = [["overview", "◈", "Dashboard"], ["pipeline", "▶", "Pipelines"], ["promote", "⇶", "Promote & Purge"], ["fe", "✎", "FE Files"], ["models", "⬡", "Data Models"], ["monitor", "≋", "Loads & Monitor"], ["loads", "Δ", "Deltas & Rejects"],
   ["tables", "▤", "Table Explorer"], ["objects", "◫", "Objects Explorer"], ["data", "▦", "Data Overview"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "File Explorer"], ["settings", "⚙", "Settings"]];
 /* Viewers: read-only pages. The server decides what they may read (VIEWER_GET); this list only builds their menu. */
-const VIEWER_NAV = [["overview", "◈", "Dashboard"], ["models", "⬡", "Data Models"], ["monitor", "≋", "Live Monitor"], ["loads", "⏱", "Load Times"], ["objects", "◫", "Objects Explorer"], ["data", "▦", "Data Overview"], ["reports", "❐", "Reports"]];
+const VIEWER_NAV = [["overview", "◈", "Dashboard"], ["models", "⬡", "Data Models"], ["monitor", "≋", "Loads & Monitor"], ["objects", "◫", "Objects Explorer"], ["data", "▦", "Data Overview"], ["reports", "❐", "Reports"]];
 const isAdmin = () => ME.role === "admin";
 /* idle logout: requests carry X-Sweep-Active only when the person really did something (a page that refreshes itself does not count) */
 let acted = Date.now(), told = 0;
@@ -475,7 +475,7 @@ async function rejectsDialog(f) {          // one table; f.reason = only this re
 /* ---- refresh icons: one in the top bar (whole page) and one on every card that shows server data (<div class="card" data-rc="key">) ----
    A card is refreshed by its own function in RFN, or else by building the page again off screen and swapping in only that card, so
    forms, open details and typed text elsewhere stay. Pages in RF_FULL have nothing to lose and are simply drawn again. */
-const RFN = {}, RF_FULL = ["overview", "monitor", "files", "reports", "tables"]; let RF = null, RSEQ = 0;
+const RFN = {}, RF_FULL = ["overview", "files", "reports", "tables"]; let RF = null, RSEQ = 0;
 const pageKey = () => (location.hash || "#overview").slice(1).split("?")[0];
 const rfTitle = (b, what) => { b.title = `Refresh this ${what} · last updated ${new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" })} IST`; b.setAttribute("aria-label", "Refresh this " + what); };
 const rfStamp = k => { document.querySelectorAll("#view [data-rc]>.rb").forEach(b => { if (!k || b.parentElement.dataset.rc === k) rfTitle(b, "card"); }); const p = $("#rb-page"); if (p && !k) rfTitle(p, "page"); };
@@ -502,7 +502,7 @@ async function refresh(key) {                                 // key = one card;
   const page = pageKey(), t0 = Date.now(), seq = RSEQ; RF = key || "*"; rfBusy();
   try {
     const cards = [...document.querySelectorAll("#view [data-rc]")].map(c => c.dataset.rc), want = key ? [key] : cards;
-    if ((!key && RF_FULL.includes(page)) || !cards.length || (page === "settings" && (ST.tab === "users" || ST.tab === "https"))) await render();
+    if ((!key && (RF_FULL.includes(page) || (page === "monitor" && LM.tab === "live"))) || !cards.length || (page === "settings" && (ST.tab === "users" || ST.tab === "https"))) await render();
     else {
       const own = want.filter(k => RFN[k]), rest = want.filter(k => !RFN[k]);
       const res = await Promise.allSettled([...new Set(own.map(k => RFN[k]))].map(f => f()));
@@ -533,11 +533,11 @@ const DASH = { obj: null, scr: null };
 const fresh = f => ({ q: "", f: f || {}, from: "", to: "", sort: "", dir: "desc", page: 0, size: 50 });
 const GO = {
   data: () => { Object.assign(OVS, { tab: "tables", q: "", schema: "", presence: "", page: 0 }); return "data"; },
-  log: () => { Object.assign(LD, { tab: "log", src: "load_log", layer: "bronze", sel: null }); TS["ld-load_log"] = fresh(); return "loads"; },
-  time: () => { Object.assign(LD, { tab: "time", by: "table", layer: "bronze", sel: null }); TS["ld-time-table"] = fresh(); return "loads"; },
+  log: () => { Object.assign(LM, { tab: "log", src: "load_log", layer: "bronze" }); TS["ld-load_log"] = fresh(); return "monitor"; },
+  time: () => { Object.assign(LM, { tab: "time", by: "table", layer: "bronze" }); TS["ld-time-table"] = fresh(); return "monitor"; },
   rejects: () => { Object.assign(LD, { tab: "rejects", layer: "bronze", sel: null }); Object.assign(RJB, { v: "over", q: "", track: "", from: "", to: "", open: "", more: 0 }); return "loads"; },
-  failed: t => { if (!isAdmin()) return GO.time(); Object.assign(LD, { tab: "log", src: "attempts", layer: "bronze", sel: null }); TS["ld-attempts"] = { ...fresh({ status: "FAILED" }), q: t || "" }; return "loads"; },
-  jobs: () => { if (!isAdmin()) return "monitor"; jobsOpen(); return ""; },
+  failed: t => { if (!isAdmin()) return GO.time(); Object.assign(LM, { tab: "log", src: "attempts", layer: "bronze" }); TS["ld-attempts"] = { ...fresh({ status: "FAILED" }), q: t || "" }; return "monitor"; },
+  jobs: () => { if (!isAdmin()) { LM.tab = "live"; return "monitor"; } jobsOpen(); return ""; },
   purge: () => { PT.tab = "purge"; return "promote"; },
   delta: v => { const [k, x] = (v || "").split(":"); Object.assign(LD, { tab: "deltas", layer: LAYERS[0], sel: null }); Object.assign(DLB, { v: k === "day" ? "all" : "table", q: "", f: k === "day" ? "" : v, page: 1, day: 1 }); if (k === "day") TS["ld-deltas"] = { ...fresh({ status: "SUCCESS" }), from: x, to: x }; return "loads"; },
   layer: l => { if (!isAdmin() || l === "bronze") return GO.data(); PT.tab = "promote"; return "promote"; }, fe: () => "fe", models: () => "models",
@@ -587,16 +587,16 @@ V.overview = async () => {
   const scrS = () => scr(true), fresh1 = d.layers.filter(l => noSetup(l.error)).map(l => l.name);
   return `${fresh1.length ? setupCard(pgAnd(fresh1)) : ""}<div class="row">
    <div class="card kpi go" data-rc="k1" ${goA("data", "", "Data Overview")}><h3>Tables migrated</h3><div class="v">${fmt(k.ok_tables || 0)} <span class="mut" style="font-size:14px">/ ${fmt(k.manifest_tables || 0)}</span></div>${bar(k.manifest_tables ? 100 * k.ok_tables / k.manifest_tables : 0, "ok")}<div class="s">${fmt(k.failed_tables || 0)} failed</div></div>
-   <div class="card kpi go" data-rc="k2" ${goA(ad ? "log" : "time", "", ad ? "the load log" : "Load Times")}><h3>Rows loaded</h3><div class="v">${big(k.rows)}</div><div class="s">bronze, from S3</div></div>
+   <div class="card kpi go" data-rc="k2" ${goA(ad ? "log" : "time", "", ad ? "the load log" : "the load times")}><h3>Rows loaded</h3><div class="v">${big(k.rows)}</div><div class="s">bronze, from S3</div></div>
    <div class="card kpi ${ad ? "go" : ""}" data-rc="k3" ${ad ? goA("rejects", "", "the rejected rows") : ""}><h3>Rejected rows</h3><div class="v ${k.rejected ? "warn" : ""}">${fmt(k.rejected || 0)}</div><div class="s">${ad ? "see Rejects" : "rows that did not pass the checks"}</div></div>
-   <div class="card kpi go" data-rc="k4" ${goA("time", "", ad ? "the load times" : "Load Times")}><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
+   <div class="card kpi go" data-rc="k4" ${goA("time", "", "the load times")}><h3>Data volume</h3><div class="v">${bytes(k.bytes)}</div><div class="s">S3 → bronze, zero local disk</div></div></div>
    ${noSetup(k.error) ? "" : err(k)}<div class="card" data-rc="chain"><h3>Medallion chain <span class="mut" style="text-transform:none">S3 is read once, into bronze only</span></h3><div class="chain">${d.layers.filter(l => !l.extra).map(layerBox).join("")}</div>
     ${d.layers.some(l => l.extra) ? `<h3 style="margin:16px 0 8px">Extra layers <span class="mut" style="text-transform:none">copies of gold or diamond, updated from gold</span></h3>${extraTable(d.layers.filter(l => l.extra))}` : ""}</div>
    ${ad ? `<div class="card go" data-rc="delta" ${goA("delta", "", "the delta registry")}><h3>Delta overview <span class="mut" style="text-transform:none">daily loads and how far each layer is</span></h3><div id="dash-delta">${dashDelta()}</div></div>` : ""}
    <div class="dg"><div class="card go obc" data-rc="obj" ${goA("objects", "", "Objects Explorer")}><h3>Database objects</h3><div id="dash-obj">${dashObjects()}</div></div>
    <div class="dc"><div class="fm"><div class="card kpi ${ad ? "go" : ""}" data-rc="fe" ${ad ? goA("fe", "", "FE Files") : ""}><h3>FE scripts</h3><div id="dash-fe">${dashFe()}</div></div><div class="card kpi go" data-rc="dm" ${goA("models", "", "Data Models")}><h3>Data model scripts</h3><div id="dash-dm">${dashModels()}</div></div></div>
-   <div class="card go" data-rc="jobs" ${goA("jobs", "", ad ? "the jobs" : "Live Monitor")}><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
-   <div class="card go" data-rc="att" style="flex:1" ${goA("failed", "", ad ? "the failed loads" : "Load Times")}><h3>Needs attention</h3>${(d.failed || []).length ? d.failed.map(f => `<div style="margin-bottom:8px" ${ad ? goA("failed", f.t, "the failed loads of this table") : ""}><span class="dot err"></span><b>${esc(f.t)}</b> failed<div class="mut mono" style="overflow-wrap:anywhere">${esc(f.m)}</div></div>`).join("") : '<span class="dot ok"></span>No failed loads'}</div></div></div>
+   <div class="card go" data-rc="jobs" ${goA("jobs", "", ad ? "the jobs" : "the live monitor")}><h3>Active jobs</h3>${jobsTable(d.jobs)}</div>
+   <div class="card go" data-rc="att" style="flex:1" ${goA("failed", "", ad ? "the failed loads" : "the load times")}><h3>Needs attention</h3>${(d.failed || []).length ? d.failed.map(f => `<div style="margin-bottom:8px" ${ad ? goA("failed", f.t, "the failed loads of this table") : ""}><span class="dot err"></span><b>${esc(f.t)}</b> failed<div class="mut mono" style="overflow-wrap:anywhere">${esc(f.m)}</div></div>`).join("") : '<span class="dot ok"></span>No failed loads'}</div></div></div>
    ${ad ? `<div class="card go" data-rc="purge" ${goA("purge", "", "Purge deltas")}><h3>Purge overview <span class="mut" style="text-transform:none">deltas kept per layer</span></h3><div id="dash-purge">${dashPurge()}</div></div>` : ""}`;
 };
 function jobsTable(js, stop) {
@@ -1333,7 +1333,7 @@ V.pipeline = async () => {
   <p class="mut" style="margin-top:10px;font-size:12px">Dry run is on by default where a step has it. Jobs run in the background; see <b>Jobs &amp; Logs</b> at the bottom right.</p></div>`;
 };
 
-V.monitor = async () => {
+async function liveTab() {
   const d = await api("/api/monitor"), t = x => x && !x.error ? x : null;
   const W = Array.isArray(d.workers) ? d.workers : [], T = Array.isArray(d.top) ? d.top : [], rate = d.rate || [];
   const pct = x => x.pct ?? (x.total ? Math.round(100 * x.done / x.total) : 0);
@@ -2320,8 +2320,7 @@ async function mountTable(el, cfg) {
 const layerSel = (id, cur) => `<span class="mut">Layer</span><select id="${id}">${LAYERS.map(l => `<option ${l === cur ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 const segBtn = (items, cur, attr) => `<div style="display:inline-flex;gap:0">${items.map(([k, t]) => `<button class="btn ${k === cur ? "" : "g"}" style="border-radius:0" ${attr}="${k}">${t}</button>`).join("")}</div>`;
 
-/* ---- Loads & Deltas ---- */
-/* ---- Loads & Deltas > DELTA REGISTRY and REJECTS ---- */
+/* ---- Deltas & Rejects > DELTA REGISTRY and REJECTS ---- */
 const DLB = { v: "table", q: "", f: "", page: 1, day: 1, d: null, n: 0 }, RJB = { v: "over", q: "", track: "", from: "", to: "", open: "", more: 0, d: null, n: 0 };
 const ldSeg = (a, cur, at) => `<span class="sw2" role="group" aria-label="View">${a.map(([k, t]) => `<button type="button" class="${k === cur ? "on" : ""}" ${at}="${k}" aria-pressed="${k === cur}">${t}</button>`).join("")}</span>`;
 const ldTab = (s, t) => `<b class="mono"><span class="mut">${esc(s)}.</span>${esc(t)}</b>`, some = (n, w) => `${fmt(n)} ${w}${n === 1 ? "" : "s"}`, mdhm = t => String(t || "").slice(5, 16);
@@ -2431,32 +2430,38 @@ function rejectPop(reason, T, at = null) {
     if (n !== W.n || !m.isConnected) return false; W.d = d; g.style.opacity = ""; if (W.at && d.rows.length) W.one = 0; if (!quiet) draw(); return true; };
   load(); $m("[data-x]").focus();
 }
-let LD = { tab: "log", layer: "bronze", src: "load_log", by: "table", sel: null };
+const pgTabs = (T, cur, a) => T.length > 1 ? `<div class="tabs">${T.map(([k, t]) => `<div class="${k === cur ? "on" : ""}" ${a}="${k}">${t}</div>`).join("")}</div>` : "";
+let LD = { tab: "deltas", layer: "bronze" }, LM = { tab: "live", layer: "bronze", src: "load_log", by: "table" };
 V.loads = async () => {
-  const tabs = [["log", "Load log"], ["time", "Load time"], ["deltas", "Delta registry"], ["runs", "Runs"], ["rejects", "Rejects"]].filter(t => isAdmin() || t[0] === "time");
-  if (!isAdmin()) { LD.tab = "time"; if (LD.by === "file") LD.by = "table"; }
-  const own = { deltas: deltasTab, rejects: rejectsTab }[LD.tab], bar = isAdmin() ? `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === LD.tab ? "on" : ""}" data-ldtab="${k}">${t}</div>`).join("")}</div>` : "";
+  after(() => document.querySelectorAll("[data-ldtab]").forEach(e => e.onclick = () => { LD.tab = e.dataset.ldtab; render(); }));
+  return pgTabs([["deltas", "Delta registry"], ["rejects", "Rejects"]], LD.tab, "data-ldtab") + (LD.tab === "rejects" ? rejectsTab : deltasTab)();
+};
+/* ---- Loads & Monitor: Live monitor, Load log, Load time, Runs ---- */
+V.monitor = async () => {
+  const tabs = [["live", "Live monitor"], ["log", "Load log"], ["time", "Load time"], ["runs", "Runs"]].filter(t => isAdmin() || ["time", "live"].includes(t[0]));
+  if (!tabs.some(t => t[0] === LM.tab)) LM.tab = "live"; if (!isAdmin() && LM.by === "file") LM.by = "table";
+  const bar = pgTabs(tabs, LM.tab, "data-lmtab"), live = LM.tab === "live" ? await liveTab() : "";
   after(() => {
-    document.querySelectorAll("[data-ldtab]").forEach(e => e.onclick = () => { LD.tab = e.dataset.ldtab; LD.sel = null; render(); });
-    if (own) return; $("#ld-layer").onchange = e => { LD.layer = e.target.value; LD.sel = null; render(); };
-    const layer = () => LD.layer;
-    document.querySelectorAll("[data-src]").forEach(b => b.onclick = () => { LD.src = b.dataset.src; render(); });
-    document.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { LD.by = b.dataset.by; render(); });
+    document.querySelectorAll("[data-lmtab]").forEach(e => e.onclick = () => { LM.tab = e.dataset.lmtab; render(); });
+    if (live) return; $("#ld-layer").onchange = e => { LM.layer = e.target.value; render(); };
+    const layer = () => LM.layer;
+    document.querySelectorAll("[data-src]").forEach(b => b.onclick = () => { LM.src = b.dataset.src; render(); });
+    document.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { LM.by = b.dataset.by; render(); });
     const host = $("#ld-table"); RFN.table = () => host._draw && host._draw(true);
-    if (LD.tab === "log") mountTable(host, { id: "ld-" + LD.src, ds: LD.src, endpoint: "/api/data", layer });
-    else if (LD.tab === "time") mountTable(host, { id: "ld-time-" + LD.by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by: LD.by }),
+    if (LM.tab === "log") mountTable(host, { id: "ld-" + LM.src, ds: LM.src, endpoint: "/api/data", layer });
+    else if (LM.tab === "time") mountTable(host, { id: "ld-time-" + LM.by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by: LM.by }),
       extra: d => { const t = d.totals || {}, mx = Math.max(1, ...(d.chart || []).map(c => +c.seconds));
         return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px"><div class="card kpi"><h3>Files</h3><div class="v">${fmt(t.files)}</div></div><div class="card kpi"><h3>Rows</h3><div class="v">${big(t.rows)}</div></div>
           <div class="card kpi"><h3>Total load time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div><div class="s">${bytes(t.size_bytes)} loaded</div></div></div>
-          <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(LD.by)}s (by total load time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${c.uri ? s3f(c.uri) + " · " : ""}${esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
+          <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(LM.by)}s (by total load time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${c.uri ? s3f(c.uri) + " · " : ""}${esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
     else mountTable(host, { id: "ld-runs", ds: "runs", endpoint: "/api/data", layer });
   });
-  if (own) return bar + own();
-  const sub = LD.tab === "log" ? segBtn([["load_log", "Files (load logs)"], ["attempts", "All attempts (history)"]], LD.src, "data-src")
-    : LD.tab === "time" ? `<span class="mut">Group by</span>${segBtn([["file", "File"], ["table", "Table"], ["schema", "Schema"]].filter(x => isAdmin() || x[0] !== "file"), LD.by, "data-by")}`
+  if (live) return bar + live;
+  const sub = LM.tab === "log" ? segBtn([["load_log", "Files (load logs)"], ["attempts", "All attempts (history)"]], LM.src, "data-src")
+    : LM.tab === "time" ? `<span class="mut">Group by</span>${segBtn([["file", "File"], ["table", "Table"], ["schema", "Schema"]].filter(x => isAdmin() || x[0] !== "file"), LM.by, "data-by")}`
     : "";
   return `${bar}
-  <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut" style="font-size:12px">${isAdmin() ? "Logs live in each layer's own database." : "How long the loads took, per table or schema."}</span><span class="tr">${layerSel("ld-layer", LD.layer)}${sub}</span></div>
+  <div class="card" style="padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="mut" style="font-size:12px">${isAdmin() ? "Logs live in each layer's own database." : "How long the loads took, per table or schema."}</span><span class="tr">${layerSel("ld-layer", LM.layer)}${sub}</span></div>
   <div class="card" data-rc="table"><div id="ld-table"></div></div>`;
 };
 
@@ -3178,7 +3183,7 @@ def build(kind, p):
         a = build_flags(f"run-all {track}", vals, ["run-all", "--track", track])
         mut = not vals.get("--dry-run")
         label = f"run-all {track}"
-    elif kind == "load_rejects":                    # Loads & Deltas > Rejects
+    elif kind == "load_rejects":                    # Deltas & Rejects > Rejects
         track, table = p.get("track"), str(p.get("table") or "")
         if track not in ("oracle", "vsam"):
             raise ActionError("track: oracle|vsam")
@@ -5401,7 +5406,7 @@ def _attachment(name):
 
 
 # ---------------------------------------------------------------- monitor
-MON = {"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}}      # samples taken while the Live Monitor page is open (kept in memory, ~10 minutes)
+MON = {"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}}      # samples taken while the Live Monitor tab is open (kept in memory, ~10 minutes)
 MON_LOCK = threading.Lock()
 MON_KEEP = 200
 
@@ -7945,7 +7950,7 @@ def copy_check(body, who=None):
 # =====================================================================================================================
 
 
-# ---- demo data for Loads & Deltas and Data Overview (same shapes as the live functions)
+# ---- demo data for Loads & Monitor, Deltas & Rejects and Data Overview (same shapes as the live functions)
 def _demo_extra():
     """[(name, number, database, layer it was copied from or None)] of the extra layers of the demo."""
     cur = env_parse(_env_read()[0])

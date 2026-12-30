@@ -22,8 +22,14 @@ def base():
 
 def test_the_order_of_the_sidebar():
     nav = JS.split("let NAV = [", 1)[1].split("]];", 1)[0]
-    assert re.findall(r'\["\w+", "[^"]+", "([^"]+)"', nav + "]") == ["Dashboard", "Pipelines", "Promote & Purge", "FE Files", "Data Models", "Live Monitor", "Loads & Deltas", "Table Explorer", "Objects Explorer",
+    assert re.findall(r'\["\w+", "[^"]+", "([^"]+)"', nav + "]") == ["Dashboard", "Pipelines", "Promote & Purge", "FE Files", "Data Models", "Loads & Monitor", "Deltas & Rejects", "Table Explorer", "Objects Explorer",
                                                                      "Data Overview", "Validate & Reconcile", "File Explorer", "Settings"]
+
+
+def test_the_tabs_of_loads_and_monitor():
+    page = JS.split("V.monitor = async", 1)[1].split("/* ---- Data Overview", 1)[0]
+    assert re.findall(r'\["\w+", "([^"]+)"\]', page.split("filter", 1)[0]) == ["Live monitor", "Load log", "Load time", "Runs"] and 'LM = { tab: "live"' in JS and '["time", "live"].includes' in page      # a Viewer has two of them
+    assert '[["deltas", "Delta registry"], ["rejects", "Rejects"]]' in JS and "Loads & Deltas" not in JS
 
 
 def test_the_jobs_tab_is_gone_and_a_new_job_does_not_open_the_window():

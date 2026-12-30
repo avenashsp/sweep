@@ -471,7 +471,7 @@ python3 sweep.py vsam load-rejects --layer bronze --tables bcs.stg_achfile_v --r
 * **Not loaded again:** `DUP_IN_FILE`, `PK_BLANK`, `PK_SENTINEL`, `ALL_NULL` and the sample rows of a file that failed completely (`file_status = FILE_FAILED`): load that file again.
 * **Old rows never overwrite newer data.** When a later run loaded another file of the table, only keys the table does not have are inserted; the others stay as `KEY_EXISTS`. The files of one run count as one delivery, so there a rejected row does update the existing row.
 * A table without a key gets the rows added (it is not emptied), unless a later snapshot has replaced it: then they are skipped.
-* In the UI: **Loads & Deltas > Rejects > Reload rejected rows** (choose the track and the table in the filters first).
+* In the UI: **Deltas & Rejects > Rejects > Reload rejected rows** (choose the track and the table in the filters first).
 
 ### Step 08: End-to-End Validation & Parity Audit (`validate` / `verify`)
 Performs thorough reconciliation and audit:

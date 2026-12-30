@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `output_columns` in the `SWEEP_MODEL` header: the columns a model fills in a table that a load fills too. DM02 has it. Without it, promote warns that the changes of the model stay in silver.
 
+### Changed (web UI)
+- **Live Monitor is now Loads & Monitor,** with the tabs *Live Monitor* (opens first), *Load Log*, *Load Time* and *Runs*. The page remembers the last tab until the browser is reloaded.
+- **Loads & Deltas is now Deltas & Rejects,** with the tabs *Delta Registry* and *Rejects*.
+- The cards of the Dashboard open the matching tab. For Viewers the page *Load Times* is gone; they have *Live Monitor* and *Load Time* in Loads & Monitor.
+
 ## [8.60] - 2026-12-29
 
 Web UI: the demo uses the real schema and table names, and the lists of Loads & Deltas have more room.

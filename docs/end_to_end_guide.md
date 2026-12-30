@@ -214,7 +214,7 @@ A row with a bad value, a missing mandatory value, a missing foreign-key parent 
 rejected rows never fail a file; `--max-rejects N` makes a file fail (and roll back completely) at N rejects.
 
 When the cause is fixed, load only the rejected rows again: `python3 sweep.py oracle load-rejects --layer bronze --tables bss.account --dry-run`, then without
-`--dry-run` (the same for `vsam`; in the UI: Loads & Deltas > Rejects).
+`--dry-run` (the same for `vsam`; in the UI: Deltas & Rejects > Rejects).
 
 ---
 
@@ -321,7 +321,7 @@ An **empty** layer gets a copy of the whole layer before it: tables, rows, keys,
 
 * The table list of a layer decides what it gets: a table with `enabled=false`, or a table that only the list before has, is left out. A table that no list has (an FE file created it) goes along.
 * **A copy that was stopped goes on:** run the same command again. Tables that were complete and have not changed since are not copied again. No other command uses a layer that is not copied completely.
-* Watch it in the web UI (*Live Monitor > Layer copy*) or in the log.
+* Watch it in the web UI (*Loads & Monitor > Live Monitor > Layer copy*) or in the log.
 * The rows never touch the disk of this machine. It needs `pg_dump` and `pg_restore` at least as new as the server (`python3 sweep.py check` tests it).
 * `python3 sweep.py layers copy --from bronze --to silver` does one such step alone.
 
@@ -866,8 +866,8 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Dashboard | see the state of all layers at a glance |
 | Objects Explorer | see which keys, indexes, views, triggers and other objects each layer has, what is missing, and everything that belongs to one table |
 | Pipelines | run Oracle / VSAM steps (forms show only the flags each step accepts, the command is shown and can be edited); tabs LAYERS (migrate, manifests, views, reset-table), REPORTS. The button *Jobs & Logs* at the bottom right of every page shows the jobs with their live logs |
-| Live Monitor | progress, speed, estimated time left, workers |
-| Loads & Deltas | load log, load times, deltas, rejected rows and a button to load them again |
+| Loads & Monitor | progress, speed, estimated time left and workers of running loads; load log, load times, runs |
+| Deltas & Rejects | deltas, rejected rows and a button to load them again |
 | Promote & Purge | the chain as a graph: click a layer or an arrow, then Dry-run or Run; the delta x layer matrix; EXTRA LAYERS; PURGE DELTAS deletes stored deltas nobody needs any more |
 | Table Explorer | find a table, see where it stands in every layer, its loads and rejected rows; Reset table |
 | Data Overview | tables in all four layers side by side, row estimates, exact counts |

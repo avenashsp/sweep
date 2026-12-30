@@ -332,7 +332,7 @@ python3 sweep.py oracle load-rejects --layer bronze --tables bss.account --reaso
 * **Old rows never overwrite newer data.** When a later run loaded another file of the table, only keys the table does not have are inserted; the others stay as `KEY_EXISTS`. The files of one run count as one delivery, so there a rejected row does update the existing row.
 * `brokeraccountdetail` only gets inserts: a row whose key exists stays as `DUPLICATE_KEY`.
 * A table without a key gets the rows added, unless a later delivery has replaced the table: then they are skipped.
-* In the UI: **Loads & Deltas > Rejects > Reload rejected rows** (choose the track and the table in the filters first).
+* In the UI: **Deltas & Rejects > Rejects > Reload rejected rows** (choose the track and the table in the filters first).
 
 ### Step 07: Post-Load table-level objects: Keys, Checks, Indexes, Foreign Keys & Triggers (`load-obj` / `post-load`)
 Builds primary and unique keys, checks and NOT NULL, indexes, foreign keys and triggers of the target tables. Objects that exist already are left alone, so the step can be run again.

@@ -17,9 +17,9 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 |---|---|
 | Dashboard | state of all layers, delta overview, object counts, purge overview |
 | Pipelines | tabs ORACLE, VSAM (the steps), LAYERS (migrate, manifests, views, reset-table), REPORTS |
-| Live Monitor | progress, speed, time left and workers of running loads |
+| Loads & Monitor | live monitor (progress, speed, time left and workers of running loads), load log, load time, runs |
 | Promote & Purge | delta x layer matrix, promote, chain, extra layers, purge of stored deltas |
-| Loads & Deltas | load log, load time, delta registry, runs, rejects |
+| Deltas & Rejects | delta registry, rejects |
 | Data Overview | tables of all layers side by side, control tables |
 | Objects Explorer | keys, indexes, views, triggers and other objects by schema and table or by type, and what is missing |
 | Table Explorer | all tables with their state; one table in all layers, its loads, columns and rejected rows; reset table |
@@ -55,10 +55,11 @@ Tests: `python3 -m pytest tests/ -k ui`.
 | Page | Viewer | Admin |
 |---|---|---|
 | Dashboard | numbers, progress, object counts, job names and status | everything |
-| Live Monitor | progress, speed, time left, completed tables | also workers, daemon, PID |
+| Loads & Monitor > Live Monitor | progress, speed, time left, completed tables | also workers, daemon, PID |
 | Data Overview | estimated rows and size per table and layer | also columns, exact counts, control tables |
 | Objects Explorer | lists and counts, without check conditions, index and type definitions | also the SQL and CSV |
-| Load Times (Loads & Deltas) | load time by table or schema | all tabs, by file, CSV |
+| Loads & Monitor > Load Time | load time by table or schema | also by file, CSV, and the tabs Load Log and Runs |
+| Deltas & Rejects | – | everything |
 | Data Models | run order, lineage, last status | also error messages, columns, Run and Add script |
 | Reports | validate and reconcile reports, with download | all reports (Pipelines, REPORTS) |
 | everything else | hidden and refused | yes |
@@ -80,9 +81,9 @@ python3 sweep_ui.py --bg
 - `--demo` shows the real schema and table names with made-up columns, numbers and values. A started job appears in Jobs & Logs for 20 seconds as running and then as finished; nothing is executed.
 - `--demo` has no login; *Preview as Viewer* in the user menu shows the Viewer pages.
 
-## Loads & Deltas, Data Overview, switches and filters
+## Loads & Monitor, Deltas & Rejects, Data Overview, switches and filters
 
-**Loads & Deltas** (sidebar) reads the `sweep_ctl` logs of the chosen layer (default bronze):
+**Loads & Monitor** has the tabs *Live Monitor* (opens first, see below), *Load Log*, *Load Time* and *Runs*; **Deltas & Rejects** has *Delta Registry* and *Rejects*. They read the `sweep_ctl` logs of the chosen layer (default bronze):
 
 | Tab | Shows |
 |---|---|
@@ -187,7 +188,7 @@ Four tabs, for Admins only.
 
 **Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card. On every page the search bar is on the left; dropdowns, filters and page controls are on the right.
 
-## Live Monitor
+## Loads & Monitor > Live Monitor
 
 - **Layer copy** (only while a layer is copied): step, tables, rows, volume, speed and the estimated time left.
 - Order: Oracle and VSAM track cards (status, progress, files loaded / planned, rows committed, volume loaded / planned, average speed, runtime, estimated time left, daemon and PID), then the 10 newest completed loads, then the rows-per-second graph, then the active workers. The header shows the server time and the last page refresh.
@@ -209,7 +210,7 @@ Four tabs, for Admins only.
 
 A main layer without tables says *empty, will be copied by the next chain*. Extra layers are listed in a table below the chain; one without data shows *not filled yet*. Click a card or a layer on the Dashboard to open its page; click a row of *Database objects* to open that tab of the Objects Explorer (Schemas, Tables and Partitions open Data Overview).
 
-**Delta overview** (Admins): the deltas of bronze, how many came in on each of the last 14 days (IST), and for every layer how many tables are up to date or behind (counted as in Loads & Deltas > DELTA REGISTRY). Click a day for its deltas, a layer that is behind for its tables, the red line for the tables with a missing number.
+**Delta overview** (Admins): the deltas of bronze, how many came in on each of the last 14 days (IST), and for every layer how many tables are up to date or behind (counted as in Deltas & Rejects > DELTA REGISTRY). Click a day for its deltas, a layer that is behind for its tables, the red line for the tables with a missing number.
 
 **Objects Explorer** (8.47) has two views:
 
@@ -255,7 +256,7 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 
 ## Reload rejected rows and reset a table
 
-* **Reload rejected rows** (Loads & Deltas > Rejects, or Table Explorer > REJECTED ROWS). SWEEP keeps every rejected row in a list in bronze (`sweep_ctl.load_rejects`). The reload takes rows from that list, not from S3, and checks them like a normal load: rows that pass go into bronze and leave the list (the next promote carries them on), the others stay. Fix the cause first.
+* **Reload rejected rows** (Deltas & Rejects > Rejects, or Table Explorer > REJECTED ROWS). SWEEP keeps every rejected row in a list in bronze (`sweep_ctl.load_rejects`). The reload takes rows from that list, not from S3, and checks them like a normal load: rows that pass go into bronze and leave the list (the next promote carries them on), the others stay. Fix the cause first.
   The window lists the reasons with a switch each and the number of rows; reasons that can never be loaded again have no switch. A row that broke several rules counts under each reason and is loaded again as a whole. On the Rejects page every table of bronze has a *Reload…* button; the one in the window of a reason reloads only that reason. It is not a step of the Pipelines page.
 * **Table Explorer > Reset table.** The window shows for each layer the rows and log entries that would be deleted, tables that point to this one with a foreign key (they can only be emptied together, so you switch them on too), the files that would be loaded again, and what happens in plain words. Type the table name to confirm; the server checks it too. **Dry run** writes the same check into the job log.
 * **Pipelines > LAYERS > `reset-table`** is the same command as a form, for one table without linked tables; it starts with the dry run on.
