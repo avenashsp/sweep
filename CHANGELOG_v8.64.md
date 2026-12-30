@@ -11,9 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [8.64] - 2026-12-30
 
-The six audit columns are nullable in every layer.
+The six audit columns are nullable in every layer. Web UI: a new Validate & Reconcile page, what every worker loads right now, and more about one table. The pages say what is wrong in one sentence.
 
-**Update:** run `python3 sweep.py migrate --all-layers` once when the databases already have tables. DDL files that step 4 wrote before this version still have the old rule: run `gen-ddl` again (`run-all` does it).
+**Update:** run `python3 sweep.py migrate --all-layers` once when the databases already have tables. DDL files that step 4 wrote before this version still have the old rule: run `gen-ddl` again (`run-all` does it). The numbers of Validate & Reconcile and the batches of the workers appear for runs that start with this version.
 
 ### Changed
 - **`createdby`, `createddate`, `modifiedby` and `modifieddate` are no longer `NOT NULL`** (the two `_m` columns were nullable already). SWEEP still fills them on every load, so the audit data stays complete.
@@ -23,6 +23,23 @@ The six audit columns are nullable in every layer.
 
 ### Added
 - `migrate` takes `NOT NULL` off the audit columns of existing tables. It changes no row, and names tables that are in use.
+
+### Added (web UI)
+- **Validate & Reconcile has a new look.** The layers stand in a row, each with the result of its last validation; the circle between two layers is their last reconcile. A click shows one sentence with the result, the checks with expected and found numbers, and a list *What to do* with buttons. New tab **Validation reports** with all Excel reports of validate and reconcile (the old list on this page looked into a wrong folder and stayed empty).
+- **Loads & Monitor > Live Monitor: card Workers.** One row per busy worker: file, table, time, and one block per batch (loaded, loading now, still to do), or a bar with the share that is read for a file that is loaded in one piece. The number of batches is an estimate (*about 60*) while the file is read. A worker without progress for `SWEEP_STALL_WARN_MIN` minutes is marked.
+- **Pipelines:** every step shows when it last ran. Below the steps one line says that the chosen step is running, was stopped or failed, with the first error. Below the options: what the step reads and creates, and the numbers of its last run with Excel report and log.
+- **Table Explorer:** tabs *Keys & objects* (with *Create missing objects…* for one table) and *Partitions*, source type and default of every column, filter *No key*.
+- **Stop window:** says what stays and what is undone before a job is stopped, with the switch *Also end its work in the database* (`--kill-db`, on by default).
+
+### Changed (web UI)
+- **Table Explorer** is one card with a simple switch for the layers. Tab order: Columns, Keys & objects, Partitions, Loads. *Count exactly* is now **Get Exact Count**. The tab *Rejected rows* is gone; the number opens Deltas & Rejects.
+- **S3 file names on all pages:** black (white in dark mode), blue with the hand on hover. A click copies the full S3 path and says so.
+- No underlined links.
+- *Rows per second* and *Active workers* are gone from the Live Monitor.
+
+### Added (engine)
+- `engine/pipeline/sweep_heartbeat.py`: both loaders keep batches and read progress in `active_workers.json`. Two loads of the same track at the same time no longer overwrite each other's entries. It only reads `/proc` (Linux) and can never stop a load.
+- `engine/checks/sweep_results.py`: `validate` and `layers reconcile` save their numbers as `validate_last_*.json` / `reconcile_last_*.json` beside the Excel reports. Runs for single tables are not saved. `layers_reconcile_last.json` of older versions is still read, no longer written.
 
 ## [8.63] - 2026-12-30
 

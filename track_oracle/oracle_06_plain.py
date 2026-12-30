@@ -14,6 +14,7 @@ track_oracle/oracle_06_plain.py - the two Day 2 loads that never upsert (8.20).
 
 `chunk_apply_sql` (the insert-only chunk) is also what `promote` runs for these tables, see engine/pipeline/sweep_promote.
 """
+import re
 import subprocess
 import uuid
 
@@ -21,6 +22,7 @@ import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_common import lit, log_stall, q, query_db_dicts, run_psql, run_psql_script, run_psql_script_stream, stall_seconds
 from engine.core.sweep_platform import group_popen_kwargs, kill_process_group
 from engine.pipeline.sweep_delta import capture_setup_sql, capture_spec, registry_sql
+from engine.pipeline.sweep_heartbeat import Progress
 from engine.pipeline.sweep_loadpipe import (HISTORY_TABLE, REJECT_TABLE, csv_chunks, history_insert_sql, insert_items, parse_output,
                                             retry_file_load, sequence_sql)
 from track_oracle.oracle_06_pipeline import (_trigger_off_on, copy_from_program, copy_from_stdin, load_log_insert, max_rejects_sql,
@@ -165,13 +167,15 @@ def feed_chunks(argv, batch_rows, skip, stop, begin, apply, last_commit, commit,
 
 def run_insert_only_load(*, uri, schema, table, raw_cols, header_cols, meta, plan, trigger_mode, max_rejects, size_bytes, file_format, worker_id,
                          s3_meta, argv, batch_rows, options, label, log, stage, run_id, layer="bronze", full=False, col_map=None, defaults=None,
-                         skip_batches=0, stop_after_batches=0):
+                         skip_batches=0, stop_after_batches=0, progress=None):
     """
     Loads one file of an insert-only table (see the module docstring). Returns a CompletedProcess whose stdout carries the counts / reject echo
     of everything THIS call committed (also when it failed half way).
     """
     import tempfile
+    progress = progress or Progress()
     token = uuid.uuid4().hex[:8]
+    rows_in = {}                                        # {batch: rows read}, for the progress display
     tgt = f"{q(schema)}.{q(table)}"
     state = {"partial": False}
     if stop_after_batches and skip_batches >= stop_after_batches:
@@ -212,6 +216,15 @@ def run_insert_only_load(*, uri, schema, table, raw_cols, header_cols, meta, pla
         return (sequence_sql(schema, table, meta) + load_log_insert(uri, schema, table, size_bytes, file_format, worker_id, s3_meta) + "\n"
                 + (commit(no) if no else "COMMIT;\n"))
 
+    def on_notice(text):
+        log.info(f"{label}: {text}")
+        m = re.match(r"batch (\d+) committed: (\d+) rows read", text)
+        if m:
+            rows_in[int(m.group(1))] = int(m.group(2))
+            progress.batch(int(m.group(1)), rows=sum(rows_in.values()), skipped=skip_batches)
+        else:
+            progress.step()
+
     def attempt():
         done = committed_chunks(uri, schema, table, token=token)[0]
         state.update(partial=False)
@@ -222,7 +235,7 @@ def run_insert_only_load(*, uri, schema, table, raw_cols, header_cols, meta, pla
                    f"INSERT INTO _tot SELECT 0, 0, 0, COALESCE(sum(rows_rejected), 0) FROM {HISTORY_TABLE} WHERE uri = {lit(uri)} AND message LIKE '%load {token}';\n")
             yield from feed_chunks(argv, batch_rows, max(skip_batches, done), stop_after_batches, begin, apply, last_commit, commit, errf, state)
         with tempfile.TemporaryFile() as errf:
-            return run_psql_script_stream(script(errf), options=options, on_notice=lambda t: log.info(f"{label}: {t}"),
+            return run_psql_script_stream(script(errf), options=options, on_notice=on_notice,
                                           stall_after=stall_seconds(), on_stall=lambda idle: log_stall(log, label, idle))
 
     # a lost connection / broken stream continues after the last committed chunk

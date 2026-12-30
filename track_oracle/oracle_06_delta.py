@@ -47,6 +47,7 @@ import time
 import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_common import lit, log_stall, q, run_psql, run_psql_script_stream, stall_seconds
 from engine.pipeline.sweep_delta import capture_setup_sql, capture_spec, registry_sql
+from engine.pipeline.sweep_heartbeat import Progress
 from engine.pipeline.sweep_loadpipe import (MAX_DUP_ROWS_PRINTED, MAX_REJECT_ROWS_PRINTED, REJECT_TABLE, StageNames, chunked_script,
                                             retry_file_load, upsert_statements)
 from track_oracle.oracle_06_pipeline import (MARK_SQL, _trigger_off_on, copy_from_stdin, counts_echo, mark_sql, max_rejects_sql, parse_output,
@@ -402,7 +403,7 @@ def finish_sql(schema, table, uri, names, max_rejects, log_sql, post_sql="", tra
 # -----------------------------------------------------------------------------
 def run_delta_load(*, uri, schema, table, raw_cols, header_cols, meta, plan, trigger_mode, max_rejects, log_sql, argv, chunk_rows,
                    batch_rows, options, label, log, names=None, capture=None, col_map=None, defaults=None, post_sql="", on_chunk=None,
-                   work_mem=None, plain_insert=False, skip_batches=0, stop_after_batches=0):
+                   work_mem=None, plain_insert=False, skip_batches=0, stop_after_batches=0, progress=None):
     """
     Runs the four phases (see the module docstring). Returns the CompletedProcess of the step that ended the load: the finishing
     script on success (its stdout carries the counts / reject echo), otherwise the step that failed (stderr gets a note about the
@@ -410,11 +411,16 @@ def run_delta_load(*, uri, schema, table, raw_cols, header_cols, meta, plan, tri
     built over the counters of `names.cnt`) and `post_sql` (sequences) run in the finishing transaction.
     """
     work_mem = work_mem or delta_work_mem()
+    progress = progress or Progress()
     names = names or delta_names(uri, schema, table)
+
+    def on_notice(text):
+        log.info(f"{label}: {text}")
+        progress.step()
 
     def run(script, what):
         def attempt():
-            return run_psql_script_stream(iter([script]), options=options, on_notice=lambda t: log.info(f"{label}: {t}"),
+            return run_psql_script_stream(iter([script]), options=options, on_notice=on_notice,
                                           stall_after=stall_seconds(), on_stall=lambda idle: log_stall(log, f"{label} {what}", idle))
         return step_with_retries(attempt, f"{label} {what}", log)
 
@@ -440,7 +446,7 @@ def run_delta_load(*, uri, schema, table, raw_cols, header_cols, meta, plan, tri
                 chunked_script(phase1_prologue(raw_cols, header_cols, meta, names), copy_from_stdin(raw_cols, names),
                                lambda ci: phase1_chunk(schema, table, header_cols, meta, plan, ci, names, col_map, defaults),
                                phase1_epilogue(max_rejects, names), argv, chunk_rows, on_chunk=on_chunk),
-                options=options, on_notice=lambda t: log.info(f"{label}: {t}"),
+                options=options, on_notice=on_notice,
                 stall_after=stall_seconds(), on_stall=lambda idle: log_stall(log, f"{label} staging", idle))
         res = step_with_retries(stage_attempt, f"{label} staging", log)
         if res.returncode != 0:
@@ -483,6 +489,7 @@ def run_delta_load(*, uri, schema, table, raw_cols, header_cols, meta, plan, tri
 
         modes = {"plain insert": 0, "probe + upsert": 0}
         t_batches, rows_done = time.time(), 0
+        progress.batch(skip_batches, last, 0, skip_batches)
         for i in range(skip_batches, last):
             res = run(batch_sql(schema, table, header_cols, meta, plan, trigger_mode, names, bounds, i, total, work_mem,
                                 plain=plain_insert, order=order, capture=capture, uri=uri, defaults=defaults),
@@ -501,6 +508,7 @@ def run_delta_load(*, uri, schema, table, raw_cols, header_cols, meta, plan, tri
                      f"{c.get('updated', 0):,} updated, {c.get('unchanged', 0):,} unchanged, {c.get('rejected', 0):,} rejected, "
                      f"{c.get('dup', 0):,} superseded/duplicate")
             rows_done += c.get("bin", 0)
+            progress.batch(i + 1, last, rows_done, skip_batches)
             log.info(f"{label}: {eta_text(i + 1 - skip_batches, last - skip_batches, time.time() - t_batches, rows_done, n_all - n_skip)}")
 
         res = run(finish_sql(schema, table, uri, names, max_rejects, log_sql, post_sql), "finish")

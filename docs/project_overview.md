@@ -145,6 +145,7 @@ sweep/
 │   │   ├── sweep_loadpipe.py    #   shared by both loaders (Oracle 06, VSAM 07): staging, reject table, upsert SQL, table metadata, output markers
 │   │   ├── sweep_s3meta.py      #   S3 LastModified / ETag / size: capture, HEAD, 'already loaded' comparison
 │   │   ├── sweep_delta.py       #   delta capture and registry
+│   │   ├── sweep_heartbeat.py   #   what each worker of a load does right now, for the web UI
 │   │   ├── sweep_promote.py     #   promote / chain / status / purge
 │   │   ├── sweep_rejects.py     #   load-rejects: load rejected rows again
 │   │   ├── sweep_reset.py       #   layers reset-table
@@ -157,6 +158,7 @@ sweep/
 │   │   └── sweep_migrate.py     #   versioned sweep_ctl migrations
 │   ├── checks/                  # validation
 │   │   ├── sweep_reconcile.py   #   layers reconcile / check / validate
+│   │   ├── sweep_results.py     #   numbers of the last validate / reconcile, for the web UI
 │   │   └── sweep_validate.py    #   ledger check (load_history) and the FE overlay of the validation reports
 │   └── monitor/                 # background jobs and the monitor
 │       ├── sweep_bg.py          #   facade + background supervisor entry point (`_runner`, run by path)

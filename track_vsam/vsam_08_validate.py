@@ -33,6 +33,7 @@ from engine.core.sweep_common import (
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer
 from engine.evolution.sweep_fe_ddl import load_fe_changes
+from engine.checks.sweep_results import check, count, save
 from engine.checks.sweep_validate import FE_STATUSES, LEDGER_MISMATCH, FeLog, ledger_check
 from track_vsam.common_colmap import effective_columns_meta
 from track_vsam.common_mapping import resolve_type_overrides
@@ -78,7 +79,7 @@ def main():
     add_layer_arg(parser)
     args = parser.parse_args()
     sel = selector_or_exit(args, logger)
-    ensure_layer(args, logger)
+    lay = ensure_layer(args, logger)
 
     logger.info("=" * 75)
     logger.info("SWEEP VSAM MIGRATION - STEP 08: VALIDATION & PARITY AUDIT")
@@ -409,6 +410,21 @@ def main():
         ('ledger mismatches', len(ledger_bad)),
         ('differences explained by FE files', len(felog.rows)),
     ])
+
+    if not sel.filtered:                                       # the numbers for the web UI
+        name = lambda r: f"{r['schema']}.{r['table']}"  # noqa: E731
+        no_table = [r for r in row_count_rows if r["status"] == "TABLE_MISSING"]
+        gone, keys_bad = {name(r) for r in no_table}, [r for r in pk_audit_rows if r["match"] not in ("OK", "ACTIVE_PK", "KEYLESS_OK") + FE_STATUSES]
+        rows = ([{"k": "tables", "table": name(r), "name": r["table"], "text": "the table is missing"} for r in no_table]
+                + [{"k": "ledger", "table": f"{r['target_schema']}.{r['target_table']}", "name": r["target_table"], "text": f"{r['ledger_rows']} rows by the load history, the table has {r['actual_rows']}"} for r in ledger_bad]
+                + [{"k": "columns", "table": name(r), "name": r["copybook_col"], "text": "the column is missing"} for r in col_audit_rows if r["status"] not in ("OK",) + FE_STATUSES and name(r) not in gone]
+                + [{"k": "columns", "table": name(r), "name": r["column"], "text": f"expected {r['expected_type']}, found {r['actual_pg_type']}"} for r in type_audit_rows if r["match"] == "MISMATCH"]
+                + [{"k": "keys", "table": name(r), "name": r["expected_pk"], "text": f"expected key {r['expected_pk']}, found {r['actual_pk_in_db'].lower()}"} for r in keys_bad if name(r) not in gone]
+                + [{"k": "files", "table": name(r), "name": r["filename"], "text": "the file is not loaded"} for r in recon if r["load_status"] == "NOT_LOADED"])
+        save(f"validate_last_{lay.name if lay else 'bronze'}_vsam", {"layer": lay.name if lay else "bronze", "report": report_file.name, "exact": bool(args.exact_counts), "rows": rows, "checks": [
+            check("files", "Files loaded", len(recon) - not_loaded, len(recon), "warn"), count("ledger", "Tables that differ from the load history", len(ledger_bad)),
+            check("tables", "Tables", len(row_count_rows) - len(no_table), len(row_count_rows)), check("columns", "Columns and types", len(col_audit_rows) - missing_cols - sum(1 for r in type_audit_rows if r["match"] == "MISMATCH"), len(col_audit_rows)),
+            check("keys", "Keys and checks", len(pk_audit_rows) - len(keys_bad), len(pk_audit_rows), "warn")]}, logger)
 
     # Parity verdict: every mapped file loaded, no missing columns, no type mismatches.
     return not_loaded == 0 and missing_cols == 0 and type_mismatches == 0 and not ledger_bad

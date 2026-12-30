@@ -869,11 +869,11 @@ python3 sweep_ui.py --demo           # sample data, no database, nothing is run
 | Loads & Monitor | progress, speed, estimated time left and workers of running loads; load log, load times, runs |
 | Deltas & Rejects | deltas, rejected rows and a button to load them again |
 | Promote & Purge | the chain as a graph: click a layer or an arrow, then Dry-run or Run; the delta x layer matrix; EXTRA LAYERS; PURGE DELTAS deletes stored deltas nobody needs any more |
-| Table Explorer | find a table, see where it stands in every layer, its loads and rejected rows; Reset table |
+| Table Explorer | find a table, see where it stands in every layer, its columns, keys and objects, partitions and loads; Reset table |
 | Data Overview | tables in all four layers side by side, row estimates, exact counts |
 | FE Files | see which FE file is in which layer, its failed statements with solutions, and what it changed; apply the files that wait |
 | Data Models | see the run order and the last result of the models, run them, add a script; lineage and column lineage |
-| Validate & Reconcile | verdicts, Excel reports |
+| Validate & Reconcile | what is complete per layer and between two layers, what to do, Excel reports |
 | File Explorer | view, upload, download and delete files in the inputs, outputs, `manifest`, `fe_ddl` and `data_models` folders; edit CSV files as a table; read `docs` as formatted pages |
 | Settings | databases (extra layers) and layer profiles, settings file, users and the HTTPS certificate |
 

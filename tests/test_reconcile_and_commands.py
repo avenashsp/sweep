@@ -10,6 +10,7 @@ import sweep
 import engine.core.sweep_common as c
 import engine.pipeline.sweep_layers as sl
 import engine.checks.sweep_reconcile as rc
+from engine.checks.sweep_results import validate_last
 from chain_support import DELTA1, LAYERS, day1, psql, rows
 
 pytestmark = pytest.mark.integration
@@ -210,8 +211,14 @@ def test_validate_gives_one_report_and_a_verdict_per_layer_with_fe_differences_e
     assert rc.validate_layer_cmd("silver") == 0
     out = capsys.readouterr().out
     assert "VERDICT silver" in out and "PASS" in out and "schema comparison with bronze" in out
+    good = validate_last("silver")                                                 # what the web UI shows
+    assert good["state"] == "ok" and good["open"] == 0 and {x["k"] for x in good["checks"]} == {"rows", "columns", "partitions", "ledger", "objects"} and good["report"].endswith(".xlsx")
+    assert rc.validate_layer_cmd("silver", tables=["app.customer"]) == 0 and validate_last("silver")["at"] == good["at"] and validate_last("silver")["report"] == good["report"]      # single tables: not the layer
+    assert validate_last("gold") is None
     psql(env.dbs["silver"], "ALTER TABLE app.customer DROP COLUMN qty")
     assert rc.validate_layer_cmd("silver") == 1                                    # column missing: not explained
+    bad = validate_last("silver")
+    assert bad["state"] == "err" and next(x for x in bad["checks"] if x["k"] == "columns")["open"] == 1 and [(x["table"], x["name"]) for x in bad["rows"] if x["k"] == "columns"] == [("app.customer", "qty")]
     assert "FAIL" in capsys.readouterr().out
     psql(env.dbs["silver"], "INSERT INTO sweep_ctl.fe_ddl_changes (file_name, kind, action, schema_name, object_name) "
                             "VALUES ('FE7_qty.sql', 'column', 'dropped', 'app', 'customer.qty')")

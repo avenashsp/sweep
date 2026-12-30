@@ -217,6 +217,33 @@ def get_track_metrics(track_name, jobs=None):
     }
 
 
+def loading_workers():
+    """
+    What each busy worker of the running loads does, from the heartbeat files of the loaders (engine/pipeline/sweep_heartbeat.py), for the web UI:
+    [{track, worker, file, files: [uri], table, mb, seconds, rows, mode, done, total, exact, skipped, read, read_end, pct, idle}].
+    done / total = batches (None = the file is loaded in one piece), read = percent of the file that is read (None = unknown), idle = seconds without
+    progress when that is long enough for a warning. A worker without a file has no entry.
+    """
+    from engine.core.sweep_platform import pid_alive
+    out = []
+    for track, folder in (("ORACLE", ORACLE_LOGS_DIR), ("VSAM", VSAM_LOGS_DIR)):
+        try:
+            items = json.loads((folder / "active_workers.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for w in items if isinstance(items, list) else []:
+            if not isinstance(w, dict) or not pid_alive(w.get("pid")):
+                continue                                       # left over from a load that was killed
+            size, read, done, total = w.get("bytes") or 0, w.get("read"), w.get("done"), w.get("total")
+            part = 100 if w.get("read_end") else min(100, round(100 * read / size)) if size and read is not None else None
+            idle, stall = int(w.get("idle") or 0), int(w.get("stall") or 0)
+            out.append({"track": track, "worker": w.get("worker_id", ""), "pid": w.get("pid"), "file": w.get("filename") or w.get("table") or "", "files": w.get("files") or [x for x in [w.get("uri")] if x],
+                        "table": w.get("table") or "", "mb": float(w.get("mb") or 0), "seconds": max(1, int(time.time() - float(w.get("start_time") or time.time()))), "rows": int(w.get("rows") or 0),
+                        "done": done, "total": total, "exact": bool(w.get("exact")), "mode": w.get("mode") or "one", "skipped": int(w.get("skipped") or 0), "read": part, "read_end": bool(w.get("read_end")),
+                        "pct": min(100, round(100 * done / total)) if done is not None and total else part, "idle": idle if stall and idle >= stall else 0})
+    return sorted(out, key=lambda w: (w["track"], int(w["worker"]) if str(w["worker"]).isdigit() else 0))
+
+
 def get_active_workers():
     """
     Discovers live in-flight worker streams across both Oracle and VSAM tracks
@@ -432,6 +459,7 @@ def get_top_completed(limit=5, track_filter=None):
                 completed.append({
                     "track": parts[6].strip(),
                     "filename": disp_name,
+                    "uri": full_uri,
                     "rows": int(parts[3].strip() or 0),
                     "time": float(parts[4].strip() or 0.0),
                     "speed": int(float(parts[5].strip() or 0.0)),

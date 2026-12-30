@@ -86,6 +86,7 @@ from engine.core.sweep_common import (
 )
 from engine.evolution.sweep_fe_ddl import FeIndex, load_fe_changes
 from engine.checks.sweep_validate import FE_STATUSES, LEDGER_BASELINE_UNKNOWN, LEDGER_MISMATCH, FeLog, drop_discrepancies, ledger_check
+from engine.checks.sweep_results import check, count, save
 from engine.pipeline.sweep_s3meta import has_meta, make_meta, meta_equal, meta_from_row
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer
@@ -168,7 +169,18 @@ def views_left_out():
         return set()
 
 
-def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter=None, dump_file=None):
+RESULT_KEY = {"SCHEMA": "schemas", "TABLE": "tables", "COLUMN": "columns", "CONSTRAINT": "keys", "INDEX": "indexes", "SEQUENCE": "sequences", "VIEW": "views", "TRIGGER": "triggers",
+              "ROW_COUNT": "rows", "PARTITION": "partitions", "S3_FILE": "files", "LEDGER": "ledger"}
+
+
+def save_result(layer, report, exact, discrepancies, checks):
+    """The numbers of this validation for the web UI (engine/checks/sweep_results.py)."""
+    rows = [{"k": RESULT_KEY.get(d["Object_Category"], "other"), "table": ".".join(x for x in (d["Target_Schema"], d["Target_Table"]) if x), "name": d["Object_Name"],
+             "text": (f"missing: {d['Oracle_Expected']}" if str(d["Postgres_Actual"]).startswith("Missing") else f"expected {d['Oracle_Expected']}, found {d['Postgres_Actual']}")[:300]} for d in discrepancies]
+    save(f"validate_last_{layer}_oracle", {"layer": layer, "report": report, "exact": bool(exact), "checks": checks, "rows": rows}, logger)
+
+
+def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter=None, dump_file=None, layer="bronze"):
     ts = get_timestamp()
     logger.info("=" * 80)
     logger.info("SWEEP ENTERPRISE ORACLE DUMP VS POSTGRESQL PARITY AUDIT (STEP 08)")
@@ -429,6 +441,16 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
 
     generate_excel_report(report_file, sheets)
     logger.info(f"[+] Master Excel validation report created successfully: {report_file}")
+    if db_connected and tables_filter is None and schemas_filter is None:
+        save_result(layer, report_file.name, exact_counts, discrepancies, [
+            check("files", "Files loaded", sum(s["current"] for s in s3_file_state.values()), total_s3_planned, "warn"),
+            check("rows", "Tables with the right row count", row_matched_cnt, row_matched_cnt + sum(1 for r in row_count_audit if r["parity_status"] == "MISMATCH")),
+            count("ledger", "Tables that differ from the load history", ledger_bad),
+            count("partitions", "Partitions that differ", sum(1 for d in discrepancies if d["Object_Category"] == "PARTITION")), check("schemas", "Schemas", total_schemas_matched, total_schemas_ora),
+            check("tables", "Tables", total_tables_matched, total_tables_ora), check("columns", "Columns and types", total_cols_matched, total_cols_ora),
+            check("keys", "Keys and checks", total_cons_matched, total_cons_ora, "warn"), check("indexes", "Indexes", total_idx_matched, total_idx_ora, "warn"),
+            check("sequences", "Sequences", total_seq_matched, total_seq_ora, "warn"), check("views", "Views", total_views_matched, total_views_ora, "warn"),
+            check("triggers", "Triggers", total_trgs_matched, total_trgs_ora, "warn")])
     
     log_summary(logger, Path(__file__).name, [
         ('schemas audited', f"{total_schemas_matched} / {total_schemas_ora}"),
@@ -458,7 +480,7 @@ if __name__ == "__main__":
     add_targeting_args(parser, schemas="--schemas")      # --file here is the Oracle dump, not an S3 file
     add_layer_arg(parser)
     args = parser.parse_args()
-    ensure_layer(args, logger)
+    lay = ensure_layer(args, logger)
 
     sel = selector_or_exit(args, logger, use_files=False)
     try:
@@ -477,6 +499,7 @@ if __name__ == "__main__":
         exact_counts=args.exact_counts,
         tables_filter=sel if sel.table_selectors else None,
         schemas_filter=set(sel.schemas) or None,
-        dump_file=args.file
+        dump_file=args.file,
+        layer=lay.name if lay else "bronze"
     )
     sys.exit(0 if ok else 1)

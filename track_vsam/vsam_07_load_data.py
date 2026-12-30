@@ -24,10 +24,8 @@ Generates:
 """
 import argparse
 import json
-import os
 import re
 import sys
-import threading
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -63,12 +61,12 @@ from engine.core.sweep_common import (
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer, require_bronze, restrict_to_manifest
 from engine.pipeline.sweep_delta import ensure_delta_table
+from engine.pipeline.sweep_heartbeat import Heartbeat
 from engine.evolution.sweep_fe_rules import resolve_columns, rules_for
 from engine.core.sweep_merge import current_run_id
 from engine.evolution.sweep_migrate import require_migrated
 from engine.pipeline.sweep_loadpipe import (REJECT_TABLE, add_staging_args, choose_staging, require_stage_schema, staging_settings, ensure_reject_table, load_table_meta, parse_output, probe_trigger_mode,
                             record_history_failure, tables_with_rows)
-from engine.core.sweep_platform import atomic_write_json
 from engine.pipeline.sweep_s3meta import classify_loaded, head_many, make_meta, meta_from_row
 from engine.core.sweep_streaming import stream_program_literal
 from track_vsam.common_colmap import effective_columns_meta, header_to_table_map
@@ -86,9 +84,8 @@ from track_vsam.vsam_common import (
 )
 
 logger = get_logger("vsam_07_load_data", "vsam_07_load_data")
-LOCK = threading.Lock()
 ACTIVE_WORKERS_FILE = VSAM_LOGS_DIR / "active_workers.json"
-_ACTIVE_STREAMS = {}
+HEARTBEAT = Heartbeat(ACTIVE_WORKERS_FILE, logger)
 DEFAULT_MAX_REJECTS = 0          # 0 = valid rows always load; the file fails only on technical errors
 PSQL_LOAD_OPTIONS = "-c synchronous_commit=off -c statement_timeout=0 -c lock_timeout=0"
 
@@ -99,36 +96,13 @@ FORCE_TRUNCATE = False
 PARTIAL_RUN = False
 
 
-def _flush_active_streams():
-    try:
-        os.makedirs(VSAM_LOGS_DIR, exist_ok=True)
-        items = []
-        now = time.time()
-        for w in _ACTIVE_STREAMS.values():
-            item = dict(w)
-            item["seconds"] = max(1, int(now - item.get("start_time", now)))
-            items.append(item)
-        atomic_write_json(ACTIVE_WORKERS_FILE, items)
-    except OSError as e:
-        logger.debug(f"Could not write active worker state: {e}")
-
-
-def record_stream_start(worker_id, schema, table, full_path, filename, size_mb=0):
-    with LOCK:
-        _ACTIVE_STREAMS[worker_id] = {
-            "pid": os.getpid(), "worker_id": worker_id, "filename": filename, "table": f"{schema}.{table}",
-            "mb": float(size_mb or 0.0), "rows": 0, "start_time": time.time(), "uri": full_path,
-        }
-        _flush_active_streams()
+def record_stream_start(worker_id, schema, table, specs, filename):
+    HEARTBEAT.start(worker_id, [(s["uri"], s.get("size_bytes") or s["size_mb"] * 1024**2) for s in specs], filename=filename, table=f"{schema}.{table}",
+                    mb=float(sum(s["size_mb"] for s in specs)))
 
 
 def record_stream_end(worker_id):
-    with LOCK:
-        if worker_id is None:
-            _ACTIVE_STREAMS.clear()
-        else:
-            _ACTIVE_STREAMS.pop(worker_id, None)
-        _flush_active_streams()
+    HEARTBEAT.end(worker_id)
 
 
 # -----------------------------------------------------------------------------
@@ -477,7 +451,7 @@ def run_unit(table, specs, worker_id, run, tg_prof):
     """Loads one unit in ONE transaction. Returns one result dict per file."""
     t0 = time.time()
     names = ", ".join(s["name"] for s in specs)
-    record_stream_start(worker_id, "bcs", table, specs[0]["uri"], names if len(specs) == 1 else f"{len(specs)} files", sum(s["size_mb"] for s in specs))
+    record_stream_start(worker_id, "bcs", table, specs, names if len(specs) == 1 else f"{len(specs)} files")
     info = None
     try:
         dests0 = destinations(specs)
@@ -518,6 +492,7 @@ def run_unit(table, specs, worker_id, run, tg_prof):
             for d in info["dests"]:
                 ensure_delta_table(d, table)
         logger.info(f"[Worker {worker_id}] Started: {names} -> {table} ({'upsert on ' + ', '.join(info['arbiter']) if info['arbiter'] else 'snapshot replace, no key'}; {stage_why})")
+        HEARTBEAT.loading(worker_id)
         res = run_psql_script(build_unit_script(unit), options=PSQL_LOAD_OPTIONS, stall_after=stall_seconds(),
                               on_stall=lambda idle: log_stall(logger, f"[Worker {worker_id}] {names}", idle))
         sec = round(time.time() - t0, 2)

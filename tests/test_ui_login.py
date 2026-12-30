@@ -127,7 +127,7 @@ def test_viewer_errors_are_generic(client, monkeypatch):
 
 def test_viewer_reports_demo(client, boss):
     names = [r["name"] for r in client("/api/files")[1]["rows"]]
-    assert len(names) == 4 and not any("gate" in n for n in names)
+    assert len(names) == 10 and all("validate" in n or "reconcile" in n for n in names)
     assert client("/api/files?scope=ddl&group=pre")[1]["rows"] and all(r["group"] == "report" for r in client("/api/files?scope=ddl&group=pre")[1]["rows"])
     for r in boss("/api/files?size=200")[1]["rows"]:
         want = 200 if r["name"] in names else 403

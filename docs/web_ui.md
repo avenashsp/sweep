@@ -22,10 +22,10 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | Deltas & Rejects | delta registry, rejects |
 | Data Overview | tables of all layers side by side, control tables |
 | Objects Explorer | keys, indexes, views, triggers and other objects by schema and table or by type, and what is missing |
-| Table Explorer | all tables with their state; one table in all layers, its loads, columns and rejected rows; reset table |
+| Table Explorer | all tables with their state; one table in all layers: columns, keys and objects, partitions, loads; reset table |
 | FE Files | one layer at a time: all files on the left, the chosen file on the right with its failed statements and solutions, its SQL and what it changed |
 | Data Models | run order, one model with its tables, run, add a script; lineage and column lineage |
-| Validate & Reconcile | validate a layer, compare two layers, the result of the last comparison, Excel reports |
+| Validate & Reconcile | the layers in a row with the last validation of each and the last reconcile between two, what to do, tab *Validation reports* |
 | File Explorer | view, upload, download, edit and delete files |
 | Settings | databases and layer profiles, environment, users, security |
 
@@ -36,7 +36,7 @@ The user menu at the top right holds the role, *Switch to Dark Mode* (or *Light*
 * **Reads:** the `sweep_ctl` tables of each layer database (read-only, connection from `settings/sweep_settings.env` like the CLI) and the job registry.
   A layer that cannot be read shows its error on the page; the rest keeps working.
   The queries of a page run at the same time, at most 8 for the whole UI.
-* **Files** are shown by name; click one to see and copy the full S3 path. Search, the File filter and CSV use the full path.
+* **S3 files** are shown by name; a click copies the full S3 path. Search, the File filter and CSV use the full path.
 * **Actions:** each button builds a whitelisted `python3 sweep.py ...` command and starts it as a background job, so `sweep.py status` / `monitor` see it.
   Dry run is on by default in the forms.
 * **Login** with two roles, see *Login: Admin and Viewer* below. Keep the port restricted in the security group as well.
@@ -137,7 +137,11 @@ Four tabs, for Admins only.
 - **Promote & Purge > Last run**: the last chain, stage by stage: what worked, what failed and what the next run tries again. It is updated while a chain runs, also when it was started in a terminal.
 - **Promote & Purge > Extra layers**: for each extra layer the last copy, the last promote and the buttons to promote from gold (typed confirmation). A database is added in Settings > DATABASES; the card links there. *Copy layer* copies gold or diamond into an extra layer: **Check first** changes nothing, **Start copy** runs in the background (Pipelines > Jobs & logs). When the target is not empty you type its database name, because everything in it is deleted. See [layers_and_promote.md](layers_and_promote.md), section 1a.
 - **Promote & Purge > PURGE DELTAS** (Admins): one delta = the rows that one load changed in one table; promote sends it to the next layer. The tab counts the deltas each layer keeps: *Ready to purge* (every later main layer has it, for at least `SWEEP_DELTA_RETENTION_DAYS` days), *Still needed* (a later layer does not have it yet) and *Too new*. **Dry-run** lists the deltas in the job log, **Purge…** deletes the ready ones of one layer or of all layers after a confirmation. Tables are never touched, nothing is purged automatically, and a purge cannot be undone. The **Purge overview** card on the Dashboard shows the same numbers as bars (at most one minute old; its refresh icon reads them again).
-- **Table Explorer** (8.45): all tables of the databases and manifests, grouped by schema (at most one minute old). Search and quick filters: failed, with rejects, not promoted (a later layer has not applied every delta), never loaded, new (the next chain creates it in a later layer; that layer says *will be created*). The right side shows the chosen table in every layer: rows (estimates, *Count … exactly* counts one layer), and how many deltas a layer is behind. Click a layer to see its loads, columns and rejected rows; *showing …* at the right of the tabs names the layer. Rejected rows are counted by reason with a hint how to fix it.
+- **Table Explorer** (8.45): all tables of the databases and manifests, grouped by schema (at most one minute old). Search and quick filters: failed, with rejects, not promoted (a later layer has not applied every delta), never loaded, new (the next chain creates it in a later layer; that layer says *will be created*). The right side shows the chosen table in every layer: rows (estimates, *Get Exact Count* counts one layer), and how many deltas a layer is behind. Click a layer to see the table there; *showing …* at the right of the tabs names the layer. More quick filter: *No key*. The number of rejected rows opens them in Deltas & Rejects. Tabs:
+  - **Columns** with the type in the database, the type in the source (Oracle type from step 1 *extract*, or the picture of the copybook), default, key and nullability.
+  - **Keys & objects** with one column per layer. *Create missing objects…* runs `load-obj --layer … --tables …` for this table only; it changes no row. Objects that an FE file or a data model created come with FE Files or the next promote.
+  - **Partitions** with bounds, rows and size, and a note when one partition holds 80 % of the rows or more.
+  - **Loads** (in later layers: promotes).
 - **Data Models > Models**: the run order as a line of circles. The order and the branches come from `depends_on` in the script headers; models above each other do not wait for each other. The colour is the last result: green ok, red failed, blue running, hollow = skipped or never run. Point at a circle to see what it waits for and what waits for it.
   - **Click a circle** for the tables the model reads (left) and writes (right), the last run and the reason of a failure. A read table that another model writes leads to that model.
   - **Run…** runs one model, **Run due models…** all that have something to do. *Run even if nothing changed* is `--force`; without it a model with nothing new is left out.
@@ -160,7 +164,8 @@ Four tabs, for Admins only.
 
 **Steps (ORACLE, VSAM, LAYERS)**
 
-- The steps are in a row at the top; the selected step has a thick green border, a running step is filled green and fades in and out. The line below the cards describes the selected step. The page remembers the last step of each tab in the browser.
+- The steps are in a row at the top; the selected step has a thick green border, a running step is filled green and fades in and out. Each step shows when it last ran (*today 10:02*, *failed 12:26*, *since 20:00*). The line below the cards describes the selected step. The page remembers the last step of each tab in the browser.
+- **State and last run**: when the chosen step runs, was stopped or failed, one line below the steps says so, with the first error. Below the options: what the step reads and creates, and the numbers of its last run (from the summary at the end of its log) with the Excel report and the log. Dry runs do not count.
 - **Option order**: layer (LAYERS tab only), object stage, schemas, tables, workers, exclude tables, S3 file, S3 file name first, then the rest alphabetically. Text, number and drop-down fields are on the left, switches on the right.
 - **Edit the command**: *Edit* in the command box turns it into a text field; *Run step* then runs exactly that text. No shell is used: the text must start with `python3 sweep.py <track> <step>` of the selected step, every flag has to be a flag of that step and every value is validated like the form's values. Anything else is refused with a message.
 - **LAYERS** has eight steps; dry run is on by default where the command has one. Only `reset-table` asks you to type something (the table name).
@@ -182,6 +187,7 @@ Four tabs, for Admins only.
 - **A new job never opens the window.** The message *1 new job was added* appears above the button for 3 seconds; a click on it opens the window with the log of that job. This also works for jobs started on the command line in the same folder.
 - **When a job ends,** *Job finished*, *Job stopped* or *Job failed* appears with its name and run time, also on the Dashboard. *Job failed* stays until you click it; the others go after 3 seconds.
 - The job list has a search (name, status, command), the filters All, Running, Failed and Finished, and a stop button for running jobs. On the Dashboard, a click on *Active jobs* opens the same window.
+- **Stop** opens a window that says what stays and what is undone. *Also end its work in the database* (`--kill-db`) is on: without it a long statement can keep running there.
 - Click a job to see its log; hold the mouse over a job to see the command that was started. The log shows the **latest 1,500 lines**. *Follow the end* adds the new lines as they come. **Show full log** switches it off and loads everything; above 20 MB it offers the download instead. Switch *Follow the end* on again to go back to the latest lines. The search shows only matching lines of what is on the page. **Download** (top right) always gets the complete log.
 - Job names are `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Others: `LAYERS_AcceptDrafts_<ts>`, `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `PURGE_Bronze_<ts>`, `FE_Apply_Silver_<ts>` (FE files), `MODELS_Run_<ts>`.
 
@@ -189,11 +195,21 @@ Four tabs, for Admins only.
 
 **Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card. **Every list has the same bar:** one search over the full width; below it the view, the layer, filters and the date on the left, pages, *Clear*, *CSV* and other buttons on the right. Pages with a list at the side (Table Explorer, Objects by schema & table) have their search above that list.
 
+## Validate & Reconcile
+
+- **The layers in a row.** Each layer shows how many checks are open in its last validation; the circle between two layers is their last reconcile: `=` equal, `!` warnings only, `≠` rows or keys missing or different, `?` never compared. Extra layers stand below, compared with gold.
+- **Click a layer:** one sentence with the result, a tile per check (found and expected, problems first), and *What to do* with a button for each point. *Load…* and *Create…* open the step on the Pipelines page, they start nothing. Bronze is compared with the Oracle dump, the VSAM load matrix and the load history, the other layers with the layer before.
+- **Click a circle:** the reconcile of the two layers with the tables that differ.
+- *Validate* and *Reconcile* only read. *exact* counts every row instead of estimates and samples; that can take long.
+- The page shows the last run over **all** tables. A run for single tables writes its Excel report, but does not change the page. For bronze, step 8 of the Oracle or VSAM track counts too.
+- **Validation reports** lists the Excel reports of validate and reconcile. A click opens one as a table; download from there.
+
 ## Loads & Monitor > Live Monitor
 
 - **Layer copy** (only while a layer is copied): step, tables, rows, volume, speed and the estimated time left.
-- Order: Oracle and VSAM track cards (status, progress, files loaded / planned, rows committed, volume loaded / planned, average speed, runtime, estimated time left, daemon and PID), then the 10 newest completed loads, then the rows-per-second graph, then the active workers. The header shows the server time and the last page refresh.
-- The **rows-per-second** series is sampled by the UI server from the change of committed rows between two refreshes (a point every ~3 s while the page is open, the last 200 kept in memory; it restarts empty after a UI restart). The **estimated time left** is the remaining volume divided by the volume loaded in the sampled window; it needs a few minutes of samples and is only an estimate.
+- **Oracle and VSAM track** cards: status, progress, files loaded / planned, rows committed, volume loaded / planned, average speed, runtime, estimated time left, daemon and PID. The estimated time left is the remaining volume divided by the volume loaded while the page is open; it needs a few minutes and is only an estimate.
+- **Workers** (Admins): one row per busy worker with its file, the table and the time. A worker that has nothing to do is not shown. A big file has one block per batch: green = loaded, blue = loading now, grey = still to do. While the file is read, the number of batches is an estimate from the share that is read (*about 60*). A small file is loaded in one piece and gets a bar with the share that is read (Linux only). *No progress for … min* appears after `SWEEP_STALL_WARN_MIN` minutes; the log then names the running query.
+- Then the 10 newest completed loads. The header shows the server time and the last page refresh.
 - RUNNING needs a job or a real Python load process; one that is not in the job list is labelled "not started from the UI".
 
 ## Background run, step status and times
@@ -257,7 +273,7 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 
 ## Reload rejected rows and reset a table
 
-* **Reload rejected rows** (Deltas & Rejects > Rejects, or Table Explorer > REJECTED ROWS). SWEEP keeps every rejected row in a list in bronze (`sweep_ctl.load_rejects`). The reload takes rows from that list, not from S3, and checks them like a normal load: rows that pass go into bronze and leave the list (the next promote carries them on), the others stay. Fix the cause first.
+* **Reload rejected rows** (Deltas & Rejects > Rejects). SWEEP keeps every rejected row in a list in bronze (`sweep_ctl.load_rejects`). The reload takes rows from that list, not from S3, and checks them like a normal load: rows that pass go into bronze and leave the list (the next promote carries them on), the others stay. Fix the cause first.
   The window lists the reasons with a switch each and the number of rows; reasons that can never be loaded again have no switch. A row that broke several rules counts under each reason and is loaded again as a whole. On the Rejects page every table of bronze has a *Reload…* button; the one in the window of a reason reloads only that reason. It is not a step of the Pipelines page.
 * **Table Explorer > Reset table.** The window shows for each layer the rows and log entries that would be deleted, tables that point to this one with a foreign key (they can only be emptied together, so you switch them on too), the files that would be loaded again, and what happens in plain words. Type the table name to confirm; the server checks it too. **Dry run** writes the same check into the job log.
 * **Pipelines > LAYERS > `reset-table`** is the same command as a form, for one table without linked tables; it starts with the dry run on.

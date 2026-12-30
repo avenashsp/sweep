@@ -148,7 +148,7 @@ a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .hg{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px}.ht{border:1px solid var(--line);border-radius:14px;padding:16px;cursor:pointer;background:var(--card);display:flex;gap:14px;align-items:center;font:inherit;color:var(--fg);text-align:left}.ht:hover{border-color:var(--run)}.ht .icn{width:52px;height:52px;border-radius:13px;display:flex;align-items:center;justify-content:center;flex:none;background:var(--card2);color:var(--mut)}.ht .hn{font-weight:700;font-size:15px}.ht .hd{font-size:12.5px;color:var(--mut);margin-top:3px}.ht .hd b{color:var(--fg)}
 .gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px}.fc{border:1px solid var(--line);border-radius:12px;padding:14px 12px 11px;cursor:pointer;background:var(--card);position:relative;text-align:center;min-width:0}.fc:hover,.fc:focus-visible{border-color:var(--run)}.fc.sel{border-color:var(--run);background:var(--runbg)}.fc>.tick{position:absolute;top:10px;left:10px}.fc .mor{position:absolute;top:4px;right:6px}.fc .pic{height:50px;display:flex;align-items:center;justify-content:center}.fc .fnm{font:600 12.5px ui-monospace,Menlo,monospace;margin-top:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fc .fin2{font-size:11.5px;color:var(--mut);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mor{border:0;background:none;color:var(--mut);font-weight:700;font-size:16px;cursor:pointer;padding:2px 7px;border-radius:6px;line-height:1.2}.mor:hover{background:var(--hov);color:var(--fg)}.xmn{position:fixed;z-index:26;min-width:170px;background:var(--card);border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:6px}.xmn button{display:block;width:100%;border:0;background:none;color:var(--fg);font:inherit;font-size:13px;text-align:left;padding:8px 10px;border-radius:6px;cursor:pointer}.xmn button:hover:not(:disabled),.xmn button:focus-visible{background:var(--hov)}.xmn button:disabled{opacity:.5;cursor:default}
-.bc{display:flex;align-items:center;gap:8px;font-size:15px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}.bc a{color:var(--run);text-decoration:none}.bc a:hover{text-decoration:underline}.xnm{display:inline-flex;align-items:center;gap:10px;min-width:0}.xdz{border:2px dashed var(--line);border-radius:12px;text-align:center;padding:14px;margin-top:16px;font-size:13px;color:var(--mut)}#xp-bar{background:var(--runbg)!important;border-color:var(--run)!important}
+.bc{display:flex;align-items:center;gap:8px;font-size:15px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}.bc a{color:var(--run);text-decoration:none}.bc a:hover{color:var(--fg)}.xnm{display:inline-flex;align-items:center;gap:10px;min-width:0}.xdz{border:2px dashed var(--line);border-radius:12px;text-align:center;padding:14px;margin-top:16px;font-size:13px;color:var(--mut)}#xp-bar{background:var(--runbg)!important;border-color:var(--run)!important}
 @media(max-width:1000px){.spt{grid-template-columns:minmax(0,1fr);gap:16px}.spt>svg{display:none}}@media(max-width:560px){.gg{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}
 .tx{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}.tx>div:last-child{display:flex;flex-direction:column;gap:16px;min-width:0}
 .card.txl{padding:0;overflow:hidden}.txl .top{padding:14px 14px 10px;border-bottom:1px solid var(--line)}[data-rc].txl>.rb{top:19px;right:20px}.txl .ts{width:100%;margin-bottom:10px;padding-right:38px}
@@ -156,8 +156,14 @@ a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .txs{max-height:calc(100vh - 235px);min-height:180px;overflow:auto;padding:6px 0 10px}.txg{display:flex;align-items:center;gap:8px;padding:8px 14px 5px;font-size:12px;font-weight:700;color:var(--mut);cursor:pointer;position:sticky;top:-6px;background:var(--card);z-index:1}.txg .n{margin-left:auto;font-weight:500}.txg .dot,.txr .dot{margin:0}
 .txr{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:center;padding:7px 14px 7px 18px;cursor:pointer;border-left:3px solid transparent}.txr:hover,.txr.on{background:var(--hov)}.txr.on{border-left-color:var(--run)}.txr .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.txr small{color:var(--mut)}
 .txh{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;padding-right:34px}.txh h2{font-size:22px;line-height:1.2;overflow-wrap:anywhere}.txh h2 span,.rsn span{color:var(--mut);font-weight:500}.txm{display:flex;align-items:center;gap:7px 16px;flex-wrap:wrap;margin-top:7px;font-size:13px;color:var(--mut)}.txm b{color:var(--fg);font-weight:600}
-.jy{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:20px 0 4px}.jn{position:relative;text-align:center;cursor:pointer;padding-bottom:10px;border-radius:12px}.jn:hover{background:var(--hov)}.jn::before{content:"";position:absolute;top:31px;left:-50%;width:100%;height:4px;background:var(--line)}.jn:first-child::before{display:none}.jn.fine::before{background:var(--ok)}.jn.lag::before{background:repeating-linear-gradient(90deg,var(--warn) 0 7px,transparent 7px 14px)}
-.jc{position:relative;z-index:1;width:46px;height:46px;border-radius:50%;margin:10px auto 8px;border:3px solid var(--lc);background:var(--card);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;color:var(--lc)}.jn.on .jc{background:var(--lc);color:var(--card)}.jn .nm{font-weight:700;color:var(--lc);font-size:12px;letter-spacing:.5px}.jn .rw{font-size:17px;font-weight:700;margin-top:3px}.jn small{color:var(--mut);display:block;font-size:12px}.jn.no .nm,.jn.no .rw{opacity:.6}.jn.no .jc{border-style:dashed}.jn.no:not(.on) .jc{color:var(--mut)}#tx-n{color:var(--run)}
+.lsw{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:16px}.lsw button{border:0;border-left:1px solid var(--line);background:var(--card);padding:10px 14px;text-align:left;font:inherit;color:var(--fg);cursor:pointer;min-width:0}.lsw button:first-child{border-left:0}.lsw button:hover{background:var(--card2)}.lsw b{font-size:13.5px;text-transform:capitalize;color:var(--lc)}.lsw small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}.lsw .on{background:var(--hov);box-shadow:inset 0 -3px 0 var(--lc)}.lsw .no b{opacity:.6}
+.fact{display:flex;flex-wrap:wrap;gap:12px 26px}.fact span{display:block;color:var(--mut);font-size:12px}.fact b{font-size:16px;overflow-wrap:anywhere}.fact b.mono{font-size:13px}.fact .btn{padding:3px 10px;font-size:12px;margin-top:6px;color:var(--run)}.fact a b{color:var(--run)}
+.bn{border:1px solid;border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.5;color:var(--fg);overflow-wrap:anywhere}.bn.run{background:var(--runbg);border-color:color-mix(in srgb,var(--run) 35%,transparent)}.bn.err{background:var(--errbg);border-color:color-mix(in srgb,var(--err) 35%,transparent)}.bn.warn{background:var(--warnbg);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}.bn.ok{background:var(--okbg);border-color:color-mix(in srgb,var(--ok) 35%,transparent)}.bn .mono{font-size:12.5px}.bn.act{display:flex;gap:16px;align-items:center}.bn.act>div{flex:1;min-width:0}.bn small{display:block;color:var(--mut);font-size:12.5px}.bn .btn{white-space:nowrap}
+#pl-ban:empty,#pl-last:empty{display:none}#pl-ban .bn{margin-bottom:0}#pl-ban{margin-bottom:0}#tx-t td,#tx-t th{padding-left:6px;padding-right:6px}.lrun td{white-space:normal}#vl-d>.card{margin-bottom:16px}.lrun{display:grid;grid-template-columns:2fr 3fr;gap:16px}.lrun.one{grid-template-columns:1fr}.lrun>.card{margin:0 0 16px}.lrun h3{align-items:center}@media(max-width:1000px){.lrun{grid-template-columns:1fr}}
+.wk{display:grid;grid-template-columns:92px minmax(0,1fr) 90px;gap:4px 16px;padding:13px 0;border-top:1px solid var(--line);align-items:center}.wk .no{font-weight:700;font-size:13px}.wk .no small{display:block;color:var(--mut);font-weight:500}.wk .f{font-size:13px;font-weight:600;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.wk .m{font-size:12.5px;color:var(--mut)}.wk .rt{text-align:right;font-size:13px;color:var(--mut);background:none;border:0;padding:0}.wk .rt b{color:var(--fg);font-size:15px;display:block}.wk .bar{margin:9px 0 7px}.blk{display:flex;gap:3px;margin:7px 0 5px}.blk i{flex:1;height:16px;border-radius:3px;background:var(--line);max-width:52px}.blk .d{background:var(--ok)}.blk .r{background:var(--run)}.wkl{display:flex;flex-wrap:wrap;gap:6px 18px;border-top:1px solid var(--line);padding-top:12px;font-size:12.5px;color:var(--mut)}.wkl i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
+.vcw{overflow-x:auto;margin:0 -4px;padding:4px}.vc{display:grid;grid-template-columns:minmax(150px,1fr) minmax(104px,132px) minmax(150px,1fr) minmax(104px,132px) minmax(150px,1fr) minmax(104px,132px) minmax(150px,1fr);align-items:center}.vn,.va{font:inherit;color:var(--fg);text-align:left;cursor:pointer}.vn{border:1.5px solid var(--line);border-top:4px solid var(--lc);border-radius:12px;background:var(--card);padding:14px 16px;height:142px;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start}.vn:hover{background:var(--card2)}.vn h4{margin:0;font-size:15px;color:var(--lc);letter-spacing:.3px;text-transform:uppercase}.vn .big{font-size:24px;font-weight:700;margin:5px 0 3px}.vn small,.va small{color:var(--mut);font-size:12px;display:block}.vn small{margin-top:auto}.vn.on,.va.on .vb,.vn:focus-visible,.va:focus-visible .vb{box-shadow:0 0 0 2.5px var(--run);outline:none}.va{display:flex;flex-direction:column;align-items:center;position:relative;background:none;border:0;padding:0}.va:before{content:"";position:absolute;left:0;right:0;top:21px;height:3px;background:var(--c)}.vb{position:relative;width:44px;height:44px;box-sizing:border-box;border-radius:50%;background:var(--card);border:3px solid var(--c);color:var(--c);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;margin-bottom:6px}.va:hover .vb{background:var(--hov)}.va small{text-align:center;line-height:1.35}.vx{display:flex;gap:12px 26px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);align-items:center}.vx .vn{height:auto;padding:9px 14px;border-top-width:1.5px;border-left:4px solid var(--lc);flex-direction:row;gap:10px;align-items:center}.vx .vn h4{font-size:13px}.vx .va{width:96px}.vx>div{display:flex;align-items:center}
+.vh{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-bottom:14px}.vh h2{font-size:18px;margin:0;text-transform:capitalize}.vh .sp{flex:1}.vh label.f{display:flex;align-items:center;gap:8px;font-size:13px}.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}@media(max-width:900px){.cmp{grid-template-columns:1fr 1fr}}.cm{border:1px solid var(--line);border-radius:10px;padding:11px 14px}.cm.warn{border-color:var(--warn);background:var(--warnbg)}.cm.err{border-color:var(--err);background:var(--errbg)}.cm.warn,.cm.err{color:var(--fg)}.cm span{color:var(--mut);font-size:12.5px}.cm b{display:block;font-size:18px;margin:2px 0}.cm b span{font-weight:500;font-size:13px}.cm i{font-style:normal;font-size:12.5px;font-weight:600}
+.td{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}h3+.td{border-top:0;padding-top:2px}.td>i{font-style:normal;font-weight:700;color:var(--warn);width:16px}.td>div{flex:1;min-width:0;overflow-wrap:anywhere}.td small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}.td .btn{white-space:nowrap}
 .jx{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;margin-top:8px}.jx button{border:1px solid var(--line);background:var(--card2);color:var(--fg);border-radius:99px;padding:4px 12px;cursor:pointer;font-size:12px}.jx button.on{border-color:var(--x)}.jx b{color:var(--x)}
 .tl{margin-left:9px;border-left:2px solid var(--line);padding-left:22px}.lv{position:relative;padding:0 0 18px}.lv::before{content:"";position:absolute;left:-30px;top:3px;width:12px;height:12px;border-radius:50%;border:2px solid var(--card);background:var(--ok)}.lv.bad::before{background:var(--err)}.lv.old::before{background:var(--mut)}.lv .t{display:flex;gap:4px 10px;flex-wrap:wrap;align-items:baseline}.lv .t .w{font-size:12px;margin-left:auto}
 .mixb{display:flex;gap:2px;height:9px;margin:7px 0 5px;max-width:560px}.mixb i{border-radius:2px;min-width:3px}.mixl{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:12px;color:var(--mut)}.mixl i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
@@ -166,7 +172,7 @@ a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .rt .ck{position:absolute;top:10px;right:10px;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff}.rt.on .ck{background:#b62324;border-color:#b62324}
 h2.rsn{font-size:19px;margin:-4px 0 14px;overflow-wrap:anywhere}.rs{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}.rs>div{flex:1;min-width:0}.rs>.no{flex:none;width:22px;height:22px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}.rs label{display:flex;gap:10px;align-items:center}
 @media(max-width:1000px){.tx{grid-template-columns:minmax(0,1fr)}.txs{max-height:320px}}@media(max-width:620px){.rl{grid-template-columns:repeat(2,minmax(0,1fr))}.jn .rw{font-size:14px}}
-.dvo{display:grid;grid-template-columns:210px minmax(0,1.15fr) minmax(0,1fr);gap:20px 34px}.dvo b.v{font-size:34px;line-height:1.15;display:block;font-weight:700}.dve{font-size:12.5px;font-weight:600;margin-top:10px;cursor:pointer}.dve:hover{text-decoration:underline}.dvt{font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:10px}.dvg{display:flex;gap:16px;font-size:12px;font-weight:500}.dvg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.dvo{display:grid;grid-template-columns:210px minmax(0,1.15fr) minmax(0,1fr);gap:20px 34px}.dvo b.v{font-size:34px;line-height:1.15;display:block;font-weight:700}.dve{font-size:12.5px;font-weight:600;margin-top:10px;cursor:pointer}.dve:hover{color:var(--run)}.dvt{font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:10px}.dvg{display:flex;gap:16px;font-size:12px;font-weight:500}.dvg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .dvo>:nth-child(2){display:flex;flex-direction:column}.dvd{display:flex;gap:6px;flex:1;min-height:118px}.dvd>div{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;text-align:center}.dvd i{display:block;flex:none;background:var(--p2);border-radius:4px 4px 0 0}.dvd>[data-go]:hover i{filter:brightness(1.15)}.dvd small{font-size:11px;color:var(--mut);border-top:1px solid var(--line);padding-top:4px;white-space:nowrap}.dvd em{font-style:normal;font-size:11.5px;font-weight:600;margin-bottom:3px}
 .dvl{display:grid;grid-template-columns:var(--w) minmax(0,1fr) 88px;gap:0 12px;align-items:center;margin-bottom:11px;font-size:13px}.dvl:last-child{margin-bottom:0}.dvl>div>span{display:flex;gap:2px;height:20px}.dvl i{display:block;min-width:3px;font-style:normal;color:#fff;font-size:12px;font-weight:600;text-align:center;line-height:20px;overflow:hidden}.dvl i:first-child{border-radius:4px 0 0 4px}.dvl i:last-child{border-radius:0 4px 4px 0}.dvl i:only-child{border-radius:4px}.dvl[data-go]:hover i{filter:brightness(1.12)}.dvn{text-align:right;white-space:nowrap}.dvx{grid-column:2/-1;font-size:12px;overflow-wrap:anywhere}
 @media(max-width:1240px){.dvo{grid-template-columns:200px minmax(0,1fr)}.dvo>:last-child{grid-column:1/-1}}@media(max-width:760px){.dvo{grid-template-columns:minmax(0,1fr)}.dvo>*{min-width:0}.dvd{gap:3px}}
@@ -184,7 +190,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;colo
 td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}.tw{overflow-x:auto;max-width:100%}th{white-space:nowrap}td.cut{cursor:zoom-in}
 .cellpop{position:fixed;z-index:70;max-width:min(640px,80vw);max-height:40vh;overflow:auto;background:var(--card);border:1px solid var(--run);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.3);padding:10px 12px;font-size:13px}.cellpop pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace}.cellpop .btn{margin-top:8px;padding:3px 12px}
 .mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 16px;margin-top:14px}.mk{font-size:13px}.mk .mut{font-size:11px;text-transform:uppercase;letter-spacing:.5px}
-.s3f{color:var(--run);cursor:pointer}.s3f:hover,.s3f:focus-visible{text-decoration:underline;outline:none}.newjob td{background:color-mix(in srgb,var(--ok) 18%,transparent)}.n{text-align:right;font-variant-numeric:tabular-nums}tr.click{cursor:pointer}tr.click:hover{background:var(--hov)}
+a{text-decoration:none}.s3f{color:var(--fg);cursor:pointer}.s3f:hover,.s3f:focus-visible{color:var(--run);outline:none}.newjob td{background:color-mix(in srgb,var(--ok) 18%,transparent)}.n{text-align:right;font-variant-numeric:tabular-nums}tr.click{cursor:pointer}tr.click:hover{background:var(--hov)}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar>b{display:block;height:100%;background:var(--run)}.bar.ok>b{background:var(--ok)}
 .chain{display:flex;align-items:stretch;flex-wrap:wrap;gap:0}.layer{flex:1;min-width:170px;border-radius:10px;padding:14px;border:1px solid var(--line);background:var(--card2);border-top-width:3px}
@@ -194,7 +200,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-wi
 .log{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow:auto;max-height:520px}
 input,select,textarea{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px}
 /* File Explorer: tree + list; ticks are small boxes, not switches */
-#xp-card h3 a{color:var(--run);text-decoration:none}.xa{color:var(--fg);text-decoration:none}.xa:hover{color:var(--run);text-decoration:underline}
+#xp-card h3 a{color:var(--run);text-decoration:none}.xa{color:var(--fg);text-decoration:none}.xa:hover{color:var(--run)}
 #xp-card.drop{outline:2px dashed var(--run);outline-offset:-6px}#xp-bar[hidden]{display:none}#xp-bar{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:8px 12px}.xw{font-size:12px;margin-bottom:10px}td.xc,th.xc{width:34px}.xi{padding:3px 8px;margin-left:6px}.xi[data-del]{background:#b62324;color:#fff;border-color:#b62324}.xi[data-del]:hover{background:#8f1a1b}.xlt td:last-child,.xlt th:last-child{padding-left:56px}.bin{width:14px;height:14px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .xum{position:relative;display:inline-block}.xum>div{position:absolute;right:0;top:calc(100% + 6px);z-index:12;min-width:210px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:6px}.xum>div[hidden]{display:none}.xum>div button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--fg);padding:8px 10px;border-radius:6px;cursor:pointer;font:inherit;font-size:13px}.xum>div button:hover,.xum>div button:focus{background:var(--card2);outline:none}.xum small{display:block;color:var(--mut);padding:6px 10px 4px;border-top:1px solid var(--line);margin-top:4px}
 .xl{max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--card2)}.xl>div{padding:2px 0;overflow-wrap:anywhere}.xl>.xu{display:grid;grid-template-columns:minmax(0,1fr) 80px 170px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.xu .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -242,7 +248,7 @@ body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf{display:
 .ekv{display:flex;justify-content:space-between;gap:14px;padding:8px 6px;margin:0 -6px;border-top:1px solid var(--line);font-size:13.5px}.ekv:hover{background:var(--hov)}.ekv>span:first-child{color:var(--mut)}.ekv>span:last-child{text-align:right;overflow-wrap:anywhere;min-width:0}.ekv b{font-weight:600}.ekv small{display:block;font-size:12px}.ekv .own,.efx .own{color:var(--run)}.ekv .own:before{content:"●";font-size:8px;vertical-align:2px;margin-right:6px}
 .modal>.card.eed{width:min(760px,95vw);max-width:none;max-height:90vh;overflow:hidden;display:flex;flex-direction:column;border-radius:16px;padding:22px 26px 18px;margin:0}.eh2{display:flex;gap:14px;align-items:center;margin-bottom:16px}.eh2>div{flex:1;min-width:0;font-size:13px}.eh2 h2{font-size:19px;margin:0}.efs{overflow:auto;margin:0 -14px;padding:0 14px}
 .efd{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:6px 22px;padding:13px 0;border-top:1px solid var(--line);align-items:center}.efd.dirty{background:var(--warnbg);margin:0 -12px;padding:13px 12px;border-radius:8px}.efd .a b{font-size:14px}.efd .a code{font:11.5px ui-monospace,Menlo,monospace;color:var(--mut);display:block;margin-top:1px}.efd .a small{display:block;color:var(--mut);font-size:12.5px;margin-top:4px;line-height:1.45;overflow-wrap:anywhere}.efd .a small.warn{color:var(--warn)}
-.efd .c{display:flex;align-items:center;gap:8px}.efd .c input:not([type=checkbox]),.efd .c select{flex:1;min-width:0;width:100%}.efd .c .u{color:var(--mut);font-size:12.5px;white-space:nowrap}.efd .df{font-size:12px;color:var(--mut);margin-top:5px;min-height:16px;overflow-wrap:anywhere}.efd .df button{border:0;background:none;color:var(--run);font:inherit;padding:0;cursor:pointer;text-decoration:underline}.eft{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line);padding-top:16px;align-items:center}.eft .mut{flex:1;font-size:12.5px}
+.efd .c{display:flex;align-items:center;gap:8px}.efd .c input:not([type=checkbox]),.efd .c select{flex:1;min-width:0;width:100%}.efd .c .u{color:var(--mut);font-size:12.5px;white-space:nowrap}.efd .df{font-size:12px;color:var(--mut);margin-top:5px;min-height:16px;overflow-wrap:anywhere}.efd .df button{border:0;background:none;color:var(--run);font:inherit;padding:0;cursor:pointer}.eft{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line);padding-top:16px;align-items:center}.eft .mut{flex:1;font-size:12.5px}
 @media(max-width:1180px){.epic{grid-template-columns:minmax(0,1fr);gap:14px}.arw{display:none}.es3{flex-direction:row}}@media(max-width:760px){.ecs,.efd{grid-template-columns:minmax(0,1fr)}.es3{flex-direction:column}.edbs{flex-wrap:wrap;gap:10px}.edbs>i{display:none}.edb{flex:1 1 40%}.eft{flex-wrap:wrap}.eft .mut{flex:1 1 100%}}
 .lpt input:not([type=checkbox]),.lpt select{width:100%;min-width:90px}.lpt td.dirty{background:var(--warnbg)}
 #login{flex:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}#login .card{width:380px;max-width:100%;padding:28px}#login .logo{padding:0 0 4px;font-size:22px;text-align:center}#login label{display:block;font-size:12px;color:var(--mut);margin:14px 0 5px}#login input{width:100%;padding:10px 12px;font-size:14px}#login .btn{width:100%;margin-top:20px;padding:10px}#login .msg{min-height:20px;margin-top:12px;font-size:13px}
@@ -257,7 +263,7 @@ body.mini aside{width:62px;padding:16px 6px}body.mini .nl,body.mini .lf{display:
 .gscroll{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card2)}.gbar{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap;min-height:30px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}.tabs div{text-transform:uppercase;padding:8px 14px;color:var(--mut);border-bottom:2px solid transparent;cursor:pointer}.tabs .on{color:var(--fg);border-color:var(--run)}
 .steps{display:flex;gap:8px;flex-wrap:wrap}.step{flex:1;min-width:90px;text-align:center;padding:10px 4px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:12px;cursor:pointer}
-.step.done .c{background:var(--ok);color:#fff}.step.done .c::after{content:" ✓"}.step.failed{border-color:var(--err)}.step.failed .c{background:var(--err);color:#fff}.step .st{display:block;font-size:10px;color:var(--mut);min-height:13px}
+.step.done .c{background:var(--ok);color:#fff}.step.done .c::after{content:" ✓"}.step.failed{border-color:var(--err)}.step.failed .c{background:var(--err);color:#fff}.step .st{display:block;font-size:11px;color:var(--mut);min-height:13px}
 /* selected step = thick green border only; running step = green fill that fades softly in and out (both: the border sits outside the fill) */
 .step.on{border-color:var(--ok);box-shadow:inset 0 0 0 2px var(--ok)}
 .step.running{border-color:var(--btn);background:var(--btn);color:#fff;animation:stepfade 1.2s steps(5) infinite alternate}.step.running .c{background:#fff;color:var(--btn)}.step.running .st{color:#fff}
@@ -293,7 +299,7 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .fxh{font-size:21px;line-height:1.3;overflow-wrap:anywhere}.fxh .kdx{vertical-align:middle}
 .fxo{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;font-size:15px;font-weight:700;border:2px solid var(--line);color:var(--mut)}.fxo.ok{background:var(--ok);border-color:var(--ok);color:#fff}.fxo.err{background:var(--err);border-color:var(--err);color:#fff}.fxo.warn{border-color:var(--warn);background:var(--warnbg);color:var(--warn)}
 .fxn{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}.fxn div{border:1px solid var(--line);border-radius:10px;padding:10px 14px}.fxn b{display:block;font-size:21px;line-height:1.2}.fxn span{font-size:12px;color:var(--mut)}.tabs.fxt{margin-bottom:14px}
-.fxf{border:1px solid var(--line);border-left:4px solid var(--err);border-radius:9px;padding:11px 14px;margin:0 0 10px}.fxf .hd{display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--mut)}.fxf .hd .mono{font-weight:600}.fxf .lk{margin-left:auto;background:none;border:0;color:var(--run);font:inherit;font-weight:600;cursor:pointer;padding:0}.fxf .lk:hover{text-decoration:underline}.fxf .er{color:var(--err);font-weight:600;margin:4px 0 7px;overflow-wrap:anywhere}.fxf .so{font-size:13px;line-height:1.55;overflow-wrap:anywhere}.fxf code{background:var(--card2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:12px}
+.fxf{border:1px solid var(--line);border-left:4px solid var(--err);border-radius:9px;padding:11px 14px;margin:0 0 10px}.fxf .hd{display:flex;gap:10px;align-items:baseline;font-size:12px;color:var(--mut)}.fxf .hd .mono{font-weight:600}.fxf .lk{margin-left:auto;background:none;border:0;color:var(--run);font:inherit;font-weight:600;cursor:pointer;padding:0}.fxf .lk:hover{}.fxf .er{color:var(--err);font-weight:600;margin:4px 0 7px;overflow-wrap:anywhere}.fxf .so{font-size:13px;line-height:1.55;overflow-wrap:anywhere}.fxf code{background:var(--card2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:12px}
 .log.fxc{max-height:56vh;padding:8px 0;margin:0}.fxc>div{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;padding:0 12px 0 0}.fxc i{font-style:normal;text-align:right;color:var(--mut);opacity:.7;user-select:none}.fxc span{white-space:pre-wrap;overflow-wrap:anywhere}.fxc .bad{background:var(--errbg)}
 @media(max-width:1000px){.fxl{max-height:360px}}@media(max-width:760px){.fxn{grid-template-columns:1fr 1fr}}
 /* one thin scrollbar everywhere: a 2 px line, 5 px under the mouse, 10 px to grab. No page and no window sets its own */
@@ -403,6 +409,22 @@ function runAction(kind, params, label, opts = {}) {
   };
 }
 const actBtn = (kind, params, label, cls, text, ro) => { const id = "b" + Math.random().toString(36).slice(2); setTimeout(() => { const el = document.getElementById(id); if (el) el.onclick = () => runAction(kind, params(), label, { readonly: ro }); }, 0); return `<button id="${id}" class="btn ${cls || ""}">${text}</button>`; };
+
+/* ---- the Stop window: what stays, what is undone, and the switch --kill-db ---- */
+async function stopDialog(name, then) {
+  let x; try { x = await api("/api/stop_info?" + new URLSearchParams({ name })); if (x.error) throw new Error(x.error); } catch (e) { toast(e.message, true); return; }
+  const n = x.files, f = `${fmt(n)} file${n === 1 ? "" : "s"}`;
+  const say = { load: [["ok", "What is loaded stays", `Every finished file${x.batched ? `, and the finished batches of ${fmt(x.batched)} big file${x.batched === 1 ? "" : "s"}` : ""}.`], n ? ["warn", `${f} stop${n === 1 ? "s" : ""} in the middle`, "What is open is undone. The next load takes these files again."] : ["warn", "The step that runs now stops in the middle", "What is open is undone. The next run takes it again."]],
+    promote: [["ok", "Tables that are finished stay", "Their deltas are applied."], ["warn", "The tables that are applied now are undone", "The next run takes them again."]], copy: [["ok", "The source layer is not touched", ""], ["warn", "The copy is not finished", "The layer cannot be used until it is. Start the copy again: it goes on where it ended."]],
+    read: [["ok", "Nothing is undone", "This job only reads the databases."]], other: [["ok", "What is finished stays", ""], ["warn", "The statement that runs now is undone", ""]] }[x.kind];
+  const m = document.createElement("div"); m.className = "modal"; m.innerHTML = `<div class="card" role="dialog" aria-label="Stop job"><h3 style="text-transform:none;letter-spacing:0;font-size:17px;color:var(--fg);overflow-wrap:anywhere">Stop ${esc(name)}?</h3>${say.map(([c, a, b]) => `<div class="td"><i class="${c}">${c === "ok" ? "✓" : "!"}</i><div>${a}${b ? `<small>${b}</small>` : ""}</div></div>`).join("")}
+    <div class="td"><input type="checkbox" id="sp-k" checked aria-label="Also end its work in the database"><div><b>Also end its work in the database</b> <span class="mono mut" style="font-size:11px">(--kill-db)</span><small>Without it, a long statement can keep running there. Only the sessions of this job are ended.</small></div></div>
+    <div class="log" id="sp-c" style="white-space:pre-wrap;overflow-wrap:anywhere"></div><div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn g" data-x>Cancel</button><button class="btn d" data-go>■ Stop the job</button></div></div>`;
+  document.body.appendChild(m); const k = $("#sp-k", m), go = m.querySelector("[data-go]"), show = () => { $("#sp-c", m).textContent = `python3 sweep.py stop --name ${name}${k.checked ? " --kill-db" : ""}`; }; show(); k.onchange = show;
+  const esc_ = e => { if (!m.isConnected) document.removeEventListener("keydown", esc_, true); else if (e.key === "Escape") { e.stopPropagation(); m.remove(); } }; document.addEventListener("keydown", esc_, true);
+  m.querySelector("[data-x]").onclick = () => m.remove(); m.querySelector("[data-x]").focus();
+  go.onclick = async () => { go.disabled = true; go.textContent = "Stopping…"; try { await post("/api/stop", { name, kill_db: k.checked }); toast("Stop requested"); m.remove(); if (then) then(); } catch (e) { toast(e.message, true); go.disabled = false; go.textContent = "■ Stop the job"; } };
+}
 
 /* ---- a small dialog with Cancel / Dry run / <write> buttons; run(dry) starts it ---- */
 function askDialog(title, body, word, run) {
@@ -535,7 +557,7 @@ const GO = {
   data: () => { Object.assign(OVS, { tab: "tables", q: "", presence: "", page: 0 }); return "data"; },
   log: () => { Object.assign(LM, { tab: "log", src: "load_log", layer: "bronze" }); TS["ld-load_log"] = fresh(); return "monitor"; },
   time: () => { Object.assign(LM, { tab: "time", by: "table", layer: "bronze" }); TS["ld-time-table"] = fresh(); return "monitor"; },
-  rejects: () => { Object.assign(LD, { tab: "rejects", layer: "bronze", sel: null }); Object.assign(RJB, { v: "over", q: "", track: "", from: "", to: "", open: "", more: 0 }); return "loads"; },
+  rejects: t => { Object.assign(LD, { tab: "rejects", layer: "bronze", sel: null }); Object.assign(RJB, { v: "over", q: t || "", track: "", from: "", to: "", open: "", more: 0 }); return "loads"; },
   failed: t => { if (!isAdmin()) return GO.time(); Object.assign(LM, { tab: "log", src: "attempts", layer: "bronze" }); TS["ld-attempts"] = { ...fresh({ status: "FAILED" }), q: t || "" }; return "monitor"; },
   jobs: () => { if (!isAdmin()) { LM.tab = "live"; return "monitor"; } jobsOpen(); return ""; },
   purge: () => { PT.tab = "purge"; return "promote"; },
@@ -683,7 +705,7 @@ function jobsSet(js) {                                        // a new answer of
   const add = fresh.filter(j => j.alive), done = js.filter(j => !j.alive && (was.has(jbKey(j)) || fresh.includes(j)));      // a short job can be over before it was ever seen running
   if (add.length && !$("#jp")) { add.forEach(j => JB.neu.add(jbKey(j))); jobsFlag(add[0]); }
   if (done.length && !$("#jp")) jobsFlag(done.find(jbBad) || done[0], done);
-  jobsButton(); if ($("#jp")) jobsList();
+  jobsButton(); if ($("#jp")) jobsList(); if (done.length) document.dispatchEvent(new Event("jobended"));
 }
 async function jobsTick() { if (!isAdmin()) return; try { jobsSet(await api("/api/jobs")); } catch (e) { /* the next one */ } }
 function jobsStart() {                                         // once, after the login
@@ -715,7 +737,7 @@ function jobsOpen(only) {
   document.body.appendChild(m); document.addEventListener("keydown", jobsKey); m.querySelector("[data-x]").onclick = jobsClose; m.addEventListener("mousedown", e => { if (e.target === m) jobsClose(); });
   if ($("#jp-all")) $("#jp-all").onclick = () => jobsOpen(); $("#jp-q").oninput = e => { JB.q = e.target.value; JB.more = 100; jobsList(); };
   const pick = e => { const f = e.target.closest("[data-jf]"), s = e.target.closest("[data-jstop]"), r = e.target.closest("[data-jk]"); if (e.target.id === "jp-more") { JB.more += 100; jobsList(); } else if (f) { JB.f = f.dataset.jf; JB.more = 100; jobsList(); }
-    else if (s) { if (!confirm("Stop job " + s.dataset.jstop + "?")) return; s.disabled = true; post("/api/stop", { name: s.dataset.jstop }).then(() => { toast("Stop requested"); jobsTick(); }).catch(x => { toast(x.message, true); s.disabled = false; }); }
+    else if (s) stopDialog(s.dataset.jstop, jobsTick);
     else if (r) { jobsLog(JOBS.find(j => jbKey(j) === r.dataset.jk)); jobsList(); } };
   m.addEventListener("click", pick); m.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.jk) { e.preventDefault(); pick(e); } });
   const L = JOBS.filter(j => !JB.only || JB.only.names.includes(j.name)); jobsLog(L.find(j => neu.has(jbKey(j))) || L.find(j => j.alive) || L[0]); jobsList(); jobsButton(); jobsTick(); m.querySelector("[data-x]").focus({ preventScroll: true });
@@ -726,7 +748,7 @@ document.addEventListener("jobstarted", () => [700, 2000, 4500].forEach(t => set
 /* ---- the REPORTS tab of Pipelines and the file pop-up (read-only) ---- */
 const RS = { track: "", layer: "", q: "", page: 1, sel: null, sheet: "", off: 0 };
 async function filesPane(S, title, note, empty) {
-  const d = await api("/api/files?" + new URLSearchParams({ scope: "report", group: "report", track: S.track, layer: S.layer, q: S.q, page: S.page, size: 50 }));
+  const d = await api("/api/files?" + new URLSearchParams({ scope: "report", group: "report", only: S.only || "", track: S.track, layer: S.layer, q: S.q, page: S.page, size: 50 }));
   if (d.error) return err(d);
   const pages = Math.max(1, Math.ceil(d.total / d.size));
   after(() => {
@@ -1241,6 +1263,29 @@ V.files = async () => {
   ${trash ? '<div class="mut" style="margin-top:12px;font-size:12px">Files stay here, and use disk space, until you delete them for good.</div>' : ro ? "" : `<div class="xdz">Drop files or folders here to upload<div style="font-size:12px;margin-top:4px">types: ${esc(d.types.join(" "))} · up to ${fmt(t.max_files)} files, ${bytes(t.max_file)} each</div></div>`}</div></div>`;
 };
 
+/* below the step cards: one line with the state of the chosen step, and what its last real run did (/api/step_run) */
+const PLIO = { "oracle extract": ["the Oracle SQL dump in track_oracle/inputs", "the metadata lists: columns, keys, indexes, partitions"], "oracle inventory": ["the metadata of step 1 and the files in S3", "the file map: which file goes to which table"],
+  "oracle gate": ["sample rows of the files in S3", "the type gate report"], "oracle gen-ddl": ["the metadata of step 1", "the scripts of the tables, partitions, keys, indexes and triggers"], "oracle apply-ddl": ["the table scripts of step 4", "schemas, tables and partitions in bronze"],
+  "oracle load-data": ["the file map and the files in S3", "rows in the bronze tables, the load log, deltas and rejected rows"], "oracle load-obj": ["the key, index and trigger scripts of step 4", "keys, checks, indexes, foreign keys, triggers, views and sequences"], "oracle validate": ["the metadata of step 1, the load log and the bronze tables", "the validation report"],
+  "vsam extract": ["the copybooks in track_vsam/inputs", "the fields, types and keys of the copybooks"], "vsam inventory": ["the files in S3 and the mapping sheet", "the load matrix: which file goes to which table"], "vsam type-gate": ["sample rows of the files in S3", "the column types and the type gate report"],
+  "vsam gen-ddl": ["the copybook fields and the type gate", "the scripts of the tables and keys"], "vsam apply-ddl": ["the scripts of step 4", "schemas and tables in bronze"], "vsam load-obj": ["the planned keys of the load matrix", "primary keys in bronze"],
+  "vsam load-data": ["the load matrix and the files in S3", "rows in the bronze tables, the load log, deltas and rejected rows"], "vsam validate": ["the load matrix, the load log and the bronze tables", "the validation report"] };
+const whenT = s => { const t = String(s || "").replace("T", " "), d = t.slice(0, 10), h = t.slice(11, 16); return !t ? "" : d === istDay(0) ? "today " + h : d === istDay(1) ? "yesterday " + h : d.slice(5) + " " + h; };      // "today 10:02", "12-14 10:02"
+async function plLast(track, step) {
+  const ban = $("#pl-ban"), box = $("#pl-last"); if (!ban || !box) return; const mine = () => PL.track === track && PL.step === step && ban.isConnected;
+  let x; try { x = await api("/api/step_run?" + new URLSearchParams({ track, step })); } catch (e) { x = { error: e.message }; } if (!mine()) return;
+  const io = PLIO[`${track} ${step}`], ran = x.state && !x.error, st = { done: ["FINISHED", "ok"], failed: ["FAILED", "err"], stopped: ["STOPPED", "warn"], running: ["RUNNING", "run"] }[x.state];
+  const paint = more => { const bad = ran && (x.numbers.find(n => n[0] === "Failed") || [])[1];
+    ban.innerHTML = !ran || x.state === "done" ? "" : `<div class="bn ${st[1]}">${x.state === "running" ? `<b>This step is running</b> since ${esc(whenT(x.started_at))}${more || ""}.` : x.state === "stopped" ? `<b>The last run was stopped</b> ${esc(whenT(x.ended_at || x.started_at))}. The log says how far it came.` : `<b>The last run failed.</b> ${bad && bad !== "0" ? `${esc(bad)} failed. ` : ""}${x.why ? `First error: <span class="mono">${esc(x.why)}</span>` : "The log says why."}`}</div>`; };
+  paint();
+  box.innerHTML = `<div class="lrun ${io && (ran || x.error) ? "" : "one"}">${io ? `<div class="card"><h3>Reads and creates</h3><table><tr><td class="mut" style="width:80px">Reads</td><td>${esc(io[0])}</td></tr><tr><td class="mut">Creates</td><td>${esc(io[1])}</td></tr></table></div>` : ""}
+    ${x.error ? `<div class="card">${errLine(x.error)}</div>` : !ran ? "" : `<div class="card"><h3>Last run <span class="acts">${pill(st[0], st[1])}${x.report ? '<button class="btn g" id="pl-xl" style="padding:4px 11px">⬇ Excel</button>' : ""}<button class="btn g" id="pl-lg" style="padding:4px 11px">Log</button></span></h3>
+      ${x.numbers.length ? `<div class="fact">${x.numbers.map(([k, v]) => `<div><span>${esc(k)}</span><b class="${k === "Failed" && v !== "0" ? "err" : ""}">${esc(v)}</b></div>`).join("")}</div>` : `<span class="mut">${x.state === "running" ? "The numbers appear when the run has finished." : "This run wrote no summary. The log says what happened."}</span>`}
+      <p class="mut" style="font-size:12.5px;margin-top:12px">${x.state === "running" ? "started" : st[0].toLowerCase()} ${esc(whenT(x.state === "running" ? x.started_at : x.ended_at || x.started_at))}${x.runtime ? " · " + esc(x.runtime) : ""}</p></div>`}</div>`;
+  if ($("#pl-lg")) $("#pl-lg").onclick = () => jobsOpen({ label: `${track} ${step}`, names: [x.job] }); if ($("#pl-xl")) $("#pl-xl").onclick = () => fvDown(x.report);
+  if (ran && x.state === "running" && step === "load-data") try { const m = await api("/api/monitor"), t = m[track], n = (Array.isArray(m.workers) ? m.workers : []).filter(w => w.track.toLowerCase() === track).length; if (mine() && !t.error && t.total) paint(`${n ? ` with ${fmt(n)} busy worker${n > 1 ? "s" : ""}` : ""}: ${fmt(t.done)} of ${fmt(t.total)} files${t.eta ? `, about ${esc(t.eta)} left` : ""}`); } catch (e) { /* the line stays short */ }
+}
+
 let PL = { track: "oracle", step: "", vals: {}, spec: null, steps: (() => { try { return JSON.parse(localStorage.getItem("sweep.plsteps") || "{}"); } catch (e) { return {}; } })() };
 V.pipeline = async () => {
   if (!PL.spec) PL.spec = await api("/api/spec");
@@ -1298,6 +1343,7 @@ V.pipeline = async () => {
       b.setAttribute("aria-label", b.title);
       b.onclick = ev => { ev.stopPropagation(); jobsOpen({ label: `${track} ${step}`, names: r.jobs }); };
     };
+    let seen = null, n = 0;
     const paint = async strict => {
       let st; try { st = await api(`/api/steps?track=${track}&layer=bronze`); } catch (e) { if (strict === true) throw e; return; }
       if (strict === true && st && st.error) throw new Error(st.error);
@@ -1306,10 +1352,12 @@ V.pipeline = async () => {
         const x = st[e.dataset.step] || {};
         counter(e, x.runs); if (!tracked) return;
         ["done", "running", "failed"].forEach(c => e.classList.toggle(c, x.state === c));
-        e.querySelector(".st").textContent = ({ done: "completed", running: "running…", failed: "failed", stopped: "stopped" })[x.state] || "";
+        const at = whenT(x.at); e.querySelector(".st").textContent = ({ done: at || "completed", running: at ? "since " + at.replace("today ", "") : "running…", failed: "failed " + at.replace("today ", ""), stopped: "stopped " + at.replace("today ", "") })[x.state] || "never run";
         e.title = x.job ? x.job + (x.at ? " · " + x.at : "") : "";
       });
       rfStamp("steps");
+      const me = st[PL.step] || {}, sig = `${me.state}|${me.job}|${((me.runs || {}).jobs || [])[0]}`, tick = me.state === "running" && ++n % 6 === 0;      // the lower cards: after a change, and every 30 seconds while the step runs
+      if (sig !== seen || tick || strict === true) { seen = sig; plLast(track, PL.step); }
     };
     RFN.steps = async () => { await paint(true); jobsTick(); };
     paint(); vClear(); VT.push(setInterval(paint, 5000));
@@ -1326,18 +1374,29 @@ V.pipeline = async () => {
   });
   const lay = PL.track === "layers";
   return plTabs() + `
-  <div class="card" data-rc="steps"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (manifest/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">always works on</span> <b style="color:var(--b)">BRONZE</b></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}">${lay ? "" : `<div class="c">${i + 1}</div>`}<b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div>
+  <div class="card" data-rc="steps"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (manifest/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">always works on</span> <b style="color:var(--b)">BRONZE</b></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}">${lay ? "" : `<div class="c">${i + 1}</div>`}<b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div><div id="pl-ban"></div>
   <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts">${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}<button class="btn" id="pl-run">▶ Run step</button></span></h3>
   <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
     <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
     <div id="pl-cmd-note" class="mut" style="display:none;font-size:12px;margin-top:4px">Editing the command: it must stay on this step; every flag and value is checked before anything runs. Run step runs exactly this text.</div></div>
   <div id="pl-form">${two(fields)}</div>
-  <p class="mut" style="margin-top:10px;font-size:12px">Dry run is on by default where a step has it. Jobs run in the background; see <b>Jobs &amp; Logs</b> at the bottom right.</p></div>`;
+  <p class="mut" style="margin-top:10px;font-size:12px">Dry run is on by default where a step has it. Jobs run in the background; see <b>Jobs &amp; Logs</b> at the bottom right.</p></div><div id="pl-last"></div>`;
 };
 
+/* the Workers card: one row per busy worker with the file it loads. One block per batch; a file that is loaded in one piece gets a bar with the share that is read */
+function liveWorkers(W) {
+  if (W && W.error) return `<div class="card" data-rc="workers"><h3>Workers</h3>${errLine(W.error)}</div>`; W = Array.isArray(W) ? W : [];
+  const say = w => { const of = w.total ? ` of ${w.exact ? "" : "about "}${fmt(w.total)}` : "", rows = w.rows ? `, ${big(w.rows)} rows` : "", mb = w.mb >= 1 ? ` of ${bytes(w.mb * 1048576)}` : "";
+    if (w.done) return w.total && w.done >= w.total ? `all ${fmt(w.done)} batches loaded${rows} · finishing` : `batch ${fmt(w.done + 1)}${of} · ${fmt(w.done)} loaded${rows}${w.skipped ? ` · 1 to ${fmt(w.skipped)} were loaded earlier` : ""}`;
+    if (w.total) return `batch 1${of}`;
+    const read = w.read_end ? "the file is read" : w.read !== null && w.read !== undefined ? `${w.read}%${mb} read` : "";
+    return w.mode === "delta" ? `${read || "the file is read"}, then its batches are loaded` : w.mode === "one" ? `loaded in one piece${read ? " · " + read : ""}${w.read_end ? ", the rows are written to the table" : ""}` : `batch 1${read ? " · " + read : ""}`; };
+  const pic = w => w.total && w.total <= 80 ? `<div class="blk" title="${fmt(w.done)} of ${fmt(w.total)} batches">${Array.from({ length: w.total }, (_, i) => `<i class="${i < w.done ? "d" : i === w.done ? "r" : ""}"></i>`).join("")}</div>` : bar(w.pct || 0);
+  return `<div class="card" data-rc="workers"><h3>Workers <span class="mut" style="text-transform:none">which file each worker loads now${W.length ? ` · ${fmt(W.length)} busy` : ""}</span></h3>${W.length ? W.map(w => `<div class="wk"><div class="no">Worker ${esc(w.worker)}<small>${esc(w.track)}</small></div><div><div class="f">${w.files.length ? w.files.slice(0, 3).map(s3f).join("") : `<span class="mono">${esc(w.file)}</span>`}${w.files.length > 3 ? `<span class="mut">and ${fmt(w.files.length - 3)} more</span>` : ""}${w.idle ? pill(`no progress for ${fmt(Math.round(w.idle / 60))} min`, "warn") : ""}</div><div class="m">→ <span class="mono">${esc(w.table)}</span></div>${pic(w)}<div class="m">${say(w)}</div></div><div class="rt"><b>${w.pct === null || w.pct === undefined ? "" : w.pct + "%"}</b>${dur(w.seconds)}</div></div>`).join("") + '<div class="wkl"><span><i style="background:var(--ok)"></i>batch loaded</span><span><i style="background:var(--run)"></i>loading now</span><span><i style="background:var(--line)"></i>still to do</span></div>' : '<span class="mut">No file is being loaded now.</span>'}</div>`;
+}
 async function liveTab() {
   const d = await api("/api/monitor"), t = x => x && !x.error ? x : null;
-  const W = Array.isArray(d.workers) ? d.workers : [], T = Array.isArray(d.top) ? d.top : [], rate = d.rate || [];
+  const T = Array.isArray(d.top) ? d.top : [], files = T.some(x => x.uri);
   const pct = x => x.pct ?? (x.total ? Math.round(100 * x.done / x.total) : 0);
   const gb = n => n === undefined || n === null ? "—" : Number(n) >= 1000 ? (Number(n) / 1000).toFixed(2) + " TB" : Number(n).toFixed(1) + " GB";
   const kv = (k, v) => `<div class="mk"><div class="mut">${k}</div><div class="mono">${v}</div></div>`;
@@ -1345,16 +1404,13 @@ async function liveTab() {
     return `<div class="card kpi" data-rc="${esc(name)}"><h3>${name} <span style="float:right">${pill(m.status || (m.alive ? "RUNNING" : "IDLE"), sc(m.status || (m.alive ? "RUNNING" : "")))}</span></h3><div class="v">${pct(m)}%</div>${bar(pct(m), cls)}
       <div class="mgrid">${kv("Files loaded", fmt(m.done) + " / " + fmt(m.total))}${kv("Rows committed", fmt(m.rows_loaded))}${kv("Volume", gb(m.gb_loaded) + " / " + gb(m.gb_planned))}${kv("Average speed", fmt(m.speed) + " rows/s")}
       ${kv("Runtime", esc(m.runtime || "—"))}${kv("Estimated time left", m.eta ? esc(m.eta) + ' <span class="mut">(estimate)</span>' : '<span class="mut">needs a few minutes of data</span>')}${!isAdmin() ? "" : kv("Daemon", esc(m.daemon || "—") + (m.pid ? " · PID " + esc(m.pid) : "") + (m.unmanaged ? ' <span class="pill warn">not started from the UI</span>' : ""))}</div></div>`; };
-  const mx = Math.max(1, ...rate), n = Math.max(2, rate.length), X = i => 50 + i * (1130 / (n - 1)), Y = r => 170 - r / mx * 140, pts = rate.map((r, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(r).toFixed(1)}`).join(" ");
-  const cur = rate.length ? rate[rate.length - 1] : 0, avg = rate.length ? Math.round(rate.reduce((a, b) => a + b, 0) / rate.length) : 0;
   after(() => { timer = setInterval(() => render(true), 3000); });
   return `<div class="mut" style="margin-bottom:10px;font-size:12px">Server time (IST) <b class="mono">${esc((d.now || "").replace("T", " "))}</b> · page refreshed <b class="mono">${new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}</b> · live, every 3 s</div>
   ${d.copy ? `<div class="card" data-rc="copy"><h3>Layer copy <span class="mut" style="text-transform:none">${esc(d.copy.from)} → ${esc(d.copy.to)}</span><span style="float:right">${pill("RUNNING", "run")}</span></h3><div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><b style="font-size:30px">${d.copy.pct}%</b><span>Step ${d.copy.step} of 6: ${esc(d.copy.text)}</span></div>${bar(d.copy.pct)}<div class="mgrid">${kv("Tables", fmt(d.copy.tables) + " / " + fmt(d.copy.tables_total))}${kv("Rows copied", fmt(d.copy.rows))}${kv("Volume", gb(d.copy.gb) + " / " + gb(d.copy.gb_total))}${kv("Average speed", fmt(d.copy.speed) + " rows/s")}${kv("Runtime", esc(d.copy.runtime))}${kv("Estimated time left", d.copy.eta ? esc(d.copy.eta) + ' <span class="mut">(estimate)</span>' : '<span class="mut">needs a few minutes of data</span>')}</div></div>` : ""}
   <div class="row">${card("Oracle track", d.oracle)}${card("VSAM track", d.vsam, "ok")}</div>
-  <div class="card" data-rc="rate"><h3>Rows per second <span class="ok">● live 3 s</span> <span class="mut" style="text-transform:none">committed rows of both tracks · last ${rate.length} samples (kept while the UI runs)</span></h3>${rate.length > 1 ? `<div class="mut" style="font-size:12px;margin-bottom:4px">now <b>${fmt(cur)}</b> rows/s · average <b>${fmt(avg)}</b> · peak <b>${fmt(Math.max(...rate))}</b></div><svg viewBox="0 0 1200 190" width="100%"><text x="4" y="34" font-size="10" style="fill:var(--mut)">${fmt(mx)}</text><text x="4" y="172" font-size="10" style="fill:var(--mut)">0</text><line x1="50" y1="170" x2="1180" y2="170" stroke="var(--line)"/><path d="${pts} L${X(rate.length - 1).toFixed(1)},170 L50,170Z" fill="var(--run)" opacity=".2"/><path d="${pts}" fill="none" stroke="var(--run)" stroke-width="2.5"/></svg>` : '<span class="mut">Collecting samples… the graph fills while this page is open (a point every 3 s).</span>'}</div>
-  <div class="card" data-rc="recent"><h3>Recently completed <span class="mut" style="text-transform:none">the 10 newest loads of both tracks</span></h3>${T.length ? `<table><tr><th>Track</th><th>Table</th><th class="n">Rows</th><th class="n">Duration</th><th class="n">Rows / s</th></tr>${T.slice(0, 10).map(x => `<tr><td>${esc(x.track || "")}</td><td class="mono">${esc(x.table || x.name)}</td><td class="n">${fmt(x.rows)}</td><td class="n">${esc(x.dur || x.duration || "")}</td><td class="n">${fmt(x.rate)}</td></tr>`).join("")}</table>` : '<span class="mut">Nothing completed yet.</span>'}</div>
-  ${!isAdmin() ? "" : `<div class="card" data-rc="workers"><h3>Active workers <span class="mut" style="text-transform:none">${W.length} running</span></h3>${W.length ? `<table><tr><th>Track</th><th>PID</th><th>Table / file</th><th class="n">Volume</th><th class="n">Rows</th><th class="n">Seconds</th><th class="n">Rows / s</th><th>Progress</th></tr>${W.map(w => `<tr><td>${esc(w.track || w.id || "")}</td><td class="mono">${esc(w.pid ?? "")}</td><td class="mono">${esc(w.table)}</td><td class="n">${esc(w.unit || "")}</td><td class="n">${fmt(w.rows)}</td><td class="n">${fmt(w.seconds)}</td><td class="n">${fmt(w.rate)}</td><td style="width:110px">${bar(w.pct)}</td></tr>`).join("")}</table>` : '<span class="mut">No active workers.</span>'}</div>`}`;
-};
+  ${!isAdmin() ? "" : liveWorkers(d.workers)}
+  <div class="card" data-rc="recent"><h3>Recently completed <span class="mut" style="text-transform:none">the 10 newest loads of both tracks</span></h3>${T.length ? `<table><tr><th>Track</th><th>Table</th>${files ? "<th>File</th>" : ""}<th class="n">Rows</th><th class="n">Duration</th><th class="n">Rows / s</th></tr>${T.slice(0, 10).map(x => `<tr><td>${esc(x.track || "")}</td><td class="mono">${esc(x.table || x.name)}</td>${files ? `<td>${s3f(x.uri)}</td>` : ""}<td class="n">${fmt(x.rows)}</td><td class="n">${esc(x.dur || x.duration || "")}</td><td class="n">${fmt(x.rate)}</td></tr>`).join("")}</table>` : '<span class="mut">Nothing completed yet.</span>'}</div>`;
+}
 
 /* ---- databases of the layers: the Extra layers card of Promote & Purge, and Settings > Databases ---- */
 const XL = { from: "diamond", to: "", go: false };
@@ -1567,8 +1623,8 @@ V.promote = async () => {
 };
 
 /* ---- Table Explorer: every table on the left, one table in all layers on the right ---- */
-let TB = { layer: "bronze", q: "", f: "", sel: null, tab: "loads", open: new Set(), more: 0, d: null, x: null, n: 0 };
-const TXF = [["", "All", () => true], ["bad", "Failed", x => x.status === "FAILED"], ["rej", "With rejects", x => x.rejects], ["lag", "Not promoted", x => x.lag], ["new", "Never loaded", x => !x.status], ["fresh", "New", x => x.fresh]];
+let TB = { layer: "bronze", q: "", f: "", sel: null, tab: "columns", ob: null, open: new Set(), more: 0, d: null, x: null, n: 0 };
+const TXF = [["", "All", () => true], ["bad", "Failed", x => x.status === "FAILED"], ["rej", "With rejects", x => x.rejects], ["lag", "Not promoted", x => x.lag], ["new", "Never loaded", x => !x.status], ["fresh", "New", x => x.fresh], ["nokey", "No key", x => x.nokey]];
 const TXN = 400, txKey = x => x.schema + "." + x.table, txDot = x => x.status === "FAILED" ? "err" : !x.status ? "" : x.rejects ? "warn" : "ok";
 V.tables = async () => {
   const d = await api("/api/tables" + (RF === "*" ? "?refresh=1" : "")); if (d.error) return err(d);
@@ -1581,7 +1637,7 @@ V.tables = async () => {
     txList(); txLoad(); const on = document.querySelector(".txr.on"); if (on) on.scrollIntoView({ block: "nearest" });
   });
   return `<div class="tx"><div class="card txl" data-rc="list"><div class="top"><input id="tb-q" class="ts" placeholder="🔍 search schema.table…" value="${esc(TB.q)}" spellcheck="false"><div class="chips" id="tx-c"></div>${Object.entries(d.errors).map(([l, e]) => `<div style="font-size:12px;margin-top:8px">${errLine(e, l)}</div>`).join("")}</div><div class="txs" id="tx-l"></div></div>
-   <div>${TB.sel ? '<div class="card" data-rc="detail"><div id="tx-h"><span class="mut">Loading…</span></div></div><div class="card" id="tx-t" hidden></div>' : '<div class="card mut">There are no tables yet. They appear after the first apply-ddl or load.</div>'}</div></div>`;
+   <div>${TB.sel ? '<div class="card" data-rc="detail"><div id="tx-h"><span class="mut">Loading…</span></div><div id="tx-t" hidden></div></div>' : '<div class="card mut">There are no tables yet. They appear after the first apply-ddl or load.</div>'}</div></div>`;
 };
 function txList() {
   const box = $("#tx-l"); if (!box) return;
@@ -1596,7 +1652,7 @@ function txList() {
   $("#tx-c").querySelectorAll("[data-f]").forEach(b => b.onclick = () => { TB.f = b.dataset.f; TB.more = 0; txList(); });
   const act = (sel, f) => box.querySelectorAll(sel).forEach(e => { e.onclick = () => f(e); e.onkeydown = k => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); f(e); } }; });
   act("[data-g]", e => { const s = e.dataset.g; if (q || TB.f) return; if (!TB.open.delete(s)) TB.open.add(s); txList(); });
-  act("[data-tbl]", e => { TB.sel = e.dataset.tbl; TB.layer = "bronze"; box.querySelectorAll(".txr.on").forEach(x => x.classList.remove("on")); e.classList.add("on"); txLoad(); });
+  act("[data-tbl]", e => { TB.sel = e.dataset.tbl; TB.layer = "bronze"; TB.parts = false; box.querySelectorAll(".txr.on").forEach(x => x.classList.remove("on")); e.classList.add("on"); txLoad(); });
   act("[data-more]", () => { TB.more += TXN; txList(); });
 }
 async function txLoad(strict) {
@@ -1608,34 +1664,58 @@ async function txLoad(strict) {
   TB.x = x; txPage();
 }
 const MIX = [["rows_inserted", "inserts", "--p1"], ["rows_updated", "updates", "--p2"], ["rows_unchanged", "unchanged", "--line"], ["rows_duplicates", "duplicates", "--mut"], ["rows_rejected", "rejected", "--p3"]];
-const HOW = { BAD_VALUE: "The value does not fit the column type. Change the type and reload, or correct the file and load it again.", NOT_NULL: "The column must not be empty. Allow empty values and reload, or correct the file and load it again.",
-  FK_MISSING: "The parent row is missing. Load the parent table first, then reload.", CHECK: "A rule (CHECK) of the table refuses the value. Change the rule and reload, or correct the file and load it again.",
-  ALT_KEY_CONFLICT: "Another row already has this unique value. Correct the file, or remove the other row and reload.", DUPLICATE_KEY: "The table already has a row with this key.", KEY_EXISTS: "A newer file brought a row with this key; the newer row was kept.",
-  DUP_IN_FILE: "The key is in the file twice; the last row was used. Nothing to do.", PK_BLANK: "The row has no key value. Nothing can be loaded.", PK_SENTINEL: "The key is only a placeholder value. Nothing can be loaded.", ALL_NULL: "The row is empty. Nothing to do." };
+/* Keys & objects: what belongs to the table in every layer, from the list of the Objects Explorer. It is read after the page is drawn */
+const TXS = { pk: "pk", uk: "pk", check: "alter", index: "index", fk: "fk", trigger: "triggers" };      // the stages of `oracle load-obj`
+async function txObjects(again) {
+  const f = TB.sel; if (!again && TB.ob && TB.ob.f === f && Date.now() - TB.ob.at < 60000) return;
+  TB.ob = { f, at: Date.now(), d: TB.ob && TB.ob.f === f ? TB.ob.d : null }; let d; try { d = await api("/api/objects/table?" + new URLSearchParams({ table: f })); } catch (e) { d = { error: e.message }; }
+  if (TB.sel !== f || !$("#tx-h")) return; TB.ob = { f, at: Date.now(), d }; if (TB.x && `${TB.x.schema}.${TB.x.table}` === f) txPage();
+}
+const shortT = t => String(t).replace("character varying", "varchar").replace(/^character\b/, "char").replace(" without time zone", "").replace("timestamp with time zone", "timestamptz");
+const txOff = d => new Set([...(d.absent || []), ...(d.left || []), ...((TB.x || {}).layers || []).filter(l => !l.there).map(l => l.name)]);      // layers without the table: its keys come together with it
+const txGone = d => d && !d.error ? d.layers.filter(l => !txOff(d).has(l)).map(l => [l, d.groups.flatMap(g => g.rows).filter(o => o[l] === "missing")]).filter(x => x[1].length) : [];      // [[layer, [missing objects]]]
+function txKeys(d, track) {
+  if (!d) return '<span class="mut"><span class="spin"></span>Reading the objects of all layers…</span>'; if (d.error) return /not in the list/.test(d.error) ? '<span class="mut">This table has no keys, indexes or other objects.</span>' : errLine(d.error);
+  const L = d.layers, off = txOff(d), rows = d.groups.flatMap(g => g.rows), cell = v => `<td style="text-align:center">${v === "missing" ? pill("missing", "err") : v === "yes" ? '<span class="ok">✓</span>' : `<span class="mut">${v === "?" ? "?" : "–"}</span>`}</td>`, line = o => o.type === "fk" ? `${o.d1} → ${o.d2}` : o.d1;
+  const own = o => track === "oracle" && TXS[o.type] || track === "vsam" && o.type === "pk", gone = txGone(d), none = L.filter(l => off.has(l));
+  return (rows.length ? `<table><tr><th>Object</th><th>Name</th>${L.map(l => `<th style="text-align:center;color:var(${LCOL[l]})">${esc(l)}</th>`).join("")}</tr>${rows.map(o => `<tr><td>${esc(OBT[o.type][0])}</td><td class="mono" style="white-space:normal;overflow-wrap:anywhere">${esc(o.name)}${line(o) ? `<div class="mut" style="font-size:12px;margin-top:2px">${esc(line(o))}</div>` : ""}</td>${L.map(l => cell(off.has(l) && o[l] === "missing" ? "no" : o[l])).join("")}</tr>`).join("")}</table>` : '<span class="mut">This table has no keys, indexes or other objects.</span>')
+    + (rows.length && none.length ? `<p class="mut" style="font-size:12.5px;margin-top:10px">The table is not in ${esc(pgAnd(none))}. Its keys and objects are created together with it.</p>` : "") + gone.map(([l, m]) => { const mine = m.filter(own), rest = m.length - mine.length; return `<div class="bn ${mine.length ? "run" : "warn"} act" style="margin-top:14px"><div><b>${mine.length ? `Create what is missing in ${esc(l)}, for this table only.` : `Missing in ${esc(l)}.`}</b><small>${mine.length ? `${esc(mine.slice(0, 3).map(o => o.name).join(", "))}${mine.length > 3 ? ` and ${fmt(mine.length - 3)} more` : ""}. No row is changed.` : ""}${rest ? ` ${mine.length ? `${fmt(rest)} more came` : "It came"} with an FE file or a data model: the FE Files page or the next promote brings ${rest > 1 ? "them" : "it"}.` : ""}</small></div>${mine.length ? `<button class="btn g" data-mk="${esc(l)}">Create missing objects…</button>` : ""}</div>`; }).join("");
+}
+function txCreate(l, d, track) {
+  const own = d.groups.flatMap(g => g.rows).filter(o => o[l] === "missing" && (track === "vsam" ? o.type === "pk" : TXS[o.type])), st = track === "oracle" ? [...new Set(own.map(o => TXS[o.type]))] : [], stage = st.length === 1 ? st[0] : "", table = TB.sel;
+  askDialog(`Create missing objects in ${l}`, `<p style="margin-bottom:10px">Creates ${fmt(own.length)} object${own.length === 1 ? "" : "s"} of <b class="mono">${esc(table)}</b> in <b style="color:var(${LCOL[l]})">${esc(l)}</b>. No row is changed. While a key or an index is built, writing to this table waits.</p><div class="log" style="white-space:pre-wrap;overflow-wrap:anywhere">python3 sweep.py ${track} load-obj --layer ${esc(l)}${stage ? " --stage " + stage : ""} --tables ${esc(table)}</div>`, "Create", async (dry, m) => {
+    try { const x = await post("/api/action", { kind: "table_objects", params: { track, table, layer: l, stage, dry_run: dry } }); toast((x.demo ? "[demo] " : "") + "Started: " + x.command); m.remove(); document.dispatchEvent(new Event("jobstarted")); } catch (e) { toast(e.message, true); } });
+}
+function txParts(P, layer) {
+  if (!P || P.error) return errLine((P || {}).error || "not readable"); const R = P.rows; if (!R.length) return `<span class="mut">This table has no partitions in ${esc(layer)}.</span>`;
+  const col = (/\(([^()]*)\)/.exec(P.key) || [0, ""])[1], range = R.some(x => x.to), all = R.reduce((a, x) => a + (x.rows || 0), 0), top = R.reduce((a, x) => (x.rows || 0) > (a.rows || 0) ? x : a, R[0]), part = all ? Math.round(100 * (top.rows || 0) / all) : 0, show = TB.parts ? R : R.slice(0, 50);
+  return `<table><tr><th>Partition</th><th>${esc(col)} ${range ? "from" : "values"}</th>${range ? "<th>to</th>" : ""}<th class="n">Rows</th><th class="n">Size</th></tr>${show.map(x => `<tr><td class="mono">${esc(x.name)}</td><td class="mono">${esc(x.from)}</td>${range ? `<td class="mono">${esc(x.to)}</td>` : ""}<td class="n">${x.rows === null ? "—" : big(x.rows)}</td><td class="n">${bytes(x.size)}</td></tr>`).join("")}</table>${show.length < R.length ? `<div style="margin-top:10px"><button class="btn g" id="tx-ap">Show all ${fmt(R.length)} partitions</button></div>` : ""}
+    <p class="mut" style="font-size:12px;margin-top:10px">Row counts are estimates.</p>${R.length > 1 && all >= 1e6 && part >= 80 ? `<div class="bn warn" style="margin-top:12px"><b>${part}% of the rows are in one partition</b> (<span class="mono">${esc(top.name)}</span>). Its indexes are very large, so key checks there are slow.</div>` : ""}`;
+}
 function txPage() {
   const d = TB.x, L = d.layers.filter(l => !l.extra), X = d.layers.filter(l => l.extra && (l.there || l.error) && !/^not filled yet/.test(l.error || "")), cur = d.layers.find(l => l.name === d.layer), item = (TB.d.tables.find(x => txKey(x) === TB.sel) || {}), st = item.status;
   const word = l => l.error ? (noSetup(l.error) ? "not set up yet" : "not readable") : !l.there ? (item.fresh ? '<span class="run">will be created</span>' : l.expected ? "not there yet" : "not in this layer") : l.behind === null ? (l.seq ? `delta ${fmt(l.seq)}` : "") : l.behind ? `<span class="warn">${fmt(l.behind)} delta${l.behind > 1 ? "s" : ""} behind</span>` : "up to date";
-  const rows = l => !l.there ? "—" : l.rows === null ? "not counted" : big(l.rows);
-  $("#tx-h").innerHTML = `<div class="txh"><div style="flex:1;min-width:240px"><h2 class="mono"><span>${esc(d.schema)}.</span>${esc(d.table)}</h2><div class="txm">${item.fresh ? pill("new table", "run") : ""}${d.track ? pill(d.track === "model_output" ? "data model" : d.track, "") : ""}${st === "FAILED" ? pill("last load failed", "err") : st === "SUCCESS" ? pill("last load ok", "ok") : st === "" ? pill("never loaded", "") : ""}${d.insert_only ? `<span title="Oracle only sends new rows: they are inserted, never updated (SWEEP_INSERT_ONLY_TABLES)">${pill("inserts only", "run")}</span>` : ""}
-      ${cur.there ? `<span>key <b class="mono">${esc(d.pk.join(", ") || "none")}</b></span><span>size <b>${bytes(cur.size)}</b></span>${cur.parts ? `<span><b>${fmt(cur.parts)}</b> partitions</span>` : ""}` : ""}</div></div><button class="btn d" id="tb-reset">⟲ Reset table…</button></div>
-    <div class="jy">${L.map((l, i) => `<div class="jn ${!l.there ? "no" : l.behind ? "lag" : i && l.behind === 0 ? "fine" : ""} ${l.name === d.layer ? "on" : ""}" data-jl="${esc(l.name)}" style="--lc:var(${LCOL[l.name]})" role="button" tabindex="0" title="${esc(l.error || "Show " + l.name)}"><div class="jc">${!l.there ? "–" : l.behind ? "!" : "✓"}</div><div class="nm">${esc(l.name.toUpperCase())}</div><div class="rw">${rows(l)}</div><small>${word(l) || "&nbsp;"}</small></div>`).join("")}</div>
-    ${X.length ? `<div class="jx"><span class="mut">Extra layers</span>${X.map(l => `<button data-jl="${esc(l.name)}" class="${l.name === d.layer ? "on" : ""}"><b>${esc(l.name)}</b> ${rows(l)} · ${word(l)}</button>`).join("")}</div>` : ""}
-    <div class="mut" style="font-size:12px;margin-top:8px">Row counts are estimates.${cur.there ? ` <a href="#" id="tx-n">Count ${esc(cur.name)} exactly</a>` : ""}</div>`;
-  document.querySelectorAll("#tx-h [data-jl]").forEach(e => { e.onclick = () => { TB.layer = e.dataset.jl; txLoad(); }; e.onkeydown = k => { if (e.tagName !== "BUTTON" && (k.key === "Enter" || k.key === " ")) { k.preventDefault(); e.onclick(); } }; });
+  const rows = l => !l.there ? "" : l.rows === null ? "not counted" : big(l.rows) + " rows";
+  const H = Array.isArray(d.history) ? d.history : [], total = H.length ? H[0].total : 0, C = Array.isArray(d.columns) ? d.columns : [], P = d.partitions || {}, rj = (d.rejects || {}).total || 0, ob = TB.ob && TB.ob.f === TB.sel ? TB.ob.d : null, box = $("#tx-t"); box.hidden = false;
+  const fact = (a, b, more) => `<div><span>${a}</span><b>${b}</b>${more || ""}</div>`, last = H.find(h => h.status !== "FAILED") || H[0];
+  $("#tx-h").innerHTML = `<div class="txh"><div style="flex:1;min-width:240px"><h2 class="mono"><span>${esc(d.schema)}.</span>${esc(d.table)}</h2><div class="txm">${item.fresh ? pill("new table", "run") : ""}${d.track ? pill(d.track === "model_output" ? "data model" : d.track, "") : ""}${st === "FAILED" ? pill("last load failed", "err") : st === "SUCCESS" ? pill("last load ok", "ok") : st === "" ? pill("never loaded", "") : ""}${d.insert_only ? `<span title="Oracle only sends new rows: they are inserted, never updated (SWEEP_INSERT_ONLY_TABLES)">${pill("inserts only", "run")}</span>` : ""}${txGone(ob).map(([l, m]) => pill(`${m.some(o => o.type === "pk") ? "primary key" : `${fmt(m.length)} object${m.length > 1 ? "s" : ""}`} missing in ${l}`, "err")).join("")}</div></div><button class="btn d" id="tb-reset">⟲ Reset table…</button></div>
+    <div class="lsw" role="group" aria-label="Layer">${L.concat(X).map(l => `<button class="${l.name === d.layer ? "on" : ""} ${l.there ? "" : "no"}" data-jl="${esc(l.name)}" style="--lc:var(${LCOL[l.name] || "--fg"})" title="${esc(l.error || "Show " + l.name)}"><b>${esc(l.name)}</b><small>${[rows(l), word(l)].filter(Boolean).join(" · ") || "&nbsp;"}</small></button>`).join("")}</div>
+    <div class="fact" style="margin-top:16px">${cur.there ? fact("Rows (estimate)", cur.rows === null ? "not counted" : big(cur.rows), '<div id="tx-c1"><button class="btn g" id="tx-n">Get Exact Count</button></div>') + fact("Size", bytes(cur.size)) + fact("Partitions", cur.parts ? fmt(cur.parts) : "none") : ""}${fact(d.layer === "bronze" ? "Loads" : "Promotes", fmt(total))}${d.layer === "bronze" ? fact("Rejected rows", rj ? `<a href="#loads" data-go="rejects" data-v="${esc(TB.sel)}" id="tx-rj" title="Open the rejected rows of this table">${fmt(rj)}</a>` : "0") : ""}${last ? fact(d.layer === "bronze" ? "Last load" : "Last promote", esc(whenT(last.at))) : ""}${cur.there ? fact("Key", esc(d.pk.join(", ") || "none")).replace("<b>", '<b class="mono">') : ""}</div>`;
+  document.querySelectorAll("#tx-h [data-jl]").forEach(e => { e.onclick = () => { TB.layer = e.dataset.jl; TB.parts = false; txLoad(); }; });
+  if ($("#tx-rj")) $("#tx-rj").onclick = e => { e.preventDefault(); GO.rejects(TB.sel); location.hash = "loads"; };
   $("#tb-reset").onclick = () => resetDialog(TB.sel);
-  const c = $("#tx-n"); if (c) c.onclick = async e => { e.preventDefault(); const o = document.createElement("span"); o.textContent = "counting…"; c.replaceWith(o); try { const r = await api("/api/count?" + new URLSearchParams({ layer: cur.name, schema: d.schema, table: d.table })); if (r.error) throw new Error(r.error); o.innerHTML = `<b style="color:var(--fg)">${fmt(r.count)}</b> rows in ${esc(cur.name)} (counted in ${r.seconds} s)`; } catch (x) { o.innerHTML = errLine(x.message); } };
-  const H = Array.isArray(d.history) ? d.history : [], total = H.length ? H[0].total : 0, C = Array.isArray(d.columns) ? d.columns : [], R = d.rejects || {}, rj = R.total || 0, box = $("#tx-t"); box.hidden = false;
-  const tabs = [["loads", d.layer === "bronze" ? "Loads" : "Loads & promotes", total], ["columns", "Columns", C.length], ["rejects", "Rejected rows", rj]];
+  const c = $("#tx-n"); if (c) c.onclick = async () => { const o = $("#tx-c1"); c.disabled = true; c.textContent = "Counting…"; try { const r = await api("/api/count?" + new URLSearchParams({ layer: cur.name, schema: d.schema, table: d.table })); if (r.error) throw new Error(r.error); o.innerHTML = `<div style="margin-top:4px;font-size:13px"><b style="font-size:13px" class="ok">${fmt(r.count)}</b> <span class="mut" style="display:inline">exact, ${r.seconds} s</span></div>`; } catch (x) { o.innerHTML = errLine(x.message); } };
+  const tabs = [["columns", "Columns", C.length], ["keys", "Keys & objects", ob && !ob.error ? ob.groups.reduce((a, g) => a + g.rows.length, 0) : ""], ["parts", "Partitions", (P.rows || []).length], ["loads", d.layer === "bronze" ? "Loads" : "Loads & promotes", total]];
   const mix = h => { const M = MIX.filter(m => h[m[0]]); return M.length ? `<div class="mixb">${M.map(m => `<i style="flex:${h[m[0]]} 0 0;background:var(${m[2]})"></i>`).join("")}</div><div class="mixl">${M.map(m => `<span><i style="background:var(${m[2]})"></i>${fmt(h[m[0]])} ${m[1]}</span>`).join("")}</div>` : '<div class="mut" style="font-size:12px;margin-top:3px">no rows</div>'; };
   const what = h => { const p = /^promote:\/\/([^/]+)\/.*#(\w+)$/.exec(h.uri || ""), again = /^rejected rows loaded again/.test(h.message || ""), bad = h.status === "FAILED";
     return `<b>${bad ? '<span class="err">Failed</span>' : h.status !== "SUCCESS" ? esc(h.status.toLowerCase()) : p ? "Promoted" : again ? "Rejected rows loaded again" : "Loaded"}</b>${p ? `<span class="mut">from ${esc(p[1])}, ${p[2] === "full" ? "the whole table" : p[2] === "model" ? "changes of the data model" : "delta " + esc(p[2])}</span>` : s3f(h.uri)}`; };
-  const body = TB.tab === "loads" ? (d.history && d.history.error ? errLine(d.history.error) : H.length ? `<div class="tl">${H.map(h => `<div class="lv ${h.status === "FAILED" ? "bad" : h.status === "SUCCESS" ? "" : "old"}"><div class="t">${what(h)}<span class="mut w">${esc(h.at)}${h.sec ? " · " + dur(h.sec) : ""}</span></div>${h.status === "FAILED" ? `<div class="err" style="font-size:13px;margin-top:5px;overflow-wrap:anywhere">${esc(h.message)}</div>` : mix(h)}</div>`).join("")}</div>${total > H.length ? `<p class="mut" style="font-size:12px">The newest ${H.length} of ${fmt(total)}. All of them: Loads &amp; Deltas.</p>` : ""}` : `<span class="mut">Nothing was loaded into this table in ${esc(d.layer)} yet.</span>`)
-    : TB.tab === "columns" ? (d.columns && d.columns.error ? errLine(d.columns.error) : C.length ? `<table><tr><th class="n" style="width:44px">#</th><th>Column</th><th>Type</th><th>Key</th><th>Nullability</th></tr>${C.map((c, i) => `<tr><td class="n mut">${i + 1}</td><td class="mono"><b>${esc(c.name)}</b></td><td class="mono">${esc(c.type)}</td><td>${d.pk.includes(c.name) ? pill("primary key", "run") : ""}</td><td class="mut">${c.nullable ? "NULL" : "NOT NULL"}</td></tr>`).join("")}</table>` : `<span class="mut">The table is not in ${esc(d.layer)}.</span>`)
-      : R.error ? errLine(R.error) : !rj ? '<span class="dot ok"></span>No rejected rows.' : `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px 18px;flex-wrap:wrap;margin-bottom:14px"><div style="flex:1;min-width:240px"><b>${fmt(rj)} row${rj === 1 ? " was" : "s were"} not loaded</b><div class="mut" style="margin-top:3px">${d.layer === "bronze" ? "They are kept in a list, not lost. Fix the cause first, then load them again from that list; the files are not read again." : `They were refused while promoting into ${esc(d.layer)}. Only the rejected rows of bronze can be loaded again from the list.`}</div></div>${d.layer === "bronze" ? `<button class="btn" id="tb-rej" ${R.reasons.some(x => x.again) ? "" : 'disabled title="None of these rows can be loaded again"'}>↻ Reload rejected rows…</button>` : ""}</div>
-     <table class="rjt"><tr><th style="width:44%">Reason</th><th>Share</th><th class="n">Rows</th><th class="n">%</th></tr>${R.reasons.map(x => `<tr><td><b>${esc(x.reason)}</b> <span class="mut">${esc(x.detail)}</span><div class="mut" style="font-size:12px;margin-top:3px">${esc(HOW[x.reason] || "")}</div></td><td><div class="rjb"><div style="width:${100 * x.rows / rj}%"></div></div></td><td class="n"><b>${fmt(x.rows)}</b></td><td class="n mut">${100 * x.rows / rj < 1 ? "<1" : Math.round(100 * x.rows / rj)}%</td></tr>`).join("")}</table>${R.reasons.reduce((a, x) => a + x.rows, 0) > rj ? '<p class="mut" style="font-size:12px;margin-top:10px">A row that broke several rules counts under each reason.</p>' : ""}`;
-  box.innerHTML = `<div class="tabs" style="margin-bottom:16px">${tabs.map(([k, n, c]) => `<div class="${TB.tab === k ? "on" : ""}" data-tab="${k}" role="button" tabindex="0">${n} <span class="mut" style="font-size:12px">${fmt(c)}</span></div>`).join("")}<span class="shw">showing <b style="color:var(${LCOL[d.layer] || "--fg"})">${esc(d.layer)}</b></span></div><div style="overflow-x:auto">${body}</div>`;
+  const body = TB.tab === "loads" ? (d.history && d.history.error ? errLine(d.history.error) : H.length ? `<div class="tl">${H.map(h => `<div class="lv ${h.status === "FAILED" ? "bad" : h.status === "SUCCESS" ? "" : "old"}"><div class="t">${what(h)}<span class="mut w">${esc(h.at)}${h.sec ? " · " + dur(h.sec) : ""}</span></div>${h.status === "FAILED" ? `<div class="err" style="font-size:13px;margin-top:5px;overflow-wrap:anywhere">${esc(h.message)}</div>` : mix(h)}</div>`).join("")}</div>${total > H.length ? `<p class="mut" style="font-size:12px">The newest ${H.length} of ${fmt(total)}. All of them: Loads &amp; Monitor, Load log.</p>` : ""}` : `<span class="mut">Nothing was loaded into this table in ${esc(d.layer)} yet.</span>`)
+    : TB.tab === "keys" ? txKeys(ob, d.track) : TB.tab === "parts" ? txParts(P, d.layer)
+      : d.columns && d.columns.error ? errLine(d.columns.error) : C.length ? `<table><tr><th class="n" style="width:44px">#</th><th>Column</th><th>Type</th>${C.some(x => x.source) ? `<th>${d.track === "vsam" ? "Copybook type" : "Oracle type"}</th>` : ""}<th>Default</th><th>Key</th><th>Nullability</th></tr>${C.map((x, i) => `<tr><td class="n mut">${i + 1}</td><td class="mono"><b>${esc(x.name)}</b></td><td class="mono" title="${esc(x.type)}">${esc(shortT(x.type))}</td>${C.some(y => y.source) ? `<td class="${x.source ? "mono" : "mut"}">${x.source ? esc(x.source) : x.added ? "added by SWEEP" : "—"}</td>` : ""}<td class="mono">${esc(x.default || "")}</td><td>${d.pk.includes(x.name) ? pill("primary key", "run") : ""}</td><td class="mut">${x.nullable ? "NULL" : "NOT NULL"}</td></tr>`).join("")}</table>` : `<span class="mut">The table is not in ${esc(d.layer)}.</span>`;
+  box.innerHTML = `<div class="tabs" style="margin:20px 0 14px">${tabs.map(([k, n, c]) => `<div class="${TB.tab === k ? "on" : ""}" data-tab="${k}" role="button" tabindex="0">${n} <span class="mut" style="font-size:12px">${c === "" ? "" : fmt(c)}</span></div>`).join("")}<span class="shw">showing <b style="color:var(${LCOL[d.layer] || "--fg"})">${esc(d.layer)}</b></span></div><div style="overflow-x:auto">${body}</div>`;
   box.querySelectorAll("[data-tab]").forEach(b => { b.onclick = () => { TB.tab = b.dataset.tab; txPage(); }; b.onkeydown = k => { if (k.key === "Enter") b.onclick(); }; });
-  if ($("#tb-rej")) $("#tb-rej").onclick = () => rejectsDialog({ track: R.track, schema: d.schema, table: d.table });
+  box.querySelectorAll("[data-mk]").forEach(b => b.onclick = () => txCreate(b.dataset.mk, ob, d.track)); if ($("#tx-ap")) $("#tx-ap").onclick = () => { TB.parts = true; txPage(); };
+  txObjects();
 }
 /* a load, reset or reload was started from this page: look again when it is probably done */
 document.addEventListener("jobstarted", () => { if (!$("#tx-h") || ME.demo) return; [4000, 12000, 30000].forEach(t => setTimeout(() => { if (!$("#tx-h") || document.querySelector(".modal")) return; if (RFN.list) RFN.list().catch(() => { }); txLoad(); }, t)); });
@@ -2014,19 +2094,71 @@ V.models = async () => {
 };
 
 
+/* ---- Validate & Reconcile: the layers in a row, each with its last validation, and between two layers their last reconcile (/api/validation) ---- */
+const VL = { tab: "main", sel: "bronze", exact: false, d: null }, VS = { only: "validation", track: "", layer: "", q: "", page: 1, sel: null, sheet: "", off: 0 };
+const VST = { ok: ["complete", "ok"], warn: ["not complete", "warn"], err: ["not complete", "err"] }, VC = { ok: "--ok", warn: "--warn", err: "--err" };
+const vlName = l => `<span style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</span>`, plN = (n, a, b) => `${fmt(n)} ${n === 1 ? a : b}`;
+const vlOpen = { files: n => plN(n, "file is", "files are") + " not loaded", rows: n => plN(n, "table has", "tables have") + " a different row count", ledger: n => plN(n, "table does", "tables do") + " not fit the load history", schemas: n => plN(n, "schema is", "schemas are") + " missing", tables: n => plN(n, "table is", "tables are") + " missing or different",
+  columns: n => plN(n, "column is", "columns are") + " missing or different", keys: n => plN(n, "key or check is", "keys or checks are") + " missing", indexes: n => plN(n, "index is", "indexes are") + " missing", sequences: n => plN(n, "sequence is", "sequences are") + " missing", views: n => plN(n, "view is", "views are") + " missing", triggers: n => plN(n, "trigger is", "triggers are") + " missing",
+  partitions: n => plN(n, "partition differs", "partitions differ"), objects: n => plN(n, "view, sequence or function is", "views, sequences or functions are") + " missing" };
 V.validate = async () => {
-  const [rep, rec] = await Promise.all([api("/api/reports"), api("/api/reconcile_last")]), R = rec && rec.from ? rec : null, bad = R ? R.rows.filter(x => x.state === "err").length : 0, warn = R ? R.rows.length - bad : 0;
-  after(() => {
-    document.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => { location.href = b.dataset.dl; });
-    document.querySelectorAll("[data-val]").forEach(b => b.onclick = () => runAction("validate", { layer: b.dataset.val, exact: $("#v-exact").checked }, "validate " + b.dataset.val, { readonly: true, cmd: `python3 sweep.py validate --layer ${b.dataset.val}` + ($("#v-exact").checked ? " --exact" : "") }));
-    $("#rc-run").onclick = () => { const [f, t] = $("#rc-hop").value.split(">"); runAction("reconcile", { from: f, to: t, exact: $("#v-exact").checked }, `reconcile ${f} → ${t}`, { readonly: true, cmd: `python3 sweep.py layers reconcile --from ${f} --to ${t}` + ($("#v-exact").checked ? " --exact" : "") }); };
-  });
-  return `<div style="display:grid;grid-template-columns:repeat(${Math.min(LAYERS.length, 5)},1fr);gap:16px;margin-bottom:16px">${LAYERS.map(l => `<div class="card kpi" style="margin:0;border-top:3px solid var(${LCOL[l]})"><h3>${esc(l)}</h3><button class="btn g" data-val="${l}">Run validate</button></div>`).join("")}</div>
-  <div class="card"><h3>Reconcile (counts + key hash)</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="rc-hop"><option>bronze>silver</option><option>silver>gold</option><option>gold>diamond</option>${extraL().map(x => `<option>gold>${esc(x)}</option>`).join("")}</select><label class="f"><input type="checkbox" id="v-exact"> --exact (default: 1% key sample)</label><button class="btn" id="rc-run">Run reconcile</button></div></div>
-  <div class="card" data-rc="rec"><h3>Last reconcile <span class="mut" style="text-transform:none">${R ? `${esc(R.from)} → ${esc(R.to)} · ${esc(R.at)}${R.exact ? " · exact" : " · 1% key sample"}` : ""}</span></h3>${!R ? '<span class="mut">No reconcile yet.</span>' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:${R.rows.length ? 10 : 0}px">${pill(`✓ ${fmt(R.equal)} table${R.equal === 1 ? "" : "s"} equal`, "ok")}${pill(`! ${fmt(warn)} warning${warn === 1 ? "" : "s"}`, warn ? "warn" : "")}${pill(`✕ ${fmt(bad)} with missing or different rows`, bad ? "err" : "")}</div>
-   ${R.rows.length ? `<table><tr><th>Table</th><th class="n">${esc(R.from)}</th><th class="n">${esc(R.to)}</th><th>Result</th></tr>${R.rows.map(x => `<tr><td class="mono">${esc(x.table)}</td><td class="n">${fmt(x.source)}</td><td class="n">${fmt(x.target)}</td><td class="${x.state}">${esc(x.text)}</td></tr>`).join("")}</table>${R.listed > R.rows.length ? `<p class="mut" style="margin-top:8px">${fmt(R.listed - R.rows.length)} more in the Excel report ${esc(R.report)}</p>` : ""}` : ""}`}</div>
-  <div class="card" data-rc="xl"><h3>Excel reports</h3>${err(rep)}${Array.isArray(rep) && rep.length ? `<table>${rep.map(r => `<tr><td class="mono">${esc(r.name)}</td><td class="n">${bytes(r.size)}</td><td class="n"><button class="btn" data-dl="/api/reports/download?name=${encodeURIComponent(r.name)}">⬇ Download</button></td></tr>`).join("")}</table>` : '<span class="mut">No reports yet. Run validate or reconcile; the verdict is in the job log and the Excel report.</span>'}</div>`;
+  const tabs = pgTabs([["main", "Validate & Reconcile"], ["reports", "Validation reports"]], VL.tab, "data-vlt"), bind = () => document.querySelectorAll("[data-vlt]").forEach(e => e.onclick = () => { VL.tab = e.dataset.vlt; render(); });
+  if (VL.tab === "reports") { const pane = await filesPane(VS, "Validation reports", "the Excel reports of validate and reconcile, the newest first · click a report to open it", "No reports yet. They appear after the first validate or reconcile."); after(bind); return tabs + pane; }
+  const d = await api("/api/validation"); if (d.error) return err(d); VL.d = d;
+  if (VL.sel.includes(">") ? !d.pairs.some(p => `${p.from}>${p.to}` === VL.sel) : !(VL.sel in d.layers)) VL.sel = "bronze";
+  after(() => { bind(); RFN.vl = async () => { const x = await api("/api/validation"); if (x.error) throw new Error(x.error); VL.d = x; vlPaint(); }; vlPaint(); });
+  return `${tabs}<div class="card" data-rc="vl"><h3>Is everything there? <span class="mut" style="text-transform:none">click a layer for its validation, a circle for the reconcile of the two layers</span></h3><div id="vl-c"></div></div><div id="vl-d"></div>`;
 };
+document.addEventListener("jobended", () => { if ($("#vl-c") && RFN.vl) RFN.vl().catch(() => { }); });
+function vlPaint() {
+  if (!$("#vl-c")) return; const D = VL.d, main = LAYERS.slice(0, 4), extra = extraL().filter(l => l in D.layers), at = x => esc(whenT(x.at));
+  const node = l => { const x = D.layers[l], [t, c] = x ? VST[x.state] : ["not validated yet", ""]; return `<button type="button" class="vn ${VL.sel === l ? "on" : ""}" data-vl="${esc(l)}" style="--lc:var(${LCOL[l] || "--fg"})"><h4>${esc(l)}</h4>${main.includes(l) ? `<div class="big">${x ? `${fmt(x.open)} open` : "—"}</div>` : ""}${pill(t, c)}<small>${x ? "validated " + at(x) : "&nbsp;"}</small></button>`; };
+  const link = (a, b) => { const x = (D.pairs.find(p => p.from === a && p.to === b) || {}).result, k = `${a}>${b}`; return `<button type="button" class="va ${VL.sel === k ? "on" : ""}" data-vl="${esc(k)}" style="--c:var(${x ? VC[x.state] : "--mut"})" title="Reconcile ${esc(a)} and ${esc(b)}"><span class="vb">${x ? { ok: "=", warn: "!", err: "≠" }[x.state] : "?"}</span><small>${x ? `${x.state === "ok" ? "all equal" : x.state === "warn" ? plN(x.warn, "warning", "warnings") : plN(x.bad, "table differs", "tables differ")}<br>${at(x)}` : "not compared<br>yet"}</small></button>`; };
+  $("#vl-c").innerHTML = `<div class="vcw"><div class="vc">${main.map((l, i) => (i ? link(main[i - 1], l) : "") + node(l)).join("")}</div></div>${extra.length ? `<div class="vx"><span class="mut" style="font-size:12.5px">Extra layers, filled from gold</span>${extra.map(l => `<div>${link("gold", l)}${node(l)}</div>`).join("")}</div>` : ""}`;
+  document.querySelectorAll("#vl-c [data-vl]").forEach(b => b.onclick = () => { VL.sel = b.dataset.vl; vlPaint(); const n = document.querySelector(`#vl-c [data-vl="${CSS.escape(VL.sel)}"]`); if (n) n.focus({ preventScroll: true }); });
+  $("#vl-d").innerHTML = VL.sel.includes(">") ? vlPair(...VL.sel.split(">")) : vlLayer(VL.sel);
+  const ex = $("#vl-x"); ex.onchange = () => { VL.exact = ex.checked; }; const flag = () => ex.checked ? " --exact" : "";
+  $("#vl-run").onclick = () => { const [a, b] = VL.sel.split(">"); if (b) runAction("reconcile", { from: a, to: b, exact: ex.checked }, `reconcile ${a} → ${b}`, { readonly: true, cmd: `python3 sweep.py layers reconcile --from ${a} --to ${b}${flag()}` }); else runAction("validate", { layer: a, exact: ex.checked }, "validate " + a, { readonly: true, cmd: `python3 sweep.py validate --layer ${a}${flag()}` }); };
+  document.querySelectorAll("#vl-d [data-xl]").forEach(b => b.onclick = () => fvDown({ id: b.dataset.xl }));
+  document.querySelectorAll("#vl-d [data-st]").forEach(b => b.onclick = () => { const [t, k] = b.dataset.st.split(" "); PL.track = t; PL.steps[t] = k; location.hash = "pipeline"; });
+  document.querySelectorAll("#vl-d [data-tb]").forEach(b => b.onclick = () => { const [f, l] = b.dataset.tb.split(" "); Object.assign(TB, { sel: f, layer: l, q: "", f: "", tab: "loads" }); TB.open.add(f.split(".")[0]); location.hash = "tables"; });
+  document.querySelectorAll("#vl-d [data-ls]").forEach(b => b.onclick = () => vlList(b.dataset.ls));
+}
+const vlHead = (title, note, xl, run) => `<div class="vh"><h2>${title}</h2><span class="mut" style="font-size:13px">${note}</span><span class="sp"></span><label class="f"><input type="checkbox" id="vl-x" ${VL.exact ? "checked" : ""}> exact</label>${xl}<button class="btn" id="vl-run">▶ ${run}</button></div>`;
+const vlXl = (x, t) => x && x.file ? `<button class="btn g" data-xl="${esc(x.file)}" title="${esc(x.report)}">⬇ Excel${t || ""}</button>` : "";
+function vlLayer(l) {
+  const x = VL.d.layers[l], prev = LAYERS.indexOf(l) > 3 ? "gold" : LAYERS[LAYERS.indexOf(l) - 1], parts = x ? Object.entries(x.parts || {}) : [], up = t => t === "vsam" ? "VSAM" : "Oracle";
+  const head = vlHead(vlName(l), prev ? `compared with ${esc(prev)} and the load history` : "compared with the Oracle dump, the VSAM plan and the load history", !x ? "" : parts.length ? parts.map(([t, p]) => vlXl(p, " " + up(t))).join("") : vlXl(x), "Validate " + esc(l));
+  if (!x) return `<div class="card">${head}<div class="bn run"><b>Not validated yet.</b> The validation only reads. It can take some minutes.</div></div>`;
+  const C = x.checks.filter(c => c.state !== "ok" || c.want !== null && c.want !== undefined && c.k !== "schemas").sort((a, b) => (b.state !== "ok") - (a.state !== "ok")), bad = C.filter(c => c.state !== "ok"), only = parts.length === 1 ? ` Only the ${up(parts[0][0])} track was validated.` : "";
+  const tile = c => { const tr = Object.entries(c.tracks || {}).filter(([, v]) => v.open); return `<div class="cm ${c.state === "ok" ? "" : c.state}"><span>${esc(c.label)}</span><b>${c.want === null || c.want === undefined ? fmt(c.open) : `${fmt(c.have)} <span>of ${fmt(c.want)}</span>`}</b><i class="${c.state}">${c.state === "ok" ? (c.want === null || c.want === undefined ? "✓ none" : "✓ all right") : `${fmt(c.open)} open${tr.length > 1 && c.k !== "ledger" ? ` · ${tr.map(([t, v]) => `${up(t)} ${fmt(v.open)}`).join(", ")}` : ""}`}</i></div>`; };
+  return `<div class="card">${head}<div class="bn ${x.state}">${bad.length ? `<b>Not complete yet.</b> ${esc(pgAnd(bad.map(c => vlOpen[c.k](c.open))))}.` : "<b>Complete.</b> Everything that is expected is there."}${only} <span class="mut">Validated ${esc(whenT(x.at))}${(parts.length ? parts.every(([, p]) => p.exact) : x.exact) ? ", with exact row counts" : ""}.</span></div><div class="cmp">${C.map(tile).join("")}</div></div>${vlTodo(l, x, bad)}`;
+}
+function vlTodo(l, x, bad) {
+  if (!bad.length) return ""; const T = [], has = k => bad.find(c => c.k === k), rows = k => x.rows.filter(y => y.k === k), show = k => rows(k).length ? `<button class="btn g" data-ls="${k}">Show list</button>` : "", go = (t, s, w) => `<button class="btn g" data-st="${t} ${s}">${w}</button>`, bronze = l === "bronze";
+  const names = k => { const n = [...new Set(rows(k).map(y => y.table ? y.table + (y.name && y.name !== y.table.split(".")[1] ? " · " + y.name : "") : y.name))]; return n.slice(0, 2).join(", ") + (n.length > 2 ? ` and ${fmt(n.length - 2)} more` : ""); }, tr = c => Object.entries(c.tracks || {}).filter(([, v]) => v.open).map(([t]) => t);
+  let c; if (bronze && (c = has("files"))) tr(c).forEach(t => T.push([`Load the open ${t === "vsam" ? "VSAM" : "Oracle"} files`, plN(c.tracks[t].open, "file", "files"), show("files") + go(t, "load-data", "Load…")]));
+  if (bronze && (c = has("tables") || has("schemas"))) (tr(c).length ? tr(c) : ["oracle"]).forEach(t => T.push(["Create the missing tables", names("tables"), show("tables") + go(t, "apply-ddl", "Create…")]));
+  ["rows", "ledger"].forEach(k => { if (!has(k)) return; const R = rows(k); R.slice(0, 3).forEach(y => T.push([`Look at a table with ${k === "rows" ? "a different row count" : "rows that no load explains"}`, `<span class="mono">${esc(y.table)}</span>: ${esc(y.text)}`, `<button class="btn g" data-tb="${esc(y.table)} ${esc(l)}">Open table</button>`, 1])); if (R.length > 3) T.push([`${fmt(R.length - 3)} more tables like this`, "", show(k)]); if (!R.length) T.push([esc(vlOpen[k](has(k).open)), "The Excel report has the list.", ""]); });
+  if ((c = has("columns"))) T.push(["Look at the columns that differ", names("columns"), show("columns")]);
+  const obj = ["keys", "indexes", "sequences", "views", "triggers"].filter(has); if (bronze && obj.length) { const ts = [...new Set(obj.flatMap(k => tr(has(k))))]; (ts.length ? ts : ["oracle"]).forEach(t => T.push([`Create the missing ${pgAnd(obj.filter(k => !tr(has(k)).length || tr(has(k)).includes(t)))}`, names(obj[0]), obj.map(show).filter(Boolean)[0] || "", 0, go(t, "load-obj", "Create…")])); }
+  if (has("partitions")) T.push(["Look at the partitions that differ", names("partitions"), show("partitions")]);
+  if (has("objects")) T.push(["Create the missing views, sequences and functions", names("objects"), show("objects") + go("layers", "schema-obj", "Create…")]);
+  return `<div class="card"><h3>What to do</h3>${T.map(([a, b, btn, html, more], i) => `<div class="td"><i>${i + 1}</i><div>${a}${b ? `<small>${html ? b : esc(b)}</small>` : ""}</div>${btn}${more || ""}</div>`).join("")}</div>`;
+}
+function vlList(k) {
+  const x = VL.d.layers[VL.sel], keys = ["keys", "indexes", "sequences", "views", "triggers"].includes(k) ? ["keys", "indexes", "sequences", "views", "triggers"] : [k], R = x.rows.filter(y => keys.includes(y.k)), own = x.rows.length < x.listed;
+  const m = boxDialog("What differs in " + VL.sel, `<div style="max-height:60vh;overflow:auto"><table><tr><th>Table</th><th>Name</th><th>Difference</th></tr>${R.map(y => `<tr><td class="mono">${esc(y.table)}</td><td class="mono">${esc(y.name)}</td><td style="white-space:normal">${esc(y.text)}</td></tr>`).join("")}</table></div>${own ? '<p class="mut" style="font-size:12.5px;margin-top:10px">Only the first differences are listed here. The Excel report has all of them.</p>' : ""}`, '<button class="btn g" data-x>Close</button>');
+  m.firstElementChild.classList.add("wide"); escClose(m);
+}
+function vlPair(a, b) {
+  const x = (VL.d.pairs.find(p => p.from === a && p.to === b) || {}).result, head = vlHead(`${vlName(a)} <span class="mut">→</span> ${vlName(b)}`, x && x.exact ? "every row was compared" : "row counts and a 1% sample of the keys", vlXl(x), `Reconcile ${esc(a)} → ${esc(b)}`);
+  if (!x) return `<div class="card">${head}<div class="bn run"><b>Not compared yet.</b> The reconcile only reads both layers. It can take some minutes.</div></div>`;
+  const diff = x.target === undefined ? null : x.target - x.source, tile = (t, v, w, st) => `<div class="cm ${st === "ok" ? "" : st}"><span>${t}</span><b>${v}</b><i class="${st}">${w}</i></div>`;
+  return `<div class="card">${head}<div class="bn ${x.state}">${x.bad ? `<b>${esc(plN(x.bad, "table differs", "tables differ"))}.</b> Rows or keys of ${esc(a)} are missing or different in ${esc(b)}.` : x.warn ? `<b>Nothing is missing in ${esc(b)}.</b> ${esc(plN(x.warn, "table needs", "tables need"))} a look.` : "<b>Both layers are equal.</b>"} <span class="mut">Compared ${esc(whenT(x.at))}.</span></div>
+    <div class="cmp">${tile("Tables equal", `${fmt(x.equal)} <span>of ${fmt(x.tables)}</span>`, x.equal === x.tables ? "✓ all equal" : `${fmt(x.tables - x.equal)} not equal`, x.state)}${tile("Tables with missing or different rows", fmt(x.bad), x.bad ? "see below" : "✓ none", x.bad ? "err" : "ok")}${diff === null ? "" : tile(`Rows in ${esc(b)}`, fmt(x.target), diff ? `${fmt(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} than in ${esc(a)}` : `✓ the same as in ${esc(a)}`, diff ? (x.bad ? "err" : "warn") : "ok")}</div>
+    ${x.rows.length ? `<table style="margin-top:14px"><tr><th>Table</th><th class="n">${esc(a)}</th><th class="n">${esc(b)}</th><th>Result</th></tr>${x.rows.map(y => `<tr><td class="mono">${esc(y.table)}</td><td class="n">${fmt(y.source)}</td><td class="n">${fmt(y.target)}</td><td class="${y.state}" style="white-space:normal">${esc(y.text)}</td></tr>`).join("")}</table>${x.listed > x.rows.length ? `<p class="mut" style="margin-top:8px">${fmt(x.listed - x.rows.length)} more in the Excel report.</p>` : ""}` : ""}</div>`;
+}
 
 /* ---- pre-flight and layers check pop-up; Settings: settings file and layer profile editors, users, certificate ---- */
 const CKI = { ok: "✓", err: "✕", warn: "!", skip: "–", info: "i" };
@@ -2262,7 +2394,7 @@ const TS = {}; let DSM = null;
 const dsMeta = async () => DSM || (DSM = await api("/api/datasets"));
 const dur = s => { s = Number(s); if (!isFinite(s)) return "—"; if (s >= 59.95) s = Math.round(s); if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}m`; if (s >= 60) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`; return s.toFixed(1) + "s"; };
 /* a file shows its name; a click opens the full S3 path with Copy */
-const s3f = v => v ? `<a class="s3f mono" role="button" tabindex="0" data-s3="${esc(v)}" title="Show the full path">${esc(String(v).replace(/\/+$/, "").split("/").pop())}</a>` : '<span class="mut">—</span>';
+const s3f = v => v ? `<a class="s3f mono" role="button" tabindex="0" data-s3="${esc(v)}" title="Click to copy the full path">${esc(String(v).replace(/\/+$/, "").split("/").pop())}</a>` : '<span class="mut">—</span>';
 function cell(v, kind) {
   if (v === null || v === undefined || v === "") return '<span class="mut">—</span>';
   switch (kind) {
@@ -2384,6 +2516,10 @@ function dlDays(d) {
 const RJN = { BAD_VALUE: ["Wrong value", "does not fit the column type"], NOT_NULL: ["Empty value", "a column must not be empty"], CHECK: ["Rule broken", "a rule (CHECK) of the table refuses it"], FK_MISSING: ["Parent row missing", "load the parent table first"], ALT_KEY_CONFLICT: ["Value already used", "another row has this unique value"], DUPLICATE_KEY: ["Key already there", "the table already has this key"], KEY_EXISTS: ["Newer row kept", "a newer file brought this key"],
   DUP_IN_FILE: ["Duplicate in the file", "the last row with this key was used"], PK_BLANK: ["No key", "the row has no key value"], PK_SENTINEL: ["Placeholder key", "the key is only a placeholder"], ALL_NULL: ["Empty row", "nothing to load"], AUDIT_VALUE_TOO_LONG: ["Audit value too long", "createdby or modifiedby is too long"] };
 const rjn = r => RJN[r] || [r, ""];
+const HOW = { BAD_VALUE: "The value does not fit the column type. Change the type and reload, or correct the file and load it again.", NOT_NULL: "The column must not be empty. Allow empty values and reload, or correct the file and load it again.",
+  FK_MISSING: "The parent row is missing. Load the parent table first, then reload.", CHECK: "A rule (CHECK) of the table refuses the value. Change the rule and reload, or correct the file and load it again.",
+  ALT_KEY_CONFLICT: "Another row already has this unique value. Correct the file, or remove the other row and reload.", DUPLICATE_KEY: "The table already has a row with this key.", KEY_EXISTS: "A newer file brought a row with this key; the newer row was kept.",
+  DUP_IN_FILE: "The key is in the file twice; the last row was used. Nothing to do.", PK_BLANK: "The row has no key value. Nothing can be loaded.", PK_SENTINEL: "The key is only a placeholder value. Nothing can be loaded.", ALL_NULL: "The row is empty. Nothing to do." };
 function rejectsTab() {
   const view = ldSeg([["over", "▤ Overview"], ["all", "☰ All rows"]], RJB.v, "data-rv"), all = RJB.v === "all";
   after(() => {
@@ -2401,8 +2537,8 @@ function rjPaint() {
   if (!RJB.d || !$("#rj-b")) return; const q = RJB.q.trim().toLowerCase(), T = RJB.d.tables.filter(t => (!q || `${t.schema}.${t.table}`.toLowerCase().includes(q)) && (!RJB.track || t.track === RJB.track)), sum = (l, f) => l.reduce((a, x) => a + f(x), 0), tot = sum(T, t => t.rows), can = sum(T, t => t.again), by = new Map(), bronze = LD.layer === LAYERS[0], any = RJB.q || RJB.track || RJB.from || RJB.to;
   T.forEach(t => t.reasons.forEach(r => { const x = by.get(r.reason) || { rows: 0, again: r.again }; x.rows += r.rows; by.set(r.reason, x); })); const R = [...by].sort((a, b) => b[1].rows - a[1].rows), max = Math.max(1, ...T.map(t => t.rows)), show = T.slice(0, 50 + RJB.more), key = t => `${t.schema}.${t.table}`;
   $("#rj-k").innerHTML = tot ? `<div class="card"><div class="ldb" style="gap:8px 26px"><div style="flex:1;min-width:240px"><div style="font-size:19px;font-weight:700">${some(tot, "row")} ${tot === 1 ? "was" : "were"} not loaded${bronze ? "" : " into " + esc(LD.layer)}</div><div class="mut" style="margin-top:3px">${bronze ? "They are kept in a list. Fix the cause, then load them again; the files are not read again." : "They were refused while promoting. Only the rejected rows of bronze can be loaded again from the list."}</div></div>${bronze ? `<div style="flex:0 1 420px;min-width:260px"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><span><b>${fmt(can)}</b> can be loaded again</span><span class="mut">${fmt(tot - can)} never</span></div><div class="rbt"><i style="width:${100 * can / tot}%;background:var(--p1)"></i></div></div>` : ""}</div></div>
-    <div class="rcs">${obFill(R.map(([r, x]) => `<button type="button" class="rcd fb" data-rr="${esc(r)}" title="Show the rows"><b>${esc(rjn(r)[0])}</b><code>${esc(r)}</code><div class="rcv">${fmt(x.rows)}</div><small>${bronze ? x.again ? "↻ " : "– " : ""}${esc(rjn(r)[1])}</small></button>`))}</div>` : "";
-  $("#rj-b").innerHTML = !tot ? `<div class="card">${any ? '<span class="mut">No rejected rows match.</span>' : `<span class="dot ok"></span>No rejected rows in ${esc(LD.layer)}.`}</div>` : `<div class="card" style="padding:0;overflow:hidden">${show.map(t => { const open = RJB.open === key(t); return `<div class="rtr" data-rt="${esc(key(t))}" role="button" tabindex="0" aria-expanded="${open}"><span class="mut">${open ? "▾" : "▸"}</span><div>${ldTab(t.schema, t.table)}<small>${esc(t.track)} · ${some(t.reasons.length, "reason")}</small></div><div class="rbt"><i style="width:${100 * t.rows / max}%"></i></div><div class="rtn">${fmt(t.rows)}</div>${bronze ? `<button type="button" class="btn g" data-rl="${esc(key(t))}" ${t.again ? "" : 'disabled title="None of these rows can be loaded again"'}>↻ Reload…</button>` : ""}</div>${open ? `<div class="rdt">${t.reasons.map(r => `<button type="button" class="rgl" data-rr="${esc(r.reason)}" data-rk="${esc(key(t))}" title="Show the rows"><b>${esc(rjn(r.reason)[0])}</b><code>${esc(r.reason)}</code><span class="mut">${esc(rjn(r.reason)[1])}</span><span class="rgn">${some(r.rows, "row")}</span><span class="rgc">›</span></button>`).join("")}</div>` : ""}`; }).join("")}
+    <div class="rcs">${obFill(R.map(([r, x]) => `<button type="button" class="rcd fb" data-rr="${esc(r)}" title="${esc(HOW[r] || "")} Click to see the rows."><b>${esc(rjn(r)[0])}</b><code>${esc(r)}</code><div class="rcv">${fmt(x.rows)}</div><small>${bronze ? x.again ? "↻ " : "– " : ""}${esc(rjn(r)[1])}</small></button>`))}</div>` : "";
+  $("#rj-b").innerHTML = !tot ? `<div class="card">${any ? '<span class="mut">No rejected rows match.</span>' : `<span class="dot ok"></span>No rejected rows in ${esc(LD.layer)}.`}</div>` : `<div class="card" style="padding:0;overflow:hidden">${show.map(t => { const open = RJB.open === key(t); return `<div class="rtr" data-rt="${esc(key(t))}" role="button" tabindex="0" aria-expanded="${open}"><span class="mut">${open ? "▾" : "▸"}</span><div>${ldTab(t.schema, t.table)}<small>${esc(t.track)} · ${some(t.reasons.length, "reason")}</small></div><div class="rbt"><i style="width:${100 * t.rows / max}%"></i></div><div class="rtn">${fmt(t.rows)}</div>${bronze ? `<button type="button" class="btn g" data-rl="${esc(key(t))}" ${t.again ? "" : 'disabled title="None of these rows can be loaded again"'}>↻ Reload…</button>` : ""}</div>${open ? `<div class="rdt">${t.reasons.map(r => `<button type="button" class="rgl" data-rr="${esc(r.reason)}" data-rk="${esc(key(t))}" title="${esc(HOW[r.reason] || "")} Click to see the rows."><b>${esc(rjn(r.reason)[0])}</b><code>${esc(r.reason)}</code><span class="mut">${esc(rjn(r.reason)[1])}</span><span class="rgn">${some(r.rows, "row")}</span><span class="rgc">›</span></button>`).join("")}</div>` : ""}`; }).join("")}
     ${T.length > show.length ? `<div style="padding:12px 16px;border-top:1px solid var(--line)"><button class="btn g" id="rj-m">Show ${fmt(Math.min(50, T.length - show.length))} more of ${fmt(T.length - show.length)} tables</button></div>` : ""}</div>`;
   const find = k => T.find(t => key(t) === k), rows = (r, k) => rejectPop(r, (k ? [find(k)] : T.filter(t => t.reasons.some(x => x.reason === r))).map(t => { const x = t.reasons.find(y => y.reason === r); return { schema: t.schema, table: t.table, track: t.track, rows: x.rows, again: x.again }; }).sort((a, b) => b.rows - a.rows));
   document.querySelectorAll("#rj-k [data-rr],#rj-b [data-rr]").forEach(e => e.onclick = () => rows(e.dataset.rr, e.dataset.rk)); if ($("#rj-m")) $("#rj-m").onclick = () => { RJB.more += 50; rjPaint(); };
@@ -2724,6 +2860,7 @@ new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nod
 let CP = null;
 const cellClose = () => { if (CP) { CP.remove(); CP = null; } };
 function copyText(t, old) { if (!old && navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t).catch(() => copyText(t, true)); const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); } catch (e) { /* ignore */ } a.remove(); return Promise.resolve(); }
+const s3Copy = f => copyText(f.dataset.s3).then(() => toast("Copied: " + f.dataset.s3));      // a click on an S3 file name, on every page
 function cellPop(at, txt) {
   const r = at.getBoundingClientRect();
   CP = document.createElement("div"); CP.className = "cellpop"; CP.innerHTML = `<pre></pre><button class="btn g">Copy</button>`; CP.querySelector("pre").textContent = txt;
@@ -2733,12 +2870,12 @@ function cellPop(at, txt) {
 document.addEventListener("click", e => {
   const td = e.target.closest ? e.target.closest("td") : null, f = e.target.closest ? e.target.closest("[data-s3]") : null;
   if (CP && !(e.target.closest && e.target.closest(".cellpop"))) cellClose();
-  if (f) { cellPop(f, f.dataset.s3); return; }
+  if (f) { s3Copy(f); return; }
   if (!td || (e.target.closest && e.target.closest("button,a,input,select,textarea,label"))) return;
   if (td.scrollWidth <= td.clientWidth + 1) return;
   cellPop(td, td.innerText || td.textContent);
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape") cellClose(); else if (e.key === "Enter" && e.target.matches && e.target.matches("[data-s3]")) { cellClose(); cellPop(e.target, e.target.dataset.s3); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") cellClose(); else if (e.key === "Enter" && e.target.matches && e.target.matches("[data-s3]")) { cellClose(); s3Copy(e.target); } });
 window.addEventListener("scroll", e => { if (!(e.target.closest && e.target.closest(".cellpop"))) cellClose(); }, true);
 document.addEventListener("mouseover", e => { const td = e.target.closest ? e.target.closest("td") : null; if (td) td.classList.toggle("cut", td.scrollWidth > td.clientWidth + 1); });
 
@@ -2816,7 +2953,7 @@ async function render(quiet) {
   if (bad) { AFT = []; view.innerHTML = `<div class="card err">⚠ ${esc(bad.message)}</div>`; return; }
   view.innerHTML = html;
   if (SG.el && !SG.el.isConnected) sgClose();             // the field of the suggestion box is gone
-  view.querySelectorAll("[data-stop]").forEach(b => { if (!b.onclick) b.onclick = async () => { if (!confirm("Stop job " + b.dataset.stop + "?")) return; try { await post("/api/stop", { name: b.dataset.stop }); toast("Stop requested"); render(); } catch (e) { toast(e.message, true); } }; });
+  view.querySelectorAll("[data-stop]").forEach(b => { if (!b.onclick) b.onclick = () => stopDialog(b.dataset.stop, () => render()); });
   applyFilters(); wire(); rfAdd(); rfStamp();
 }
 function applyTheme(t) {
@@ -3201,6 +3338,21 @@ def build(kind, p):
         _opt(a, p, "dry_run", "--dry-run", "flag")
         mut = not p.get("dry_run")
         label = f"{track} load-rejects {table}"
+    elif kind == "table_objects":                   # Table Explorer > Keys & objects: what a layer misses for ONE table; no row is changed
+        track, table, stage = p.get("track"), str(p.get("table") or ""), p.get("stage") or ""
+        if track not in ("oracle", "vsam"):
+            raise ActionError("track: oracle|vsam")
+        if not _ONE_TABLE.match(table):
+            raise ActionError("table: one table as schema.table")
+        a = [track, "load-obj", "--layer", _a_layer(p.get("layer"))]
+        if stage:
+            if track != "oracle" or stage not in set(_LOAD_STAGE.values()):
+                raise ActionError("stage not allowed")
+            a += ["--stage", stage]
+        a += ["--tables", table]
+        _opt(a, p, "dry_run", "--dry-run", "flag")
+        mut = not p.get("dry_run")
+        label = f"{track} load-obj {table} --layer {p.get('layer')}"
     elif kind == "promote":
         frm, to = _a_layer(p.get("from"), "from"), _a_layer(p.get("to"), "to")
         extra = to in extra_names()
@@ -3645,6 +3797,133 @@ def steps_status(track, layer):
     return _steps_answer(js, track, layer, counters_since())
 
 
+def stop_info(p):
+    """What is interrupted when a job is stopped, for the Stop window."""
+    name = str(p.get("name") or "")
+    j = next((x for x in (demo_jobs() if STATE["demo"] else jobs()) if x["name"] == name), None)
+    if j is None:
+        return {"error": "this job is not in the list any more"}
+    return {"name": name, "alive": bool(j.get("alive")), **_stop_kind(j.get("command") or "", _demo_workers() if STATE["demo"] else _safe_list(_load_workers))}
+
+
+def _load_workers():
+    from engine.monitor.sweep_metrics import loading_workers
+    return loading_workers()
+
+
+def _stop_kind(command, workers):
+    """{kind: load | promote | copy | read | other, files, batched}: files = files that are loaded now, batched = those whose finished batches stay in the table."""
+    w = command.split("sweep.py", 1)[-1].split()
+    if "--dry-run" in w or "validate" in w or "reconcile" in w or "check" in w:
+        return {"kind": "read", "files": 0, "batched": 0}
+    if "load-data" in w or "run-all" in w:
+        tr = next((t for t in ("oracle", "vsam") if t in w), "")
+        mine = [x for x in workers if tr in ("", x["track"].lower())]
+        return {"kind": "load", "files": len(mine), "batched": sum(1 for x in mine if x["mode"] in ("delta", "insert") and x["done"])}
+    return {"kind": "copy" if "copy" in w else "promote" if {"promote", "chain"} & set(w) else "other", "files": 0, "batched": 0}
+
+
+# the numbers of the end-of-step summary (log_summary in the log of each step) that the Last run card shows: {step: {label in the log: label on the page}}
+_RUN_NUMBERS = {
+    "oracle extract": {"tables extracted": "Tables", "columns extracted": "Columns", "constraints extracted": "Keys and checks", "indexes extracted": "Indexes", "views extracted": "Views"},
+    "oracle inventory": {"tables identified": "Tables", "files selected for load": "Files to load", "total volume to load (GB)": "GB to load", "files ignored / skipped": "Files left out"},
+    "oracle gate": {"tables evaluated": "Tables", "tables passed (ready)": "Passed", "tables blocked (failed)": "Failed", "total findings": "Findings"},
+    "oracle gen-ddl": {"schemas processed": "Schemas", "tables generated": "Tables", "partitioned tables": "Partitioned", "child partitions generated": "Partitions"},
+    "oracle apply-ddl": {"ddl scripts executed": "Scripts", "tables deployed in postgres": "Tables", "declarative partitions": "Partitions"},
+    "oracle load-data": {"- loaded": "Files loaded", "- failed": "Failed", "skipped (already loaded, unchanged)": "Loaded before", "loaded (inserted + updated)": "Rows loaded", "rejected (see Rejected_Rows sheet)": "Rows rejected"},
+    "oracle load-obj": {"objects applied (created)": "Created", "objects skipped (exists)": "Already there", "objects failed": "Failed", "total objects evaluated": "Total"},
+    "oracle validate": {"tables audited": "Tables right", "constraints audited": "Keys right", "row count parity": "Row counts right", "total discrepancies": "Differences"},
+    "vsam extract": {"copybooks in inputs": "Copybooks", "fields extracted (excluding FILLER)": "Fields", "copybooks with keys": "With a key", "copybooks without keys": "Without a key", "copybooks that failed to parse": "Failed"},
+    "vsam inventory": {"files mapped": "Files mapped", "files not mapped": "Not mapped", "tables to be loaded with data": "Tables", "total file size": "Size"},
+    "vsam type-gate": {"files profiled": "Files", "files with PK": "With a key", "PK passed files": "Key passed", "PK failed files": "Key failed", "columns with type issues": "Type issues"},
+    "vsam gen-ddl": {"schemas generated": "Schemas", "tables generated": "Tables", "PKs generated": "Keys"},
+    "vsam apply-ddl": {"schemas applied": "Schemas", "tables applied": "Tables"},
+    "vsam load-obj": {"keys created": "Created", "keys already in place": "Already there", "keys failed": "Failed", "tables with a planned key": "Planned"},
+    "vsam load-data": {"loaded": "Files loaded", "failed": "Failed", "skipped": "Loaded before", "inserted": "Rows inserted", "updated": "Rows updated", "rejected": "Rows rejected"},
+    "vsam validate": {"files reconciled": "Files", "files NOT loaded": "Not loaded", "missing columns": "Columns missing", "type mismatches": "Types that differ", "ledger mismatches": "Row counts wrong"},
+}
+_SUM_LINE = re.compile(r"^  \s*(\S.*?) \.{2,} (\S.*)$")
+_STEP_START = re.compile(r"^=== EXECUTING: .*?-m track_(oracle|vsam)\.(?:oracle|vsam)_0(\d)_.*$", re.M)
+RUN_TAIL = 3_000_000
+
+
+def _run_text(path, track, no):
+    """The end of a log, and of a run-all log only the part of one step (`no` = number of the module)."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, os.fstat(f.fileno()).st_size - RUN_TAIL))
+            text = f.read().decode("utf-8", "replace")
+    except (OSError, TypeError):
+        return ""
+    marks = list(_STEP_START.finditer(text))
+    if not marks:
+        return text
+    mine = [i for i, m in enumerate(marks) if (m.group(1), int(m.group(2))) == (track, no)]
+    if not mine:
+        return ""
+    i = mine[-1]
+    return text[marks[i].end():marks[i + 1].start() if i + 1 < len(marks) else len(text)]
+
+
+def run_numbers(text, key):
+    """[[label, value]] of the last summary block in a step log."""
+    want, got = _RUN_NUMBERS.get(key, {}), {}
+    if "SUMMARY - " in text:
+        for line in text.rsplit("SUMMARY - ", 1)[1].splitlines()[2:]:
+            if line.startswith("  ===="):
+                break
+            m = _SUM_LINE.match(line)
+            if m:
+                got[m.group(1)] = m.group(2)
+    return [[short, got[k]] for k, short in want.items() if k in got]
+
+
+def run_error(text):
+    """The first error of a step log in one line ('' = the log names none)."""
+    m = re.search(r"\[ERROR\] (?:\[[^\]]*\] )?(.+)", text)
+    if m is None:
+        m = next(iter(reversed(list(re.finditer(r"^(?:\w+(?:Error|Exception)|ERROR|Error|psql)\b:? ?.*$", text, re.M)))), None)
+        return m.group(0).strip()[:300] if m else ""
+    return m.group(1).strip()[:300]
+
+
+def step_run(track, step):
+    """The last real run of a step, for the line and the Last run card below the step cards: {} = it never ran."""
+    if step not in FLAG_SPEC["steps"].get(track, ()):
+        raise HttpError(400, "unknown step")
+    from engine.monitor.sweep_jobs import list_jobs, _load_jobs_registry
+    js, reg = list_jobs(), _load_jobs_registry()
+    for j in js:
+        j["command"] = (reg.get(j["name"]) or {}).get("command", "")
+        j["exit_code"] = (reg.get(j["name"]) or {}).get("exit_code")
+    for j in _newest_first(js):
+        dry, marks = _job_marks(j, track, "bronze")
+        if not dry and step in marks:
+            return _run_answer(j, marks[step], track, step)
+    return {}
+
+
+def _run_answer(j, state, track, step):
+    key, no = f"{track} {step}", FLAG_SPEC["steps"][track].index(step) + 1
+    text = "" if state == "running" else _run_text(j.get("log_file"), track, no)
+    out = {"state": state, "job": j["name"], "started_at": j.get("started_at") or "", "ended_at": j.get("ended_at") or "", "runtime": j.get("runtime") or "", "numbers": run_numbers(text, key),
+           "why": run_error(text) if state == "failed" else "", "report": None}
+    if track != "layers" and state != "running":
+        out["report"] = _run_report(track, no, j)
+    return out
+
+
+def _run_report(track, no, j):
+    """The Excel report that a job wrote for a step: {id, name}, or None."""
+    try:
+        a = datetime.fromisoformat(j["started_at"]).timestamp() - 2
+        b = datetime.fromisoformat(j["ended_at"]).timestamp() + 120 if j.get("ended_at") else time.time()
+    except (KeyError, TypeError, ValueError):
+        return None
+    hit = [r for r in _scan_files(("report",)) if r["kind"] == "sheet" and f"{track}_0{no}_" in r["name"] and a <= r["mtime"] <= b]
+    return {k: max(hit, key=lambda r: r["mtime"])[k] for k in ("id", "name", "track", "kind", "size")} if hit else None
+
+
 def demo_steps_status(track, layer):
     if track not in ("oracle", "vsam", "layers"):
         return {}
@@ -4029,6 +4308,10 @@ def _ext_ok(group, path):
     return ext in TEXT_EXT or ext == ".xlsx" or (group.startswith("in-") and ext in COPYBOOK_EXT)
 
 
+_RESULT_FILE = re.compile(r"(^|_)last(_\w+)?\.json$|^chain_last|_progress\.json$")      # what the pages read themselves; not a report
+_VALIDATION = re.compile(r"(validate|reconcile).*\.xlsx$", re.I)
+
+
 def _file_roots():
     b = BASE_DIR
     return {"rep-oracle": ("report", "oracle", b / "track_oracle" / "reports"), "rep-vsam": ("report", "vsam", b / "track_vsam" / "reports"),
@@ -4039,14 +4322,14 @@ def _file_roots():
             "model": ("model", "", b / "data_models")}
 
 
-def _scan_files():
+def _scan_files(groups=None):
     out, names = [], layer_names()
     for key, (grp, track, root) in _file_roots().items():
-        if not root.is_dir():
+        if not root.is_dir() or groups and grp not in groups:
             continue
         for f in root.rglob("*"):
             try:
-                if not f.is_file() or not _ext_ok(grp, f):
+                if not f.is_file() or not _ext_ok(grp, f) or (grp == "report" and _RESULT_FILE.search(f.name)):
                     continue
                 rel = f.relative_to(root)
                 st = f.stat()
@@ -4062,6 +4345,8 @@ def _files_filter(rows, q):
     g, tr, ly, qs = q.get("group", ""), q.get("track", ""), q.get("layer", ""), (q.get("q") or "").lower()
     if q.get("scope") == "ddl":                                # everything but the reports
         rows = [r for r in rows if r["group"] != "report"]
+    if q.get("only") == "validation":                          # the Validation reports tab
+        rows = [r for r in rows if r["group"] == "report" and _VALIDATION.search(r["name"])]
     rows = [r for r in rows if (not tr or r["track"] == tr) and (not ly or r["layer"] == ly) and (not qs or qs in r["name"].lower())]
     counts = {k: sum(1 for r in rows if r["group"] == k) for k, _ in FILE_GROUPS}         # chip counts ignore the group chip itself
     rows = [r for r in rows if not g or r["group"] == g]
@@ -4084,7 +4369,12 @@ def _demo_file_rows():
              ("in-vsam", "vsam", "", "copybooks/ACHFILE.txt", 4210, "text"), *(("model", "", "", f"{m[0]}.py", 31200 - 900 * i, "text") for i, m in enumerate(_demo_model_list())),
              ("report", "oracle", "", "demo_bronze_oracle_08_validate_report_20261214_181502.xlsx", 96120, "sheet"), ("report", "vsam", "", "demo_bronze_vsam_08_validate_report_20261214_190011.xlsx", 71230, "sheet"),
              ("report", "oracle", "", "demo_gold_layers_reconcile_silver_to_gold_20261214_201530.xlsx", 38804, "sheet"), ("report", "oracle", "", "demo_bronze_oracle_03_type_gate_report_20261213_140205.xlsx", 210333, "sheet")]
-    return [{"id": f"demo-{i}:{n}", "name": (ly + "/" if ly else "") + n, "group": g, "track": t, "layer": ly, "size": sz, "mtime": 1765782000 - i * 3600, "kind": k} for i, (g, t, ly, n, sz, k) in enumerate(files)]
+    files += [("report", tr, "", f"demo_{n}.xlsx", sz, "sheet") for tr, n, sz in (("oracle", "bronze_oracle_08_validate_report_20261215_104102", 97210), ("vsam", "bronze_vsam_08_validate_report_20261215_104011", 71804), ("oracle", "silver_validate_silver_20261215_105200", 188204),
+              ("oracle", "silver_layers_reconcile_bronze_to_silver_20261215_105802", 48911), ("oracle", "gold_layers_reconcile_silver_to_gold_20261215_110230", 47022), ("oracle", "gold_validate_gold_20261214_231000", 181377), ("oracle", "bronze_oracle_07_load_objects_report_20261214_091500", 120411))]
+    def when(name, i):                                         # the time in the file name, else some hours before
+        m = re.search(r"_(\d{8})_(\d{6})\.", name)
+        return (datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S") - datetime(1970, 1, 1)).total_seconds() - IST if m else 1797298200 - i * 3600
+    return [{"id": f"demo-{i}:{n}", "name": (ly + "/" if ly else "") + n, "group": g, "track": t, "layer": ly, "size": sz, "mtime": when(n, i), "kind": k} for i, (g, t, ly, n, sz, k) in enumerate(files)]
 
 
 def demo_files_list(q):
@@ -5415,7 +5705,7 @@ def _attachment(name):
 
 
 # ---------------------------------------------------------------- monitor
-MON = {"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}}      # samples taken while the Live Monitor tab is open (kept in memory, ~10 minutes)
+MON = {"oracle": [], "vsam": []}      # samples taken while the Live Monitor tab is open (kept in memory, ~10 minutes)
 MON_LOCK = threading.Lock()
 MON_KEEP = 200
 
@@ -5428,22 +5718,14 @@ def _dur(sec):
     return (f"{d}d {h}h" if d else f"{h}h {m:02d}m" if h else f"{m}m {sc:02d}s" if m else f"{sc}s")
 
 
-def _mon_sample(tracks, now=None):
-    """Rows per second from the change of committed rows between two page refreshes, and an ETA (estimate) from the volume loaded in the window."""
+def _mon_eta(tracks, now=None):
+    """Puts an estimate of the time left into each track, from the volume loaded since the page is open."""
     now = now or time.time()
-    rows = sum(_int(t.get("rows_loaded")) for t in tracks.values() if "error" not in t)
     with MON_LOCK:
-        last = MON["last"]
-        if last is None:
-            MON["last"] = (now, rows)
-        elif now - last[0] >= 1:
-            MON["rate"].append(round(max(0, rows - last[1]) / (now - last[0])))
-            del MON["rate"][:-MON_KEEP]
-            MON["last"] = (now, rows)
         for name, t in tracks.items():
             if "error" in t:
                 continue
-            g = MON["gb"][name]
+            g = MON[name]
             if not g or now - g[-1][0] >= 1:
                 g.append((now, float(t.get("gb_loaded") or 0)))
                 del g[:-MON_KEEP]
@@ -5454,12 +5736,11 @@ def _mon_sample(tracks, now=None):
                 if per_s > 0:
                     eta = _dur((float(t["gb_planned"]) - float(t["gb_loaded"])) / per_s)
             t["eta"] = eta
-        return list(MON["rate"])
 
 
 def monitor():
-    """Track progress, volume, speed, runtime, active workers and the last completed loads, normalised to the shape the UI draws."""
-    from engine.monitor.sweep_metrics import get_track_metrics, get_active_workers, get_top_completed
+    """Track progress, volume, speed, runtime, what each worker loads and the last completed loads, normalised to the shape the UI draws."""
+    from engine.monitor.sweep_metrics import get_track_metrics, get_top_completed, loading_workers
     js = jobs()
 
     def track(name):
@@ -5472,14 +5753,10 @@ def monitor():
                 "alive": bool(m.get("is_alive")), "unmanaged": bool(m.get("unmanaged")), "gb_loaded": m.get("gb_loaded", 0), "gb_planned": m.get("gb_planned", 0)}
 
     tr = {"oracle": track("oracle"), "vsam": track("vsam")}
-    rate = _mon_sample(tr)
-    w = _safe(get_active_workers)
+    _mon_eta(tr)
     t = _safe(get_top_completed, 10)
-    workers = w if isinstance(w, dict) else [
-        {"id": f"{str(x.get('track', ''))[:1]}{x.get('pid', '')}", "track": x.get("track", ""), "pid": x.get("pid", ""), "table": x.get("table", ""), "unit": f"{x.get('mb', 0):.0f} MB",
-         "mb": x.get("mb", 0), "rows": x.get("rows", 0), "seconds": x.get("seconds", 0), "rate": round(x.get("rows", 0) / x["seconds"]) if x.get("seconds") else 0, "pct": 0} for x in w]
-    top = t if isinstance(t, dict) else [{"table": x.get("filename"), "track": x.get("track"), "rows": x.get("rows"), "dur": _dur(x.get("time", 0)), "rate": x.get("speed")} for x in t]
-    return {"oracle": tr["oracle"], "vsam": tr["vsam"], "workers": workers, "top": top, "rate": rate, "now": datetime.now().isoformat(timespec="seconds"), "copy": copy_now()}
+    top = t if isinstance(t, dict) else [{"table": x.get("filename"), "uri": x.get("uri", ""), "track": x.get("track"), "rows": x.get("rows"), "dur": _dur(x.get("time", 0)), "rate": x.get("speed")} for x in t]
+    return {"oracle": tr["oracle"], "vsam": tr["vsam"], "workers": _safe(loading_workers), "top": top, "now": datetime.now().isoformat(timespec="seconds"), "copy": copy_now()}
 
 
 def copy_now():
@@ -5683,6 +5960,10 @@ def tables(refresh=False):
         return d
 
 
+_NO_KEY_SQL = ("SELECT n.nspname AS s, c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition "
+               "AND n.nspname !~ '^(pg_|information_schema$|sweep_)' AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary)")
+
+
 def _manifest_tracks(ly):
     rows = _safe(manifest_rows, ly)
     return {(r["schema"], r["table"]): r["track"] for r in rows} if isinstance(rows, list) else {}
@@ -5695,12 +5976,14 @@ def _table_list():
     """
     main = [ly for ly in _layers() if not ly.extra]
     first = main[0].name
-    ov, hist, rej, *regs = _par(
+    ov, hist, rej, *more = _par(
         lambda: _safe(overview_tables),
         lambda: _safe(_ro, first, "SELECT DISTINCT ON (target_schema, target_table) target_schema AS s, target_table AS t, track, status, finished_at::timestamp(0) AS at "
                                   f"FROM {CTL_SCHEMA}.load_history WHERE status IN ('SUCCESS', 'FAILED') ORDER BY 1, 2, id DESC", 60000),
         lambda: _safe(_ro, first, f"SELECT DISTINCT target_schema AS s, target_table AS t FROM {CTL_SCHEMA}.load_rejects WHERE COALESCE(file_status, 'LOADED') = 'LOADED'", 60000),
-        *[lambda ly=ly: _safe(_ro, ly.name, _REG_SQL + " GROUP BY 1, 2", 60000) for ly in main])
+        *[lambda ly=ly: _safe(_ro, ly.name, _REG_SQL + " GROUP BY 1, 2", 60000) for ly in main],
+        *[lambda ly=ly: _safe(_ro, ly.name, _NO_KEY_SQL, 60000) for ly in main])
+    regs, keyless = more[:len(main)], {ly.name: {(x["s"], x["t"]) for x in g} if isinstance(g, list) else set() for ly, g in zip(main, more[len(main):])}
     if "error" in ov:
         raise RuntimeError(ov["error"])
     errors = {n: e for n, e in ov["errors"].items() if n in {ly.name for ly in main}}
@@ -5722,7 +6005,8 @@ def _table_list():
         base = (seq[first] or {}).get(k, 0)
         lag = any(seq[ly.name] is not None and (ly.name in has or k in man[ly.name]) and seq[ly.name].get(k, 0) < base for ly in main[1:])
         out.append({"schema": k[0], "table": k[1], "track": track, "status": h["status"] if h else "MODEL" if track == "model_output" else "", "at": h["at"] if h else "",
-                    "rows": next((o[n]["rows"] for n in has if o[n]["rows"] is not None), None), "rejects": k in bad, "lag": lag, "has": has, "fresh": f"{k[0]}.{k[1]}" in fresh})
+                    "rows": next((o[n]["rows"] for n in has if o[n]["rows"] is not None), None), "rejects": k in bad, "lag": lag, "has": has, "fresh": f"{k[0]}.{k[1]}" in fresh,
+                    "nokey": bool(has) and k in keyless[has[0]]})
     if not out and errors:
         raise RuntimeError(next((e for e in errors.values() if NOT_SET_UP not in e), NOT_SET_UP))
     return {"tables": out, "errors": errors}
@@ -5825,6 +6109,87 @@ def _quick_count(layer, schema, table):
     return None if isinstance(r, dict) or _int(r[0]["n"]) > 1000000 else _int(r[0]["n"])
 
 
+PARTS_MAX = 1000
+
+
+def _parts_sql(schema, table):
+    name = _lit(f'"{schema}"."{table}"')
+    return ("SELECT c.relname AS name, pg_get_expr(c.relpartbound, c.oid) AS bound, pg_get_partkeydef(i.inhparent) AS key, "
+            "(SELECT CASE WHEN max(x.reltuples) >= 0 THEN sum(GREATEST(x.reltuples, 0))::bigint END FROM pg_partition_tree(c.oid) p JOIN pg_class x ON x.oid = p.relid WHERE p.isleaf) AS rows, "
+            "(SELECT sum(pg_total_relation_size(p.relid)) FROM pg_partition_tree(c.oid) p) AS size "
+            f"FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid WHERE i.inhparent = to_regclass({name}) AND c.relispartition ORDER BY 1 LIMIT {PARTS_MAX}")
+
+
+def _bound(text):
+    """(from, to) of a range partition, (values, '') of the others, from pg_get_expr(relpartbound)."""
+    m = re.match(r"FOR VALUES FROM \((.*)\) TO \((.*)\)$", text or "", re.S)
+    clean = lambda v: re.sub(r"'((?:[^']|'')*)'", lambda x: re.sub(r" 00:00:00(\+00)?$", "", x.group(1)), v)      # noqa: E731
+    if m:
+        return clean(m.group(1)), clean(m.group(2))
+    m = re.match(r"FOR VALUES (?:IN|WITH) \((.*)\)$", text or "", re.S)
+    return (clean(m.group(1)) if m else "all other values" if (text or "").strip() == "DEFAULT" else text or ""), ""
+
+
+def _partitions(rows):
+    """{key: how the table is partitioned, rows: [{name, from, to, rows, size}]}, or {error}."""
+    if isinstance(rows, dict):
+        return rows
+    out = [{"name": r["name"], "from": a, "to": b, "rows": None if r["rows"] in ("", None) else _int(r["rows"]), "size": _int(r["size"])} for r in rows for a, b in [_bound(r["bound"])]]
+    natural = lambda t: [(0, int(w), "") if w.isdigit() else (1, 0, w) for w in re.findall(r"\d+|\D+", t)]      # noqa: E731
+    out.sort(key=lambda x: (x["from"] == "all other values", not x["from"].startswith("MINVALUE"), natural(x["from"]), x["name"]))
+    return {"key": rows[0]["key"] if rows else "", "rows": out}
+
+
+def _default(text):
+    """The default of a column without the type PostgreSQL appends: 'A'::bpchar -> 'A'"""
+    return re.sub(r"^('(?:[^']|'')*'|\(?-?[\d.]+\)?)::[\w \"().]+$", r"\1", text or "").strip()
+
+
+def _oracle_types(path):
+    out = {}
+    with open(path, encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            ty, prec, scale, n = (str(r.get(k) or "").strip() for k in ("data_type", "data_precision", "data_scale", "data_length"))
+            if ty and "(" not in ty:
+                ty += f"({prec}{',' + scale if scale not in ('', '0') else ''})" if prec else f"({n})" if n and re.search(r"CHAR|RAW", ty.upper()) else ""
+            out.setdefault((str(r.get("owner")).lower(), str(r.get("table_name")).lower()), {})[str(r.get("column_name")).lower()] = ty
+    return out
+
+
+def _copybook_types(path):
+    out = {}
+    with open(path, encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            out.setdefault(str(r.get("copybook_file")).upper().split(".")[0], {})[str(r.get("col_name")).lower()] = " ".join(x for x in (f"PIC {r['pic']}" if r.get("pic") else "", str(r.get("usage") or "")) if x and x != "DISPLAY")
+    return out
+
+
+def _copybook_of(path):
+    """{table: copybook} from the load matrix of the VSAM inventory."""
+    with open(path, encoding="utf-8", newline="") as f:
+        return {str(r.get("target_table")).lower(): str(r.get("copybook_map")).upper().split(".")[0] for r in csv.DictReader(f) if r.get("copybook_map")}
+
+
+def source_types(schema, table, track):
+    """{column: type in the source}: the Oracle type from the metadata of step 1, or the picture of the copybook. {} where it is not known."""
+    from engine.core.sweep_common import META_TABLES_CSV, VSAM_OUTPUTS_DIR
+    try:
+        if track == "vsam":
+            book = _cached(Path(VSAM_OUTPUTS_DIR) / "vsam_02_load_matrix.csv", _copybook_of).get(table.lower(), "")
+            return _cached(Path(VSAM_OUTPUTS_DIR) / "vsam_01_copybook_extracts.csv", _copybook_types).get(book, {})
+        return _cached(Path(META_TABLES_CSV), _oracle_types).get((schema.lower(), table.lower()), {}) if track in ("oracle", "") else {}
+    except (OSError, csv.Error, UnicodeDecodeError):
+        return {}
+
+
+def _column_rows(cols, schema, table, track):
+    from engine.core.sweep_audit import AUDIT_SET
+    src = _safe(source_types, schema, table, track)
+    src = {} if "error" in src and len(src) == 1 else src
+    return [{"name": x["name"], "type": x["type"], "nullable": x["required"] not in ("t", "true"), "default": {"a": "identity", "d": "identity"}.get(x["ident"], "") or ("generated: " if x["gen"] else "") + _default(x["dflt"]),
+             "source": src.get(x["name"].lower(), ""), "added": bool(src) and x["name"].lower() not in src and x["name"].lower() in AUDIT_SET} for x in cols]
+
+
 def table_page(p):
     """One table in every layer, and its loads, columns and rejected rows in the chosen layer."""
     schema, table, layer = p.get("schema", ""), p.get("table", ""), p.get("layer") or "bronze"
@@ -5842,11 +6207,12 @@ def table_page(p):
                                      f"FROM {CTL_SCHEMA}.load_history WHERE {where} ORDER BY id DESC LIMIT 30")
     pk = lambda: _safe(_ro, layer, "SELECT a.attname AS name FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a "
                                    f"ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indisprimary AND n.nspname = {_lit(schema)} AND c.relname = {_lit(table)} ORDER BY array_position(i.indkey::int2[], a.attnum)")
-    cols = lambda: _safe(_ro, layer, "SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS required FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
-                                     f"JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = {_lit(schema)} AND c.relname = {_lit(table)} AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum")
-    jobs_ = [hist, pk, cols, lambda: _safe(table_rejects, layer, schema, table)]
+    cols = lambda: _safe(_ro, layer, "SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS required, a.attidentity AS ident, a.attgenerated AS gen, "
+                                     "COALESCE(pg_get_expr(d.adbin, d.adrelid), '') AS dflt FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
+                                     f"JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum WHERE n.nspname = {_lit(schema)} AND c.relname = {_lit(table)} AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum")
+    jobs_ = [hist, pk, cols, lambda: _safe(table_rejects, layer, schema, table), lambda: _safe(_ro, layer, _parts_sql(schema, table), 60000)]
     jobs_ += [f for ly in lay for f in (lambda ly=ly: _safe(_ro, ly.name, size_sql), lambda ly=ly: _safe(_ro, ly.name, seq_sql))]
-    hist, pk, cols, rej, *per = _par(*jobs_)
+    hist, pk, cols, rej, parts, *per = _par(*jobs_)
     out, track, seqs = [], "", {}
     for n, ly in enumerate(lay):
         size, seq = per[2 * n], per[2 * n + 1]
@@ -5870,8 +6236,9 @@ def table_page(p):
         x["behind"] = None if x is main[0] or not base or x["seq"] is None else max(0, base - x["seq"])
     for h in hist if isinstance(hist, list) else []:
         h.update({k: _int(h[k]) for k in ("rows_read", "rows_inserted", "rows_updated", "rows_unchanged", "rows_rejected", "rows_duplicates", "total")})
-    return {"schema": schema, "table": table, "layer": layer, "track": track or (hist[0]["track"] if isinstance(hist, list) and hist else ""), "layers": out, "history": hist, "rejects": rej,
-            "columns": cols if isinstance(cols, dict) else [{"name": x["name"], "type": x["type"], "nullable": x["required"] not in ("t", "true")} for x in cols],
+    track = track or (hist[0]["track"] if isinstance(hist, list) and hist else "")
+    return {"schema": schema, "table": table, "layer": layer, "track": track, "layers": out, "history": hist, "rejects": {k: rej[k] for k in ("total", "error") if k in rej}, "partitions": _partitions(parts),
+            "columns": cols if isinstance(cols, dict) else _column_rows(cols, schema, table, track),
             "pk": [x["name"] for x in pk] if isinstance(pk, list) else [], "insert_only": _insert_only(schema, table, track)}
 
 
@@ -6441,28 +6808,20 @@ def demo_names(refresh=False):
 
 
 # ---------------------------------------------------------------- validate / reports
-def reports(limit=30):
-    d = BASE_DIR / "reports"
-    files = sorted((f for f in d.rglob("*.xlsx")), key=lambda f: f.stat().st_mtime, reverse=True)[:limit] if d.is_dir() else []
-    return [{"name": str(f.relative_to(d)), "size": f.stat().st_size, "mtime": f.stat().st_mtime} for f in files]
+def validation():
+    """The last validation of every layer and the last reconcile of every pair of layers, for the Validate & Reconcile page."""
+    from engine.checks.sweep_results import reconcile_last, validate_last
+    names, extra = ([ly.name for ly in _layers() if ly.extra == x] for x in (False, True))
+    pairs = list(zip(names, names[1:])) + [(names[2], x) for x in extra if len(names) > 2]
+    files = {r["name"]: r["id"] for r in _scan_files(("report",))}
 
-
-def reconcile_last():
-    """The result of the last `layers reconcile` ({} = none yet)."""
-    from engine.checks.sweep_reconcile import LAST_RECONCILE
-    from engine.core.sweep_common import ORACLE_REPORTS_DIR
-    try:
-        return json.loads((ORACLE_REPORTS_DIR / LAST_RECONCILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
-def report_path(name):
-    d = (BASE_DIR / "reports").resolve()
-    p = (d / name).resolve()
-    if d not in p.parents or p.suffix != ".xlsx" or not p.is_file():
-        return None
-    return p
+    def link(d):                                               # the Excel report of a result, when it is still there
+        return {**d, "file": files.get(d.get("report") or "", "")}
+    out = {}
+    for n in [*names, *extra]:
+        d = validate_last(n)
+        out[n] = {**link(d), "parts": {t: link(p) for t, p in d.get("parts", {}).items()}} if d else None
+    return {"layers": out, "pairs": [{"from": a, "to": b, "result": link(d) if d else None} for a, b in pairs for d in [reconcile_last(a, b)]]}
 
 
 # ---------------------------------------------------------------- settings
@@ -8456,7 +8815,7 @@ def demo_jobs():
            job("promote", {"from": "bronze", "to": "silver"}, "promote --from bronze --to silver", "2026-12-15T07:24:00", "RUNNING", "0:18:20", 51877), job("models", {"op": "run"}, "models run", "2026-12-15T07:30:00", "FINISHED", "0:06:02"),
            step("vsam load-data", "2026-12-14T21:00:00", "ERRORED", "0:41:10")]
     old = []
-    runs = [("oracle extract", 1, 0), ("oracle inventory", 2, 0), ("oracle gate", 3, 1), ("oracle gen-ddl", 3, 0), ("oracle apply-ddl", 2, 1), ("oracle load-data", 4, 1), ("vsam extract", 1, 0), ("vsam inventory", 1, 0), ("vsam type-gate", 4, 2), ("vsam gen-ddl", 1, 0),
+    runs = [("oracle extract", 1, 0), ("oracle inventory", 2, 0), ("oracle gate", 3, 1), ("oracle gen-ddl", 3, 0), ("oracle apply-ddl", 2, 1), ("oracle load-obj", 1, 1), ("oracle load-data", 4, 1), ("vsam extract", 1, 0), ("vsam inventory", 1, 0), ("vsam type-gate", 4, 2), ("vsam gen-ddl", 1, 0),
             ("vsam apply-ddl", 1, 0), ("migrate --layer bronze", 1, 0), ("migrate --layer silver", 1, 0), ("layers init-manifests", 1, 0), ("layers scan-models", 2, 0), ("layers schema-obj --layer silver", 2, 1), ("oracle load-data --dry-run", 2, 0)]
     for i, (cmd, n, bad) in enumerate(runs):                  # older runs: the last ones of a step are the good ones
         old += [step(cmd, f"2026-12-{8 + k:02d}T{8 + i // 2:02d}:{10 + 30 * (i % 2)}:00", "ERRORED" if k < bad else "FINISHED", f"0:{3 + i:02d}:{10 + k:02d}") for k in range(n)]
@@ -8472,10 +8831,24 @@ def demo_jobs():
     return new + out + sorted(old, key=lambda j: j["started_at"], reverse=True)
 
 
+def _demo_workers():
+    """The busy workers of the two loads that run in the demo; they move on while the page is open."""
+    alive = {j["command"].split()[2] for j in demo_jobs() if j["alive"] and j["pid"] != 52000 and "load-data" in j["command"]}
+    T, at, out = _demo_tables(), time.time() % 600, []
+    for no, k, part, mb, done, total, sec in ((1, ("bss01001", "brokeraccountdetail"), 2, 6120, 22, 60, 8040), (2, T[1], 4, 2210, 6, 9, 3482), (3, T[4], 1, 1240, 2, 5, 1900), (5, T[18], 1, 240, None, None, 41), (1, T[3], 0, 131, None, None, 6), (2, T[13], 0, 95, None, None, 3)):
+        track, stuck = _demo_catalog()[k], (no, done) == (3, 2)
+        if track not in alive:
+            continue
+        uri = _demo_uri(k, "2026-12-15", part)
+        done = done if done is None or stuck else min(total - 1, done + int(at // 60))
+        read = min(97, 30 + (no * 17 + int(at)) % 70) if done is None else min(100, round(100 * (done + .4) / total))
+        out.append({"track": track.upper(), "worker": no, "pid": 48211 if track == "oracle" else 48230, "file": uri.rsplit("/", 1)[1], "files": [uri], "table": ".".join(k), "mb": mb, "seconds": sec + int(at), "rows": (done or 0) * 5_000_000 if no == 2 and done else (done or 0) * 3_400_000,
+                    "mode": "one" if total is None else "delta" if no == 2 else "insert" if total == 60 else "chunks", "done": done, "total": total, "exact": no == 2, "skipped": 7 if (no, total) == (1, 60) else 0, "read": read, "read_end": False, "pct": round(100 * done / total) if total else read, "idle": 1500 if stuck else 0})
+    return sorted(out, key=lambda w: (w["track"], w["worker"]))
+
+
 def demo_monitor():
-    random.seed(3)
-    rate = [round(41000 + 9000 * math.sin(i / 3) + random.random() * 3000) for i in range(200)]
-    J, F, T = {j["command"].split()[2]: j for j in demo_jobs()[:12][::-1] if j["pid"] and j["pid"] != 52000}, _demo_layer_facts(), _demo_tables()
+    J, F = {j["command"].split()[2]: j for j in demo_jobs()[:12][::-1] if j["pid"] and j["pid"] != 52000}, _demo_layer_facts()
     big = sorted((k for k in _demo_catalog() if "bronze" in _demo_has(k) and k not in _DEMO_FAILED), key=_demo_size, reverse=True)[:10]
 
     def track(name, share, status_pct, total, speed, runtime, eta):
@@ -8487,10 +8860,8 @@ def demo_monitor():
     return {"oracle": track("oracle", .78, 78, 1482, 128400, "2h 14m", "31m 20s"), "vsam": track("vsam", .91, 91, 600, 143900, "1h 41m", "9m 10s"),
             "copy": {"from": "gold", "to": next((n for n, _, _, src in _demo_extra() if not src), "diamond"), "step": 3, "text": "copying the rows", "pct": 64, "tables": round(copy_t * .64), "tables_total": copy_t, "rows": int(copy_r * .64),
                      "gb": round(copy_gb * .64, 1), "gb_total": round(copy_gb, 1), "speed": 212000, "runtime": "2h 21m", "eta": "1h 19m"},
-            "rate": rate, "now": _demo_now().isoformat(timespec="seconds"),
-            "workers": [{"id": f"{tr[0].upper()}{48300 + i}", "track": tr.upper(), "pid": 48300 + i, "table": ".".join(k), "unit": f"{mb} MB", "mb": mb, "rows": r * 60, "seconds": 60 + i * 11, "rate": r, "pct": p}
-                        for i, (k, r, p, mb) in enumerate(zip([T[1], T[2], T[3], T[7], T[8], T[13]], (6210, 5880, 7030, 4310, 8940, 3100), (71, 44, 83, 29, 96, 12), (812, 540, 131, 207, 176, 95)), 1) for tr in [_demo_catalog()[k]]],
-            "top": [{"track": _demo_catalog()[k].upper(), "table": _demo_uri(k, "2026-12-15", 1).rsplit("/", 1)[1], "rows": n, "dur": _dur(n / r), "rate": r} for i, k in enumerate(big) for n, r in [(_demo_size(k), 90_000 + 11_000 * i)]]}
+            "now": _demo_now().isoformat(timespec="seconds"), "workers": _demo_workers(),
+            "top": [{"track": _demo_catalog()[k].upper(), "table": ".".join(k), "uri": _demo_uri(k, "2026-12-15", 1), "rows": n, "dur": _dur(n / r), "rate": r} for i, k in enumerate(big) for n, r in [(_demo_size(k), 90_000 + 11_000 * i)]]}
 
 
 def demo_promote_matrix():
@@ -8536,7 +8907,7 @@ def demo_tables(refresh=False):
             st = "MODEL" if track == "model_output" else "FAILED" if k in _DEMO_FAILED else "" if k in _DEMO_NEVER_LOADED else "SUCCESS"
             n = regs["bronze"].get(k)
             out.append({"schema": k[0], "table": k[1], "track": track, "status": st, "at": "" if st in ("", "MODEL") else "2026-12-15 07:55:00" if st == "FAILED" else "2026-12-15 06:41:00" if k in _DEMO_NEW else by[k][-1]["applied_at"] if k in by else "2026-12-08 06:30:00", "rows": _demo_size(k),
-                        "rejects": k in rej, "lag": bool(n) and any(k in regs[ly] and regs[ly][k] < n for ly in LAYERS[1:]), "has": list(_demo_has(k)), "fresh": k in _DEMO_NEW})
+                        "rejects": k in rej, "lag": bool(n) and any(k in regs[ly] and regs[ly][k] < n for ly in LAYERS[1:]), "has": list(_demo_has(k)), "fresh": k in _DEMO_NEW, "nokey": k[1].startswith(("err", "tmp_", "stg_blkfund"))})
         _DEMO_MEMO["tables"] = {"tables": out, "errors": {}}
     return _DEMO_MEMO["tables"]
 
@@ -8584,8 +8955,14 @@ def demo_table_page(p):
     for h in hist:
         h["total"] = len(hist)
     cols = _demo_columns(k)
-    return {"schema": s, "table": t, "layer": layer, "track": x["track"], "layers": layers, "history": hist, "rejects": demo_rejects_of(p) if x["rejects"] and layer == "bronze" else {"track": "", "total": 0, "reasons": []},
-            "columns": [{"name": n, "type": ty, "nullable": null} for n, ty, null in cols], "pk": [cols[0][0]], "insert_only": _insert_only(s, t, x["track"])}
+    n = x["rows"] or 0
+    year = round(n * .93)
+    parts = [("p2024", "2024-01-01", "2025-01-01", year)] + [(f"p2025_{i:02d}", f"2025-{i:02d}-01", f"2025-{i + 1:02d}-01", (n - year) // 11) for i in range(1, 12)] if t in _DEMO_PARTS and layer in x["has"] else []
+    src = {"bigint": "NUMBER(18)", "integer": "NUMBER(9)", "date": "DATE", "numeric(18,2)": "NUMBER(18,2)"}
+    of = lambda c, ty: ("PIC X(" + re.sub(r"\D", "", ty) + ")") if x["track"] == "vsam" else "" if x["track"] == "model_output" or c in AUD else src.get(ty) or ty.replace("character varying", "VARCHAR2").replace("character(", "CHAR(")      # noqa: E731
+    AUD = ("createdby", "createddate", "modifiedby", "modifieddate")
+    return {"schema": s, "table": t, "layer": layer, "track": x["track"], "layers": layers, "history": hist, "rejects": {"total": rj}, "partitions": {"key": "RANGE (tradedate)" if parts else "", "rows": [{"name": a, "from": b, "to": c, "rows": n_, "size": n_ * 240 or 8192} for a, b, c, n_ in parts]},
+            "columns": [{"name": n, "type": ty, "nullable": null, "default": {"status": "'A'", "createdby": "CURRENT_USER", "createddate": "now()"}.get(n, ""), "source": of(n, ty), "added": n in AUD and x["track"] == "oracle"} for n, ty, null in cols], "pk": [cols[0][0]], "insert_only": _insert_only(s, t, x["track"])}
 
 
 def demo_reset_check(p):
@@ -8661,14 +9038,58 @@ def demo_settings():
     return {"layers": [dict(ly) for ly in base], "file": "settings/sweep_layers.json", "mtime": str(STATE.get("demo_layers_mtime", 1))}
 
 
-def demo_reconcile_last():
-    n = _demo_layer_facts()["silver"][0] - len(_demo_outputs())
-    return {"from": "bronze", "to": "silver", "at": "2026-12-15 07:41", "exact": False, "tables": n, "equal": n - 1, "listed": 1, "report": "",
-            "rows": [{"table": "bcs.broker", "source": _demo_size(("bcs", "broker")), "target": _demo_size(("bcs", "broker")) + 1, "state": "warn", "text": "1 more row(s) in silver, e.g. added by an FE file; no sampled key of bronze is missing"}]}
+def demo_validation():
+    """Bronze is not complete yet, silver is, gold has one table that differs, diamond was never validated."""
+    oracle, vsam = (sum(1 for k, t in _demo_catalog().items() if t == x and k not in _DEMO_NEVER_LOADED) for x in ("oracle", "vsam"))
+    names = {r["name"]: r["id"] for r in _demo_file_rows()}
+
+    def c(k, label, have, want, state="ok", o=None, v=None):
+        t = {"oracle": {"have": have - (v or 0), "want": want - (v or 0), "open": want - have}, "vsam": {"have": v, "want": v, "open": 0}} if v else {}
+        return {"k": k, "label": label, "have": have, "want": want, "open": want - have if want is not None else o or 0, "state": state, "tracks": t}
+
+    def n(k, label, x, state="ok"):
+        return {"k": k, "label": label, "have": None, "want": None, "open": x, "state": state, "tracks": {}}
+    keys = [k for k, t in _demo_catalog().items() if t == "oracle" and k[1] in ("brokeraccountdetail", "cashflow")][:8]
+    big, rep = ("bss01104", "dailyaccountentry"), lambda x: {"report": x, "file": names.get(x, "")}
+    F = _demo_layer_facts()
+    up = lambda ly, prev, bad=0: [c("rows", f"Tables with the rows of {prev}", F[ly][0] - bad, F[ly][0], "err" if bad else "ok"), c("columns", "Columns and types", F[ly][0] * 11, F[ly][0] * 11), c("partitions", "Partitions", 96, 96), n("ledger", "Tables that differ from the load history", 0),      # noqa: E731
+                                  n("objects", "Views, sequences and functions that are missing", 0)]
+    bronze = [c("files", "Files loaded", 1156 + 546, 1482 + 600, "warn", v=0), c("rows", "Tables with the right row count", oracle - 1, oracle, "err"), n("ledger", "Tables that differ from the load history", 0), c("schemas", "Schemas", 21, 21), c("tables", "Tables", oracle + vsam, oracle + vsam, v=vsam),
+              c("columns", "Columns and types", oracle * 11 + vsam * 6, oracle * 11 + vsam * 6, v=vsam * 6), c("keys", "Keys and checks", 2453, 2461, "warn"), c("indexes", "Indexes", 1129, 1129), c("sequences", "Sequences", 58, 58), c("views", "Views", 47, 47), c("triggers", "Triggers", 160, 160),
+              n("partitions", "Partitions that differ", 0), n("objects", "Views, sequences and functions that are missing", 0)]
+    bronze[0]["tracks"] = {"oracle": {"have": 1156, "want": 1482, "open": 326}, "vsam": {"have": 546, "want": 600, "open": 54}}
+    rows = [{"k": "rows", "table": ".".join(big), "name": big[1], "text": "expected 8,840,277 rows, found 8,840,275", "track": "oracle"}] + [{"k": "keys", "table": ".".join(k), "name": f"pk_{k[1]}", "text": "missing: PRIMARY KEY", "track": "oracle"} for k in keys]
+    done = lambda ly, at, checks, rows_, x, **kw: {"layer": ly, "at": at, "exact": False, "checks": checks, "rows": rows_, "listed": len(rows_), "parts": {}, "open": sum(1 for y in checks if y["state"] != "ok"),      # noqa: E731
+                                                   "state": max((y["state"] for y in checks), key=("ok", "warn", "err").index), **rep(x), **kw}
+    layers = {"bronze": done("bronze", "2026-12-15 10:41:00", bronze, rows, "", parts={"oracle": {"at": "2026-12-15 10:41:00", "exact": False, **rep("demo_bronze_oracle_08_validate_report_20261215_104102.xlsx")}, "vsam": {"at": "2026-12-15 10:40:00", "exact": False, **rep("demo_bronze_vsam_08_validate_report_20261215_104011.xlsx")}}),
+              "silver": done("silver", "2026-12-15 10:52:00", up("silver", "bronze"), [], "demo_silver_validate_silver_20261215_105200.xlsx"),
+              "gold": done("gold", "2026-12-14 23:10:00", up("gold", "silver", 1), [{"k": "rows", "table": ".".join(big), "name": "", "text": "8,840,275 rows in silver, 8,839,102 in gold", "track": ""}], "demo_gold_validate_gold_20261214_231000.xlsx"), "diamond": None,
+              **{x: None for x, _, _, _ in _demo_extra()}}
+    bs, r = F["silver"][0] - len(_demo_outputs()), F["gold"]
+    size = _demo_size(("bcs", "broker"))
+    total = sum(_demo_size(k) for k in _demo_catalog() if {"bronze", "silver"} <= set(_demo_has(k)))
+    pairs = [{"from": "bronze", "to": "silver", "result": {"from": "bronze", "to": "silver", "at": "2026-12-15 10:58:00", "exact": False, "tables": bs, "equal": bs - 1, "source": total, "target": total + 1, "bad": 0, "warn": 1, "state": "warn", "listed": 1, **rep("demo_silver_layers_reconcile_bronze_to_silver_20261215_105802.xlsx"),
+                                                               "rows": [{"table": "bcs.broker", "source": size, "target": size + 1, "state": "warn", "text": "1 more row(s) in silver, e.g. added by an FE file; no sampled key of bronze is missing"}]}},
+             {"from": "silver", "to": "gold", "result": {"from": "silver", "to": "gold", "at": "2026-12-15 11:02:00", "exact": False, "tables": r[0], "equal": r[0], "source": r[2], "target": r[2], "bad": 0, "warn": 0, "state": "ok", "listed": 0, "rows": [], **rep("demo_gold_layers_reconcile_silver_to_gold_20261215_110230.xlsx")}},
+             {"from": "gold", "to": "diamond", "result": None}, *({"from": "gold", "to": x, "result": None} for x, _, _, _ in _demo_extra())]
+    return {"layers": layers, "pairs": pairs}
 
 
-def demo_reports():
-    return [{"name": "demo_silver_layers_reconcile_bronze_to_silver_20261215_074102.xlsx", "size": 48211, "mtime": 1765782000}]
+def demo_step_run(track, step):
+    if step not in FLAG_SPEC["steps"].get(track, ()):
+        raise HttpError(400, "unknown step")
+    key = f"{track} {step}"
+    j = next((x for x in _newest_first(demo_jobs()) for dry, marks in [_job_marks(x, track, "bronze")] if not dry and step in marks), None)
+    if j is None:
+        return {}
+    state = _job_state(j)
+    rnd = random.Random(key)
+    nums = [[v, f"{0 if v == 'Failed' and state != 'failed' else 8 if v == 'Failed' else rnd.randint(20, 9000):,}"] for v in _RUN_NUMBERS.get(key, {}).values()]
+    if key == "oracle load-obj":
+        nums = [["Created", "3,012"], ["Already there", "0"], ["Failed", "8"], ["Total", "3,020"]]
+    why = {"oracle load-obj": "pk_brokeraccountdetail on bss01001.brokeraccountdetail: could not create unique index, the table has rows with the same key"}.get(key, "count mismatch: rows read and rows accounted for differ; rolled back")
+    f = next(({k: r[k] for k in ("id", "name", "track", "kind", "size")} for r in _demo_file_rows() if f"{track}_0{FLAG_SPEC['steps'][track].index(step) + 1}_" in r["name"] and r["kind"] == "sheet"), None)
+    return {"state": state, "job": j["name"], "started_at": j["started_at"], "ended_at": "", "runtime": j["runtime"], "numbers": [] if state == "running" or j["pid"] == 52000 else nums, "why": why if state == "failed" else "", "report": None if state == "running" else f}
 
 
 # =====================================================================================================================
@@ -8714,7 +9135,7 @@ def api_get(path, q, who):
     data = _api_get(path, q, who)
     if not isinstance(data, (dict, list)) or STATE["demo"] or path.startswith(("/api/explorer/", "/api/objects")) or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/csv", "/api/text", "/api/lineage", "/api/columns"):
         return data
-    return ist_times(data, _server_offset() if path in ("/api/jobs", "/api/monitor", "/api/steps") else _db_offset())
+    return ist_times(data, _server_offset() if path in ("/api/jobs", "/api/monitor", "/api/steps", "/api/step_run", "/api/validation") else _db_offset())
 
 
 def _api_get(path, q, who):
@@ -8740,13 +9161,17 @@ def _api_get(path, q, who):
     if path == "/api/text":
         return _safe(text_view, q)
     simple = {"/api/databases": "databases", "/api/overview": "overview", "/api/jobs": "jobs", "/api/monitor": "monitor", "/api/promote/matrix": "promote_matrix", "/api/promote/flow": "promote_flow",
-              "/api/fe": "fe", "/api/models": "models", "/api/reports": "reports", "/api/reconcile_last": "reconcile_last", "/api/settings": "settings"}
+              "/api/fe": "fe", "/api/models": "models", "/api/validation": "validation", "/api/settings": "settings"}
     if path in simple:
         return _read(simple[path])
     if path == "/api/purge":
         return _read("purge_overview", one("refresh") == "1")
     if path == "/api/steps":
         return _read("steps_status", one("track"), one("layer"))
+    if path == "/api/step_run":
+        return _read("step_run", one("track"), one("step"))
+    if path == "/api/stop_info":
+        return _safe(stop_info, q)
     if path == "/api/tables":
         return _read("tables", one("refresh") == "1")
     for route, fn in (("/api/tables/page", "table_page"), ("/api/rejects", "rejects_of"), ("/api/reset_check", "reset_check")):
@@ -9253,7 +9678,7 @@ def _v_monitor(q, who):
     d = api_get("/api/monitor", {}, who)
     tr = lambda x: {"error": NA} if x.get("error") else _pick(x, "pct", "done", "total", "status", "rows_loaded", "speed", "runtime", "alive", "gb_loaded", "gb_planned", "eta")      # noqa: E731
     return {"oracle": tr(d["oracle"]), "vsam": tr(d["vsam"]), "top": [_pick(x, "track", "table", "rows", "dur", "rate") for x in d["top"]] if isinstance(d["top"], list) else [],
-            "rate": d["rate"], "now": d["now"], "workers": [], "copy": d.get("copy")}
+            "now": d["now"], "workers": [], "copy": d.get("copy")}
 
 
 def _v_objects(q, who):
@@ -9702,12 +10127,6 @@ class Handler(BaseHTTPRequestHandler):
                     raise HttpError(403, "not available for the Viewer role")
                 return self._json(200, viewer_get(u.path, q, who))
             if method == "GET":
-                if u.path == "/api/reports/download":
-                    p = None if STATE["demo"] else report_path(q.get("name", ""))
-                    if not p:
-                        raise HttpError(404, "report not found")
-                    return self._send(200, p.read_bytes(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                      {"Content-Disposition": f'attachment; filename="{p.name}"'})
                 if u.path == "/api/fe/report":
                     name, data = fe_report()
                     return self._send(200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", {"Content-Disposition": f'attachment; filename="{name}"'})

@@ -332,8 +332,9 @@ def test_table_explorer_shows_every_table_and_its_way_through_the_layers(env, we
     assert [x["rows"] for x in p["layers"]] == [3, 2, 2, 2]                       # not analyzed yet: small tables are counted
     assert p["pk"] == ["id"] and [(c["name"], c["type"], c["nullable"]) for c in p["columns"]] == [("id", "integer", False), ("code", "character varying(3)", True), ("n", "integer", False)]
     assert [h["rows_inserted"] for h in p["history"]] == [1, 2] and p["history"][0]["total"] == 2
-    assert p["rejects"]["total"] == 2 and {(x["reason"], x["rows"], x["again"]) for x in p["rejects"]["reasons"]} == {("BAD_VALUE", 2, True), ("CHECK", 1, True)}
-    assert "row_data" not in str(p) and web.rejects_of({"schema": "app", "table": "t"}) == p["rejects"]
+    why = web.rejects_of({"schema": "app", "table": "t"})
+    assert p["rejects"] == {"total": 2} and why["total"] == 2 and {(x["reason"], x["rows"], x["again"]) for x in why["reasons"]} == {("BAD_VALUE", 2, True), ("CHECK", 1, True)}
+    assert "row_data" not in str(p) + str(why) and {n: x["nokey"] for n, x in by.items()} == {"t": False, "new": True, "planned": False, "model": True}
     b = web.deltas_board({})
     x = {x["table"]: x for x in b["tables"]}["t"]
     assert (b["kpi"]["deltas"], b["kpi"]["behind"], x["last"], x["missing"], [y["seq"] for y in x["bars"]]) == (2, 1, 2, 0, [1, 2])

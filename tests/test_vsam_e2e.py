@@ -302,6 +302,9 @@ def test_vsam_loads_write_history_and_step_7_checks_the_ledger(repo):
     q("DELETE FROM bss01104.stg_achfile_v WHERE account_number = '1001'")
     r = subprocess.run([sys.executable, "-m", "track_vsam.vsam_08_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
     assert r.returncode != 0 and "LEDGER_MISMATCH bss01104.stg_achfile_v" in r.stdout + r.stderr
+    d = json.loads((repo_dir / "track_oracle" / "reports" / "validate_last_bronze_vsam.json").read_text())      # what the web UI shows
+    got = {x["k"]: x for x in d["checks"]}
+    assert got["ledger"]["open"] == 1 and got["files"]["state"] == got["tables"]["state"] == "ok" and [x["table"] for x in d["rows"] if x["k"] == "ledger"] == ["bss01104.stg_achfile_v"]
 
 
 def test_step_6_logs_every_primary_key_in_the_object_log(repo):

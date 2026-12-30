@@ -32,7 +32,7 @@ def test_the_names_are_the_ones_of_the_migration():
 def test_every_page_shows_only_those_names():
     known, seen = {".".join(k) for k in ui._demo_catalog()}, {}
     objects = {f"{o['schema']}.{o['name']}" for o in ui._demo_objects()["rows"]}
-    for name in ("jobs", "overview", "overview_tables", "monitor", "promote_matrix", "promote_flow", "tables", "models", "fe", "reconcile_last", "layers_check", "names"):
+    for name in ("jobs", "overview", "overview_tables", "monitor", "promote_matrix", "promote_flow", "tables", "models", "fe", "validation", "layers_check", "names"):
         seen[name] = getattr(ui, "demo_" + name)()
     for ds in ui.DATASETS:
         seen[ds] = ui.demo_data_page({"ds": ds, "_export": "1"})

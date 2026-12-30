@@ -48,7 +48,7 @@ def post(base, kind, params, **extra):
 def test_demo_needs_no_login(base):
     r = call(base, "/api/me")
     assert r.status_code == 200 and r.json()["confirm_phrase"] == ui.CONFIRM_PHRASE
-    for p in ("overview", "monitor", "promote/matrix", "tables", "fe", "models", "settings", "logs", "jobs", "reports"):
+    for p in ("overview", "monitor", "promote/matrix", "tables", "fe", "models", "settings", "logs", "jobs", "validation"):
         assert call(base, "/api/" + p).status_code == 200, p
 
 
@@ -152,7 +152,6 @@ def test_static_assets_and_traversal(base):
 def test_log_and_report_paths_are_confined():
     assert ui.log_range({"file": "/etc/passwd"})["error"] == "log file not allowed"
     assert ui.file_path("pre-oracle:../../../etc/passwd") is None and ui.file_path("nope:x.sql") is None and ui.file_path("fe:../sweep.py") is None
-    assert ui.report_path("../../etc/passwd") is None
 
 
 # ---------------------------------------------------------------- loads, deltas, data overview
@@ -507,24 +506,23 @@ def test_edited_command_needs_no_phrase(base):
     assert ok.status_code == 200
 
 
-def test_monitor_rate_and_eta_samples():
-    ui.MON.update({"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}})
-    t = lambda rows, gb: {"oracle": {"rows_loaded": rows, "gb_loaded": gb, "gb_planned": 100.0}, "vsam": {"error": "x"}}      # noqa: E731
-    ui._mon_sample(t(1000, 10.0), now=1000.0)
-    r = ui._mon_sample(t(4000, 10.0), now=1003.0)
-    assert r == [1000]                                       # 3000 rows in 3 s
-    tr = t(9000, 20.0)
-    r = ui._mon_sample(tr, now=1100.0)
-    assert tr["oracle"]["eta"] is not None                   # 10 GB in ~100 s -> 80 GB left -> an estimate exists
+def test_monitor_eta_samples(monkeypatch):
+    monkeypatch.setattr(ui, "MON", {"oracle": [], "vsam": []})
+    t = lambda gb: {"oracle": {"gb_loaded": gb, "gb_planned": 100.0}, "vsam": {"error": "x"}}      # noqa: E731
+    first, tr = t(10.0), t(20.0)
+    ui._mon_eta(first, now=1000.0)
+    ui._mon_eta(tr, now=1100.0)
+    assert first["oracle"]["eta"] is None and tr["oracle"]["eta"] == "13m 20s"        # 10 GB in 100 s -> 80 GB left
     assert ui._dur(59) == "59s" and ui._dur(125) == "2m 05s" and ui._dur(3 * 3600 + 7 * 60) == "3h 07m" and ui._dur(90000) == "1d 1h"
-    ui.MON.update({"last": None, "rate": [], "gb": {"oracle": [], "vsam": []}})
 
 
 def test_monitor_demo_has_all_metrics(base):
     d = get(base, "/api/monitor").json()
     for k in ("status", "runtime", "rows_loaded", "gb_loaded", "gb_planned", "speed", "eta", "daemon", "pid", "done", "total", "pct"):
         assert k in d["oracle"], k
-    assert len(d["top"]) == 10 and len(d["rate"]) > 100 and d["now"] and {"track", "pid", "table", "rows", "seconds"} <= set(d["workers"][0])
+    assert len(d["top"]) == 10 and "rate" not in d and d["now"] and all(x["uri"].startswith("s3://") for x in d["top"])
+    assert {(w["track"], w["worker"]) for w in d["workers"]} == {("ORACLE", 1), ("ORACLE", 2), ("ORACLE", 3), ("ORACLE", 5), ("VSAM", 1), ("VSAM", 2)}      # worker 4 has nothing to do
+    assert all(w["files"][0].endswith(w["file"]) and 0 <= w["pct"] <= 100 and (w["total"] is None or 0 <= w["done"] < w["total"]) for w in d["workers"])
 
 
 def test_schema_obj_and_cleanup_stage_on_app_need_no_phrase(base):

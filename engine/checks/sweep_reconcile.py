@@ -11,8 +11,6 @@ Day-1 was loaded into each database separately, so before the first chained delt
   check [--layer X]           database reachable, PostgreSQL >= 16, privilege to set session_replication_role, sweep_ctl
                               migrated, schema drift summary, sequence status.
 """
-import json
-import time
 
 from engine.core.sweep_common import (MIN_PG_VERSION, ORACLE_REPORTS_DIR, clip_error, generate_excel_report, get_logger, get_timestamp, lit, q,
                           query_db_dicts)
@@ -20,6 +18,7 @@ from engine.pipeline.sweep_delta import TOOL_AUDIT_COLS
 from engine.evolution.sweep_fe_ddl import load_fe_changes
 from engine.pipeline.sweep_layers import LayerError, every_layer, get_layer, layer_conn, manifest_rows, same_credentials, use_layer
 from engine.core.sweep_targeting import Selector, SelectorError, parse_table_ref
+from engine.checks.sweep_results import check, count, save
 from engine.checks.sweep_validate import (FE_STATUSES, PART_DEFAULT_ROWS, PART_MISSING, PART_OK, PART_ROWCOUNT, FeLog, _existing_tables, exact_counts, inventory, inventory_metrics, partition_comparison,
                             partition_failures)
 
@@ -100,7 +99,6 @@ def superset_missing(src, tgt, schema, table, cols, key, exact):
 OK_STATUSES = ("MATCH",) + FE_STATUSES
 EXTRA_ROWS = "EXTRA_ROWS"          # the target has more rows and no key of the source is missing: a warning, never a failure (8.52)
 PASS_STATUSES = OK_STATUSES + (EXTRA_ROWS,)
-LAST_RECONCILE = "layers_reconcile_last.json"      # in the Oracle reports folder: what the web UI shows as "Last reconcile"
 
 
 def reconcile_tables(src, tgt, tables=None, exact=False, felog=None):
@@ -277,9 +275,11 @@ def reconcile_cmd(from_layer, to_layer, tables=None, exact=False):
     listed = [{"table": r["table"], "source": r.get("src_rows"), "target": r.get("tgt_rows"), "state": "warn" if r in more or not r["enforced"] else "err", "text": r["message"] or r["status"]}
               for r in rows if r["status"] not in OK_STATUSES] + [
         {"table": f"{p['parent']} / {p['partition']}", "source": p["rows_source"], "target": p["rows_target"], "state": "warn" if p in pinfo else "err", "text": p["note"] or p["status"]} for p in pbad + pinfo]
-    (ORACLE_REPORTS_DIR / LAST_RECONCILE).write_text(json.dumps({
-        "from": src.name, "to": tgt.name, "at": time.strftime("%Y-%m-%d %H:%M"), "exact": bool(exact), "tables": len(rows), "equal": sum(1 for r in rows if r["status"] in OK_STATUSES),
-        "report": report.name, "rows": sorted(listed, key=lambda x: (x["state"] != "err", x["table"]))[:200], "listed": len(listed)}), encoding="utf-8")
+    if not tables:                                             # a reconcile of single tables says nothing about the layer
+        num = lambda k: sum(int(r[k]) for r in rows if str(r.get(k, "")).isdigit())  # noqa: E731
+        save(f"reconcile_last_{src.name}_to_{tgt.name}", {
+            "from": src.name, "to": tgt.name, "exact": bool(exact), "tables": len(rows), "equal": sum(1 for r in rows if r["status"] in OK_STATUSES), "source": num("src_rows"), "target": num("tgt_rows"),
+            "bad": sum(1 for x in listed if x["state"] == "err"), "warn": sum(1 for x in listed if x["state"] == "warn"), "report": report.name, "rows": sorted(listed, key=lambda x: (x["state"] != "err", x["table"]))}, logger)
     return 1 if bad else 0
 
 
@@ -476,7 +476,7 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
     from engine.core.sweep_common import BASE_DIR
     from engine.checks.sweep_validate import ledger_check
     lay = get_layer(layer_name)
-    components, sheets = [], {}
+    components, sheets, checks, rows = [], {}, [], []
     fe_rows = []
     sel = Selector(tables=[parse_table_ref(t) for t in (tables or [])])
     with use_layer(lay):
@@ -519,6 +519,12 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
                     felog.add(x["status"], x["target_schema"], x["target_table"], x["column_name"], "", "", "schema comparison")
             sheets["Schema"] = sch or [{"status": "no tables in common"}]
             unexplained = [x for x in sch if x["status"] in ("MISSING_IN_TARGET", "TYPE_DIFFERENCE")]
+            checks += [check("rows", f"Tables with the rows of {up.name}", len(rec) - len(bad) - len(info), len(rec), "err" if bad else "warn"),
+                       check("columns", "Columns and types", len(sch) - len(unexplained), len(sch)), check("partitions", "Partitions", len(prow) - len(pbad) - len(pinfo), len(prow), "err" if pbad else "warn")]
+            rows += [{"k": "rows", "table": x["table"], "name": "", "text": x["message"] or x["status"]} for x in bad + info]
+            rows += [{"k": "columns", "table": f"{x['target_schema']}.{x['target_table']}", "name": x["column_name"],
+                      "text": f"{x['source_type']} in {up.name}, {x['target_type']} here" if x["status"] == "TYPE_DIFFERENCE" else f"missing in {lay.name}"} for x in unexplained]
+            rows += [{"k": "partitions", "table": p["parent"], "name": p["partition"], "text": p["note"] or p["status"]} for p in pbad + pinfo]
             components.append({"component": f"schema comparison with {up.name}", "verdict": "PASS" if not unexplained else "FAIL",
                                "detail": f"{len(sch)} column row(s), {len(unexplained)} unexplained difference(s)"})
         ledger = ledger_check(None, sel if sel.table_selectors else None, fe)
@@ -526,6 +532,9 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
         led_bad = [x for x in ledger if x["ledger_status"] == "LEDGER_MISMATCH"]
         components.append({"component": "ledger (rows vs sweep_ctl.load_history)", "verdict": "PASS" if not led_bad else "FAIL",
                            "detail": f"{len(ledger)} table(s), {len(led_bad)} mismatch(es)"})
+        if lay.upstream is not None:
+            checks.append(count("ledger", "Tables that differ from the load history", len(led_bad)))
+            rows += [{"k": "ledger", "table": f"{x['target_schema']}.{x['target_table']}", "name": "", "text": f"{x['ledger_rows']} rows by the load history, the table has {x['actual_rows']}"} for x in led_bad]
         fe_rows = felog.sheet()
     overall = "PASS" if all(c["verdict"] == "PASS" for c in components) else "FAIL"
     objects_detail = ""
@@ -539,6 +548,8 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
         sheets["Objects"] = ([{"object": o, "finding": "MISSING"} for o in miss] + [{"object": o, "finding": "NOT_IN_MANIFEST"} for o in extra]
                              + [{"object": o, "finding": "DEPENDENCY_NOT_IN_MANIFEST"} for o in undue]) or [{"finding": "objects match the manifest"}]
         components.append({"component": "objects vs manifest (warnings only)", "verdict": "PASS", "detail": objects_detail})
+        checks.append(count("objects", "Views, sequences and functions that are missing", len(miss), "warn"))
+        rows += [{"k": "objects", "table": "", "name": str(o), "text": f"missing in {lay.name}"} for o in miss]
         components.append({"component": "totals", "verdict": "INFO", "detail": ", ".join(f"{k} {v}" for k, v in inv.items())})
     except (RuntimeError, LayerError) as e:
         components.append({"component": "objects vs manifest (warnings only)", "verdict": "PASS", "detail": f"not compared: {clip_error(e)}"})
@@ -550,4 +561,6 @@ def validate_layer_cmd(layer_name, tables=None, exact=False, tracks=("oracle", "
         "Summary": [{"component": "layer", "verdict": overall, "detail": f"{lay.name} ({lay.database})"}] + components,
         **sheets, "FE_Changes": fe_rows})
     logger.info(f"validate {lay.name}: {overall}; report {report}")
+    if not tables:                                             # the numbers for the web UI; those of bronze come from the two track validations
+        save(f"validate_last_{lay.name}", {"layer": lay.name, "exact": bool(exact), "report": report.name, "verdict": overall, "checks": checks, "rows": rows}, logger)
     return 0 if overall == "PASS" else 1

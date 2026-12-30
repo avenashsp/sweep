@@ -14,7 +14,6 @@ Features:
 
 Generates: track_oracle/reports/<db>_oracle_06_load_data_report_<timestamp>.xlsx
 """
-import os
 import re
 import sys
 import csv
@@ -71,7 +70,7 @@ from engine.pipeline.sweep_s3meta import classify_loaded, head_many, head_object
 from track_oracle.oracle_06_order import KEYED, KEYLESS, filename_key, oracle_key_state, plan_levels
 from engine.core.sweep_csvfix import xml_field_positions
 from engine.core.sweep_streaming import read_stream_head, stream_argv, stream_program_literal
-from engine.core.sweep_platform import atomic_write_json
+from engine.pipeline.sweep_heartbeat import Heartbeat
 from engine.core.sweep_targeting import Selector, add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer, require_bronze, restrict_to_manifest
 from engine.pipeline.sweep_delta import ensure_delta_table, fast_registry_sql
@@ -125,44 +124,18 @@ def is_table_empty(schema, table):
 
 
 ACTIVE_WORKERS_FILE = ORACLE_LOGS_DIR / "active_workers.json"
-_ACTIVE_STREAMS = {}
+HEARTBEAT = Heartbeat(ACTIVE_WORKERS_FILE, logger)
 
 
-def _flush_active_streams():
-    try:
-        os.makedirs(ORACLE_LOGS_DIR, exist_ok=True)
-        items = []
-        now = time.time()
-        for w in _ACTIVE_STREAMS.values():
-            item = dict(w)
-            item["seconds"] = max(1, int(now - item.get("start_time", now)))
-            items.append(item)
-        atomic_write_json(ACTIVE_WORKERS_FILE, items)
-    except OSError as e:
-        logger.debug(f"Could not write active worker state: {e}")
-
-
-def record_stream_start(worker_id, job, size_mb_val):
-    with LOCK:
-        _ACTIVE_STREAMS[worker_id] = {
-            "pid": os.getpid(),
-            "worker_id": worker_id,
-            "filename": job.get("filename", Path(job.get("uri", "")).name),
-            "table": f"{job.get('target_schema', '')}.{job.get('target_table', '')}".strip("."),
-            "mb": size_mb_val,
-            "start_time": time.time(),
-            "uri": job.get("uri", "")
-        }
-        _flush_active_streams()
+def record_stream_start(worker_id, job, size_mb_val, files=None):
+    """files: [(uri, bytes)] when the worker loads several files in one go."""
+    HEARTBEAT.start(worker_id, files or [(job.get("uri", ""), int(size_mb_val * 1024**2))], mb=size_mb_val,
+                    filename=job.get("filename", Path(job.get("uri", "")).name),
+                    table=f"{job.get('target_schema', '')}.{job.get('target_table', '')}".strip("."))
 
 
 def record_stream_end(worker_id):
-    with LOCK:
-        if worker_id is None:
-            _ACTIVE_STREAMS.clear()
-        else:
-            _ACTIVE_STREAMS.pop(worker_id, None)
-        _flush_active_streams()
+    HEARTBEAT.end(worker_id)
 
 
 def get_loaded_rows():
@@ -446,12 +419,14 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         # High-performance bulk load options. psql runs in its own process group, with a hard
         # timeout (SWEEP_LOAD_TIMEOUT) that also kills the S3/gzip pipeline it spawned.
         load_options = "-c synchronous_commit=off -c statement_timeout=0 -c lock_timeout=0"
+        progress = HEARTBEAT.progress(worker_id)
+        HEARTBEAT.loading(worker_id, "insert" if insert_only else "delta" if delta else "chunks" if chunked else "one")
         if insert_only:
             res = run_insert_only_load(uri=uri, schema=schema, table=table, raw_cols=file_cols, header_cols=header_cols, meta=meta, plan=plan,
                                        trigger_mode=trigger_mode, max_rejects=max_rejects, size_bytes=size_bytes, file_format=file_format, worker_id=worker_id,
                                        s3_meta=s3_meta, argv=stream_args, batch_rows=batch_rows, options=load_options, label=f"[Worker {worker_id}] {name}",
                                        log=logger, stage=stage, run_id=current_run_id(), layer=LAYER or "bronze", full=FULL_LOAD, col_map=resolution.col_map,
-                                       defaults=resolution.defaults, skip_batches=skip_batches, stop_after_batches=stop_after_batches)
+                                       defaults=resolution.defaults, skip_batches=skip_batches, stop_after_batches=stop_after_batches, progress=progress)
         elif delta:
             # committed batches: every batch is its own transaction with its own delta registry row (see oracle_06_delta)
             res = run_delta_load(uri=uri, schema=schema, table=table, raw_cols=file_cols, header_cols=header_cols, meta=meta, plan=plan,
@@ -460,20 +435,29 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
                                  log=logger, names=stage, capture=capture, col_map=resolution.col_map, defaults=resolution.defaults,
                                  post_sql=sequence_sql(schema, table, meta),
                                  on_chunk=lambda ci, n: logger.info(f"[Worker {worker_id}] {name}: chunk {ci} staged ({n:,} rows)"),
-                                 plain_insert=plain_insert, skip_batches=skip_batches, stop_after_batches=stop_after_batches)
+                                 plain_insert=plain_insert, skip_batches=skip_batches, stop_after_batches=stop_after_batches, progress=progress)
         elif chunked:
             # still ONE transaction: the rows are staged chunk by chunk (bounds memory and sort work; a TEMP table's FILE is deleted only at COMMIT,
             # so for DISK space use cluster staging); the delta is
             # captured under one sequence number and registered once; the counters of all chunks are summed
+            applied = [0]
+
+            def on_chunk(ci, n):
+                applied[0] = n if ci == 1 else applied[0] + n
+                logger.info(f"[Worker {worker_id}] {name}: chunk {ci} applied ({n:,} rows)")
+                progress.batch(ci, rows=applied[0])
+
+            def on_notice(text):
+                logger.info(f"[Worker {worker_id}] {name}: {text}")
+                progress.step()
             res = run_psql_script_stream(
                 chunked_script(staged_prologue(schema, table, file_cols, meta, trigger_mode, stage=stage, diag=True), copy_from_stdin(file_cols, stage),
                                lambda ci: staged_chunk(schema, table, header_cols, meta, plan, max_rejects, ci, capture=capture,
                                                        col_map=resolution.col_map, defaults=resolution.defaults, stage=stage, diag=True),
                                staged_epilogue(schema, table, header_cols, meta, trigger_mode, uri, log_sql, capture=capture,
                                                post_sql=sequence_sql(schema, table, meta), stage=stage),
-                               stream_args, chunk_rows,
-                               on_chunk=lambda ci, n: logger.info(f"[Worker {worker_id}] {name}: chunk {ci} applied ({n:,} rows)")),
-                options=load_options, on_notice=lambda t: logger.info(f"[Worker {worker_id}] {name}: {t}"),
+                               stream_args, chunk_rows, on_chunk=on_chunk),
+                options=load_options, on_notice=on_notice,
                 stall_after=stall_seconds(), on_stall=lambda idle: log_stall(logger, f"[Worker {worker_id}] {name}", idle))
         else:
             res = run_psql_script(script, options=load_options)
@@ -549,7 +533,8 @@ def load_snapshot_table(jobs, worker_id, region=AWS_REGION, max_rejects=DEFAULT_
                                reject_rows=tuple(rows), path="truncate and load", **extra))
         return out
 
-    record_stream_start(worker_id, {**jobs[0], "filename": f"{jobs[0].get('filename', '')}{f' + {len(jobs) - 1} more' if len(jobs) > 1 else ''}"}, size_mb)
+    record_stream_start(worker_id, {**jobs[0], "filename": f"{jobs[0].get('filename', '')}{f' + {len(jobs) - 1} more' if len(jobs) > 1 else ''}"}, size_mb,
+                        [(j["uri"], int(j.get("size_bytes") or 0)) for j in jobs])
     try:
         files = []
         for j in jobs:
@@ -568,6 +553,7 @@ def load_snapshot_table(jobs, worker_id, region=AWS_REGION, max_rejects=DEFAULT_
         logger.info(f"{label}: no key in Oracle - TRUNCATE and load {len(jobs)} file(s) ({format_size_actual(size_mb)}) in one transaction ({stage_why})")
         ensure_delta_table(schema, table)
         script = snapshot_script(schema, table, files, meta, trigger_mode, max_rejects, current_run_id(), worker_id, stage, LAYER or "bronze")
+        HEARTBEAT.loading(worker_id)
         res, parts = run_snapshot_load(script, "-c synchronous_commit=off -c statement_timeout=0 -c lock_timeout=0", label, logger)
         if res.returncode != 0:
             return fail(clip_error(res.stderr or res.stdout or "psql failed"), parts, staging=stage.label())
