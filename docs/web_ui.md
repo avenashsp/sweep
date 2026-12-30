@@ -79,7 +79,7 @@ python3 sweep_ui.py --bg
 - **Settings → SECURITY** (Admins, read-only) shows the days left, expiry date, covered names, issuer, file paths, whether the key matches and has safe permissions, and whether a replaced certificate needs a restart. Admins get a notice at the top of every page from 30 days before expiry (red from 7 days). Certificates are created and replaced in the terminal; the key is never shown.
 - The login protects the UI only: whoever has SSH access to the host can run `sweep.py` directly.
 - `--demo` shows the real schema and table names with made-up columns, numbers and values. A started job appears in Jobs & Logs for 20 seconds as running and then as finished; nothing is executed.
-- `--demo` has no login; *Preview as Viewer* in the user menu shows the Viewer pages.
+- `--demo` opens without a login. *Log out* in the user menu shows the login page with three pretended users: `admin`, `viewer` (the Viewer pages) and `new.user` (first login with a temporary password). *Change password* can be tried too. All of it happens in the browser; nothing is saved.
 
 ## Loads & Monitor, Deltas & Rejects, Data Overview, switches and filters
 
@@ -179,14 +179,15 @@ Four tabs, for Admins only.
 **Jobs & Logs** (Admins)
 
 - The button at the bottom right is on **every page except the Dashboard** and shows how many jobs run. It opens one large window over the page: the jobs on the left, the log of the chosen job on the right. The page behind it does not change.
-- **A new job never opens the window.** The message *1 new job was added* appears above the button for 9 seconds; a click on it opens the window with the log of that job. This also works for jobs started on the command line in the same folder.
+- **A new job never opens the window.** The message *1 new job was added* appears above the button for 3 seconds; a click on it opens the window with the log of that job. This also works for jobs started on the command line in the same folder.
+- **When a job ends,** *Job finished*, *Job stopped* or *Job failed* appears with its name and run time, also on the Dashboard. *Job failed* stays until you click it; the others go after 3 seconds.
 - The job list has a search (name, status, command), the filters All, Running, Failed and Finished, and a stop button for running jobs. On the Dashboard, a click on *Active jobs* opens the same window.
 - Click a job to see its log; hold the mouse over a job to see the command that was started. The log shows the **latest 1,500 lines**. *Follow the end* adds the new lines as they come. **Show full log** switches it off and loads everything; above 20 MB it offers the download instead. Switch *Follow the end* on again to go back to the latest lines. The search shows only matching lines of what is on the page. **Download** (top right) always gets the complete log.
 - Job names are `<TRACK>_<step no.>_<Step>[_<Layer>]_<epoch seconds>`, for example `ORACLE_04_Genddl_Bronze_1797860301`. Others: `LAYERS_AcceptDrafts_<ts>`, `ORACLE_RunAll_Silver_<ts>`, `PROMOTE_Bronze_Silver_<ts>`, `CHAIN_Silver_<ts>`, `PURGE_Bronze_<ts>`, `FE_Apply_Silver_<ts>` (FE files), `MODELS_Run_<ts>`.
 
 **REPORTS** (both tracks, read-only): Excel and CSV reports are shown as a table, 2,000 rows at a time, with search and download; filter the list by track, layer and file name. DDL files, inputs and data model scripts are in the File Explorer.
 
-**Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card. On every page the search bar is on the left; dropdowns, filters and page controls are on the right.
+**Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card. **Every list has the same bar:** one search over the full width; below it the view, the layer, filters and the date on the left, pages, *Clear*, *CSV* and other buttons on the right. Pages with a list at the side (Table Explorer, FE Files, Objects by schema & table) have their search above that list.
 
 ## Loads & Monitor > Live Monitor
 

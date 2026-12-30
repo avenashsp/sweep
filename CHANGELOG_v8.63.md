@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.63] - 2026-12-30
+
+Web UI: one bar for every list, a message when a job ends, and a login to try in the demo.
+
+**Update:** nothing to do.
+
+### Added (web UI)
+- **A message when a job ends:** *Job finished*, *Job failed* or *Job stopped* with the name and the run time, on every page. A click opens the log. *Job failed* stays until it is clicked.
+- **Demo: login, logout and change of password can be tried.** *Log out* shows the login page with three pretended users: `admin`, `viewer` and `new.user` (first login with a temporary password). It happens only in the browser and nothing is saved. *Preview as Viewer* is gone from the menu; log in as `viewer` instead.
+
+### Changed (web UI)
+- **Every list has the same bar:** one search over the full width; below it the view, the layer, filters and the date on the left, pages and buttons on the right.
+- **Fewer filters:** the text boxes for schema, table, reason, step and other columns are gone, the search covers them. So are the dropdowns for the schema (Data Overview, Objects Explorer) and for origin, full copy and purged (Delta Registry; they stay columns). Status matrix and column mapping have no search box of their own any more.
+- **Date** is one dropdown: today, last 7 days, last 30 days, or choose dates.
+- **Dashboard:** larger text in the four cards of the medallion chain.
+- Messages disappear after 3 seconds (before 6 or 9). Errors stay 6 seconds.
+
+### Fixed (web UI)
+- **Demo:** the numbers of tables and objects could be too low until a restart, when several pages asked at the same moment after the start.
+
 ## [8.62] - 2026-12-30
 
 Which tables only get inserts is a setting now, no longer a name in the code.

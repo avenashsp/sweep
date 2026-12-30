@@ -111,7 +111,7 @@ def test_a_started_job_is_in_the_list_and_ends(monkeypatch):
 
 def test_the_message_of_a_new_job_points_to_the_button():
     assert "#jflag::after{" in ui.STYLE_CSS
-    assert "jobsFlag(fresh[0])" in ui.APP_JS and 'pill("new"' not in ui.APP_JS and "#jfab .nw" not in ui.STYLE_CSS      # the message is enough: no red badge, no tag in the list
+    assert "jobsFlag(add[0])" in ui.APP_JS and 'pill("new"' not in ui.APP_JS and "#jfab .nw" not in ui.STYLE_CSS      # the message is enough: no red badge, no tag in the list
     css = ui.STYLE_CSS                                         # the short messages: at the bottom, above that message, in the same colours
     rule = lambda s: css.split(s + "{", 1)[1].split("}", 1)[0]      # noqa: E731
     assert "bottom:" in rule("#toasts") and "top:" not in rule("#toasts") and "position" not in rule(".toast")
@@ -129,3 +129,45 @@ def test_one_search_finds_schema_table_and_both_together():
     assert "||" not in ui.build_where(ui.DATASETS["runs"], {"q": "a.b"})                                    # a list without schema and table
     rows = lambda q: {(r["schema"], r["table"]) for r in ui.viewer_get("/api/loadtime", {"by": "table", "size": "500", "q": q}, "v")["rows"]}      # noqa: E731
     assert rows("bss01104.inv") == {("bss01104", "investoraccount")} and {s for s, _ in rows("bss01104")} == {"bss01104"} and not rows("s3://")      # a Viewer: names only, never paths
+
+
+def test_every_list_has_the_one_bar_and_no_text_filters():
+    sets = ui.datasets_meta()["datasets"]
+    assert all(f["options"] for d in sets.values() for f in d["filters"]) and [f["k"] for f in sets["deltas"]["filters"]] == ["status"]
+    assert ui.APP_JS.count("gbar(") >= 11 and "[data-size]" in ui.APP_JS                      # one builder for all pages
+    find = {"ddl_history": ("command_tag", "object_type"), "object_log": ("object_type", "schema_name"), "rejects": ("reason", "table"), "runs": ("step_name",), "model_run_log": ("model",), "deltas": ("schema", "table")}
+    assert all(set(cols) <= set(ui.DATASETS[k]["search"]) for k, cols in find.items())         # what had a box is found by the search
+    assert not any(kind == "like" for d in ui.DATASETS.values() for kind, _ in d["filters"].values())
+
+
+def test_the_demo_login_stays_in_the_browser():
+    js, me = ui.APP_JS, {"demo": True, "auth": False}
+    assert "ME.demo && !ME.auth && DLG[path]" in js and all(f'"{p}": async' in js for p in ("/api/login", "/api/logout", "/api/password"))      # a real login never takes this way
+    rules = js.split("const DLG = {", 1)[1].split("\n};", 1)[0]
+    assert "api(" not in rules.replace("/api/", "") and "d.new" not in rules.split("dlSet(", 1)[1].split(")", 1)[0]                          # nothing typed is sent or kept
+    for bad in ("short", "aaaaaaaaaaaaaaa"):
+        with pytest.raises(ValueError) as e:
+            ui._check_new_password("admin", bad)
+        assert str(e.value).replace(str(ui.MIN_PASSWORD), "${ME.min_password}") in rules, me   # the same texts as the server
+
+
+def test_a_message_when_a_job_ends():
+    js = ui.APP_JS
+    assert "function jobsFlag(j, done)" in js and "was.has(jbKey(j)) || fresh.includes(j)" in js and "}, 3000)" in js and 'f.dataset.bad = "1"' in js
+    assert "#jflag:not(.end){display:none}" in ui.STYLE_CSS                                   # also on the Dashboard
+
+
+def test_the_demo_data_is_complete_for_requests_at_the_same_time(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import sys
+    want, old = len(ui._demo_main_objects()["rows"]), sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        for _ in range(4):
+            monkeypatch.setattr(ui, "_DEMO_HAS", {})
+            with ThreadPoolExecutor(8) as ex:
+                got = list(ex.map(lambda _: sum(len(ui._demo_has(k)) for k in ui._demo_catalog()), range(8)))
+            assert len(set(got)) == 1 and got[0] > 4000
+    finally:
+        sys.setswitchinterval(old)
+    assert want > 3000
