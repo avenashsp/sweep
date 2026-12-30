@@ -775,7 +775,7 @@ $$ LANGUAGE sql IMMUTABLE;
                 col_lines.append(f"    {q(cname)} {pg_type}")
 
         # The six canonical audit columns (sweep_audit): a source column with one of these names is kept as data but
-        # takes the standard type / NOT NULL / default (see the audit column rules); legacy variants are never touched
+        # takes the standard type and default, and is nullable (see the audit column rules); legacy variants are never touched
         col_lines = [ln for ln, c_col in zip(col_lines, cols) if norm_col(c_col["column_name"]) not in sweep_audit.AUDIT_SET]
         col_lines.extend(sweep_audit.create_table_lines(indent="    "))
 
@@ -862,7 +862,7 @@ $$ LANGUAGE sql IMMUTABLE;
                     h_alter.write(f"ALTER TABLE {q(schema)}.{q(t_clean)} ADD CONSTRAINT {q(c_name)} CHECK ({ck_cond}) NOT VALID;\n")
             elif ctype == "NOT_NULL":
                 raw_c = norm_col(cn.get("columns", ""))
-                if raw_c:
+                if raw_c and raw_c not in sweep_audit.AUDIT_SET:             # the audit columns are nullable, also when they are NOT NULL in Oracle (8.64)
                     h_alter.write(f"ALTER TABLE {q(schema)}.{q(t_clean)} ALTER COLUMN {q(raw_c)} SET NOT NULL;\n")
             elif ctype == "DEFAULT":
                 raw_c = norm_col(cn.get("columns", ""))

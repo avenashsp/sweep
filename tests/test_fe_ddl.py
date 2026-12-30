@@ -570,7 +570,7 @@ def test_the_post_step_normalises_an_existing_audit_column_in_silver_and_is_idem
     assert psql(db, "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'customer' AND column_name = 'modifieddate'") == "YES"
     fwd.write("FE1_touch.sql", "ALTER TABLE app.customer ADD COLUMN extra int;\n")
     assert fd.cmd_apply(fwd.args()) == 0
-    assert psql(db, "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'customer' AND column_name = 'modifieddate'") == "NO"
+    assert psql(db, "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'customer' AND column_name = 'modifieddate'") == "YES"
     assert psql(db, "SELECT count(*) FROM app.customer WHERE modifieddate IS NULL") == "0"            # NULLs were filled with the default
     assert psql(db, "SELECT pg_get_expr(adbin, adrelid) FROM pg_attrdef WHERE adrelid = 'app.customer'::regclass AND adnum = "
                     "(SELECT attnum FROM pg_attribute WHERE attrelid = 'app.customer'::regclass AND attname = 'modifieddate')") == "now()"

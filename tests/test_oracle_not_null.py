@@ -127,6 +127,29 @@ def test_step_04_turns_every_not_null_row_into_set_not_null(step1, monkeypatch):
     assert 'ALTER COLUMN "closed_date" SET NOT NULL' not in sql and 'ALTER COLUMN "branch_no" SET NOT NULL' not in sql
 
 
+def test_step_04_leaves_the_audit_columns_nullable_also_when_oracle_has_not_null(step1, monkeypatch):
+    meta, tmp = step1
+    with open(meta / "constraints.csv", newline="") as fh:                       # CREATEDBY NOT NULL and CREATEDDATE NOT NULL in Oracle
+        head = next(csv.reader(fh))
+    with open(meta / "constraints.csv", "a", newline="") as fh:
+        for col in ("CREATEDBY", "CREATEDDATE"):
+            csv.DictWriter(fh, fieldnames=head).writerow({**dict.fromkeys(head, ""), "owner": "BSS01001", "table_name": "ACCOUNT", "constraint_name": f"NN_{col}", "ctype": "NOT_NULL", "columns": col})
+    for key in ("TABLES", "CONSTRAINTS", "INDEXES", "PARTITIONS", "TABLE_STATS", "SEQUENCES", "OBJECTS"):
+        if hasattr(o4, f"META_{key}_CSV"):
+            monkeypatch.setattr(o4, f"META_{key}_CSV", getattr(o1, f"META_{key}_CSV"))
+    for d in ("out", "pre", "post"):
+        (tmp / d).mkdir()
+    monkeypatch.setattr(o4, "ORACLE_PRE_LOAD_DIR", tmp / "pre")
+    monkeypatch.setattr(o4, "ORACLE_POST_LOAD_DIR", tmp / "post")
+    monkeypatch.setattr(o4, "ORACLE_OUTPUTS_DIR", tmp / "out")
+    monkeypatch.setattr(o4, "DDL_FRAGMENT_ROOT", tmp / "out" / "ddl_fragments")
+    monkeypatch.setattr(o4, "extract_views_and_triggers_from_dump", lambda: ({}, {}))
+    assert o4.generate_ddl() is True
+    sql = "".join(p.read_text() for d in (tmp / "out" / "ddl_fragments", tmp / "pre", tmp / "post") for p in d.rglob("*.sql"))
+    assert 'ALTER COLUMN "balance" SET NOT NULL' in sql and 'ALTER COLUMN "createdby" SET NOT NULL' not in sql and 'ALTER COLUMN "createddate" SET NOT NULL' not in sql
+    assert '"createdby" character varying(40) DEFAULT SESSION_USER' in sql and '"createddate" timestamp without time zone DEFAULT now()' in sql
+
+
 # ---------------------------------------------------------------- Step 08
 def _meta(nullable_inline, nn_rows=()):
     cols = [{"owner": "BSS01001", "table_name": "ACCOUNT", "column_id": str(i), "column_name": n, "data_type": "VARCHAR2", "data_length": "10",

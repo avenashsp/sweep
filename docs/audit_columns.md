@@ -6,10 +6,10 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
 
 | Column | Type | NULL? | Default |
 |---|---|---|---|
-| `createdby` | varchar(40) | NOT NULL | `SESSION_USER` |
-| `createddate` | timestamp | NOT NULL | `now()` |
-| `modifiedby` | varchar(40) | NOT NULL | `SESSION_USER` |
-| `modifieddate` | timestamp | NOT NULL | `now()` |
+| `createdby` | varchar(40) | NULL allowed | `SESSION_USER` |
+| `createddate` | timestamp | NULL allowed | `now()` |
+| `modifiedby` | varchar(40) | NULL allowed | `SESSION_USER` |
+| `modifieddate` | timestamp | NULL allowed | `now()` |
 | `createddate_m` | timestamp | NULL allowed | `now()` when `sweep.loader` is set, otherwise NULL |
 | `createdby_m` | varchar(40) | NULL allowed | the value of `sweep.loader`, otherwise NULL |
 
@@ -19,16 +19,21 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
 2. **Only `createdby_m` may hold a literal**, and only one of two values:
    * `'dcc_migration'` - rows written by the Oracle / VSAM loaders and by promote of the oracle / vsam tracks;
    * `'fe_migration'` - rows written by the data models (DM01-DM11), FE-created data, promote of model outputs.
-3. **Only the two `_m` columns may be NULL.** A row inserted by a third party (an application, a DBA) has `createddate_m` and `createdby_m` NULL
-   and `createdby` / `modifiedby` = that user. The four mandatory columns are never NULL.
+3. **None of the six is `NOT NULL` in the database** (8.64). SWEEP still fills them: the loaders, the models and the trigger write `createdby`, `createddate`, `modifiedby` and
+   `modifieddate`, so they are empty only when somebody writes a row with the trigger switched off. A row inserted by a third party (an application, a DBA) has `createddate_m`
+   and `createdby_m` NULL and `createdby` / `modifiedby` = that user.
+   * **`NOT NULL` in the source is not taken over:** SWEEP takes the rule off when Oracle has it (Step 04), when an FE file sets it and when a data model creates the table (after the file
+     or the model, in every layer). The values are never changed. A column that is part of the **primary key** stays `NOT NULL`: PostgreSQL needs it.
+   * **Tables from before 8.64:** `python3 sweep.py migrate --all-layers` takes the rule off once. It reads no row and waits at most 3 seconds for a table that is in use, tries again, and
+     names the tables that are still busy; the next `migrate` takes them.
 4. On the **first insert** `createddate = modifieddate` (one `now()`).
 5. An **update changes only `modifiedby` and `modifieddate`**. `createdby`, `createddate`, `createddate_m` and `createdby_m` of an existing row are
    never overwritten by a loader (the trigger keeps them; the loaders' `ON CONFLICT DO UPDATE` lists none of them and the `IS DISTINCT FROM`
    guard excludes all six). Exception: DM02 flips `createdby_m` of a bank it enriched from `dcc_migration` to `fe_migration`; `createddate_m` stays.
 6. The VSAM datatype standard (the conversions of VSAM Step 07, the type decisions of Step 03 and the `type_overrides` sheet) **never touches the six audit column names**: they keep their
    canonical types.
-7. A **source column that is named like one of the six** (an Oracle table with a `CREATEDBY` column) is kept as data but takes the standard type,
-   NOT NULL (for the four) and default; NULLs in the file are filled with the defaults.
+7. A **source column that is named like one of the six** (an Oracle table with a `CREATEDBY` column) is kept as data but takes the standard type and
+   default and is nullable, also when it is `NOT NULL` in Oracle; NULLs in the file are filled with the defaults.
    Rules of the clash case (both tracks):
    * the table has ONE column with that name, with the canonical definition, and it carries the source data; a NULL gets the default
      (`createdby` / `modifiedby` = `SESSION_USER`, `createddate` / `modifieddate` = `now()`; when only `createddate` is in the file `modifieddate` follows it, so a first insert has them equal);
@@ -36,7 +41,7 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
    * `createddate` / `modifieddate`: converted by PostgreSQL's timestamp parser, the same one every other date column uses (`2020-01-15 10:30:00`, `15-JAN-2021`, ...); a value that cannot be parsed is rejected (`BAD_VALUE`);
    * `createddate_m` / `createdby_m` in a source file: the values are **discarded** (one warning per table; only the code writes them);
    * on an existing row only `modifiedby` / `modifieddate` change; `created*` and the `_m` columns are never overwritten, and the six never count in the change guard;
-   * **FE files and data models:** when a table ALREADY has one of the four names with a non-canonical definition, the audit post-step (silver only) **normalises** it: type to `varchar(40)` / `timestamp` (safe cast), `SET DEFAULT`, NULLs filled with the default, `SET NOT NULL`. A `createdby` / `modifiedby` value longer than 40 characters stops the step with an error naming table, column and number of rows (never truncated). An existing `_m` column only gets the canonical default and nullability; a different type is reported with a warning. Idempotent. Gold and diamond only get the same change through the usual promote / FE flow;
+   * **FE files and data models:** when a table ALREADY has one of the four names with a non-canonical definition, the audit post-step (silver only) **normalises** it: type to `varchar(40)` / `timestamp` (safe cast), `SET DEFAULT`, and NULLs filled with the default as long as the table has no audit trigger (once). A `createdby` / `modifiedby` value longer than 40 characters stops the step with an error naming table, column and number of rows (never truncated). An existing `_m` column only gets the canonical default; a different type is reported with a warning. Idempotent. Gold and diamond only get the same change through the usual promote / FE flow;
    * validators: a type / nullability difference on these six names is the informational status `AUDIT_NAME_CLASH` (counts as PASS, listed in the Oracle step 08 / VSAM step 08 / `layers reconcile` / schema comparison reports).
 8. **Legacy variants** (`created_at`, `created_by`, `modified_date`, `updated_at`, ...) are never touched by any DDL code - no rename, relabel or drop.
    A model whose target carries them fills them with `CURRENT_TIMESTAMP` / `SESSION_USER`.

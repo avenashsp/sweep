@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS does not add columns to an existing table, so every c
 may lack is also added with ALTER TABLE ... ADD COLUMN IF NOT EXISTS. sweep_meta.sql (root folder) creates the
 same objects for a fresh install; a test keeps both in step.
 """
-from engine.core.sweep_common import get_logger, lit, query_db_dicts, run_psql, run_psql_script
+from engine.core.sweep_common import get_logger, lit, q, query_db_dicts, run_psql, run_psql_script
 
 logger = get_logger("sweep_migrate", to_file=False)
 
@@ -572,6 +572,33 @@ def migrate_current_database(dry_run=False, layer=None):
     if layer and not dry_run:
         run_psql(f"INSERT INTO sweep_ctl.layer_identity (layer) VALUES ({lit(layer)}) ON CONFLICT DO NOTHING")
     return done
+
+
+def nullable_audit_columns(dry_run=False, tries=3, pause=5):
+    """
+    Takes NOT NULL off the audit columns of the tables that were created before 8.64. Returns (columns changed, [tables that are still busy]). Only the catalog changes, no row is read. Every
+    table is its own transaction with a short wait for its lock: a table the application uses is tried again, and the next `migrate` takes what is left.
+    """
+    import time
+    from engine.core.sweep_audit import AUDIT_NAMES, NOT_NULL_AUDIT
+    from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
+    find = ("SELECT n.nspname AS s, c.relname AS t, string_agg(att.attname, ',' ORDER BY att.attnum) AS cols FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            f"JOIN pg_attribute att ON att.attrelid = c.oid WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND n.nspname NOT IN {EXCLUDED_SCHEMAS_SQL} AND n.nspname !~ '^pg_' "
+            f"AND {NOT_NULL_AUDIT} AND (SELECT count(*) FROM pg_attribute x WHERE x.attrelid = c.oid AND NOT x.attisdropped AND x.attname IN ({', '.join(lit(a) for a in AUDIT_NAMES)})) = "
+            f"{len(AUDIT_NAMES)} GROUP BY 1, 2 ORDER BY 1, 2")
+    count = lambda rows: sum(len(r["cols"].split(",")) for r in rows)      # noqa: E731
+    left = first = query_db_dicts(find)
+    if dry_run or not left:
+        return count(first), []
+    for n in range(tries):
+        if n:
+            time.sleep(pause)
+        run_psql_script("\\set ON_ERROR_STOP off\nSET lock_timeout = '3s';\n" + "".join(
+            f"ALTER TABLE {q(r['s'])}.{q(r['t'])} " + ", ".join(f"ALTER COLUMN {q(x)} DROP NOT NULL" for x in r["cols"].split(",")) + ";\n" for r in left), timeout=0)
+        left = query_db_dicts(find)
+        if not left:
+            break
+    return count(first) - count(left), [f"{r['s']}.{r['t']}" for r in left]
 
 
 def _apply_pending(dry_run):

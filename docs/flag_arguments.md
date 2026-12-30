@@ -541,7 +541,7 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 | `models list` / `status` | - |
 | `models run` | `--models a,b`, `--with-deps`, `--full`, `--force`, `--workers N`, `--dry-run` |
 | `monitor` | `-w`, `--interval S`, `--no-color`, `--track {all,oracle,vsam}`, `--layer L` |
-| `migrate` | `--layer L` or `--all-layers`, `--dry-run` |
+| `migrate` | `--layer L` or `--all-layers`, `--dry-run`. Also takes `NOT NULL` off the audit columns of tables from before 8.64 |
 | `layers init-manifests` | `--force` |
 | `layers scan-models` | `--models-dir PATH` (default `data_models/`) |
 | `layers accept-drafts` | `--layers silver,gold,diamond` (default), `--dry-run` |

@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.64] - 2026-12-30
+
+The six audit columns are nullable in every layer.
+
+**Update:** run `python3 sweep.py migrate --all-layers` once when the databases already have tables. DDL files that step 4 wrote before this version still have the old rule: run `gen-ddl` again (`run-all` does it).
+
+### Changed
+- **`createdby`, `createddate`, `modifiedby` and `modifieddate` are no longer `NOT NULL`** (the two `_m` columns were nullable already). SWEEP still fills them on every load, so the audit data stays complete.
+- **`NOT NULL` in the source is not taken over,** neither from the Oracle dump nor from an FE file or a data model. Values are never changed. Only a column of the primary key stays `NOT NULL`.
+- A row with an empty `modifiedby` is no longer rejected (`NOT_NULL`) by promote.
+- The audit columns of a table are filled once, when it gets its audit trigger; a later FE file or model does not read the table again.
+
+### Added
+- `migrate` takes `NOT NULL` off the audit columns of existing tables. It changes no row, and names tables that are in use.
+
 ## [8.63] - 2026-12-30
 
 Web UI: one bar for every list, a message when a job ends, and a login to try in the demo.
