@@ -28,15 +28,6 @@ STAGING_MODES = ("auto", "cluster", "temp")
 DEFAULT_STAGING_MIN_MB = 256.0
 
 
-# Tables that only ever receive NEW rows from the source (8.20): Day 2 loads and promote insert them in committed chunks - never an upsert, a sort, a
-# search for duplicates or a TRUNCATE. The table NAME counts, in every schema.
-INSERT_ONLY_TABLES = frozenset({"brokeraccountdetail"})
-
-
-def is_insert_only(table):
-    return str(table).strip().lower() in INSERT_ONLY_TABLES
-
-
 class StageNames:
     """
     The names (and the CREATE / DROP statements) of the BIG staging tables of ONE staged load or promote apply: raw rows, typed rows, the

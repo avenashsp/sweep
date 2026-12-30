@@ -88,7 +88,7 @@ VSAM files always have a header row, but its names and column order differ from 
 - **NOT NULL:** Step 01 writes a `NOT_NULL` constraint row for every NOT NULL column (inline or `MODIFY`), Step 04 turns them into `SET NOT NULL` (applied after the load by Step 07), Step 08 compares Postgres with the combined nullability and treats CHECK constraints that are `NOT VALID` by policy as informational.
 - **Oracle big files (256 MB compressed and more):** when the table has a key, the file is staged once and loaded in **committed batches** of `SWEEP_DELTA_BATCH_ROWS` rows (default 5,000,000), each with its own delta. With `SWEEP_DELTA_BATCH_ROWS=0` it is staged in chunks inside one transaction. The big staging tables go to UNLOGGED tables in `sweep_stage` on the cluster volume, because the local disk of the instance is small (`--staging auto|cluster|temp`).
 - **`--fast-bulk` (Day 1 only):** loads tables without key, foreign key, CHECK, index and trigger directly, without staging; one bad row fails the file. Each file is registered as a full copy, and `promote` copies the table once. A row that breaks several rules is counted once as rejected.
-- **Insert-only table `brokeraccountdetail`:** plain inserts in committed batches; a row whose key exists already is rejected as `DUPLICATE_KEY`.
+- **Insert-only tables (`SWEEP_INSERT_ONLY_TABLES`, default `brokeraccountdetail`):** plain inserts in committed batches; a row whose key exists already is rejected as `DUPLICATE_KEY`.
 - **VSAM:** a `vsam_load_log` row per destination schema (PK `uri, target_schema`, the real URI) is written inside the file's transaction. Tables without a key are replaced by the newest snapshot: all files of the table load in a single transaction, or the table keeps its old data. Rows missing from a newer snapshot of a keyed table are never deleted.
 - PostgreSQL **16 or later** is required (`pg_input_is_valid`); the loaders and `sweep.py check` verify it.
 - The primary key of `sweep_ctl.oracle_load_log` is `uri` (`vsam_load_log`: `uri, target_schema`); see `docs/sweep_outputs.md` for the full column list.
@@ -230,7 +230,7 @@ sweep/
 │   ├── data_models.md           # Data models: runner contract, header, delta mode, rules R1-R13, DM01-DM11, DDL capture and replay
 │   ├── web_ui.md                # The web UI: pages, login, https
 │   └── audit_columns.md         # The six canonical audit columns: rules, trigger, sweep.loader, who sets what
-└── CHANGELOG_v8.61.md           # Release changelog and version history (newest first)
+└── CHANGELOG_v8.62.md           # Release changelog and version history (newest first)
 ```
 
 > **How steps are launched.** Steps are modules run from the repository root: `python3 -m track_oracle.oracle_06_load_data ...`

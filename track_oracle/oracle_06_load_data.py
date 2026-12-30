@@ -64,7 +64,9 @@ from track_oracle.oracle_06_pipeline import (
 )
 from track_oracle.oracle_06_delta import DEFAULT_DELTA_BATCH_ROWS, delta_applicable, delta_batch_rows, delta_names, ksum, run_delta_load
 from track_oracle.oracle_06_plain import run_insert_only_load, run_snapshot_load, snapshot_script
-from engine.pipeline.sweep_loadpipe import add_staging_args, choose_staging, chunked_script, is_insert_only, require_stage_schema, staging_settings
+from engine.pipeline.sweep_insert_only import entries, is_insert_only
+from engine.pipeline.sweep_insert_only import problems as insert_only_problems
+from engine.pipeline.sweep_loadpipe import add_staging_args, choose_staging, chunked_script, require_stage_schema, staging_settings
 from engine.pipeline.sweep_s3meta import classify_loaded, head_many, head_object, make_meta, meta_from_row
 from track_oracle.oracle_06_order import KEYED, KEYLESS, filename_key, oracle_key_state, plan_levels
 from engine.core.sweep_csvfix import xml_field_positions
@@ -320,7 +322,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
     (`delta_rows` rows per batch, default SWEEP_DELTA_BATCH_ROWS = 5,000,000, 0 = one transaction as before): it is then no longer
     all-or-nothing, but every batch registers its own delta for promote.
     fast_bulk on a table without keys is the Day 1 load (8.20): direct COPY, or - when something needs staging - one staged transaction without chunks;
-    either way ONE bad row fails the file and the file is registered as a full copy. An insert-only table (brokeraccountdetail) that has its keys is
+    either way ONE bad row fails the file and the file is registered as a full copy. An insert-only table (SWEEP_INSERT_ONLY_TABLES) that has its keys is
     loaded with plain inserts in committed batches (oracle_06_plain).
     """
     uri = job["uri"]
@@ -376,7 +378,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         day1 = fast_bulk and not meta["keys"]            # Day 1 (8.20): a table without its keys yet - no chunks, one bad row fails the file, promote copies the whole table
         if day1:
             max_rejects = 1
-        insert_only = is_insert_only(table) and not day1
+        insert_only = is_insert_only(schema, table) and not day1
         if insert_only and not meta["keys"] and oracle_key_state(job.get("owner") or schema, job.get("table_name") or table) != KEYLESS:
             return _failed(f"{schema}.{table} has no primary key in PostgreSQL: use --fast-bulk for the Day 1 load, or apply the keys first "
                            f"(python3 sweep.py oracle load-obj) for a Day 2 load")
@@ -613,9 +615,9 @@ def plan_units(jobs, map_jobs, fast_bulk, dry_run):
         if meta["keys"] or not meta["columns"]:
             continue
         if fast_bulk:
-            unit["mode"] = "parallel" if is_insert_only(key[1]) else "files"
+            unit["mode"] = "parallel" if is_insert_only(*key) else "files"
             continue
-        if is_insert_only(key[1]):
+        if is_insert_only(*key):
             continue
         state = oracle_key_state(files[0].get("owner") or key[0], files[0].get("table_name") or key[1])
         if state == KEYLESS:
@@ -865,6 +867,10 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
         logger.info(f"Delta mode: big files (>= {chunk_min_mb:g} MB, table with a primary / unique key) are loaded in committed batches of {d_rows:,} rows"
                     f"{' (plain insert with ON CONFLICT DO NOTHING)' if plain_insert else ''}; every batch registers its own delta for promote"
                     if d_rows > 0 and chunk_rows > 0 else "Delta mode is off (SWEEP_DELTA_BATCH_ROWS=0 or --chunk-rows 0): big files load in one transaction")
+        only = entries()
+        logger.info("Inserts only, no updates (SWEEP_INSERT_ONLY_TABLES): " + (", ".join(only) or "no table"))
+        for text in insert_only_problems():
+            logger.warning(f"SWEEP_INSERT_ONLY_TABLES: {text}" if not text.startswith("SWEEP_") else text)
         if skip_batches or stop_after_batches:
             logger.warning(f"Batch window: --skip-batches {skip_batches}" + (f", --stop-after-batches {stop_after_batches}" if stop_after_batches else "")
                            + " - applies to every batched file of this run; use --file for one file")

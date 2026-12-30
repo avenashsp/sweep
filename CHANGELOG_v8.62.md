@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.62] - 2026-12-30
+
+Which tables only get inserts is a setting now, no longer a name in the code.
+
+**Update:** nothing to do. Without the setting, `brokeraccountdetail` is loaded exactly as before.
+
+### Added
+- **`SWEEP_INSERT_ONLY_TABLES`** (default `brokeraccountdetail`), in the settings file and in Settings > ENVIRONMENT: the Oracle tables that only get new rows. `table` counts in every schema, `schema.table` in one. They are loaded and promoted like `brokeraccountdetail`: inserts in committed batches, never an update; a row whose key exists is rejected as `DUPLICATE_KEY`.
+- **Checks:** the Pre-Flight Check and the load log warn about a name that is not in the Oracle dump, a table without a key in Oracle, a table that a data model fills too, and an empty list. Warnings stop nothing.
+- After a load, a warning when 1 percent or more of the rows have a key that exists: the file was loaded before, or the table gets changed rows and does not belong in the list.
+- The Table Explorer shows the tag *inserts only*.
+
+### Changed
+- A listed table that has no key in Oracle is replaced by each delivery, like every other table without a key.
+
 ## [8.61] - 2026-12-30
 
 `bcs.bank` is filled by Oracle and by the data model DM02. What DM02 changes on day 2 now reaches gold and diamond.

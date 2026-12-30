@@ -16,7 +16,7 @@ OFFERED = [n for _, names in sc.ENV_SECTIONS for n in names]
 
 
 def test_the_sample_holds_exactly_the_offered_variables_in_order():
-    assert len(OFFERED) == len(set(OFFERED)) == 44 and list(sc.ENV_SECTIONS[-1][1]) == sorted(sc.ENV_SECTIONS[-1][1])
+    assert len(OFFERED) == len(set(OFFERED)) == 45 and list(sc.ENV_SECTIONS[-1][1]) == sorted(sc.ENV_SECTIONS[-1][1])
     reg = {r[1]: r[2] for r in sc.ENV_REGISTRY}
     assert all(n in reg or n.startswith(("PG", "AWS_")) or n in sc.ENV_HIDDEN_NAMES for n in OFFERED)
     text = SAMPLE.read_text()

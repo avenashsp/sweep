@@ -16,7 +16,7 @@ S3 is read once, into bronze. Every other layer is filled from the previous one 
   * nothing here deletes rows, with ONE exception: a table that has no key to match rows on is replaced (TRUNCATE + INSERT in one
     transaction). VSAM keyless tables (`replace`) in silver only; Oracle tables without a key (full snapshots) in every layer, gold and
     diamond included (8.20, is_snapshot).
-  * an insert-only table (brokeraccountdetail) is moved with plain inserts in committed chunks (8.20, apply_insert_only). Model output tables (track model_output) are upserted on their key, changed rows only.
+  * an insert-only table (SWEEP_INSERT_ONLY_TABLES) is moved with plain inserts in committed chunks (8.20, apply_insert_only). Model output tables (track model_output) are upserted on their key, changed rows only.
 """
 import json
 import re
@@ -31,7 +31,8 @@ from datetime import datetime, timezone
 
 import engine.core.sweep_audit as sweep_audit
 import engine.core.sweep_common as c
-from engine.pipeline.sweep_loadpipe import choose_staging, is_insert_only, require_stage_schema, staging_settings
+from engine.pipeline.sweep_insert_only import is_insert_only
+from engine.pipeline.sweep_loadpipe import choose_staging, require_stage_schema, staging_settings
 from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, psql_base_args, psql_env, q, query_db_dicts, run_psql, run_psql_script
 from engine.pipeline.sweep_delta import REGISTRY, ensure_delta_table, reset_marker_sql
 from engine.pipeline.sweep_layers import (DATA_KINDS, KINDS, LayerError, chain, every_layer, get_layer, layer_conn, manifest_rows, read_manifest, same_credentials, use_layer, validate_manifest_rows)
@@ -380,7 +381,7 @@ def is_snapshot(src, tgt, mrow, delta):
     that only one of the two layers has means the keys are not applied everywhere yet: never a TRUNCATE.
     """
     schema, table = mrow["schema"], mrow["table"]
-    if mrow["track"] != "oracle" or mrow["promote_mode"] == "upsert" or not delta["full"] or is_insert_only(table):
+    if mrow["track"] != "oracle" or mrow["promote_mode"] == "upsert" or not delta["full"] or is_insert_only(schema, table):
         return False
     has_key = lambda db: bool(query_db_dicts(f"SELECT 1 AS x FROM pg_index WHERE indrelid = to_regclass({lit(q(schema) + '.' + q(table))}) AND indisunique LIMIT 1", dbname=db))
     if has_key(src.database) or has_key(tgt.database):
@@ -596,7 +597,7 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
     from track_oracle.oracle_06_pipeline import build_staged_script
     schema, table, track = mrow["schema"], mrow["table"], mrow["track"]
     mode, policy = mrow["promote_mode"], mrow["conflict_policy"]
-    if is_insert_only(table) and track == "oracle" and not opts["dry_run"]:
+    if is_insert_only(schema, table, track) and track == "oracle" and not opts["dry_run"]:
         return apply_insert_only(src, tgt, mrow, delta, opts, meta_cache)
     snapshot = is_snapshot(src, tgt, mrow, delta)
     tmeta, plan, raw_cols, resolution = resolve_move(src, tgt, mrow, delta, opts, meta_cache)
@@ -726,13 +727,13 @@ def plan_deltas(src, tgt, mrow, opts):
         # the data-model scripts write these tables directly: compare the whole source table, apply only what differs
         return [{"seq": None, "full": True, "columns": [], "delta_table": None, "origin_layer": src.name}]
     whole = lambda seq: [{"seq": seq, "full": True, "columns": [], "delta_table": None, "origin_layer": src.name, "strict": False,      # noqa: E731
-                          **({"covers": [seq] if seq is not None else []} if is_insert_only(table) else {})}]
+                          **({"covers": [seq] if seq is not None else []} if is_insert_only(schema, table, track) else {})}]
     if opts["full"]:
         return whole(pending[-1]["seq"] if pending else None) if (pending or opts["force_full_without_delta"]) else []
     if not pending:
         return []
     first = pending[0]
-    if had == 0 and not first["full_copy"] and not (is_insert_only(table) and "(empty table)" in (first["message"] or "")) \
+    if had == 0 and not first["full_copy"] and not (is_insert_only(schema, table, track) and "(empty table)" in (first["message"] or "")) \
             or had == 0 and (first["seq"] != last + 1 or any(d["purged_at"] for d in pending)):
         if not has_rows(schema, table, tgt.database) and has_rows(schema, table, src.database):
             logger.info(f"{schema}.{table}: {tgt.name} never got this table and it is empty: the whole table is copied")
@@ -750,7 +751,7 @@ def plan_deltas(src, tgt, mrow, opts):
         out.append({"seq": d["seq"], "full": d["full_copy"], "columns": (d["columns"] or "").split(","),
                     "delta_table": d["delta_table"] or None, "origin_layer": d["origin_layer"] or src.name, "message": d["message"]})
         expect += 1
-    if is_insert_only(table):
+    if is_insert_only(schema, table, track):
         # the source table already holds the rows of EVERY pending delta: with a full copy among them one copy covers them all (a delta applied after it
         # would insert its rows twice)
         if any(d["full"] for d in out):
@@ -766,7 +767,7 @@ def filled_twice(src, mrow):
     loads, so what the model changed in silver needs a comparison of its own (8.61). A table that only models write is compared as a whole anyway (plan_deltas).
     """
     from engine.evolution.sweep_models import discover
-    if src.upstream is None or is_insert_only(mrow["table"]):
+    if src.upstream is None or is_insert_only(mrow["schema"], mrow["table"], mrow.get("track")):
         return []
     schema, table = mrow["schema"], mrow["table"]
     try:

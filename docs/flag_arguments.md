@@ -437,6 +437,7 @@ All settings are in `settings/sweep_settings.env`, the one settings file of all 
 | `SWEEP_MAX_REJECTS` | Default of --max-rejects: fail a file at this many rejected rows (0 = never fail on rejects) | `0` |
 | `SWEEP_TRIGGER_MODE` | Default of --trigger-mode: auto / replica / disable | `auto` |
 | `SWEEP_FAST_BULK` | 1 = default of --fast-bulk (direct COPY for bare tables) | `0` |
+| `SWEEP_INSERT_ONLY_TABLES` | Oracle tables that only get new rows, comma-separated: table (every schema) or schema.table. Rows are inserted in batches, never updated; a row whose key exists is rejected | `brokeraccountdetail` |
 | `SWEEP_PLAIN_INSERT` | 1 = default of --plain-insert (batched loads insert first, only clashing rows are probed) | `0` |
 
 ### Oracle Step 06 - staging & batches

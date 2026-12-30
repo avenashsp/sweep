@@ -22,7 +22,7 @@ from engine.core.sweep_audit import AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODE
 from engine.core.sweep_platform import make_symlink, group_popen_kwargs, kill_process_group
 
 _AUDIT_REEXPORTS = (AUDIT_NAMES, AUDIT_SET, TAG_LOADER, TAG_MODEL)
-__version__ = "8.61"
+__version__ = "8.62"
 
 def get_next_version(current_ver: str) -> str:
     """
@@ -304,6 +304,7 @@ ENV_REGISTRY = [
     ("Oracle Step 06 - staging & batches", "SWEEP_STAGING_MIN_MB", "256", "Default of --staging-min-mb: auto staging uses the cluster volume for files of at least this many compressed MB"),
     ("Oracle Step 06 - staging & batches", "SWEEP_CHUNK_ROWS", "1000000", "Default of --chunk-rows: rows per chunk of a big file (0 = never chunk)"),
     ("Oracle Step 06 - staging & batches", "SWEEP_CHUNK_MIN_MB", "256", "Default of --chunk-min-mb: files of at least this many compressed MB are chunked"),
+    ("Oracle Step 06 - load behaviour", "SWEEP_INSERT_ONLY_TABLES", "brokeraccountdetail", "Oracle tables that only get new rows, comma-separated: table (every schema) or schema.table. Rows are inserted in batches, never updated; a row whose key exists is rejected"),
     ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_BATCH_ROWS", "5000000", "Rows per committed batch of a big keyed file (0 = one transaction per file)"),
     ("Oracle Step 06 - staging & batches", "SWEEP_DELTA_WORK_MEM", "1GB", "work_mem of the batch transactions"),
     ("Oracle Step 06 - staging & batches", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "100", "Cap in GB on temporary files while the key and foreign key probes run (0 = no cap)"),
@@ -344,7 +345,7 @@ ENV_SECTIONS = (
                                       "VSAM_TBL_COL", "VSAM_MAP_ACCEPT", "VSAM_MAP_MIN")),
     ("Advanced settings (all layers)", ("SWEEP_AGILE_MODE", "SWEEP_ALT_KEY_TEMP_LIMIT_GB", "SWEEP_CHUNK_MIN_MB", "SWEEP_CHUNK_ROWS", "SWEEP_CONNECT_RETRIES",
                                         "SWEEP_DELTA_BATCH_ROWS", "SWEEP_DELTA_RETENTION_DAYS", "SWEEP_DELTA_WORK_MEM", "SWEEP_FAST_BULK", "SWEEP_FILE_RETRIES",
-                                        "SWEEP_FILE_RETRY_PAUSE", "SWEEP_LOAD_TIMEOUT", "SWEEP_MAX_REJECTS", "SWEEP_MERGE_LOCK_TIMEOUT", "SWEEP_MODEL_TIMEOUT",
+                                        "SWEEP_FILE_RETRY_PAUSE", "SWEEP_INSERT_ONLY_TABLES", "SWEEP_LOAD_TIMEOUT", "SWEEP_MAX_REJECTS", "SWEEP_MERGE_LOCK_TIMEOUT", "SWEEP_MODEL_TIMEOUT",
                                         "SWEEP_PLAIN_INSERT", "SWEEP_PROMOTE_TRANSPORT", "SWEEP_PSQL_TIMEOUT", "SWEEP_STAGING", "SWEEP_STAGING_MIN_MB",
                                         "SWEEP_STALL_WARN_MIN", "SWEEP_TRIGGER_MODE")),
 )

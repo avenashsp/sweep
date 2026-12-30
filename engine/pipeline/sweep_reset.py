@@ -25,7 +25,7 @@ from engine.core.sweep_merge import current_run_id
 from engine.core.sweep_targeting import split_list
 from engine.pipeline.sweep_delta import DELTA_SCHEMA, REGISTRY, reset_marker_sql
 from engine.pipeline.sweep_layers import LayerError, chain, get_layer, load_layers, manifest_rows, use_layer, verify_database
-from engine.pipeline.sweep_loadpipe import is_insert_only
+from engine.pipeline.sweep_insert_only import is_insert_only
 from engine.pipeline.sweep_s3meta import head_many
 
 CTL = "sweep_ctl"
@@ -263,7 +263,7 @@ def reset_table_cmd(tables_text, layers_text="bronze", reload=False, dry_run=Fal
         print(f"  Not reset: {', '.join(others)}. Promote never deletes rows of a table with a key: rows missing from the new snapshot stay there, "
               f"and the check at the end of promote then reports a gap (exit code 1) although the data was copied. Reset those layers too to avoid it.")
         for s, t in tables:
-            if is_insert_only(t):
+            if is_insert_only(s, t):
                 print(f"  WARNING {s}.{t} only receives inserts: rows those layers already hold are rejected as duplicates when the reload is promoted. "
                       f"Reset them too for a complete reload.")
     print_files(files)

@@ -2,7 +2,7 @@
 """
 track_oracle/oracle_06_plain.py - the two Day 2 loads that never upsert (8.20).
 
-  insert-only   INSERT_ONLY_TABLES (brokeraccountdetail): the source only ever delivers NEW rows. The file is streamed in chunks of
+  insert-only   the tables of SWEEP_INSERT_ONLY_TABLES: the source only ever delivers NEW rows. The file is streamed in chunks of
                 SWEEP_DELTA_BATCH_ROWS rows (default 5,000,000); every chunk is ONE transaction: staging table -> validation -> plain
                 INSERT -> delta for promote -> load_history row -> COMMIT. No sort and no search for duplicates: the insert skips a row whose
                 key is taken (ON CONFLICT DO NOTHING) and only a chunk that really has such rows looks up which ones they are; they go to
@@ -240,6 +240,11 @@ def run_insert_only_load(*, uri, schema, table, raw_cols, header_cols, meta, pla
     if state["partial"]:
         log.warning(f"{label}: PARTIAL LOAD - batches after {stop_after_batches} are not loaded (--stop-after-batches). The file is recorded as loaded: load "
                     f"the rest later with --file {uri} --skip-batches {stop_after_batches}")
+    clash = int(query_db_dicts(f"SELECT count(*) AS n FROM {REJECT_TABLE} WHERE uri = {lit(uri)} AND target_schema = {lit(schema)} AND target_table = {lit(table)} "
+                               f"AND reason = {lit(DUPLICATE_KEY)}")[0]["n"]) if int(t["x"]) else 0
+    if clash * 100 >= int(t["r"]):                      # 1 percent and more: new rows only is not what this table gets
+        log.warning(f"{label}: {clash:,} of {int(t['r']):,} rows have a key that {schema}.{table} already holds ({DUPLICATE_KEY}). Either this file was loaded before, or the table "
+                    f"gets changed rows: then take it out of SWEEP_INSERT_ONLY_TABLES and load the file again")
     echo = run_psql(HEADER + rejects_echo(f"(SELECT row_no, reason, detail, row_data FROM {REJECT_TABLE} WHERE uri = {lit(uri)} AND target_schema = "
                                           f"{lit(schema)} AND target_table = {lit(table)}) r0"))
     res.stdout = (f'@@COUNTS@@{{"raw": {int(t["r"]) + skipped}, "inserted": {t["i"]}, "updated": 0, "unchanged": 0, "rejected": {t["x"]}, '

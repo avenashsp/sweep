@@ -1614,7 +1614,7 @@ function txPage() {
   const d = TB.x, L = d.layers.filter(l => !l.extra), X = d.layers.filter(l => l.extra && (l.there || l.error) && !/^not filled yet/.test(l.error || "")), cur = d.layers.find(l => l.name === d.layer), item = (TB.d.tables.find(x => txKey(x) === TB.sel) || {}), st = item.status;
   const word = l => l.error ? (noSetup(l.error) ? "not set up yet" : "not readable") : !l.there ? (item.fresh ? '<span class="run">will be created</span>' : l.expected ? "not there yet" : "not in this layer") : l.behind === null ? (l.seq ? `delta ${fmt(l.seq)}` : "") : l.behind ? `<span class="warn">${fmt(l.behind)} delta${l.behind > 1 ? "s" : ""} behind</span>` : "up to date";
   const rows = l => !l.there ? "—" : l.rows === null ? "not counted" : big(l.rows);
-  $("#tx-h").innerHTML = `<div class="txh"><div style="flex:1;min-width:240px"><h2 class="mono"><span>${esc(d.schema)}.</span>${esc(d.table)}</h2><div class="txm">${item.fresh ? pill("new table", "run") : ""}${d.track ? pill(d.track === "model_output" ? "data model" : d.track, "") : ""}${st === "FAILED" ? pill("last load failed", "err") : st === "SUCCESS" ? pill("last load ok", "ok") : st === "" ? pill("never loaded", "") : ""}
+  $("#tx-h").innerHTML = `<div class="txh"><div style="flex:1;min-width:240px"><h2 class="mono"><span>${esc(d.schema)}.</span>${esc(d.table)}</h2><div class="txm">${item.fresh ? pill("new table", "run") : ""}${d.track ? pill(d.track === "model_output" ? "data model" : d.track, "") : ""}${st === "FAILED" ? pill("last load failed", "err") : st === "SUCCESS" ? pill("last load ok", "ok") : st === "" ? pill("never loaded", "") : ""}${d.insert_only ? `<span title="Oracle only sends new rows: they are inserted, never updated (SWEEP_INSERT_ONLY_TABLES)">${pill("inserts only", "run")}</span>` : ""}
       ${cur.there ? `<span>key <b class="mono">${esc(d.pk.join(", ") || "none")}</b></span><span>size <b>${bytes(cur.size)}</b></span>${cur.parts ? `<span><b>${fmt(cur.parts)}</b> partitions</span>` : ""}` : ""}</div></div><button class="btn d" id="tb-reset">⟲ Reset table…</button></div>
     <div class="jy">${L.map((l, i) => `<div class="jn ${!l.there ? "no" : l.behind ? "lag" : i && l.behind === 0 ? "fine" : ""} ${l.name === d.layer ? "on" : ""}" data-jl="${esc(l.name)}" style="--lc:var(${LCOL[l.name]})" role="button" tabindex="0" title="${esc(l.error || "Show " + l.name)}"><div class="jc">${!l.there ? "–" : l.behind ? "!" : "✓"}</div><div class="nm">${esc(l.name.toUpperCase())}</div><div class="rw">${rows(l)}</div><small>${word(l) || "&nbsp;"}</small></div>`).join("")}</div>
     ${X.length ? `<div class="jx"><span class="mut">Extra layers</span>${X.map(l => `<button data-jl="${esc(l.name)}" class="${l.name === d.layer ? "on" : ""}"><b>${esc(l.name)}</b> ${rows(l)} · ${word(l)}</button>`).join("")}</div>` : ""}
@@ -2055,7 +2055,7 @@ const EVG = [["conn", "Database connection", "the server that all layers use", D
 const EVM = { PGHOST: ["conn", "Host"], PGPORT: ["conn", "Port"], PGUSER: ["conn", "User"], PGPASSWORD: ["conn", "Password"], PGSSLMODE: ["conn", "SSL mode"],
   ORACLE_S3_BUCKET: ["aws", "Oracle files"], VSAM_S3_BUCKET: ["aws", "VSAM files"], AWS_REGION: ["aws", "Region for Python (boto3)"], AWS_DEFAULT_REGION: ["aws", "Region for the AWS CLI"],
   ORACLE_WORKERS: ["load", "Oracle workers", "in parallel"], SWEEP_CHUNK_ROWS: ["load", "Rows per chunk", "rows", "never chunk"], SWEEP_CHUNK_MIN_MB: ["load", "Chunk files from", "MB"], SWEEP_DELTA_BATCH_ROWS: ["load", "Rows per batch", "rows", "one transaction per file"], SWEEP_DELTA_WORK_MEM: ["load", "Memory per batch"], SWEEP_STAGING: ["load", "Staging tables in"], SWEEP_STAGING_MIN_MB: ["load", "Cluster staging from", "MB"],
-  SWEEP_FAST_BULK: ["load", "Fast bulk load"], SWEEP_PLAIN_INSERT: ["load", "Insert first, check clashes after"], SWEEP_MAX_REJECTS: ["load", "Fail a file at", "rejected rows", "never"], SWEEP_ALT_KEY_TEMP_LIMIT_GB: ["load", "Temporary files limit", "GB", "no limit"],
+  SWEEP_INSERT_ONLY_TABLES: ["load", "Inserts only, no updates"], SWEEP_FAST_BULK: ["load", "Fast bulk load"], SWEEP_PLAIN_INSERT: ["load", "Insert first, check clashes after"], SWEEP_MAX_REJECTS: ["load", "Fail a file at", "rejected rows", "never"], SWEEP_ALT_KEY_TEMP_LIMIT_GB: ["load", "Temporary files limit", "GB", "no limit"],
   VSAM_WORKERS: ["vsam", "VSAM workers", "in parallel"], VSAM_DELIM: ["vsam", "Delimiter"], VSAM_QUOTE: ["vsam", "Quote character"], VSAM_ENCODING: ["vsam", "Encoding"], VSAM_COMMON_SCHEMA_CASE: ["vsam", "Schema names in"], VSAM_TBL_COL: ["vsam", "Column names from"], VSAM_MAP_ACCEPT: ["vsam", "Accept a header match from"], VSAM_MAP_MIN: ["vsam", "Review a header match from"], SWEEP_AGILE_MODE: ["vsam", "Types and keys from"],
   SWEEP_LOAD_TIMEOUT: ["time", "One file load", "s", "no limit"], SWEEP_PSQL_TIMEOUT: ["time", "One database call", "s", "no limit"], SWEEP_MODEL_TIMEOUT: ["time", "One data model", "s"], SWEEP_MERGE_LOCK_TIMEOUT: ["time", "Wait for the file lock", "s"], SWEEP_CONNECT_RETRIES: ["time", "Try to connect again", "times", "never"], SWEEP_FILE_RETRIES: ["time", "Restart a failed load", "times", "never"], SWEEP_FILE_RETRY_PAUSE: ["time", "Pause before a restart", "s"], SWEEP_STALL_WARN_MIN: ["time", "Warn when nothing moves for", "min", "never warn"],
   SWEEP_DELTA_RETENTION_DAYS: ["prom", "Keep deltas for", "days"], SWEEP_PROMOTE_TRANSPORT: ["prom", "Copy rows by"], SWEEP_TRIGGER_MODE: ["prom", "Triggers during promote"] };
@@ -5863,7 +5863,12 @@ def table_page(p):
         h.update({k: _int(h[k]) for k in ("rows_read", "rows_inserted", "rows_updated", "rows_unchanged", "rows_rejected", "rows_duplicates", "total")})
     return {"schema": schema, "table": table, "layer": layer, "track": track or (hist[0]["track"] if isinstance(hist, list) and hist else ""), "layers": out, "history": hist, "rejects": rej,
             "columns": cols if isinstance(cols, dict) else [{"name": x["name"], "type": x["type"], "nullable": x["required"] not in ("t", "true")} for x in cols],
-            "pk": [x["name"] for x in pk] if isinstance(pk, list) else []}
+            "pk": [x["name"] for x in pk] if isinstance(pk, list) else [], "insert_only": _insert_only(schema, table, track)}
+
+
+def _insert_only(schema, table, track="oracle"):
+    from engine.pipeline.sweep_insert_only import is_insert_only
+    return track in ("", "oracle") and is_insert_only(schema, table)
 
 
 def _reset_links(rs, layer, table):
@@ -5895,7 +5900,7 @@ def reset_check(p):
     except LayerError as e:
         problem = str(e)
     files = rs.files_in_map(track, s, t) if track in ("oracle", "vsam") else {}
-    return {"table": table, "layers": [{"name": ly.name, "lock": ly.final, **r} for ly, r in zip(main, rows)], "linked": linked, "problem": problem, "insert_only": rs.is_insert_only(t),
+    return {"table": table, "layers": [{"name": ly.name, "lock": ly.final, **r} for ly, r in zip(main, rows)], "linked": linked, "problem": problem, "insert_only": rs.is_insert_only(s, t, track),
             "files": len(files), "bytes": sum(files.values()), "busy": busy_jobs()}
 
 
@@ -7443,7 +7448,7 @@ def delta_layers(p):
 _CK_LINE = re.compile(r"^\[\+\] (.+?) -+ (.*)$")
 _CK_LINE2 = re.compile(r"^\[\+\] (.+?)  (.*)$")
 _CK_GROUPS = [("Python & modules", ("Framework Version", "Python Version", "Module ")), ("Database", ("pg_dump", "PSQL CLI", "Host & Port", "Username", "Target Database", "Connection", "PostgreSQL version")),
-              ("AWS & S3", ("Region", "Oracle S3", "VSAM S3", "Boto3", "AWS CLI")), ("Environment", ("Settings file",)),
+              ("AWS & S3", ("Region", "Oracle S3", "VSAM S3", "Boto3", "AWS CLI")), ("Environment", ("Settings file", "Insert-only tables")),
               ("Input files & folders", ("Workstation Dirs", "sweep_meta.sql", "track_oracle/inputs", "track_vsam/inputs"))]
 
 
@@ -7573,7 +7578,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.61
+    txt = """[+] Framework Version ------- SWEEP v8.62
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -8569,7 +8574,7 @@ def demo_table_page(p):
         h["total"] = len(hist)
     cols = _demo_columns(k)
     return {"schema": s, "table": t, "layer": layer, "track": x["track"], "layers": layers, "history": hist, "rejects": demo_rejects_of(p) if x["rejects"] and layer == "bronze" else {"track": "", "total": 0, "reasons": []},
-            "columns": [{"name": n, "type": ty, "nullable": null} for n, ty, null in cols], "pk": [cols[0][0]]}
+            "columns": [{"name": n, "type": ty, "nullable": null} for n, ty, null in cols], "pk": [cols[0][0]], "insert_only": _insert_only(s, t, x["track"])}
 
 
 def demo_reset_check(p):

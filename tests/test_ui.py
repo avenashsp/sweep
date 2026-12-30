@@ -245,7 +245,7 @@ def test_the_environment_tab_warns_before_the_first_edit_and_lists_the_changes_b
 
 def test_env_view_lists_the_offered_variables_in_order(base):
     vs = get(base, "/api/env").json()["vars"]
-    assert [v["name"] for v in vs] == [n for _, names in ui.ENV_SECTIONS for n in names] and len(vs) == 44
+    assert [v["name"] for v in vs] == [n for _, names in ui.ENV_SECTIONS for n in names] and len(vs) == 45
     assert all(v["desc"] for v in vs) and {v["section"] for v in vs} == {s for s, _ in ui.ENV_SECTIONS}
 
 

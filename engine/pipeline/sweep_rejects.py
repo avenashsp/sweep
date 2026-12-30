@@ -22,7 +22,8 @@ from engine.core.sweep_common import ORACLE_LOAD_LOG_TABLE, VSAM_LOAD_LOG_TABLE,
 from engine.core.sweep_merge import current_run_id
 from engine.core.sweep_targeting import Selector, SelectorError, parse_table_ref, split_list
 from engine.pipeline.sweep_delta import ensure_delta_table
-from engine.pipeline.sweep_loadpipe import (HISTORY_TABLE, REJECT_TABLE, ensure_reject_table, history_insert_sql, is_insert_only, load_table_meta,
+from engine.pipeline.sweep_insert_only import is_insert_only
+from engine.pipeline.sweep_loadpipe import (HISTORY_TABLE, REJECT_TABLE, ensure_reject_table, history_insert_sql, load_table_meta,
                                             parse_output, probe_trigger_mode, record_history_failure, sequence_sql)
 
 logger = get_logger("load_rejects", "load_rejects")
@@ -108,8 +109,8 @@ def guard_sql(stage, rej_head, tgt, key_cols, reason, detail, drop=""):
             f"INSERT INTO _rej SELECT {rej_head}_row_no, {lit(reason)}, {lit(detail)}, js FROM d;\n")
 
 
-def _guard_text(g, late, key):
-    if is_insert_only(g["table"]):
+def _guard_text(g, late, key, track="oracle"):
+    if is_insert_only(g["schema"], g["table"], track):
         return "DUPLICATE_KEY", f"already in the table: ({', '.join(key)})"
     return (KEY_EXISTS, f"a later file was loaded for this table: the existing row with this key ({', '.join(key)}) was kept") if late else (None, None)
 
@@ -178,7 +179,7 @@ def vsam_script(g, reasons, trigger_mode, dry):
     if not pk and late:
         raise Skip("a later snapshot replaced the whole table: these rows are out of date")
     guard = ""
-    reason, detail = _guard_text(g, late, pk) if pk else (None, None)
+    reason, detail = _guard_text(g, late, pk, "vsam") if pk else (None, None)
     if reason:
         guard = guard_sql("_s0", f"0, {lit(schema)}, ", f"{q(schema)}.{q(table)}", pk, reason, detail, " - '_dest'")
     if not dry and pk:

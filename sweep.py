@@ -125,6 +125,11 @@ def cmd_check(args):
             check_ok = False
     print()
 
+    from engine.pipeline.sweep_insert_only import entries, problems
+    wrong = problems()
+    print(fmt_line("Insert-only tables", f"WARNING ({'; '.join(wrong)})" if wrong else f"SUCCESS ({', '.join(entries())})"))
+    print()
+
     # 3. AWS S3 Access
     print(fmt_line("Region", AWS_REGION))
 
