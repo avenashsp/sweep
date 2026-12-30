@@ -23,7 +23,7 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | Data Overview | tables of all layers side by side, control tables |
 | Objects Explorer | keys, indexes, views, triggers and other objects by schema and table or by type, and what is missing |
 | Table Explorer | all tables with their state; one table in all layers, its loads, columns and rejected rows; reset table |
-| FE Files | all files on the left, the chosen file on the right: its layers, its failed statements with solutions, its SQL, what it changed |
+| FE Files | one layer at a time: all files on the left, the chosen file on the right with its failed statements and solutions, its SQL and what it changed |
 | Data Models | run order, one model with its tables, run, add a script; lineage and column lineage |
 | Validate & Reconcile | validate a layer, compare two layers, the result of the last comparison, Excel reports |
 | File Explorer | view, upload, download, edit and delete files |
@@ -143,7 +143,7 @@ Four tabs, for Admins only.
   - **Run…** runs one model, **Run due models…** all that have something to do. *Run even if nothing changed* is `--force`; without it a model with nothing new is left out.
   - **Add script…** checks a new script and saves it in `data_models`. ✕ stops it (for example an unknown model in `depends_on`), ! is a warning. The script is not run by this.
   - ⚠ on a circle: the script has no `SWEEP_MODEL` header, or it reads a table of another model without waiting for it.
-- **FE Files**: the strip at the top shows how many files each layer has. *Apply N files* applies **all files that are due** in that layer: in silver the new ones, in gold and diamond the ones the layer before already has. The button opens a window with these files, the command, and a **Dry run**. The chain applies the FE files by itself; the buttons are for applying only the FE files. Files that insert or change rows have the tag *data*; applying such a file in diamond asks for the typed confirmation. Extra layers get the files from gold and have their own card.
+- **FE Files**: choose the layer in the bar (silver, gold, diamond or an extra layer); the whole page follows. Left: all files with their status there (*Failed, Changed, Waiting, Applied, Not for this layer*). Right: the chosen file with its counts, failed statements and solutions, its SQL and what it changed in this layer. *Apply N files* applies **all files that are due** in the layer: in silver the new ones, in gold and diamond the ones the layer before already has. *Dry Run* tries the same files and rolls everything back. Both open a window with the files and the command first. The chain applies the FE files by itself; the buttons are for applying only the FE files. Files that insert or change rows have the tag *data*; applying such a file in diamond asks for the typed confirmation.
   - The list on the left has three groups: *Needs attention* (files with failed statements; they are in the later layers too, only the failed statements wait), *Waiting* and *Finished*. The three dots are silver, gold and diamond.
   - The right side shows the chosen file: its state per layer, its statements (passed, skipped because they exist already, failed) and three tabs. **FAILED STATEMENTS** lists the lines, the error and a **solution**; *Show in the file* jumps to the lines. **SQL FILE** is the file with line numbers, failed lines in red. **CHANGES** is what the file changed in the structure of each layer (from `sweep_ctl.fe_ddl_changes`; changed rows are not listed).
   - *Apply the N failed statements again* applies only these; *Apply this file again…* applies all statements in the layers you choose. A file with new statements has the tag *changed* and waits again; only the new statements are applied.
@@ -187,7 +187,7 @@ Four tabs, for Admins only.
 
 **REPORTS** (both tracks, read-only): Excel and CSV reports are shown as a table, 2,000 rows at a time, with search and download; filter the list by track, layer and file name. DDL files, inputs and data model scripts are in the File Explorer.
 
-**Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card. **Every list has the same bar:** one search over the full width; below it the view, the layer, filters and the date on the left, pages, *Clear*, *CSV* and other buttons on the right. Pages with a list at the side (Table Explorer, FE Files, Objects by schema & table) have their search above that list.
+**Tables never wrap.** Every cell is one line; a cut-off cell shows "…". Click it to read the full content in a small box (with *Copy*); Esc or a click elsewhere closes it. Wide tables scroll inside their card. **Every list has the same bar:** one search over the full width; below it the view, the layer, filters and the date on the left, pages, *Clear*, *CSV* and other buttons on the right. Pages with a list at the side (Table Explorer, Objects by schema & table) have their search above that list.
 
 ## Loads & Monitor > Live Monitor
 

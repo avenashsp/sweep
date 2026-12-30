@@ -614,8 +614,8 @@ def test_the_board_of_the_web_ui_shows_the_states_of_the_engine(fwd, monkeypatch
     assert fd.cmd_apply(fwd.args()) == 1
     fwd.write("FE2_alter_x.sql", "ALTER TABLE app.fe_x ADD COLUMN a int; ALTER TABLE app.fe_x ADD COLUMN b int;")
     d = ui.fe()
-    assert d["stat"] == {"FE1_create_x.sql": [1, 0, 0], "FE2_alter_x.sql": [1, 0, 0], "FE3_alter_nope.sql": [0, 0, 1]} and d["fresh"] == {"FE2_alter_x.sql": 1}
-    assert d["failed"] == {"FE3_alter_nope.sql": [["1", 'relation "app.nope" does not exist', "`app.nope` does not exist in this layer. Check the name, or create it in an earlier file.", "silver"]]}
+    assert d["stat"] == {"FE1_create_x.sql": {"silver": [1, 0, 0]}, "FE2_alter_x.sql": {"silver": [1, 0, 0]}, "FE3_alter_nope.sql": {"silver": [0, 0, 1]}} and d["fresh"] == {"FE2_alter_x.sql": {"silver": 1}}
+    assert d["failed"] == {"FE3_alter_nope.sql": {"silver": [["1", 'relation "app.nope" does not exist', "`app.nope` does not exist in this layer. Check the name, or create it in an earlier file."]]}}
     name, data = ui.fe_report()
     assert name.endswith(".xlsx") and data[:2] == b"PK" and ui.fe_sql("FE1_create_x.sql")["sql"].startswith("CREATE TABLE") and "error" in ui.fe_sql("../x.sql")
     a = ui.build("fe", {"op": "apply", "layer": "silver", "file": "FE3_alter_nope.sql", "again": True})
@@ -633,5 +633,7 @@ def test_the_board_of_the_web_ui_shows_the_states_of_the_engine(fwd, monkeypatch
     (fwd.dir / "FE4_fill_x.sql").unlink()
     state = lambda layer: {f["file"][:3]: f[layer] for f in ui.fe()["files"]}  # noqa: E731
     assert fd.cmd_promote(fwd.args(from_layer="silver", to_layer="gold")) == 1 and state("gold") == {"FE1": "APPLIED", "FE2": "CHANGED", "FE3": "FAILED"}
+    d = ui.fe()                                                # every layer has its own counts
+    assert set(d["stat"]["FE1_create_x.sql"]) == {"silver", "gold"} and d["fresh"]["FE2_alter_x.sql"].keys() >= {"gold"} and set(d["failed"]["FE3_alter_nope.sql"]) <= {"silver", "gold"}
     psql(fwd.env.dbs["silver"], "CREATE TABLE app.nope (id int)")
     assert fd.cmd_apply(fwd.args()) == 0 and state("silver") == {"FE1": "APPLIED", "FE2": "APPLIED", "FE3": "APPLIED"} and state("gold")["FE3"] == "CHANGED"

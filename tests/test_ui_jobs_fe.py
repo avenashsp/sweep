@@ -48,9 +48,18 @@ def test_jobs_show_the_command_that_was_started(monkeypatch):
 def test_fe_files_are_applied_everywhere_never_promoted():
     page = JS.split("V.fe = async () => {", 1)[1].split("\n};\n", 1)[0]
     win = JS.split("function feRun(", 1)[1].split("\n}\n", 1)[0]
-    assert ">Apply ${nFiles(n)}</button>" in page and "`Apply ${files} to ${esc(to)}`" in win and "`apply --layer ${to}`" in win
+    assert ">Apply ${nFiles(due)}…</button>" in page and "`Apply ${files} to `" in win and "fe-ddl apply --layer ${to}" in win
     assert not re.search(r"[Pp]romote|>Run |`Run ", page + win)
     assert '$("#fe-d")) refresh("fe")' in JS and 'id="fe-d"' in page                             # the page looks again after a job
+
+
+def test_the_fe_page_shows_one_layer():
+    page = JS.split("V.fe = async () => {", 1)[1].split("\n};\n", 1)[0]
+    assert "data-fl=" in page and "Dry Run…" in page and "fe-check" not in JS and "gbar(" in page
+    d = ui.demo_fe()
+    for f in d["files"]:                                       # counts and failed statements for every layer that ran the file
+        ran = {ly for ly in ui.LAYERS[1:] if f[ly] != "PENDING"}
+        assert set(d["stat"].get(f["file"], {})) == ran and set(d["failed"].get(f["file"], {})) == ({ly for ly in ran if f[ly] == "PARTLY"})
 
 
 def test_fe_jobs_have_the_layer_in_their_name():

@@ -24,6 +24,10 @@ Web UI: one bar for every list, a message when a job ends, and a login to try in
 - **Fewer filters:** the text boxes for schema, table, reason, step and other columns are gone, the search covers them. So are the dropdowns for the schema (Data Overview, Objects Explorer) and for origin, full copy and purged (Delta Registry; they stay columns). Status matrix and column mapping have no search box of their own any more.
 - **Date** is one dropdown: today, last 7 days, last 30 days, or choose dates.
 - **Dashboard:** larger text in the four cards of the medallion chain.
+- **FE Files is simpler.** The card at the top is gone. One switch chooses the layer for the whole page: on the left all files with their status in this layer, on the right the chosen file. Extra layers are in the same switch.
+  - Failed statements and counts are shown for every layer, before only for the first one with an error.
+  - **Dry Run** replaces *Check pending* and works on the chosen layer. The window of *Apply* has no second dry run button.
+  - *Apply this file again* starts with only the chosen layer ticked.
 - Messages disappear after 3 seconds (before 6 or 9). Errors stay 6 seconds.
 
 ### Fixed (web UI)

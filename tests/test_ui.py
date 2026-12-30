@@ -1089,7 +1089,7 @@ def test_fe_files_that_change_rows_need_a_confirmation_for_diamond_only(base, mo
 
 def test_fe_window_offers_a_dry_run_and_has_no_switch():
     js = ui.APP_JS
-    win = js[js.index("function feRun(d, to, from)"):js.index("V.fe = async")]
-    assert "data-flag" not in win and "allow" not in win and "data-dry" in win and "ME.confirm_phrase" in win
-    again = js[js.index("function feAgain(f, d)"):js.index("V.fe = async")]
+    win = js[js.index("function feRun(d, to, from, dry)"):js.index("function feAgain(")]
+    assert "data-flag" not in win and "allow" not in win and "--dry-run" in win and "data-dry" not in win and "nd > 0 && live && !dry" in win and "ME.confirm_phrase" in win
+    again = js[js.index("function feAgain(f, d, lay)"):js.index("V.fe = async")]
     assert "ME.confirm_phrase" in again and "--again" in again and 'runAction("fe"' in js      # the failed statements of one file run after a look at the command
