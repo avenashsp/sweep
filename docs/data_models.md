@@ -56,6 +56,8 @@ SWEEP_MODEL = {
 }
 ```
 
+`"output_columns": {"bcs.bank": ["bank_statement_mnemonic"]}` is needed only for an output that a **load fills too** (DM02 and `bcs.bank`): the columns this model fills. After the deltas, promote compares these columns with the next layer and brings over what the model changed. Every other column keeps the value it has there.
+
 `data_models/models.json` (optional) overrides header values by model name (`{"models": {"<name>": {"depends_on": [...]}}, "disabled": ["<name>"]}`). A script **without** a header falls back to the static scan of its SQL strings, with a warning.
 
 **A new script:** put the file into `data_models/`, or use *Add script…* on the Data Models page of the web UI. It checks the header against the other models before the file is saved. No other step is needed: the next `models run` finds it.
@@ -66,7 +68,7 @@ Models run in numeric file prefix order, but a model always after the models in 
 
 ## 5. When does a model run?
 
-When it **never succeeded**, or an input table received a **delta or an FE change** since its last SUCCESS, or an upstream model it depends on ran in this run. `--force` runs always, `--full` runs in full mode. A failed run **does not advance** its input sequences (they are stored only with a SUCCESS in `sweep_ctl.model_run_log`), so the next run sees the same deltas again. An input that is the output of another model, whose delta was purged, or that an FE file changed, is read **in full**.
+When it **never succeeded**, or an input table received a **delta or an FE change** since its last SUCCESS, or a load brought new rows into its **output** table (`bcs.bank`: a new bank from Oracle starts DM02), or an upstream model it depends on ran in this run. `--force` runs always, `--full` runs in full mode. A failed run **does not advance** its input sequences (they are stored only with a SUCCESS in `sweep_ctl.model_run_log`), so the next run sees the same deltas again. An input that is the output of another model, whose delta was purged, or that an FE file changed, is read **in full**.
 
 ## 6. Open points before a run
 

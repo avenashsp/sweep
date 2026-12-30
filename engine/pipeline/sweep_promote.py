@@ -627,12 +627,25 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
         apply_pre = (f"{stage.create_as(stage.novel)} SELECT {cl} FROM {stage.stg} EXCEPT ALL SELECT {cl} FROM {tgt_sql};\n"
                      f"DELETE FROM {stage.stg};\nINSERT INTO {stage.stg} (_row_no, {cl}) SELECT row_number() OVER (), {cl} FROM {stage.novel};\n")
 
+    if delta.get("model"):
+        # existing rows only, and every other column keeps the value it has here (the table is locked: see plain_if_empty)
+        filled = [x for x in delta["model"] if x in header_cols]
+        if not keyed or not filled:
+            logger.warning(f"{schema}.{table}: the changes of the data model cannot be compared in {tgt.name}: " + ("no primary key" if not keyed else f"no column {', '.join(delta['model'])}"))
+            return {"inserted": 0, "updated": 0, "unchanged": 0, "rejected": 0}
+        keys = plan["arbiter"]["cols"]
+        same = " AND ".join(f"t.{q(k)} = s.{q(k)}" for k in keys)
+        rest = [x for x in header_cols if x not in {*keys, *filled, "modifiedby", "modifieddate"}]
+        apply_pre = f"DELETE FROM {stage.stg} s WHERE NOT EXISTS (SELECT 1 FROM {tgt_sql} t WHERE {same});\n"
+        if rest:
+            apply_pre += f"UPDATE {stage.stg} s SET {', '.join(f'{q(x)} = t.{q(x)}' for x in rest)} FROM {tgt_sql} t WHERE {same};\n"
+        mode = "upsert"
     seq = delta["seq"]
-    uri = f"promote://{src.name}/{schema}.{table}#{seq if seq is not None else 'full'}"
+    uri = f"promote://{src.name}/{schema}.{table}#{seq if seq is not None else 'model' if delta.get('model') else 'full'}"
     capture = {"run_id": opts["run_id"], "layer": delta.get("origin_layer") or src.name,
                "full": (delta["full"] and track != "model_output") or replace, "uris": uri,
                "downstream": tgt.downstream is not None, "seq": seq, "strict": delta.get("strict", True)}
-    if seq is None and track != "model_output":
+    if delta.get("model") or seq is None and track != "model_output":
         capture = None                     # a full copy that covers no registered delta leaves only the promote_log row
     log_sql = (f"INSERT INTO {CTL_SCHEMA}.promote_log (run_id, source_layer, target_layer, target_schema, target_table, track, seq, mode, "
                f"inserted, updated, unchanged, rejected, status, finished_at) VALUES ({lit(opts['run_id'])}, {lit(src.name)}, {lit(tgt.name)}, "
@@ -663,7 +676,7 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
                                                        if capture and len(delta.get("covers") or ()) > 1 else ""),
         raw_cols=raw_cols, col_map=resolution.col_map, defaults=resolution.defaults, audit="copy",
         plain_if_empty=bool(delta["full"]) and keyed and not replace, stage=stage,
-        dry_run_sql=dry_run_counts_sql(tgt_sql, header_cols, tmeta["columns"], plan, keep_target, replace, stage.stg) if dry else None)
+        dry_run_sql=(apply_pre if delta.get("model") else "") + dry_run_counts_sql(tgt_sql, header_cols, tmeta["columns"], plan, keep_target, replace, stage.stg) if dry else None)
     tag_opt = sweep_audit.session_options(sweep_audit.TAG_MODEL if track == "model_output" else sweep_audit.TAG_LOADER)      # session tag by track
     res = run_apply_script(script, transport, argv, ("-c synchronous_commit=off" if not dry else "-c statement_timeout=0") + " " + tag_opt)
     if os.environ.get("SWEEP_PROMOTE_DEBUG_DIR"):          # keeps the generated script and its output for troubleshooting
@@ -747,6 +760,30 @@ def plan_deltas(src, tgt, mrow, opts):
     return collapse_full_copies(out)
 
 
+def filled_twice(src, mrow):
+    """
+    The columns a data model fills in a table that a load fills too (bcs.bank: Oracle and DM02), in a hop after silver; [] for every other table. The registry knows only the
+    loads, so what the model changed in silver needs a comparison of its own (8.61). A table that only models write is compared as a whole anyway (plan_deltas).
+    """
+    from engine.evolution.sweep_models import discover
+    if src.upstream is None or is_insert_only(mrow["table"]):
+        return []
+    schema, table = mrow["schema"], mrow["table"]
+    try:
+        if not any((r["schema"], r["table"]) == (schema, table) and r["track"] == "model_output" for r in manifest_rows(get_layer("silver"))):
+            return []
+        models = [m for m in discover() if f"{schema}.{table}" in m.outputs]
+    except LayerError:
+        return []
+    if not models or not query_db_dicts(f"SELECT 1 AS x FROM {REGISTRY} WHERE target_schema = {lit(schema)} AND target_table = {lit(table)} LIMIT 1", dbname=src.database):
+        return []
+    names = sorted({x for m in models for x in m.output_columns.get(f"{schema}.{table}", [])})
+    if not names:
+        logger.warning(f"{schema}.{table}: filled by a load and by {', '.join(m.name for m in models)}, which does not say in output_columns which columns it fills: "
+                       "its changes stay in silver")
+    return names
+
+
 def collapse_full_copies(deltas):
     """
     A run of CONSECUTIVE full-copy registry entries of one table (the part files of a --fast-bulk load: part1, part2, ...) is ONE apply: a full
@@ -814,6 +851,9 @@ def promote_table(src, tgt, mrow, opts, meta_cache):
         return res
     try:
         deltas = with_lock_retry(lambda: plan_deltas(src, tgt, mrow, opts))
+        mine = [] if any(d["seq"] is None for d in deltas) else filled_twice(src, mrow)
+        if mine:                                # last: every row is read, only the columns of the data model can change
+            deltas = deltas + [{"seq": None, "full": True, "columns": [], "delta_table": None, "origin_layer": src.name, "model": mine}]
     except (PromoteError, RuntimeError) as e:
         res.update(status="FAILED", message=clip_error(e))
         return res
@@ -857,7 +897,7 @@ def promote_table(src, tgt, mrow, opts, meta_cache):
         res["deltas"] += 1
         res["cluster_staged"] = res.get("cluster_staged", 0) + (1 if r.get("staging") == "cluster" else 0)
         res["status"] = "DRY_RUN" if opts["dry_run"] else "SUCCESS"
-        logger.info(f"{name}: delta {d['seq'] if d['seq'] is not None else 'full'} -> {tgt.name}: inserted {r['inserted']}, updated {r['updated']}, "
+        logger.info(f"{name}: {'changes of the data model' if d.get('model') else 'delta ' + str(d['seq'] if d['seq'] is not None else 'full')} -> {tgt.name}: inserted {r['inserted']}, updated {r['updated']}, "
                     f"unchanged {r['unchanged']}, rejected {r['rejected']} ({time.time() - t0:.1f}s; {r.get('staging_why', 'staging: temp')})")
     return res
 

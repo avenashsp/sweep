@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.61] - 2026-12-30
+
+`bcs.bank` is filled by Oracle and by the data model DM02. What DM02 changes on day 2 now reaches gold and diamond.
+
+**Update:** nothing to do. DM02 may run once more after the update.
+
+### Fixed
+- **What a data model changes in a table that a load fills too stayed in silver.** After the deltas, a promote now compares the columns the model fills and brings over what differs. The other columns, and rows the application added or deleted, are not touched. `promote --dry-run` counts these rows too.
+- **A new bank from Oracle did not start DM02**, so its mnemonic stayed empty. A model now also runs when a load brought new rows into its output table.
+
+### Added
+- `output_columns` in the `SWEEP_MODEL` header: the columns a model fills in a table that a load fills too. DM02 has it. Without it, promote warns that the changes of the model stay in silver.
+
 ## [8.60] - 2026-12-29
 
 Web UI: the demo uses the real schema and table names, and the lists of Loads & Deltas have more room.

@@ -40,7 +40,7 @@ logger = get_logger("sweep_models", to_file=False)
 
 RESULT_PREFIX = "SWEEP_MODEL_RESULT"
 STRATEGIES = ("insert_missing", "update_in_place")
-HEADER_KEYS = ("name", "inputs", "outputs", "depends_on", "delta_strategy", "timeout", "update_key")
+HEADER_KEYS = ("name", "inputs", "outputs", "depends_on", "delta_strategy", "timeout", "update_key", "output_columns")
 DEFAULT_TIMEOUT = 6 * 3600
 SILVER = "silver"
 
@@ -79,6 +79,7 @@ class Model:
     delta_strategy: str = "insert_missing"
     timeout: float = None
     update_key: list = field(default_factory=list)
+    output_columns: dict = field(default_factory=dict)      # {"schema.table": [columns this model fills]}: for an output that a load fills too
     source: str = "header"                 # header | models.json | scan
     warnings: list = field(default_factory=list)
 
@@ -130,10 +131,14 @@ def model_from_dict(path, d, source="header"):
     timeout = d.get("timeout")
     if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0):
         raise ModelError(f"{path.name}: timeout must be a positive number of seconds")
+    mine = d.get("output_columns") or {}
+    if not isinstance(mine, dict):
+        raise ModelError(f"{path.name}: SWEEP_MODEL['output_columns'] must be a dict of schema.table: [columns]")
+    mine = {str(k).strip().lower(): [x.lower() for x in _names(path, "output_columns", v)] for k, v in mine.items()}
     model = Model(name=str(d.get("name") or stem).strip().lower(), file=path, prefix=prefix, inputs=_names(path, "inputs", d.get("inputs")),
                   outputs=_names(path, "outputs", d.get("outputs")), depends_on=[x.lower() for x in _names(path, "depends_on", d.get("depends_on"))],
                   delta_strategy=strategy, timeout=timeout, update_key=[x.lower() for x in _names(path, "update_key", d.get("update_key"))],
-                  source=source, warnings=warnings)
+                  source=source, warnings=warnings, output_columns=mine)
     if not model.outputs:
         model.warnings.append("no outputs declared: nothing can be verified or promoted for this model")
     if strategy == "update_in_place" and not model.update_key and source != "scan":
@@ -188,7 +193,7 @@ def discover(directory=None):
             m = by_name.get(name.lower())
             if m is None:
                 raise ModelError(f"{cfg}: model {name!r} has no script in {directory}")
-            merged = {k: getattr(m, k) for k in ("inputs", "outputs", "depends_on", "delta_strategy", "timeout", "update_key")}
+            merged = {k: getattr(m, k) for k in ("inputs", "outputs", "depends_on", "delta_strategy", "timeout", "update_key", "output_columns")}
             merged.update({k: v for k, v in over.items() if k in HEADER_KEYS})
             merged["name"] = m.name
             new = model_from_dict(m.file, merged, source="models.json")
@@ -328,7 +333,7 @@ def table_exists(schema, table, layer=None):
 def plan_model(model, models, full=False, force=False, ran_models=(), layer=None):
     """
     What `models run` would do with one model: {"run": bool, "mode": full|delta, "reasons": [..], "deltas": {input: spec}, "seqs": {input: seq}}.
-    A model runs when it never succeeded, or an input table received a delta or an FE change since its last SUCCESS, or an upstream
+    A model runs when it never succeeded, or an input table (or an output that a load fills too) received a delta or an FE change since its last SUCCESS, or an upstream
     model it depends on ran in this run (the outputs are not delta captured: such an input is always read in full).
     """
     outputs_of_models = {o for m in models for o in m.outputs}
@@ -363,6 +368,15 @@ def plan_model(model, models, full=False, force=False, ran_models=(), layer=None
             deltas[inp] = {"full": True}
         else:
             deltas[inp] = {"full": False, "delta_table": delta_table, "seq_from": int(before), "seq_to": cur}
+    for out in model.outputs:                                  # a table that a load fills too (bcs.bank: Oracle and DM02): its new rows need the model (8.61)
+        if out in seqs:
+            continue
+        cur, known = silver_seq(*out.split("."), layer)
+        if known:
+            seqs[out] = cur
+            rows = silver_deltas_since(*out.split("."), prev["input_seqs"].get(out) or 0, layer) if prev else []
+            if rows:
+                reasons.append(f"output {out} received delta(s) {rows[0]['seq']}..{rows[-1]['seq']} from a load")
     mode = "full" if (full or prev is None) else "delta"
     return {"run": bool(reasons), "mode": mode, "reasons": reasons, "deltas": deltas, "seqs": seqs, "previous": prev}
 

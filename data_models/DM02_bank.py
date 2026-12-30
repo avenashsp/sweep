@@ -38,6 +38,7 @@ SWEEP_MODEL = {
     "depends_on": [],
     "delta_strategy": "update_in_place",
     "update_key": ["bankid"],
+    "output_columns": {"bcs.bank": ["bank_statement_mnemonic", "bank_statemnt_mnemonic"]},      # Oracle fills the other columns; both spellings exist
     "timeout": 3600,
 }
 
