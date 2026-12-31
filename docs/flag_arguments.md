@@ -528,14 +528,32 @@ Invalid selectors (unknown table / schema / file / company / copybook, unparseab
 | *flags of 8.51 and older* | `--allow-ddl`, `--allow-data`, `--ignore-pending-fe`, `--ignore-model-status`, `--skip-promote-check`, `--allow-diamond`, `--confirm` and `--force` of `fe-ddl` are still accepted, so old scripts keep running, but they have no effect: what they switched off no longer exists (8.52) |
 | `--full` (Oracle Step 06 / VSAM Step 07) | Do not capture the applied delta of this load: the promote hop copies the whole table |
 
+### `python3 sweep.py schedule`
+
+Schedules are made in the web UI (page Schedules). The command line lists and steers them.
+
+| Command | Meaning |
+| :--- | :--- |
+| `schedule` / `schedule list` | all schedules with their steps, next start and last run, the maintenance times and the pause |
+| `schedule history` | the newest runs, `--limit N` (default 30) |
+| `schedule run --name N` | start a schedule now |
+| `schedule on --name N` / `off --name N` | switch a schedule on or off |
+| `schedule pause` / `resume` | nothing new starts, running jobs go on / end of the pause |
+| `schedule approve --name N` / `decline --name N` | the step into diamond a run waits for; `approve` asks for the typed `CONFIRM PROMOTE` |
+| `schedule tick` | does what is due now and ends. cron calls it every minute |
+| `schedule setup` | prints the two lines for cron, with the paths of this installation |
+
 ### `python3 sweep.py promote | chain | migrate | layers`
 
 | Command | Flags |
 | :--- | :--- |
 | `promote` | `--from L`, `--to L`, `--tables`, `--schemas` (aliases `--owners`, `--schema`), `--full`, `--dry-run`, `--workers N`, `--transport {auto,program,stream}`, `--staging {auto,cluster,temp}`, `--staging-min-mb MB`, `--status` (with `--limit N`: deltas per table), `--purge` (with `--layer L`: one layer) |
 | `chain` | `--schemas` (limits the bronze loads too), `--until {bronze,silver,models,gold,diamond}`, `--skip-models`, `--models a,b`, `--force-models`, `--tracks oracle,vsam`, `--skip-load` (no S3, no new tables), `--skip-inventory` (use the last file list), `--workers N`, `--transport`, `--staging`, `--staging-min-mb`, `--tables`, `--skip-objects` (do not create views and other schema-level objects), `--dry-run` |
+| `chain --from L` | start at `silver` or `gold`: nothing before it is loaded, promoted or changed. `chain --from gold --until diamond` is the one hop into diamond with its FE files and views |
+| `chain --released-fe` | silver gets only FE files that were released for scheduled runs; schedules use this |
+| `fe-ddl release` | `--file F1,F2` releases FE files for scheduled runs, `--withdraw` takes it back; without `--file` the list of all files |
 | `fe-ddl status` / `check` / `report` | `--layer L` (optional: all layers); `check` also `--file F` |
-| `fe-ddl apply` | `--layer L` (silver, gold or diamond; default silver, bronze is refused; gold and diamond get what the layer before has done), `--file F1,F2`, `--again` (with `--file`: every statement of the files again), `--dry-run` |
+| `fe-ddl apply` | `--layer L` (silver, gold or diamond; default silver, bronze is refused; gold and diamond get what the layer before has done), `--file F1,F2`, `--again` (with `--file`: every statement of the files again), `--released` (silver: only released files), `--dry-run` |
 | `fe-ddl promote` | the name before 8.56: `--from L --to L` is the same as `fe-ddl apply --layer L` of the target |
 | `validate` | `--layer L` (required), `--tables a,b`, `--exact`, `--tracks oracle,vsam` (bronze only) |
 | `models list` / `status` | - |

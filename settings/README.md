@@ -9,7 +9,9 @@ Only this README, `sweep_settings.env.sample` and `sweep_layers.json` are in git
 | `sweep_certificate.pem`, `sweep_key.pem` | HTTPS certificate and private key; `python3 sweep_ui.py` needs both, unless you start it with `--http` |
 | `sweep_settings.env.bak.<time>` | the versions before each save in the UI (newest 30) |
 | `ui_users.json` | users, roles and password hashes (`ui_users.lock` protects changes) |
-| `logs/` | `ui_audit.jsonl` (who did what), `sweep_ui.out` and `sweep_ui.pid` (background run) |
+| `schedules.json` | the schedules, the maintenance times and the pause (page Schedules) |
+| `fe_released.json` | FE files that are released for scheduled runs |
+| `logs/` | `schedule_runs.json` (history of the schedules), `schedule.log` (what cron did), `ui_audit.jsonl` (who did what), `sweep_ui.out` and `sweep_ui.pid` (background run) |
 
 The settings file can also be edited in the UI: **Settings > ENVIRONMENT**. What each variable does: [docs/flag_arguments.md](../docs/flag_arguments.md), section 5.
 

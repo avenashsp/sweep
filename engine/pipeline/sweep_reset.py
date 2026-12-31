@@ -13,7 +13,6 @@ layer before it again.
 """
 import csv
 import os
-import re
 import subprocess
 import sys
 import time
@@ -31,7 +30,6 @@ from engine.pipeline.sweep_s3meta import head_many
 CTL = "sweep_ctl"
 LOCK_TIMEOUT = "10s"
 MAX_FILES_SHOWN = 20
-DATA_JOB = re.compile(r"load|promote|chain|run.?all|models|reset|copy|purge", re.I)      # job names that may write tables
 
 
 def parse_tables(text):
@@ -173,7 +171,7 @@ def print_files(files):
 def running_work(layers, polls=3, wait=0.5):
     """SWEEP work that is running now: background jobs of this machine and database sessions of any machine. A batched load is between two transactions
     for a moment, so the sessions are looked at more than once."""
-    from engine.monitor.sweep_jobs import list_jobs
+    from engine.monitor.sweep_jobs import DATA_JOB, list_jobs
     own = os.environ.get("SWEEP_JOB_NAME")
     found = [f"background job {j['name']}" for j in list_jobs() if j["alive"] and j["name"] != own and DATA_JOB.search(str(j["name"]))]
     for n in range(polls):

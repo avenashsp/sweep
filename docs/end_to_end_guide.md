@@ -1,4 +1,4 @@
-# SWEEP end-to-end guide: how to run a migration from zero (v8.70)
+# SWEEP end-to-end guide: how to run a migration from zero (v8.71)
 
 This guide is written for a person who has never seen the pipeline. Read it top to bottom once, then use sections 5 (Day 1) and 6 (Day 2) as
 the runbooks. Everything here is a command you type in a terminal, in the project folder, as `python3 sweep.py ...`.
@@ -435,6 +435,12 @@ Chain flags:
 
 The bronze loaders in a chain use their defaults; load options such as `--plain-insert` are not passed through (set them as env defaults or run
 `oracle load-data` yourself first, then `chain`; already loaded files are skipped).
+
+### 6.3.1 Let it start at a set time
+
+In the web UI: page **Schedules**, or **Schedule…** next to *Run chain*. A schedule can load files one after the other, wait for another job, try again after a failure and stop at gold until you approve diamond.
+Set the server up once: `python3 sweep.py schedule setup` prints two lines for `crontab -e`. With them schedules start also when the UI is off, and an interrupted load goes on after a restart of the server.
+All details: [web_ui.md](web_ui.md#schedules).
 
 ### 6.4 The same thing by hand (when you need control)
 

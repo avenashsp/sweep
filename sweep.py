@@ -663,7 +663,9 @@ def cmd_fe_ddl(args):
             return fd.cmd_promote(args)
         if args.fe_cmd == "report":
             return fd.cmd_report(args)
-        print("Usage: python3 sweep.py fe-ddl {status,apply,check,report} ...")
+        if args.fe_cmd == "release":
+            return fd.cmd_release(args)
+        print("Usage: python3 sweep.py fe-ddl {status,apply,check,release,report} ...")
         return 0
     except (LayerError, fd.FeError) as e:
         return _layer_error(e)
@@ -676,7 +678,7 @@ def cmd_chain(args):
     for track in tracks:
         if track not in ("oracle", "vsam"):
             return _layer_error(LayerError(f"unknown track {track!r}: oracle, vsam"))
-    if not args.skip_load and not args.dry_run:
+    if not args.skip_load and not args.dry_run and not args.from_layer:
         for track in tracks:
             load.append([sys.executable, str(BASE_DIR / "sweep.py"), track, "load-data", "--layer", "bronze", "--workers", str(args.workers)]
                         + (["--staging", args.staging] if getattr(args, "staging", None) else [])
@@ -687,7 +689,7 @@ def cmd_chain(args):
                             tables=[t for t in (args.tables or "").split(",") if t.strip()] or None, dry_run=args.dry_run,
                             skip_models=args.skip_models, skip_objects=getattr(args, "skip_objects", False),
                             staging=getattr(args, "staging", None), staging_min_mb=getattr(args, "staging_min_mb", None), schemas=args.schemas,
-                            prepare=() if args.skip_load else tracks, inventory=not args.skip_inventory,
+                            prepare=() if args.skip_load else tracks, inventory=not args.skip_inventory, start=args.from_layer, released_fe=args.released_fe,
                             models_args={"models": [m for m in (args.models or "").split(",") if m.strip()] or None, "force": args.force_models,
                                          "workers": 1})
     except LayerError as e:
@@ -873,6 +875,20 @@ def main():
     p_log.add_argument("--track", choices=["oracle", "vsam"], help="Filter logs by track (oracle or vsam)")
     p_log.add_argument("--file", help="Specific log file path to view")
 
+    p_sch = subparsers.add_parser("schedule", help="Schedules: list, run, pause; `tick` starts what is due (cron). They are made in the web UI")
+    s_sub = p_sch.add_subparsers(dest="schedule_cmd", help="schedule subcommands")
+    s_sub.add_parser("list", help="All schedules with their steps, next start and last run (default)")
+    s_his = s_sub.add_parser("history", help="The newest runs")
+    s_his.add_argument("--limit", type=int, default=30, help="How many runs (default 30)")
+    for word, text in (("run", "Start a schedule now"), ("on", "Switch a schedule on"), ("off", "Switch a schedule off"), ("approve", "Approve the step into diamond a run waits for (typed confirmation)"),
+                       ("decline", "Do not approve it: the run ends")):
+        s_one = s_sub.add_parser(word, help=text)
+        s_one.add_argument("--name", required=True, help="Name of the schedule")
+    s_sub.add_parser("pause", help="Pause all schedules: nothing new starts, running jobs go on")
+    s_sub.add_parser("resume", help="End the pause")
+    s_sub.add_parser("tick", help="Start what is due now, look after running schedules, and end. Called every minute by cron")
+    s_sub.add_parser("setup", help="Print the lines for cron: schedules without the UI, and the UI after a restart of the server")
+
     p_stop = subparsers.add_parser("stop", help="Stop running migration jobs")
     p_stop.add_argument("--name", help="Specific job name to stop")
     p_stop.add_argument("--kill-db", action="store_true", help="Also end the database sessions of the stopped jobs (all jobs of this installation, or the one given with --name)")
@@ -900,7 +916,9 @@ def main():
 
     p_chain = subparsers.add_parser("chain", help="One command for all layers: new tables, load bronze from S3, silver (FE files, data models), gold, diamond. An empty layer gets a copy of the layer before it, a layer with data the deltas; a failure is listed at the end, everything else moves on")
     p_chain.add_argument("--until", help="Stop after this stage: bronze, silver, models, gold or diamond (e.g. gold, to review before diamond)")
+    p_chain.add_argument("--from", dest="from_layer", help="Start at this layer: nothing before it is loaded, promoted or changed (e.g. --from gold --until diamond)")
     p_chain.add_argument("--skip-models", action="store_true", help="Promote without running the data models")
+    p_chain.add_argument("--released-fe", action="store_true", help="Silver gets only FE files that were released for scheduled runs (fe-ddl release); schedules use this")
     p_chain.add_argument("--skip-objects", action="store_true", help="Do not run `layers schema-obj` after each layer's data step (views and other objects)")
     retired_flags(p_chain, "--allow-ddl")
     p_chain.add_argument("--tracks", default="oracle,vsam", help="Tracks to load into bronze: oracle, vsam or both (default both)")
@@ -931,6 +949,10 @@ def main():
     f_ap = f_sub.add_parser("apply", help="Apply the FE files to a layer (default: silver) statement by statement, in the order of their numbers; only new, changed and failed statements; gold and diamond get what the layer before has done; never bronze")
     _fe_common(f_ap)
     f_ap.add_argument("--again", action="store_true", help="With --file: apply every statement of these files again (what exists already is skipped)")
+    f_ap.add_argument("--released", action="store_true", help="Silver: only files that were released for scheduled runs (fe-ddl release)")
+    f_re = f_sub.add_parser("release", help="Release FE files for scheduled runs: --file; without it the list of all files. A file that is changed later must be released again")
+    _fe_common(f_re)
+    f_re.add_argument("--withdraw", action="store_true", help="With --file: take the release back")
     f_pr = f_sub.add_parser("promote", help="The name before 8.56: the same as apply --layer <to>")
     _fe_common(f_pr)
     f_pr.add_argument("--again", action="store_true", help="With --file: apply every statement of these files again (what exists already is skipped)")
@@ -1207,7 +1229,7 @@ def main():
         parser.print_help()
         sys.exit(0)
 
-    if args.command not in ("check", "status", "logs", "log", "monitor", "stop"):      # check lists them itself, the others only show or stop jobs
+    if args.command not in ("check", "status", "logs", "log", "monitor", "stop", "schedule"):      # check lists them itself, the others only show or stop jobs
         warn_shell_overrides()
 
     if args.command == "check":
@@ -1232,6 +1254,9 @@ def main():
         handle_vsam(args)
     elif args.command == "run-all":
         cmd_run_all(args)
+    elif args.command == "schedule":
+        from engine.monitor.sweep_schedule import command
+        sys.exit(command(args))
     elif args.command == "status":
         sweep_bg.print_status()
     elif args.command == "monitor":

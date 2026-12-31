@@ -154,7 +154,7 @@ def test_the_menu_the_icons_and_the_light_theme():
     js, css = ui.APP_JS, ui.STYLE_CSS
     nav, viewer = (re.findall(r'\["(\w+)", "[^"]+"\]', js.split(f"{v} = [", 1)[1].split("]];", 1)[0] + "]") for v in ("let NAV", "const VIEWER_NAV"))
     icons = set(re.findall(r"(\w+): '<", js.split("const NIC = {", 1)[1].split("};", 1)[0]))
-    assert set(nav) | set(viewer) == icons and "settings" not in nav + viewer and len(nav) == 12
+    assert set(nav) | set(viewer) == icons and "settings" not in nav + viewer and len(nav) == 13
     assert "isAdmin() ? '<button class=\"mi\" id=\"me-st\">Settings'" in js and "#me:hover" not in css and "#me.open .mm{display:block}" in css     # opened by a click, Settings for Admins
     light = dict(re.findall(r"--(\w+):(#\w{6})", css.split("[data-theme=light]{", 1)[1].split("}", 1)[0]))
 

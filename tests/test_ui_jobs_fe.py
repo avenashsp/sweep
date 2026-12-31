@@ -22,7 +22,7 @@ def base():
 
 def test_the_order_of_the_sidebar():
     nav = JS.split("let NAV = [", 1)[1].split("]];", 1)[0]
-    assert re.findall(r'\["\w+", "([^"]+)"', nav + "]") == ["Dashboard", "Pipelines", "Promote & Purge", "FE Files", "Data Models", "Loads & Monitor", "Deltas & Rejects", "Table Explorer", "Objects Explorer",
+    assert re.findall(r'\["\w+", "([^"]+)"', nav + "]") == ["Dashboard", "Pipelines", "Promote & Purge", "Schedules", "FE Files", "Data Models", "Loads & Monitor", "Deltas & Rejects", "Table Explorer", "Objects Explorer",
                                                                      "Data Overview", "Validate & Reconcile", "File Explorer"]      # Settings is in the user menu
 
 

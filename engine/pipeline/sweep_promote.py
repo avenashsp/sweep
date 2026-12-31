@@ -1227,8 +1227,8 @@ class ChainLog:
     """What a chain run did, stage by stage: in the log, in CHAIN_FILE while it runs, and as the summary at its end."""
     WORDS = {"ok": "OK", "warn": "WARNING", "err": "FAILED"}
 
-    def __init__(self, until, dry_run):
-        self.dry, self.rows = dry_run, []
+    def __init__(self, until, dry_run, released_fe=False):
+        self.dry, self.rows, self.released_fe = dry_run, [], released_fe
         self.head = {"until": until or "diamond", "started": self._now(), "finished": "", "status": "RUNNING", "pid": os.getpid()}
         self._write()
 
@@ -1271,7 +1271,13 @@ def _fe_stage(note, layer, source=None, dry_run=False, names=None):
     stage = f"FE files in {layer.name}"
     try:
         files = list_files()
-        res = fr.run_files(layer, [f for f in files if names is None or f.name in names], source=source, dry=dry_run)
+        todo = [f for f in files if names is None or f.name in names]
+        if source is None and getattr(note, "released_fe", False):              # silver in a scheduled run: only files a person has released
+            from engine.evolution.sweep_fe_release import split
+            todo, left = split(layer, todo)
+            if left:
+                note("warn", stage, f"{len(left)} file(s) are not released for scheduled runs and wait: {_numbers(left)}", "Release them in FE Files, or apply them there.")
+        res = fr.run_files(layer, todo, source=source, dry=dry_run)
         if not res.files:
             return False
         print_result(res)
@@ -1450,7 +1456,7 @@ def _copy_hop(note, src, tgt, fill, workers, dry_run):
 
 
 def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None, dry_run=False, skip_models=False,
-              models_args=None, skip_objects=False, staging=None, staging_min_mb=None, schemas=None, prepare=(), inventory=True):
+              models_args=None, skip_objects=False, staging=None, staging_min_mb=None, schemas=None, prepare=(), inventory=True, start=None, released_fe=False):
     """
     Moves the data through all layers with one command. A layer that is empty gets a COPY of the whole layer before it (day 1), a layer with data gets the DELTAS (day 2):
       the table lists when there are none -> new definitions, file list, new tables, views and columns in bronze (`prepare` = the tracks) -> load bronze from S3 (raw, no FE files ever) ->
@@ -1458,7 +1464,8 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
     The FE rules of silver (ignore / rename / default / skip) are applied by the bronze -> silver promote.
     A failure does not stop the run (8.52): what failed stays open and is tried again by the next run, everything else moves on. Only a layer that cannot be used
     at all (wrong database, not migrated, no manifest, a copy that did not finish) ends it. `until` is one of bronze, silver, models, gold, diamond. `skip_models` promotes without the
-    models; with `tables` / `schemas` an empty layer is not copied. Returns the exit code: 0, or 1 when something failed. The last lines of the log list every stage with its result.
+    models; with `tables` / `schemas` an empty layer is not copied. `start` = a layer: nothing before it is touched (gold with until diamond is one hop with its FE files and views).
+    `released_fe`: silver gets only FE files that a person has released (scheduled runs). Returns the exit code: 0, or 1 when something failed. The last lines of the log list every stage with its result.
     """
     from engine.pipeline.sweep_copy import layer_fill
     from engine.pipeline.sweep_newtables import ensure_lists, prepare_bronze
@@ -1467,8 +1474,14 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
     if until and until not in CHAIN_STAGES:
         raise LayerError(f"unknown --until {until!r}: choose one of {', '.join(CHAIN_STAGES)}{c.old_name_hint(until)}")
     stop_after = CHAIN_STAGES.index(until) if until else len(CHAIN_STAGES)
+    if start:
+        if start not in names[:-1]:
+            raise LayerError(f"unknown --from {start!r}: choose one of {', '.join(names[:-1])}")
+        if CHAIN_STAGES.index(start) >= stop_after:
+            raise LayerError(f"--from {start} --until {until}: there is nothing between them")
+        load_cmds, prepare = None, ()                          # the files belong to bronze, before it
     reached = lambda stage: CHAIN_STAGES.index(stage) <= stop_after      # noqa: E731
-    note = ChainLog(until, dry_run)
+    note = ChainLog(until, dry_run, released_fe)
     options = {"workers": workers, "transport": transport, "staging": staging, "staging_min_mb": staging_min_mb, "tables": tables, "schemas": schemas}
     if prepare:
         try:
@@ -1494,6 +1507,8 @@ def run_chain(until=None, load_cmds=None, workers=4, transport=None, tables=None
     if load_cmds and not skip_objects:
         _objects_stage(note, layers[0], dry_run)                    # bronze: after the loads
     for src, tgt in zip(layers, layers[1:]):                  # bronze -> silver, silver -> gold, gold -> diamond
+        if start and names.index(src.name) < names.index(start):
+            continue
         if src.name == "silver":
             if not skip_models and reached("models"):
                 _models_stage(models_args, dry_run, note)

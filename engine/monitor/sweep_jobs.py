@@ -38,6 +38,7 @@ JOBS_METADATA_FILE = BASE_DIR / ".sweep_bg_jobs.json"
 RUNNER_SCRIPT = BASE_DIR / "engine" / "monitor" / "sweep_bg.py"
 # Substring that must appear in a PID's command line before we are willing to signal it.
 RUNNER_MARKER = "sweep_bg.py"
+DATA_JOB = re.compile(r"load|promote|chain|run.?all|models|reset|copy|purge|fe_apply|applyddl|migrate", re.I)      # job names that may write tables
 
 
 def _load_jobs_registry():
@@ -65,33 +66,29 @@ def registry_transaction():
 is_pid_alive = pid_alive
 
 
+_END_JOB = re.compile(r"^=== \[END JOB: .*\] Status: (FINISHED|ERRORED) ", re.M)
+
+
 def _detect_job_outcome(log_path, started_iso):
-    """Inspects log file content and modification time to infer final status and runtime."""
-    status = "FINISHED"
-    ended_time = None
-    p = Path(log_path) if log_path else None
-
-    if p and p.exists() and p.stat().st_size > 0:
+    """
+    (status, end) of a job whose supervisor is gone without a final status in the registry. The supervisor ends every log with an END JOB line: a log without it was cut off, for example
+    by a restart of the server or an out-of-memory kill, and the job is INTERRUPTED. (Before 8.71 such a job was shown as FINISHED when no error was in its log.)
+    """
+    status, ended_time = "INTERRUPTED", None
+    try:
+        p = Path(log_path)
         ended_time = datetime.fromtimestamp(p.stat().st_mtime)
-        try:
-            with open(p, "r", encoding="utf-8", errors="replace") as f:
-                lines = f.readlines()[-100:]
-                tail_text = "".join(lines).lower()
-                if "traceback" in tail_text or "[error]" in tail_text or "failed" in tail_text or "exception" in tail_text:
-                    status = "ERRORED"
-                elif "completed successfully" in tail_text or "report generated" in tail_text or "migration audit completed" in tail_text or "done" in tail_text:
-                    status = "FINISHED"
-                else:
-                    status = "FINISHED"
-        except OSError:
-            pass
-
+        with open(p, "rb") as f:
+            f.seek(max(0, p.stat().st_size - 4096))
+            found = _END_JOB.findall(f.read().decode("utf-8", "replace"))
+        status = found[-1] if found else status
+    except (OSError, TypeError):
+        pass
     if not ended_time:
         try:
             ended_time = datetime.fromisoformat(started_iso)
         except PARSE_ERRORS:
             ended_time = datetime.now()
-
     return status, ended_time
 
 
@@ -305,7 +302,9 @@ def list_jobs():
             "runtime": runtime,
             "started_at": started,
             "ended_at": info.get("ended_at", ""),
-            "log_file": info.get("log_file", "")
+            "log_file": info.get("log_file", ""),
+            "exit_code": info.get("exit_code"),
+            "command": info.get("command", "")
         })
 
     if dirty:
@@ -356,6 +355,8 @@ def print_status():
             status_display = "\033[94mSTOPPED\033[0m"  # blue
         elif st == "ERRORED":
             status_display = "\033[91mERRORED\033[0m"  # red
+        elif st == "INTERRUPTED":
+            status_display = "\033[91mINTERRUPTED\033[0m"  # red: no end in its log
         elif st == "FINISHED":
             status_display = "\033[92mFINISHED\033[0m"  # green
         else:

@@ -196,7 +196,7 @@ def test_page_rules_of_8_64():
     assert '[["main", "Validation"], ["reports", "Reports"]]' in js
     tabs = js[js.index('const tabs = [["columns"'):][:400]
     assert tabs.index('"columns"') < tabs.index('"keys"') < tabs.index('"parts"') < tabs.index('"loads"') and '"rejects"' not in tabs
-    assert 'confirm("Stop job' not in js and js.count("stopDialog(") == 3
+    assert 'confirm("Stop job' not in js and js.count("stopDialog(") == 4
     keys = re.findall(r"(\w+): n =>", js[js.index("const vlOpen = {"):].split("};")[0])
     d = ui.demo_validation()
     assert {x["k"] for l in d["layers"].values() if l for x in l["checks"]} == set(keys)

@@ -19,6 +19,7 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | Pipelines | tabs ORACLE, VSAM (the steps), LAYERS (migrate, manifests, views, reset-table), REPORTS |
 | Loads & Monitor | live monitor (progress, speed, time left and workers of running loads), load log, load time, runs, object log |
 | Promote & Purge | delta x layer matrix, promote, chain, extra layers, purge of stored deltas |
+| Schedules | loads, chains and other commands that start at a set time: day and week plan, history, server maintenance, pause (Admins only) |
 | Deltas & Rejects | delta registry, rejects |
 | Data Overview | schemas and tables of all layers side by side: size, rows, what is missing |
 | Objects Explorer | keys, indexes, views, triggers and other objects by type, and what is missing |
@@ -103,6 +104,35 @@ Every table has search, dropdown filters, a date range, click-to-sort headers, a
 All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s statement timeout (Exact count: 120 s); filter and sort values are validated against a whitelist and quoted. Database reads are serialised by a lock because the engine switches layers through process-wide settings.
 
 **Switches.** Every on/off option is a sliding switch (Tab to focus, Space to toggle). Green = on. Risky flags change colour when on: `--force-truncate` red, `--full`, `--reload`, `--fast-bulk` amber. `--dry-run` is on by default and shows green.
+
+## Schedules
+
+One or several commands start at a set time, without anybody at the computer. Admins only.
+
+**Make one:** *+ New schedule* on the page Schedules, or **Schedule…** next to a Run button on another page (Pipelines, Promote & Purge, Data Models, FE Files, Purge, Validate & Reconcile): the command you have just set up, at a time you choose. The dry run switch of the page is left out.
+
+| Part | What you choose |
+|---|---|
+| **What to run** | 1 to 20 steps, one after the other. For each step: *if it fails* stop, or go on. *Load files* takes one or several file names; two steps load file 2 only when file 1 is finished. A load first renews the list of the files in S3 |
+| **When** | once, weekly (chosen days), monthly (a day, or the last day), or after another schedule has finished well. The time zone belongs to the schedule: 01:30 US Eastern stays 01:30 there when daylight saving begins. The pages show all times in IST |
+| **If something goes wrong** | how often and when a failed step is tried again (default 2 times, after 15 minutes), and how late it may start when the server was off (default 4 hours, then the start is skipped). A validation that finds differences is not repeated |
+| **New FE files** | *only files that were released* (default) or all files that wait, see below |
+
+- **Day** shows the hours from top to bottom: what ran, what runs, what is planned (dashed). **Week** shows seven days; click a day to open it. **History** shows for every run each step, each try, each reason and the logs. A red number in the menu counts runs that failed or were skipped and that nobody has looked at, and runs that wait for an approval.
+- **One at a time:** a schedule waits while another job writes tables, started by a schedule or by hand, and for its turn when two are due. This waiting does not count as late. Only jobs of Jobs & Logs are seen: a command that somebody runs in a terminal without `--bg` is not.
+- **A second job by hand** is still possible: when a job writes tables, the UI asks before it starts another one. Loading Oracle and VSAM at the same time is fine.
+- **Diamond** needs an approval. A chain into diamond becomes two steps: up to gold, and *Gold to diamond*, which waits until an Admin types `CONFIRM PROMOTE`. It takes only what is in gold then (`chain --from gold --until diamond`). Other schedules go on meanwhile. When the next run of the same schedule begins, the old one ends without diamond.
+- **New FE files:** at night nobody looks at the result of an FE file. A schedule therefore applies only files that were **released** (page FE Files, silver: *Release*). A file that is changed afterwards has to be released again. Files you have applied by hand in silver go on to gold and diamond as always.
+- **Server maintenance:** enter the time when it is announced. Nothing starts in it. The window shows which schedules are hit: *start after it* (default), *skip this start* or *start as planned*. A running step goes on.
+- **Pause all schedules:** nothing new starts, also no next step, until you end the pause.
+- **Not possible in a schedule:** reset table, `--force-truncate`, replacing a database, adding or removing a layer.
+- **After a restart of the server** an interrupted step starts again. Files that are loaded are not loaded twice, except a file you have named: it is loaded again (its rows are updated by key).
+
+**Set up on the server, once.** Schedules start while the UI runs. Two lines for cron make them start also when it is off, and start the UI after a restart. The page shows them until cron has called (*Show me how…*); in a terminal: `python3 sweep.py schedule setup`. Add them with `crontab -e` as the user who runs SWEEP. The UI and cron look at the clock independently; a lock makes sure that nothing starts twice.
+
+**On the command line:** `python3 sweep.py schedule` lists the schedules; `history`, `run`, `on`, `off`, `pause`, `resume`, `approve` and `decline` do what the page does, see [flag_arguments.md](flag_arguments.md).
+
+**Files:** `settings/schedules.json` (schedules, maintenance, pause), `settings/logs/schedule_runs.json` (the newest 500 runs), `settings/fe_released.json`, `settings/logs/schedule.log` (what cron did).
 
 ## Settings
 

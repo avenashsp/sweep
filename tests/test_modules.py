@@ -9,9 +9,9 @@ import sweep
 ENGINE = {
     "core": ["sweep_common", "sweep_platform", "sweep_audit", "sweep_targeting", "sweep_merge", "sweep_ddlfrag", "sweep_streaming"],
     "pipeline": ["sweep_layers", "sweep_layer_cmds", "sweep_loadpipe", "sweep_delta", "sweep_promote", "sweep_s3meta", "sweep_objects"],
-    "evolution": ["sweep_fe_ddl", "sweep_fe_rules", "sweep_models", "sweep_migrate"],
+    "evolution": ["sweep_fe_ddl", "sweep_fe_release", "sweep_fe_rules", "sweep_models", "sweep_migrate"],
     "checks": ["sweep_reconcile", "sweep_validate"],
-    "monitor": ["sweep_bg", "sweep_jobs", "sweep_metrics", "sweep_dashboard", "sweep_format"],
+    "monitor": ["sweep_bg", "sweep_jobs", "sweep_metrics", "sweep_dashboard", "sweep_format", "sweep_schedule"],
 }
 MODULES = [
     "sweep", "make_package", "engine", *[f"engine.{cat}" for cat in ENGINE], *[f"engine.{cat}.{m}" for cat, mods in ENGINE.items() for m in mods],

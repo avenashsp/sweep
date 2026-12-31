@@ -18,6 +18,9 @@ fe_ddl/FE2_drop_legacy_column.sql
 * Every file records what it really changed: the structure of the database is compared before and after the file and the difference (tables, columns, constraints, indexes, views, triggers, sequences) is stored in `sweep_ctl.fe_ddl_changes`. `promote`, Steps 05 and 07, the validation steps and `models run` read it. A run that was killed is completed by the next one.
 * The control tables `fe_ddl_log` (files), `fe_ddl_statements` (statements), `fe_ddl_changes` and `fe_ddl_rules` are created by `python3 sweep.py migrate --all-layers` (and by `sweep_meta.sql` in a new database); `apply` and `promote` also create what is missing. The old command name `fwd-ddl` still works.
 * **Audit post-step.** After every FE file every table the file **created or altered** gets the six canonical audit columns (`ADD COLUMN IF NOT EXISTS`; an existing column is skipped, not redefined) and the `trg_sweep_audit` trigger. The FE file itself stays untouched, the post-step is idempotent, and the added audit columns are not listed in `fe_ddl_changes`. FE files run in silver only; gold and diamond get the same tables through promote (and, for model tables, the DDL replay). See [audit_columns.md](audit_columns.md).
+* **Scheduled runs apply only released files (8.71).** At night nobody looks at the result. Release a file on the page FE Files (silver) or with `python3 sweep.py fe-ddl release --file FE1_x.sql`; the
+  release belongs to the content, so a changed file must be released again. A schedule leaves the others out and says so. Applying by hand, and a chain you start yourself, are as before. Gold and diamond need no
+  release: they take what silver has done.
 
 ## 2. Pragmas
 

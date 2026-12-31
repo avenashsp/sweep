@@ -334,6 +334,31 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .md code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:var(--card2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}.mdc{position:relative;margin:0 0 14px}.mdc pre{margin:0;overflow:auto;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px 14px}.mdc pre code{background:none;border:0;padding:0;font-size:12.5px;white-space:pre;overflow-wrap:normal}
 .mdc [data-cp]{position:absolute;top:6px;right:6px;padding:2px 9px;font-size:11px;opacity:0}.mdc:hover [data-cp],.mdc [data-cp]:focus-visible{opacity:1}.mdt{overflow:auto;margin:0 0 14px}.mdt table{width:auto;font-size:13px}.mdt th,.mdt td{border:1px solid var(--line);padding:6px 10px;white-space:normal;vertical-align:top;text-align:left}
 @media(max-width:900px){.mdn{display:none}}
+/* Schedules */
+.sk-n{margin-left:auto;background:var(--err);color:#fff;border-radius:99px;min-width:20px;height:20px;padding:0 6px;font-size:11.5px;line-height:20px;text-align:center}body.mini .nav{position:relative}body.mini .sk-n{position:absolute;right:2px;top:2px;min-width:16px;height:16px;line-height:16px;padding:0 4px;font-size:10px}
+.sk-top{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;margin:0 0 14px;font-size:13.5px}.sk-top .pill.ok{color:var(--ok);background:var(--okbg)}.sk-top .pill.warn{color:var(--warn);background:var(--warnbg)}.sk-ed .bn:not(.warn),.bn.sk-cr:not(.warn):not(.ok){border-color:var(--line);background:var(--card)}.sk-cr{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:16px}.sk-cr .btn{flex:none}
+.sk-g{display:grid;grid-template-columns:minmax(0,1fr) 352px;gap:16px;align-items:start}.sk-g .card{margin:0}.sk-r{display:grid;gap:16px}.sk-g.sk-wide{grid-template-columns:minmax(0,1fr)}.sk-g.sk-wide .sk-r{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}.sk-r h3{display:flex;justify-content:space-between}
+.sk-h{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;margin-bottom:16px;flex-wrap:wrap}.sk-h h2{margin:0;font-size:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}.sk-h>span{display:flex;gap:6px}
+.sk-day{position:relative;margin:4px 0 6px 54px;border-left:1px solid var(--line)}.sk-day .hh{position:absolute;left:0;right:0;border-top:1px solid var(--line)}.sk-day .hh span{position:absolute;left:-54px;top:-8px;font:12px ui-monospace,Menlo,monospace;color:var(--mut)}.sk-day .in{position:absolute;left:9px;right:4px;top:0;bottom:0}
+.sk-e{position:absolute;box-sizing:border-box;border:1px solid var(--c);border-left-width:5px;border-radius:9px;padding:0 12px;overflow:hidden;background:color-mix(in srgb,var(--c) 15%,var(--card));color:var(--fg);font-size:13.5px;cursor:pointer;--c:var(--mut);z-index:1}.sk-e:hover{z-index:2;box-shadow:0 3px 14px #0003}.sk-e:focus-visible{outline:2px solid var(--run);outline-offset:1px}
+.sk-e.k-ok{--c:var(--ok)}.sk-e.k-err{--c:var(--err)}.sk-e.k-run{--c:var(--run)}.sk-e.k-warn{--c:var(--warn)}.sk-e.k-live{--c:var(--a)}.sk-e.k-off{background:var(--card2);border-style:dashed}.sk-e.plan{background:color-mix(in srgb,var(--c) 7%,var(--card));border-style:dashed;border-left-style:solid}
+.sk-e .r{display:flex;align-items:center;gap:10px;min-height:30px;white-space:nowrap}.sk-e .r b{font-size:14px;overflow:hidden;text-overflow:ellipsis}.sk-e .r .t{font:12.5px ui-monospace,Menlo,monospace;color:var(--mut);flex:none}.sk-e .r .x{margin-left:auto;display:flex;gap:8px;align-items:center;color:var(--mut);flex:none}.sk-e .btn{padding:2px 11px;font-size:12.5px}.sk-e .ln{display:flex;gap:2px 18px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);line-height:1.55;overflow-wrap:anywhere}.sk-e .ln b{color:var(--fg);font-weight:600}.sk-e .spin{width:13px;height:13px}
+.nw{position:absolute;left:0;right:0;border-top:2px solid var(--err);z-index:3;pointer-events:none}.sk-day .nw b{position:absolute;left:-52px;top:-10px;background:var(--err);color:#fff;border-radius:6px;font:600 11.5px ui-monospace,Menlo,monospace;padding:2px 6px}
+.sk-mt{position:absolute;left:0;right:0;border:solid var(--mut);border-width:1px 0;background:repeating-linear-gradient(135deg,var(--card2) 0 7px,var(--line) 7px 9px);font-size:12px;font-weight:600;padding:2px 6px;overflow:hidden;box-sizing:border-box}.sk-mt span{background:var(--card);border-radius:5px;padding:1px 6px;float:right}
+.sk-week{display:grid;grid-template-columns:50px repeat(7,minmax(0,1fr));font-size:12.5px;border-top:1px solid var(--line)}.sk-week .dh{padding:8px;font-weight:700;border-left:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer}.sk-week .dh:first-child{border-left:0;cursor:default}.sk-week .dh small{display:block;color:var(--mut);font-weight:500}.sk-week .dh.t{color:var(--run)}.sk-week .hr{position:relative;color:var(--mut);font:11.5px ui-monospace,Menlo,monospace}.sk-week .hr span{position:absolute;right:8px}
+.sk-week .co{position:relative;border-left:1px solid var(--line);border-bottom:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0 83px,var(--line) 83px 84px)}.sk-week .sk-e{padding:3px 7px;border-left-width:3px;border-radius:7px;line-height:1.25;margin-left:3px;font-size:12px}.sk-week .sk-e b,.sk-week .sk-e small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sk-week .sk-e small{color:var(--mut);font-size:11.5px}.sk-week .sk-mt span{float:none}
+.sk-lg{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:12px;font-size:12.5px}.sk-lg .run{color:var(--run)}.sk-lg .live{color:var(--a)}
+.sk-s{display:flex;gap:11px;align-items:center;padding:11px 0;border-top:1px solid var(--line);font-size:13.5px}h3+.sk-s,summary+.sk-s{border-top:0;padding-top:4px}.sk-s>div{flex:1;min-width:0;overflow-wrap:anywhere}.sk-s small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}.sk-s small .run{color:var(--run)}.sk-s .btn{padding:4px 10px;flex:none}.sk-s.off>div>b{color:var(--mut)}.sk-dn{width:38px;text-align:center;color:var(--ok);flex:none}.sk-old{margin-top:8px;border-top:1px solid var(--line);padding-top:10px}.sk-old summary{cursor:pointer;color:var(--mut);font-size:13px;margin-bottom:6px}.sk-s select{max-width:210px}
+.sk-pop{position:fixed;z-index:60;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 26px #0004;padding:6px;display:flex;flex-direction:column;min-width:140px}.sk-pop button{border:0;background:none;color:var(--fg);text-align:left;padding:8px 12px;border-radius:7px;cursor:pointer;font:inherit;font-size:13.5px}.sk-pop button:hover,.sk-pop button:focus-visible{background:var(--hov)}.sk-pop .err{color:var(--err)}
+.sk-ft{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}.sk-ol{display:grid;gap:9px;font-size:13.5px}.sk-ol code,.stp code{display:block;font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--mut);overflow-wrap:anywhere;margin-top:2px}.modal>.card.few.sk-w{width:min(860px,95vw)}.sk-cl{display:flex;gap:10px;align-items:flex-start;margin:6px 0 16px}.sk-cl pre{flex:1;min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:none}
+.sk-f{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px 12px;align-items:center;font-size:13.5px}.sk-f>label:not(.ck){color:var(--mut)}.sk-f>input:not([type=checkbox]):not([type=date]),.sk-f>select{width:100%}.sk-f>input[type=date]{justify-self:start}.sk-f .ck{display:flex;gap:9px;align-items:center;grid-column:2}
+.sk-wh{display:flex;gap:8px 9px;align-items:center;flex-wrap:wrap;margin-top:11px;font-size:13.5px}section>.sk-wh:first-of-type{margin-top:0}.sk-7{display:inline-flex;gap:5px;margin-right:6px}.sk-7 button{width:40px;height:32px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--mut);font:600 12.5px inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:0}.sk-7 .on{background:var(--runbg);border-color:var(--run);color:var(--run)}
+.modal>.card.sk-ed{width:min(1180px,96vw);max-width:none;max-height:94vh;padding:0;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}.sk-ed .top{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px}.sk-ed .top h2{margin:0;font-size:19px;white-space:nowrap}.sk-ed .top input{flex:1;max-width:460px;font-size:14.5px;padding:8px 12px}.sk-ed .top .btn{margin-left:auto}.sk-ed .bd{display:grid;grid-template-columns:minmax(0,1fr) 330px;min-height:0;overflow:auto}.sk-ed .lf{padding:18px 24px}.sk-ed .rg{background:var(--card2);border-left:1px solid var(--line);padding:18px 22px}.sk-ed .rg .say{font-size:14.5px;line-height:1.55;margin:0 0 18px;overflow-wrap:anywhere}.sk-ed .rg ul{list-style:none;margin:0 0 14px;padding:0;font-size:13.5px}.sk-ed .rg li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);text-transform:capitalize}.sk-ed .rg li:first-child{border:0}.sk-ed .rg .bn{font-size:13px;padding:10px 13px;margin-bottom:10px}
+.sk-ed section{margin-bottom:22px}.sk-ed h4{display:flex;align-items:center;gap:9px;margin:0 0 11px;font-size:14.5px}.sk-ed h4 i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--fg);color:var(--bg);display:grid;place-items:center;font-size:12px}.sk-ed .ft{display:flex;gap:10px;align-items:center;padding:13px 24px;border-top:1px solid var(--line)}.sk-ed .ft .err{flex:1;font-size:13.5px;overflow-wrap:anywhere}
+.stp{border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin-bottom:8px;font-size:13.5px}.stp.open{border-color:var(--run)}.stp .hd{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}.stp .hd>b{overflow-wrap:anywhere;min-width:0}.stp .fx{margin-left:auto;display:flex;gap:6px;align-items:center}.stp .btn{padding:4px 10px}.stp .fx select{padding:4px 8px}.stp .sk-f{margin:12px 0 8px}
+.sk-hg{display:grid;grid-template-columns:350px minmax(0,1fr);gap:16px;align-items:start}.sk-hg .card{margin:0}.sk-hc{padding:14px}#sk-hl{max-height:calc(100vh - 250px);min-height:240px;overflow:auto}.sk-hi{display:flex;gap:10px;align-items:center;width:100%;border:0;background:none;color:var(--fg);text-align:left;font:inherit;font-size:13.5px;padding:9px 10px;border-radius:9px;cursor:pointer}.sk-hi:hover,.sk-hi.on{background:var(--hov)}.sk-hi>span:last-child{min-width:0;overflow-wrap:anywhere}.sk-hi small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}.sk-hi .dot{flex:none}.sk-new{color:var(--err);font-style:normal;font-size:10px;vertical-align:2px}
+.sk-l{display:grid;grid-template-columns:44px 24px minmax(0,1fr) auto;gap:12px;font-size:14px;position:relative;padding-bottom:14px}.sk-l .tm{font:12.5px/22px ui-monospace,Menlo,monospace;color:var(--mut)}.sk-l .i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--mut);font-size:11px;font-weight:700;z-index:1}.sk-l .i.ok{background:var(--ok);color:#fff}.sk-l .i.err{background:var(--err);color:#fff}.sk-l .i.run{background:var(--run);color:#fff}.sk-l>div{overflow-wrap:anywhere}.sk-l small{display:block;color:var(--mut);font-size:13px;margin-top:2px;line-height:1.45}.sk-l>.mut{font-size:13px;line-height:22px;white-space:nowrap}.sk-l+.sk-l:before{content:"";position:absolute;left:66px;top:-14px;height:14px;border-left:2px solid var(--line)}
+@media(max-width:1100px){.sk-g,.sk-hg{grid-template-columns:minmax(0,1fr)}#sk-hl{max-height:300px}.sk-ed .bd{grid-template-columns:minmax(0,1fr)}.sk-ed .rg{border-left:0;border-top:1px solid var(--line)}}@media(max-width:700px){.sk-week{grid-template-columns:40px repeat(7,130px);overflow-x:auto}.sk-e .r .x>span+span{display:none}.sk-f{grid-template-columns:minmax(0,1fr)}.sk-f .ck{grid-column:1}.sk-cr{flex-direction:column;align-items:flex-start}}
 '''
 
 APP_JS = r'''
@@ -356,13 +381,13 @@ function setLayers(l) {
 let ME = { role: "viewer" }, timer = null;
 
 /* the icons of the pages: thin lines, in the colour of the text */
-const NIC = { overview: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+const NIC = { schedules: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/>', overview: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   pipeline: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v5a2.5 2.5 0 002.5 2.5h5"/>', promote: '<path d="M12 3l9 4.8-9 4.8-9-4.8z"/><path d="M3 12.3l9 4.8 9-4.8M3 16.7l9 4.8 9-4.8"/>',
   fe: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M10.5 12.5L8.5 15l2 2.5M13.5 12.5l2 2.5-2 2.5"/>', models: '<path d="M12 2.8l8.5 4.7v9L12 21.2l-8.5-4.7v-9z"/><path d="M3.5 7.5L12 12.2l8.5-4.7M12 12.2v9"/>',
   monitor: '<path d="M2.5 12H7l2.8-7 4.4 14 2.8-7h4.5"/>', loads: '<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M12 7v6M9 10h6M9 16.5h6"/>', tables: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 14.7h18M9.5 9.5V20"/>',
   objects: '<path d="M12 2.8l4.6 7.4H7.4z"/><circle cx="7" cy="17.3" r="3.7"/><rect x="13.6" y="13.6" width="7.4" height="7.4" rx="1.4"/>', data: '<path d="M4 5.5v13C4 20 7.6 21.5 12 21.5s8-1.5 8-3v-13"/><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 12c0 1.5 3.6 3 8 3s8-1.5 8-3"/>',
   validate: '<path d="M12 2.8l8 3v5.7c0 4.9-3.4 8.3-8 9.7-4.6-1.4-8-4.8-8-9.7V5.8z"/><path d="M8.8 12l2.3 2.3 4.2-4.4"/>', files: '<path d="M3 7a2 2 0 012-2h4l2.2 2.6H19a2 2 0 012 2V17a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>', reports: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 17v-3M12 17v-5M15 17v-2"/>' };
-let NAV = [["overview", "Dashboard"], ["pipeline", "Pipelines"], ["promote", "Promote & Purge"], ["fe", "FE Files"], ["models", "Data Models"], ["monitor", "Loads & Monitor"], ["loads", "Deltas & Rejects"],
+let NAV = [["overview", "Dashboard"], ["pipeline", "Pipelines"], ["promote", "Promote & Purge"], ["schedules", "Schedules"], ["fe", "FE Files"], ["models", "Data Models"], ["monitor", "Loads & Monitor"], ["loads", "Deltas & Rejects"],
   ["tables", "Table Explorer"], ["objects", "Objects Explorer"], ["data", "Data Overview"], ["validate", "Validate & Reconcile"], ["files", "File Explorer"]];
 const SETP = ["settings", "Settings"];                         // opened from the user menu, for Admins
 /* Viewers: read-only pages. The server decides what they may read (VIEWER_GET); this list only builds their menu. */
@@ -381,14 +406,17 @@ async function api(path, opts) {
   if (!r.ok) { const e = new Error((body && body.detail) || r.statusText); e.status = r.status; throw e; }
   return body;
 }
-const post = (path, data) => ME.demo && !ME.auth && DLG[path] ? DLG[path](data || {}) : api(path, { method: "POST", body: JSON.stringify(data || {}) });
+const post = (path, data) => ME.demo && !ME.auth && DLG[path] ? DLG[path](data || {}) : api(path, { method: "POST", body: JSON.stringify(data || {}) }).catch(e => {
+  if (e.status !== 428) throw e;                              // another job writes tables: the person decides
+  if (!confirm(e.message)) throw new Error("Not started"); return post(path, { ...data, anyway: true });
+});
 /* short messages: bottom right, above the Jobs & Logs button and the message of a new job, the newest one at the bottom */
 function toast(msg, err) {
   let b = $("#toasts"); if (!b) { b = document.createElement("div"); b.id = "toasts"; b.setAttribute("role", "status"); document.body.appendChild(b); }
   const t = document.createElement("div"); t.className = "toast" + (err ? " err" : ""); t.textContent = msg; b.appendChild(t); setTimeout(() => t.remove(), err ? 6000 : 3000);
 }
 const pill = (t, c) => `<span class="pill ${c || ""}">${esc(t)}</span>`;
-const sc = s => ({ SUCCESS: "ok", APPLIED: "ok", OK: "ok", FINISHED: "ok", RUNNING: "run", FAILED: "err", ERRORED: "err", ERROR: "err", PENDING: "", STOPPED: "warn" }[String(s).toUpperCase()] || "");
+const sc = s => ({ SUCCESS: "ok", APPLIED: "ok", OK: "ok", FINISHED: "ok", RUNNING: "run", FAILED: "err", ERRORED: "err", INTERRUPTED: "err", ERROR: "err", PENDING: "", STOPPED: "warn" }[String(s).toUpperCase()] || "");
 const bar = (p, c) => `<div class="bar ${c || ""}"><b style="width:${Math.max(0, Math.min(100, p || 0))}%"></b></div>`;
 /* a database without the control tables is not an error: it only needs the first step (migrate) */
 const noSetup = t => /not set up yet/.test(String(t || ""));
@@ -403,6 +431,7 @@ const err = e => e && e.error ? (noSetup(e.error) ? setupCard() : `<div class="c
 const can = need => ({ viewer: 0, operator: 1, admin: 2 }[ME.role] >= { viewer: 0, operator: 1, admin: 2 }[need]);
 
 /* ---- run an action, with a confirmation dialog (typed phrase for diamond) ---- */
+const SKACT = ["step", "command", "run_all", "chain", "promote", "purge", "models", "validate", "reconcile", "copy", "load_rejects", "table_objects"];      // what "Schedule…" can take over
 function runAction(kind, params, label, opts = {}) {
   const pv = params.values || {}, txt = params.text || "";
   const dry = params.dry_run || pv["--dry-run"] || opts.readonly || /(^|\s)--dry-run(\s|$)/.test(txt);
@@ -415,12 +444,12 @@ function runAction(kind, params, label, opts = {}) {
     <div class="log" id="cmd" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(opts.cmd || params.text || `${kind} ${JSON.stringify(params)}`)}</div>
     ${live ? `<p class="err" style="margin:12px 0 6px"><b>${kind === "fe" ? "These statements change rows in" : kind === "copy" ? "This copies the whole layer into" : "This promotes data into"} ${esc(into.toUpperCase())}, ${into === "diamond" ? "the live database" : "an extra layer"}.</b> Admin role required. Type <b>${esc(ME.confirm_phrase)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
     ${rst ? `<p class="err" style="margin:12px 0 6px"><b>This deletes every row of the table</b> in ${esc(pv["--layers"] || (txt ? "the layers of the command" : "bronze"))} and its control entries. It cannot be undone. Type <b>${esc(rst)}</b> to confirm:</p><input id="conf" style="width:100%" autocomplete="off">` : ""}
-    <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn g" id="cx">Cancel</button><button class="btn ${phrase ? "d" : ""}" id="go">Run</button></div></div>`;
+    <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end">${isAdmin() && !rst && SKACT.includes(kind) ? '<button class="btn g" id="skq" style="margin-right:auto">Schedule…</button>' : ""}<button class="btn g" id="cx">Cancel</button><button class="btn ${phrase ? "d" : ""}" id="go">Run</button></div></div>`;
   document.body.appendChild(m);
   const go = $("#go", m);
   if (phrase) { go.disabled = true; $("#conf", m).oninput = e => go.disabled = e.target.value.trim() !== phrase || !can("admin"); }
   else if (!dry && !can("operator")) go.disabled = true;
-  $("#cx", m).onclick = () => m.remove();
+  $("#cx", m).onclick = () => m.remove(); if ($("#skq", m)) $("#skq", m).onclick = () => { m.remove(); skQuick(kind, params, label); };
   go.onclick = async () => {
     try {
       const r = await post("/api/action", { kind, params, confirm: phrase ? $("#conf", m).value : undefined });
@@ -517,7 +546,7 @@ async function rejectsDialog(f) {          // one table; f.reason = only this re
 /* ---- refresh icons: one in the top bar (whole page) and one on every card that shows server data (<div class="card" data-rc="key">) ----
    A card is refreshed by its own function in RFN, or else by building the page again off screen and swapping in only that card, so
    forms, open details and typed text elsewhere stay. Pages in RF_FULL have nothing to lose and are simply drawn again. */
-const RFN = {}, RF_FULL = ["overview", "files", "reports", "tables"]; let RF = null, RSEQ = 0;
+const RFN = {}, RF_FULL = ["overview", "files", "reports", "tables", "schedules"]; let RF = null, RSEQ = 0;
 const pageKey = () => (location.hash || "#overview").slice(1).split("?")[0];
 const rfTitle = (b, what) => { b.title = `Refresh this ${what} · last updated ${new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" })} IST`; b.setAttribute("aria-label", "Refresh this " + what); };
 const rfStamp = k => { document.querySelectorAll("#view [data-rc]>.rb").forEach(b => { if (!k || b.parentElement.dataset.rc === k) rfTitle(b, "card"); }); const p = $("#rb-page"); if (p && !k) rfTitle(p, "page"); };
@@ -729,7 +758,7 @@ function jobsSet(js) {                                        // a new answer of
 }
 async function jobsTick() { if (!isAdmin()) return; try { jobsSet(await api("/api/jobs")); } catch (e) { /* the next one */ } }
 function jobsStart() {                                         // once, after the login
-  if (JB.iv || !isAdmin()) return; jobsButton(); jobsTick();
+  if (JB.iv || !isAdmin()) return; jobsButton(); jobsTick(); skBadge(); setInterval(() => { if (!document.hidden) skBadge(); }, 30000);
   JB.iv = setInterval(() => { JB.n++; if (!document.hidden && ($("#jp") || JOBS.some(j => j.alive) || JB.n % 3 === 0)) jobsTick(); }, 5000);
 }
 const JBF = [["", "All", () => true], ["run", "Running", j => j.alive], ["bad", "Failed", jbBad], ["fin", "Finished", j => !j.alive && !jbBad(j)]];
@@ -1418,6 +1447,7 @@ V.pipeline = async () => {
     $("#pl-edit").onclick = () => setEdit(true); $("#pl-reset").onclick = () => setEdit(false);
     $("#pl-run").onclick = () => PL.edit ? runAction("command", { track: PL.track, step: PL.step, text: $("#pl-cmd").value.trim() }, `${PL.track} ${PL.step} (edited command)`)
       : runAction("step", { track: PL.track, step: PL.step, values: collect() }, `${PL.track} ${PL.step}`, { cmd: $("#pl-prev").textContent });
+    $("#pl-sch").onclick = () => PL.edit ? skQuick("command", { track: PL.track, step: PL.step, text: $("#pl-cmd").value.trim() }, `${PL.track} ${PL.step}`) : skQuick("step", { track: PL.track, step: PL.step, values: collect() }, `${PL.track} ${PL.step}`);
     if ($("#pl-all")) $("#pl-all").onclick = () => {
       const ra = new Set((sp.fields["run-all " + PL.track] || []).map(f => f.flag)), o = {};
       Object.entries(collect()).forEach(([k, v]) => { if (ra.has(k)) o[k] = v; });
@@ -1427,7 +1457,7 @@ V.pipeline = async () => {
   const lay = PL.track === "layers";
   return plTabs() + `
   <div class="card" data-rc="steps"><h3>${steps.length} steps <span class="mut" style="text-transform:none">${lay ? "control-schema migrations, layer manifests (manifest/*.csv), schema-level objects and leftover staging tables" : "run-all stops at the first failing step"}</span>${tracked ? `<span class="acts"><span class="mut" style="text-transform:none">always works on</span> <b style="color:var(--b)">BRONZE</b></span>` : ""}</h3><div class="steps">${steps.map((s, i) => `<div class="step ${s === PL.step ? "on" : ""}" data-step="${s}">${lay ? "" : `<div class="c">${i + 1}</div>`}<b>${esc(s)}</b><span class="st"></span></div>`).join("")}</div><div class="stephelp"><b>${esc(PL.step)}</b> ${esc((sp.help || {})[key] || "")}</div></div><div id="pl-ban"></div>
-  <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts">${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}<button class="btn" id="pl-run">▶ Run step</button></span></h3>
+  <div class="card"><h3><span>Options for: ${esc(PL.track)} ${esc(PL.step)} <span class="mut" style="text-transform:none">only the flags this step accepts</span></span><span class="acts">${lay ? "" : '<button class="btn g" id="pl-all">Run all steps…</button>'}<button class="btn g" id="pl-sch" title="Start this step at a set time">Schedule…</button><button class="btn" id="pl-run">▶ Run step</button></span></h3>
   <div style="margin-bottom:14px"><div class="toolbar" style="margin:0 0 6px"><b class="mut" style="font-size:11px;letter-spacing:.6px">COMMAND</b><span style="flex:1"></span><button class="btn g" id="pl-edit" style="padding:2px 12px">✎ Edit</button><button class="btn g" id="pl-reset" style="padding:2px 12px;display:none">↺ Back to the form</button></div>
     <div class="log" id="pl-prev" style="max-height:none"></div><textarea id="pl-cmd" spellcheck="false" style="display:none;width:100%;min-height:76px;font:12px/1.6 ui-monospace,Menlo,monospace"></textarea>
     <div id="pl-cmd-note" class="mut" style="display:none;font-size:12px;margin-top:4px">Editing the command: it must stay on this step; every flag and value is checked before anything runs. Run step runs exactly this text.</div></div>
@@ -1588,6 +1618,7 @@ function purgeDialog(d, layer) {
     ${gold && d.behind.length ? `<p class="warn" style="margin-top:10px">⚠ <b>${esc(pgAnd(d.behind))}</b> ${d.behind.length > 1 ? "have" : "has"} not applied all of these deltas. Promote gold into ${d.behind.length > 1 ? "them" : "it"} first, or make a new copy afterwards.</p>` : ""}
     ${gold && d.unchecked.length ? `<p class="mut" style="margin-top:10px">Not checked, because the database could not be read: ${esc(pgAnd(d.unchecked))}.</p>` : ""}`,
     '<button class="btn g" data-x>Cancel</button><button class="btn d" data-go>Purge</button>'), go = m.querySelector("[data-go]");
+  skBtn(m, go, () => { m.remove(); skQuick("purge", layer ? { layer } : {}, "Purge deltas"); });
   go.onclick = async () => { go.disabled = true;
     try { const r = await post("/api/action", { kind: "purge", params: { layer: layer || undefined } }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Jobs & Logs)"); m.remove(); document.dispatchEvent(new Event("jobstarted"));
       if (!r.demo) [4000, 12000].forEach(t => setTimeout(() => drawPurge().catch(() => {}), t)); }
@@ -1646,7 +1677,7 @@ function paintFlow() {
     ${arrow("bronze", "silver")}${arrow("silver", "gold")}${arrow("gold", "diamond")}</svg></div>
   <div class="fgo"><div><div class="fst">${chain ? '<span class="mut" style="font-weight:400">Chain</span>' : '<span class="mut" style="font-weight:400">Only this step</span>'} ${P.steps.map(s => LCOL[s] ? `<span style="color:var(${LCOL[s]})">${s}</span>` : `<span>${s}</span>`).join("<i>→</i>")}${chain ? "" : ' <button class="btn g" data-back style="padding:3px 10px;margin-left:8px">Back to the chain</button>'}</div>
     ${chain && d.note ? `<div style="font-size:13px;margin-top:5px" data-note>${esc(d.note)}</div>` : ""}<div class="mono mut" style="font-size:12px;margin-top:4px">${P.none ? "Turn on Load files or choose a later layer." : "python3 sweep.py " + P.cmd}</div></div>
-    <button class="btn g" data-dry ${P.none ? "disabled" : ""}>Dry-run</button><button class="btn" data-run ${P.none ? "disabled" : ""}>${chain ? "Run chain" : P.copy ? "Copy" : "Promote"}</button></div>
+    <button class="btn g" data-dry ${P.none ? "disabled" : ""}>Dry-run</button><button class="btn g" data-sch ${P.none ? "disabled" : ""} title="Start this at a set time">Schedule…</button><button class="btn" data-run ${P.none ? "disabled" : ""}>${chain ? "Run chain" : P.copy ? "Copy" : "Promote"}</button></div>
   ${NT.length ? `<div class="setup" data-newt style="margin-top:12px"><div><b class="t">${fmt(NT.length)} new table${NT.length > 1 ? "s" : ""} will be created</b><span class="mono" style="font-size:12.5px;overflow-wrap:anywhere">${esc(NT.slice(0, 15).join(", "))}${NT.length > 15 ? ` and ${fmt(NT.length - 15)} more` : ""}</span><div class="mut" style="margin-top:3px;font-size:13px">The chain creates them in the layers that do not have them yet, with keys and indexes, before the rows move.</div></div></div>` : ""}`;
   const lr = $("#lr-b"), R = d.last; if (lr) lr.innerHTML = !R ? '<span class="mut">No chain has run yet.</span>' : `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${pill(R.title, R.cls)}<span class="mut" style="font-size:13px">${esc(R.when)}</span></div>${R.rows.map(x => `<div class="lrr"><span>${ck(x[0])}</span><b>${esc(x[1])}</b><span>${esc(x[2])}${x[3] ? `<div class="mut" style="font-size:12.5px;margin-top:2px">${esc(x[3])}</div>` : ""}</span></div>`).join("")}`;
   const pick = (sel, f) => box.querySelectorAll(sel).forEach(g => { g.onclick = () => { const k = g.dataset.n || g.dataset.h || g.dataset.t; f(k); paintFlow(); const n = box.querySelector(`[data-n="${k}"],[data-h="${k}"],[data-t="${k}"]`); if (n && document.activeElement === document.body) n.focus({ focusVisible: false }); }; g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.onclick(); } }; });
@@ -1654,6 +1685,7 @@ function paintFlow() {
   const back = box.querySelector("[data-back]"); if (back) back.onclick = () => { FL.hop = ""; paintFlow(); };
   const go = dry => P.hop ? runAction(P.copy ? "copy" : "promote", { from: P.hop[0], to: P.hop[1], dry_run: dry }, `${P.copy ? "copy" : "promote"} ${P.hop.join(" → ")}`, { cmd: "python3 sweep.py " + P.cmd + (dry ? " --dry-run" : "") }) : runAction("chain", { until: P.until, skip_load: !FL.load, skip_models: P.skip, dry_run: dry }, `chain until ${P.until}`, { cmd: "python3 sweep.py " + P.cmd + (dry ? " --dry-run" : "") });
   box.querySelector("[data-dry]").onclick = () => go(true); box.querySelector("[data-run]").onclick = () => go(false);
+  box.querySelector("[data-sch]").onclick = () => P.hop ? skQuick(P.copy ? "copy" : "promote", { from: P.hop[0], to: P.hop[1] }, `${P.copy ? "copy" : "promote"} ${P.hop.join(" → ")}`) : skQuick("chain", { until: P.until, skip_load: !FL.load || undefined, skip_models: P.skip || undefined }, `chain until ${P.until}`);
 }
 
 V.promote = async () => {
@@ -1774,6 +1806,251 @@ function txPage() {
 /* a load, reset or reload was started from this page: look again when it is probably done */
 document.addEventListener("jobstarted", () => { if (!$("#tx-h") || ME.demo) return; [4000, 12000, 30000].forEach(t => setTimeout(() => { if (!$("#tx-h") || document.querySelector(".modal")) return; if (RFN.list) RFN.list().catch(() => { }); txLoad(); }, t)); });
 
+/* ---- Schedules: Day (the hours from top to bottom), Week and History. Times are seconds; the pages show them in IST. The server does the work (sweep_schedule.py), this only draws ---- */
+const SK = { tab: "plan", view: localStorage.getItem("sweep.sched") === "week" ? "week" : "day", day: 0, id: "", sid: "", state: "", more: 0, d: null, n: 0 };
+const skMid = t => Math.floor((t + 19800) / 86400) * 86400 - 19800, skD = t => new Date((t + 19800) * 1000), sk2 = n => String(n).padStart(2, "0");
+const SKW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], SKM = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], SK7 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const skT = t => { const d = skD(t); return `${sk2(d.getUTCHours())}:${sk2(d.getUTCMinutes())}`; }, skIso = t => skD(t).toISOString().slice(0, 10), skNow = () => Math.floor(Date.now() / 1000);
+const skDay = t => { const d = skD(t), n = Math.round((skMid(t) - skMid(skNow())) / 86400); return n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : `${SKW[d.getUTCDay()].slice(0, 3)} ${d.getUTCDate()} ${SKM[d.getUTCMonth()].slice(0, 3)}`; };
+const skAt = t => `${skDay(t)} ${skT(t)}`, skLen = s => { const m = Math.max(0, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : m ? `${m} min` : "less than a minute"; };
+const skIn = t => { const s = t - skNow(); return s < 60 ? "now" : s < 2 * 86400 ? "in " + skLen(s) : `in ${Math.round(s / 86400)} days`; }, skEpoch = (day, hm) => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), +hm.slice(0, 2), +hm.slice(3, 5)) / 1000 - 19800;
+/* what a run looks like: [colour, word] */
+const skSt = r => ({ finished: ["ok", "finished"], failed: ["err", "failed"], skipped: ["off", "skipped"], stopped: ["off", "stopped"], running: ["run", "running"], waiting: ["run", "waiting"], approval: ["warn", "waits for your approval"] }[r.state] || ["", r.state]);
+const skIc = { ok: "✓", err: "✕", off: "–", run: "", warn: "!" };
+async function skPost(what, body, say) { const r = await post("/api/schedules/" + what, body || {}); if (say) toast(say); skBadge(); return r; }
+const skDo = (what, body, say, then) => skPost(what, body, say).then(r => { if (then) then(r); else if (pageKey() === "schedules") render(); }).catch(e => toast(e.message, true));
+/* the red number at Schedules in the menu */
+async function skBadge() { if (!isAdmin()) return; try { SK.n = (await api("/api/schedules/badge")).n || 0; } catch (e) { return; } skBadgeDraw(); }
+function skBadgeDraw() { const a = document.querySelector('#nav a[href="#schedules"]'); if (!a) return; let b = a.querySelector(".sk-n"); if (!SK.n) { if (b) b.remove(); return; } if (!b) { b = document.createElement("b"); b.className = "sk-n"; a.appendChild(b); }
+  b.textContent = SK.n > 99 ? "99+" : SK.n; b.title = "Runs that failed, were skipped or wait for your approval"; }
+function skWindow(cls, html) {                                 // a window that closes with Esc and gives the focus back
+  const m = document.createElement("div"), had = document.activeElement; m.className = "modal"; m.innerHTML = `<div class="card ${cls}" role="dialog" aria-modal="true">${html}</div>`;
+  const key = e => { if (e.key === "Escape" && [...document.querySelectorAll(".modal")].pop() === m) { e.stopPropagation(); m.close(); } };
+  m.close = () => { m.remove(); document.removeEventListener("keydown", key, true); if (had && had.isConnected) had.focus({ preventScroll: true }); };
+  document.addEventListener("keydown", key, true); document.body.appendChild(m); m.querySelectorAll("[data-x]").forEach(b => { b.onclick = m.close; }); return m;
+}
+
+/* ---- the plan ---- */
+function skLanes(ev) {                                         // events that touch each other share the width
+  ev.sort((a, b) => a.top - b.top || b.h - a.h); let g = [], end = -1; const close = () => { const n = Math.max(...g.map(e => e.lane)) + 1; g.forEach(e => { e.of = n; }); g = []; };
+  ev.forEach(e => { if (g.length && e.top >= end - 1) { close(); end = -1; } const used = new Set(g.filter(x => x.top + x.h > e.top + 1).map(x => x.lane)); let l = 0; while (used.has(l)) l++; e.lane = l; g.push(e); end = Math.max(end, e.top + e.h); }); if (g.length) close(); return ev;
+}
+function skEvents(d, a, z, px, min) {                          // the runs and the planned starts between two times, with their place in pixels
+  const out = [], add = (x, s, e) => { if (s >= z || Math.max(e, s + 1) <= a) return; const H = (z - a) / 3600 * px, top = (Math.max(s, a) - a) / 3600 * px, h = Math.max(min, (Math.min(e, z) - Math.max(s, a)) / 3600 * px - 2); out.push({ ...x, top: Math.max(0, Math.min(top, H - h)), h, s, e }); };
+  d.runs.forEach(r => { const s = r.started || r.due, live = r.state === "running"; add({ r, k: skSt(r)[0] }, s, live ? Math.max(d.now, s + (r.est || 0)) : r.state === "waiting" ? d.now : r.state === "approval" ? r.last || r.due : r.started ? r.last || r.ended : s); });
+  d.planned.forEach(p => add({ p, k: p.skip ? "off" : p.ok ? "live" : "run" }, p.start, p.end)); return skLanes(out);
+}
+const skTook = r => r.steps.some(s => s.ok_by) || !r.started ? r.took : (r.last || r.ended || skNow()) - r.started;      // from the first start to the end, with the pauses between two tries, but without the time a person took
+const skSteps = r => r.steps.filter(s => s.took || s.state).map(s => `<span><b>${esc(s.title)}</b> ${s.state === "running" || s.state === "next" ? "runs now" : s.state === "retry" ? "tries again" : s.state === "failed" ? "failed" : skLen(s.took)}${s.tries > 1 && s.state === "done" ? `, try ${s.tries}` : ""}</span>`).join("");
+function skEvent(e) {                                          // one event of the Day view
+  if (e.of > 2) { const s = e.r ? skSt(e.r)[0] : ""; return `<div class="r">${skIc[s] ? `<span class="${s === "off" ? "" : s}">${skIc[s]}</span>` : `<span class="t">${skT(e.s)}</span>`}<b>${esc((e.r || e.p).name)}</b></div>${e.h >= 58 ? `<div class="ln">${skT(e.s)}</div>` : ""}`; }      // narrow: the name counts, the rest is in the tip
+  const r = e.r, p = e.p, big = e.h >= 58, btn = (a, t, c) => `<button type="button" class="btn ${c || "g"}" data-ka="${a}">${t}</button>`;
+  if (p) return `<div class="r"><span class="t">${skT(p.start)}</span><b>${esc(p.name)}</b><span class="x">${p.skip ? "skipped" : `${skIn(p.start)}${p.est && e.of < 2 ? `, about ${skLen(p.est)}` : ""}`}</span></div>${big || p.note ? `<div class="ln">${p.note ? `<span>${esc(p.note)}</span>` : ""}${p.steps.map((s, i) => `<span>${p.steps.length > 1 ? `<b>${i + 1}</b> ` : ""}${esc(s)}</span>`).join("")}</div>` : ""}`;
+  const [k, word] = skSt(r), end = r.started ? r.state === "running" ? "" : r.last || r.ended : 0;
+  return `<div class="r"><span class="t">${skT(e.s)}${end && end - e.s >= 60 ? " – " + skT(end) : ""}</span><b>${esc(r.name)}</b><span class="x">${r.state === "running" ? '<span class="spin"></span>' : `<span class="${k === "off" ? "" : k}">${skIc[k]}</span>`} <span>${word}${r.state === "finished" ? ", " + skLen(skTook(r)) : ""}</span>${r.state === "approval" ? btn("approve", "Approve…", " ") : r.state === "failed" ? btn("open", "Show why") : r.state === "running" && r.job ? btn("log", "Log") : r.state === "waiting" ? btn("cancel", "Cancel") : ""}</span></div>
+    ${big || r.why && r.state !== "finished" ? `<div class="ln">${r.why && r.state !== "finished" && r.state !== "approval" ? `<span>${esc(r.why)}</span>` : ""}${big && r.started ? skSteps(r) : ""}</div>` : ""}`;
+}
+const skCls = e => `sk-e k-${e.k}${e.p || e.r.state === "waiting" ? " plan" : ""}`;
+const skTip = e => esc(e.p ? `${e.p.name}\nplanned ${skAt(e.p.start)}${e.p.note ? "\n" + e.p.note : ""}\n${e.p.steps.join("\n")}` : `${e.r.name}\n${skSt(e.r)[1]}${e.r.why ? ": " + e.r.why : ""}\nplanned ${skAt(e.r.due)}`);
+const skKey = e => e.p ? `data-kp="${esc(e.p.sid)}"` : `data-kr="${esc(e.r.id)}"`;
+const skMt = (d, a, z, px) => d.maintenance.filter(m => m.from < z && m.to > a).map(m => { const s = Math.max(m.from, a), e = Math.min(m.to, z); return `<div class="sk-mt" style="top:${(s - a) / 3600 * px}px;height:${Math.max(18, (e - s) / 3600 * px)}px" title="${esc(`Server maintenance ${skAt(m.from)} to ${skAt(m.to)}${m.note ? "\n" + m.note : ""}`)}"><span>Maintenance ${skT(m.from)} – ${skT(m.to)}</span></div>`; }).join("");
+function skDayView(d, a) {
+  const px = 34, z = a + 86400, ev = skEvents(d, a, z, px, 32), now = d.now >= a && d.now < z ? (d.now - a) / 3600 : -1, w = n => 100 / n;
+  return `<div class="sk-day" style="height:${24 * px + 1}px">${Array.from({ length: 13 }, (_, i) => `<div class="hh" style="top:${i * 2 * px}px">${now >= 0 && Math.abs(now - i * 2) < .45 ? "" : `<span>${sk2(i * 2)}:00</span>`}</div>`).join("")}<div class="in">${skMt(d, a, z, px)}
+    ${ev.map(e => `<div class="${skCls(e)}" role="button" tabindex="0" ${skKey(e)} title="${skTip(e)}" style="top:${e.top}px;height:${e.h}px;left:${e.lane * w(e.of)}%;width:calc(${w(e.of)}% - ${e.of > 1 ? 6 : 0}px)">${skEvent(e)}</div>`).join("")}</div>
+    ${now >= 0 ? `<div class="nw" style="top:${now * px}px"><b>${skT(d.now)}</b></div>` : ""}</div>${ev.length ? "" : '<p class="mut" style="margin:14px 0 2px">Nothing ran and nothing is planned on this day.</p>'}`;
+}
+function skWeekView(d, a) {
+  const px = 21, days = Array.from({ length: 7 }, (_, i) => a + i * 86400), td = skMid(d.now);
+  return `<div class="sk-week"><div class="dh"></div>${days.map(t => `<div class="dh ${t === td ? "t" : ""}" role="button" tabindex="0" data-kday="${t}" title="Open this day">${SK7[(skD(t).getUTCDay() + 6) % 7]}<small>${skD(t).getUTCDate()} ${SKM[skD(t).getUTCMonth()].slice(0, 3)}</small></div>`).join("")}
+    <div class="hr" style="height:${24 * px}px">${[0, 4, 8, 12, 16, 20].map(h => `<span style="top:${h * px + 2}px">${sk2(h)}:00</span>`).join("")}</div>
+    ${days.map(t => `<div class="co" style="height:${24 * px}px">${skMt(d, t, t + 86400, px)}${skEvents(d, t, t + 86400, px, 38).map(e => { const x = e.r || e.p, s = e.r ? skSt(e.r) : ["", ""]; return `<div class="${skCls(e)}" role="button" tabindex="0" ${skKey(e)} title="${skTip(e)}" style="top:${e.top}px;height:${e.h}px;left:${e.lane * 100 / e.of}%;width:calc(${100 / e.of}% - 5px)"><b>${e.r && skIc[s[0]] ? skIc[s[0]] + " " : ""}${esc(x.name)}</b><small>${e.r ? (e.r.state === "finished" ? `${skT(e.s)} – ${skT(e.r.last || e.e)}` : `${s[1]}`) : e.p.skip ? "skipped" : skT(e.p.start)}</small></div>`; }).join("")}
+      ${t === td ? `<div class="nw" style="top:${(d.now - t) / 3600 * px}px"></div>` : ""}</div>`).join("")}</div>
+    <div class="sk-lg"><span class="ok">■ finished</span><span class="run">■ planned or running</span><span class="live">■ into diamond</span><span class="warn">■ waits for you</span><span class="err">■ failed</span><span class="mut">□ skipped</span><span class="mut">▨ maintenance</span></div>`;
+}
+function skList(d) {                                           // the schedules, next to the day
+  const row = s => { const l = s.live, say = !s.on && !s.done ? "switched off" : l && l.state === "approval" ? '<b class="warn">waits for approval</b>' : l && l.state === "running" ? '<b class="run">running</b>' : l ? '<b class="run">waiting</b>' : (s.last && s.last.state === "failed" ? '<b class="err">last run failed</b> · ' : "") + (s.done ? `ran ${s.last ? skAt(s.last.due) : ""}` : s.next ? `next: ${skAt(s.next)}` : s.when.type === "after" ? "" : "no more starts");
+    return `<div class="sk-s ${s.on ? "" : "off"}" data-sid="${esc(s.id)}">${s.done ? '<span class="sk-dn" title="It ran once and is done">✓</span>' : `<input type="checkbox" data-kon ${s.on ? "checked" : ""} aria-label="${esc(s.name)} on or off">`}<div><b>${esc(s.name)}</b><small>${esc(s.text)}</small>${say ? `<small>${say}</small>` : ""}</div><button type="button" class="btn g" data-ks="run" title="Run now" aria-label="Run ${esc(s.name)} now" ${l && l.state !== "approval" || d.paused ? "disabled" : ""}>▶</button><button type="button" class="btn g" data-ks="menu" title="Edit, copy, history, delete" aria-label="More about ${esc(s.name)}">⋯</button></div>`; };
+  const S = d.schedules, live = S.filter(s => !s.done), done = S.filter(s => s.done).reverse();
+  return `<div class="card"><h3>All schedules <span class="mut">${fmt(live.length)}</span></h3>${live.map(row).join("") || '<p class="mut" style="font-size:13.5px;line-height:1.5">There are no schedules yet. Choose <b>+ New schedule</b>, or <b>Schedule…</b> next to a Run button on another page.</p>'}${done.length ? `<details class="sk-old" ${live.length ? "" : "open"}><summary>${fmt(done.length)} done</summary>${done.slice(0, 20).map(row).join("")}</details>` : ""}</div>`;
+}
+const skMaint = d => { const M = d.maintenance.filter(m => m.to > d.now); return `<div class="card"><h3>Server maintenance</h3>${M.map(m => `<div class="sk-s" data-mid="${esc(m.id)}"><div><b>${m.from <= d.now ? "now, until " + skAt(m.to) : `${skAt(m.from)} to ${skMid(m.from) === skMid(m.to) ? skT(m.to) : skAt(m.to)}`}</b>${m.note ? `<small>${esc(m.note)}</small>` : ""}</div><button type="button" class="btn g" data-km="edit">Edit</button></div>`).join("") || '<p class="mut" style="font-size:13.5px;line-height:1.5">Nothing is announced. Enter it when you get the date: nothing starts in this time.</p>'}<button type="button" class="btn g" id="sk-mt" style="margin-top:10px">+ Add maintenance…</button></div>`; };
+const skPause = d => `<div class="card"><h3>Pause</h3><p class="mut" style="font-size:13.5px;line-height:1.5">${d.paused ? `<b class="warn">Paused</b> by ${esc(d.paused.by)} since ${skAt(d.paused.at)}. Nothing new starts.` : "Nothing new starts until you switch it on again. Running jobs go on."}</p><button type="button" class="btn ${d.paused ? "" : "g"}" id="sk-pause" style="margin-top:10px">${d.paused ? "▶ End the pause" : "❚❚ Pause all schedules"}</button></div>`;
+V.schedules = async () => {
+  const tabs = `<div class="tabs">${[["plan", "SCHEDULES"], ["hist", "HISTORY"]].map(([k, t]) => `<div class="${SK.tab === k ? "on" : ""}" data-kt="${k}" role="button" tabindex="0">${t}</div>`).join("")}<button type="button" class="btn" id="sk-new" style="margin-left:auto">+ New schedule</button></div>`;
+  const top = () => { document.querySelectorAll("[data-kt]").forEach(b => { b.onclick = () => { SK.tab = b.dataset.kt; SK.id = SK.sid = SK.state = ""; SK.more = 0; render(); }; b.onkeydown = e => { if (e.key === "Enter") b.onclick(); }; }); $("#sk-new").onclick = () => skEdit(); };
+  if (SK.tab === "hist") return skHistory(tabs, top);
+  const now = skNow(), mid = skMid(now) + SK.day * 86400, wk = SK.view === "week", a = wk ? mid - (skD(mid).getUTCDay() + 6) % 7 * 86400 : mid, z = a + (wk ? 7 : 1) * 86400;
+  const d = await api(`/api/schedules?from=${a}&to=${z}`); if (d.error) return tabs + err(d); SK.d = d; SK.n = d.attention;
+  const nx = d.schedules.filter(s => s.next).sort((x, y) => x.next - y.next)[0], dt = skD(a), e6 = skD(z - 1), title = wk ? `${dt.getUTCDate()} ${SKM[dt.getUTCMonth()]} to ${e6.getUTCDate()} ${SKM[e6.getUTCMonth()]}` : `${SK.day === 0 ? "Today, " : SK.day === 1 ? "Tomorrow, " : SK.day === -1 ? "Yesterday, " : ""}${SKW[dt.getUTCDay()]} ${dt.getUTCDate()} ${SKM[dt.getUTCMonth()]}`;
+  after(() => {
+    top(); skBadgeDraw(); document.querySelectorAll("[data-kv]").forEach(b => { b.onclick = () => { SK.view = b.dataset.kv; localStorage.setItem("sweep.sched", SK.view); render(); }; });
+    document.querySelectorAll("[data-kn]").forEach(b => { b.onclick = () => { SK.day = b.dataset.kn === "0" ? 0 : SK.day + (+b.dataset.kn) * (wk ? 7 : 1); render(); }; });
+    $("#sk-mt").onclick = () => skMaintDialog(); $("#sk-pause").onclick = () => d.paused ? skDo("pause", { on: false }, "The schedules are on again") : skDo("pause", { on: true }, "All schedules are paused");
+    if ($("#sk-setup")) $("#sk-setup").onclick = skSetup;
+    const box = $("#sk-main"), act = e => { const b = e.target.closest("[data-ka]"), r = e.target.closest("[data-kr]"), p = e.target.closest("[data-kp]"), dy = e.target.closest("[data-kday]");
+      if (dy) { SK.view = "day"; SK.day = Math.round((+dy.dataset.kday - skMid(skNow())) / 86400); return render(); } if (p) return skEdit(d.schedules.find(s => s.id === p.dataset.kp)); if (!r) return;
+      const run = d.runs.find(x => x.id === r.dataset.kr); if (b && b.dataset.ka === "approve") return skApprove(run); if (b && b.dataset.ka === "log") return jobsOpen({ label: run.name, names: run.jobs }); if (b && b.dataset.ka === "cancel") return skDo("cancel", { id: run.id }, "Cancelled"); skOpen(run.id); };
+    box.onclick = act; box.onkeydown = e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-kr],[data-kp],[data-kday]")) { e.preventDefault(); act(e); } };
+    document.querySelectorAll("[data-sid]").forEach(x => { const s = d.schedules.find(y => y.id === x.dataset.sid), on = x.querySelector("[data-kon]"); if (on) on.onchange = () => skDo("switch", { id: s.id, on: on.checked }, `${s.name}: ${on.checked ? "on" : "off"}`, () => render());
+      x.querySelector('[data-ks="run"]').onclick = () => skRun(s); x.querySelector('[data-ks="menu"]').onclick = e => skMenu(e.currentTarget, s); });
+    document.querySelectorAll("[data-mid] [data-km]").forEach(b => { b.onclick = () => skMaintDialog(d.maintenance.find(m => m.id === b.closest("[data-mid]").dataset.mid)); });
+    timer = setInterval(() => { if (!document.querySelector(".sk-pop") && !document.hidden) render(true); }, 10000);
+  });
+  return tabs + `<div class="sk-top">${d.paused ? pill("❚❚ Schedules are paused", "warn") : pill("● Scheduler is on", "ok")}${nx ? `<span>Next start: <b>${esc(nx.name)}</b>, ${skAt(nx.next)} <span class="mut">(${skIn(nx.next)})</span></span>` : '<span class="mut">Nothing is planned</span>'}<span style="flex:1"></span><span class="sw2" role="group" aria-label="View">${[["day", "Day"], ["week", "Week"]].map(([k, t]) => `<button type="button" data-kv="${k}" class="${SK.view === k ? "on" : ""}" aria-pressed="${SK.view === k}">${t}</button>`).join("")}</span></div>
+    ${d.cron ? "" : '<div class="bn warn sk-cr"><span><b>One step is missing on the server.</b> Schedules start only while this UI runs. Add one line to cron, and they start also when the UI is off or the server was restarted.</span><button type="button" class="btn g" id="sk-setup">Show me how…</button></div>'}
+    <div class="sk-g ${wk ? "sk-wide" : ""}"><div class="card" id="sk-main"><div class="sk-h"><h2>${title}</h2><span><button type="button" class="btn g" data-kn="-1" aria-label="${wk ? "Week" : "Day"} before">‹</button><button type="button" class="btn g" data-kn="0">Today</button><button type="button" class="btn g" data-kn="1" aria-label="${wk ? "Week" : "Day"} after">›</button></span></div>${wk ? skWeekView(d, a) : skDayView(d, a)}</div>
+    <div class="sk-r">${skList(d)}${skMaint(d)}${skPause(d)}</div></div>`;
+};
+const skOpen = id => { SK.tab = "hist"; SK.id = id; SK.sid = SK.state = ""; if (pageKey() === "schedules") render(); else location.hash = "schedules"; };
+function skMenu(btn, s) {
+  const old = document.querySelector(".sk-pop"); if (old) { old.remove(); if (old.dataset.sid === s.id) return; } const b = document.createElement("div"), r = btn.getBoundingClientRect(); b.className = "sk-pop"; b.dataset.sid = s.id;
+  b.innerHTML = [["edit", "Edit…"], ["copy", "Copy…"], ["hist", "History"], ["del", "Delete…"]].map(([k, t]) => `<button type="button" data-k="${k}" class="${k === "del" ? "err" : ""}">${t}</button>`).join(""); document.body.appendChild(b);
+  b.style.cssText = `left:${Math.max(6, r.right - b.offsetWidth)}px;top:${Math.min(r.bottom + 4, innerHeight - b.offsetHeight - 6)}px`; b.querySelector("button").focus();
+  const off = e => { if (e.type === "keydown" ? e.key === "Escape" : !b.contains(e.target) && e.target !== btn) { b.remove(); ["mousedown", "keydown"].forEach(n => document.removeEventListener(n, off, true)); } }; ["mousedown", "keydown"].forEach(n => document.addEventListener(n, off, true));
+  b.onclick = e => { const k = e.target.dataset.k; if (!k) return; b.remove(); if (k === "edit") skEdit(s); else if (k === "copy") skEdit({ ...s, id: "", name: `${s.name} (copy)`.slice(0, 60) }); else if (k === "hist") { SK.tab = "hist"; SK.sid = s.id; SK.id = SK.state = ""; render(); }
+    else { const m = skWindow("few", `<h2>Delete “${esc(s.name)}”?</h2><p style="line-height:1.55;margin:8px 0 18px">It does not start any more. A job that runs now goes on, and its history stays.</p><div class="sk-ft"><button type="button" class="btn g" data-x>Cancel</button><button type="button" class="btn d" data-go>Delete</button></div>`); m.querySelector("[data-go]").onclick = () => skDo("delete", { id: s.id }, "Deleted: " + s.name, () => { m.close(); render(); }); } };
+}
+function skRun(s) {
+  const m = skWindow("few", `<h2>Run “${esc(s.name)}” now?</h2><div class="sk-ol">${s.steps.map((x, i) => `<div><b>${i + 1}. ${esc(x.title)}</b><code>${esc(x.command)}</code></div>`).join("")}</div><p class="mut" style="margin:12px 0 18px;line-height:1.5">It starts at once, or as soon as no other job writes tables.${s.when.type === "once" && !s.done ? " Its planned start stays." : ""}</p><div class="sk-ft"><button type="button" class="btn g" data-x>Cancel</button><button type="button" class="btn" data-go>▶ Run now</button></div>`);
+  m.querySelector("[data-go]").onclick = () => skDo("run", { id: s.id }, "Started: " + s.name, () => { m.close(); SK.day = 0; document.dispatchEvent(new Event("jobstarted")); render(); });
+}
+function skApprove(r) {
+  const st = r.steps.find(s => s.title === r.step) || {}, m = skWindow("few", `<h2>${esc(r.step)}: approve?</h2><p style="line-height:1.55;margin:8px 0 12px">This writes into <b>DIAMOND, the live database</b>, or into an extra layer. “${esc(r.name)}” waits since ${skAt(r.asked || r.due)}. Look at gold first: <a href="#validate" data-vl>Validate &amp; Reconcile</a>.</p>
+    <p class="err" style="margin-bottom:6px">Type <b>${esc(ME.confirm_phrase)}</b> to approve:</p><input data-cf style="width:100%" autocomplete="off" aria-label="Confirmation"><div class="sk-ft" style="margin-top:18px"><button type="button" class="btn g" data-no style="margin-right:auto">Do not approve</button><button type="button" class="btn g" data-x>Cancel</button><button type="button" class="btn d" data-go disabled>Approve and start</button></div>`);
+  const cf = m.querySelector("[data-cf]"), go = m.querySelector("[data-go]"); cf.oninput = () => { go.disabled = cf.value.trim() !== ME.confirm_phrase; }; cf.focus(); m.querySelector("[data-vl]").onclick = m.close;
+  go.onclick = () => { go.disabled = true; skPost("approve", { id: r.id, confirm: cf.value.trim() }, "Approved: " + r.step).then(() => { m.close(); document.dispatchEvent(new Event("jobstarted")); render(); }).catch(e => { toast(e.message, true); go.disabled = false; }); };
+  m.querySelector("[data-no]").onclick = () => skDo("decline", { id: r.id }, "Not approved: the run is over", () => { m.close(); render(); });
+}
+async function skSetup() {
+  let d; try { d = await api("/api/schedules/setup"); if (d.error) throw new Error(d.error); } catch (e) { return toast(e.message, true); }
+  const m = skWindow("few sk-w", `<h2>Set up on the server, once</h2><p style="line-height:1.55;margin:8px 0 14px">${d.windows ? "Run these two lines once in a command prompt, as administrator." : 'Log in to the server as the user who runs SWEEP, type <code class="mono">crontab -e</code>, add these two lines at the end and save.'} This page notices it within two minutes.</p>
+    ${d.lines.map(([t, l]) => `<b style="font-size:13.5px">${esc(t)}</b><div class="sk-cl"><pre class="log">${esc(l)}</pre><button type="button" class="btn g" data-cp>Copy</button></div>`).join("")}<p class="mut" style="font-size:13px;line-height:1.5">The same lines in a terminal: <span class="mono">python3 sweep.py schedule setup</span></p><div class="sk-ft"><button type="button" class="btn" data-x>Close</button></div>`);
+  m.querySelectorAll("[data-cp]").forEach((b, i) => { b.onclick = () => skCopy(d.lines[i][1]); });
+}
+async function skCopy(t) { try { await navigator.clipboard.writeText(t); } catch (e) { const x = document.createElement("textarea"); x.value = t; x.style.cssText = "position:fixed;opacity:0"; ([...document.querySelectorAll(".modal")].pop() || document.body).appendChild(x); x.select(); document.execCommand("copy"); x.remove(); } toast("Copied"); }
+
+/* ---- maintenance: entered when it is announced ---- */
+function skMaintDialog(old) {
+  const t0 = old ? old.from : skMid(skNow()) + 86400 + 7200, t1 = old ? old.to : t0 + 10800, choice = { ...((old || {}).choice || {}) }; let n = 0;
+  const m = skWindow("few", `<h2>${old ? "Change" : "Add"} maintenance</h2><div class="mut" style="font-size:13.5px;margin-bottom:16px">Nothing starts in this time. A running step goes on; the next step waits.</div>
+    <div class="sk-f"><label>Day</label><input type="date" data-k="day" value="${skIso(t0)}"><label>From, to</label><span><input type="time" data-k="a" value="${skT(t0)}"> <input type="time" data-k="z" value="${skT(t1)}"> <span class="mut" data-nx>IST</span></span><label>Note</label><input data-k="note" maxlength="200" value="${esc(old ? old.note : "")}" placeholder="for example: announced by the server team"></div>
+    <div data-hits style="margin-top:16px"></div><div class="err" data-e style="min-height:18px;margin-top:8px;font-size:13px"></div><div class="sk-ft" style="margin-top:8px">${old ? '<button type="button" class="btn g" data-del style="margin-right:auto">Delete</button>' : ""}<button type="button" class="btn g" data-x>Cancel</button><button type="button" class="btn" data-go>Save</button></div>`);
+  const v = k => m.querySelector(`[data-k=${k}]`).value, time = () => { if (!v("day") || !v("a") || !v("z")) return null; const a = skEpoch(v("day"), v("a")); let z = skEpoch(v("day"), v("z")); if (z <= a) z += 86400; return { from: a, to: old && v("day") === skIso(old.from) && v("a") === skT(old.from) && v("z") === skT(old.to) ? old.to : z }; };
+  const look = async () => { const x = time(), my = ++n; m.querySelector("[data-go]").disabled = !x; if (!x) return; m.querySelector("[data-nx]").textContent = skMid(x.from) === skMid(x.to) ? "IST" : `IST, until ${skAt(x.to)}`;
+    let r; try { r = await post("/api/schedules/maintenance_check", x); } catch (e) { return; } if (my !== n || !m.isConnected) return; const box = m.querySelector("[data-hits]");
+    box.innerHTML = r.hits.length ? `<h3 style="margin-bottom:4px">What this changes</h3>${r.hits.map(h => `<div class="sk-s"><div><b>${esc(h.name)}</b><small>due ${skAt(h.due)}${h.unknown ? ": it never ran, so its length is not known" : h.hit ? h.inside ? ": in the maintenance time" : `${h.est ? `, needs about ${skLen(h.est)}` : ""}: it could still run then` : ": not affected"}</small></div>${h.hit ? `<select data-c="${esc(h.sid)}" aria-label="${esc(h.name)}">${[["after", `start after it, ${skT(x.to)}`], ["skip", "skip this start"], ["plan", "start as planned"]].map(([k, t]) => `<option value="${k}" ${(choice[h.sid] || (h.unknown ? "plan" : "after")) === k ? "selected" : ""}>${t}</option>`).join("")}</select>` : '<span class="mut">as planned</span>'}</div>`).join("")}` : '<p class="mut" style="font-size:13.5px">No schedule starts around this time.</p>';
+    box.querySelectorAll("[data-c]").forEach(s => { s.onchange = () => { choice[s.dataset.c] = s.value; }; }); };
+  m.querySelectorAll('[data-k="day"],[data-k="a"],[data-k="z"]').forEach(i => { i.oninput = look; }); look(); m.querySelector('[data-k="day"]').focus();
+  m.querySelector("[data-go]").onclick = async () => { try { await skPost("maintenance", { ...(old ? { id: old.id } : {}), ...time(), note: v("note"), choice }, "Maintenance saved"); m.close(); render(); } catch (e) { m.querySelector("[data-e]").textContent = e.message; } };
+  if (old) m.querySelector("[data-del]").onclick = () => skDo("maintenance_delete", { id: old.id }, "Maintenance deleted", () => { m.close(); render(); });
+}
+
+/* ---- history: the runs on the left, one run with all it did on the right ---- */
+async function skHistory(tabs, top) {
+  const d = await api("/api/schedules/history?" + new URLSearchParams({ state: SK.state, sid: SK.sid, id: SK.id, more: SK.more })); if (d.error) return tabs + err(d);
+  const r = d.run, C = [["", "All"], ["failed", "Failed"], ["skipped", "Skipped or stopped"], ["approval", "Waiting for approval"]], line = x => `${skAt(x.due)}${x.started && x.state !== "running" ? " · " + skLen(skTook(x)) : ""}${x.state === "finished" ? "" : " · " + (x.why && x.state === "skipped" ? x.why : skSt(x)[1])}`;
+  after(() => {
+    top(); skPost("seen").catch(() => { /* the number goes away with the next look */ }); document.querySelectorAll("[data-kc]").forEach(b => { b.onclick = () => { SK.state = b.dataset.kc; SK.id = ""; SK.more = 0; render(); }; }); if ($("#sk-sid")) $("#sk-sid").onchange = e => { SK.sid = e.target.value; SK.id = ""; SK.more = 0; render(); };
+    document.querySelectorAll("[data-ki]").forEach(b => { b.onclick = () => { SK.id = b.dataset.ki; const y = $("#sk-hl").scrollTop; render().then(() => { if ($("#sk-hl")) $("#sk-hl").scrollTop = y; }); }; }); if ($("#sk-more")) $("#sk-more").onclick = () => { SK.more++; render(); };
+    if (r) { if ($("#sk-logs")) $("#sk-logs").onclick = () => jobsOpen({ label: r.name, names: r.jobs }); if ($("#sk-ap")) $("#sk-ap").onclick = () => skApprove(r); if ($("#sk-stop")) $("#sk-stop").onclick = () => r.job ? stopDialog(r.job, () => setTimeout(render, 1500)) : skDo("cancel", { id: r.id }, "Cancelled"); if ($("#sk-ed")) $("#sk-ed").onclick = async () => { const x = await api("/api/schedules"); const s = (x.schedules || []).find(y => y.id === r.sid); if (s) skEdit(s); };
+      if ($("#sk-again")) $("#sk-again").onclick = () => skDo("run", { id: r.sid }, "Started: " + r.name, () => { SK.tab = "plan"; SK.day = 0; document.dispatchEvent(new Event("jobstarted")); render(); }); if (["running", "waiting"].includes(r.state)) timer = setInterval(() => render(true), 10000); }
+  });
+  const ic = { ok: ["ok", "✓"], err: ["err", "✕"], run: ["run", "▶"], wait: ["", "◷"] }, there = r && d.names.some(n => n[0] === r.sid);
+  return tabs + (!d.counts[""] && !SK.sid ? '<div class="card mut">No schedule has run yet.</div>' : `<div class="sk-hg"><div class="card sk-hc"><div class="chips">${C.filter(c => !c[0] || d.counts[c[0]] || SK.state === c[0]).map(([k, t]) => `<button type="button" class="chip ${SK.state === k ? "on" : ""}" data-kc="${k}">${t}<b>${fmt(d.counts[k])}</b></button>`).join("")}</div><select id="sk-sid" aria-label="Schedule" style="width:100%;margin:10px 0 6px"><option value="">All schedules</option>${d.names.map(([k, n]) => `<option value="${esc(k)}" ${k === SK.sid ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+    <div id="sk-hl">${d.rows.map(x => `<button type="button" class="sk-hi ${r && x.id === r.id ? "on" : ""}" data-ki="${esc(x.id)}"><span class="dot ${skSt(x)[0]}"></span><span><b>${esc(x.name)}${!x.seen && ["failed", "skipped"].includes(x.state) ? ' <i class="sk-new" title="new">●</i>' : ""}</b><small>${esc(line(x))}</small></span></button>`).join("") || '<div class="mut" style="padding:12px">No run matches.</div>'}${d.total > d.rows.length ? `<button type="button" class="btn g" id="sk-more" style="width:100%;margin-top:8px">Show older runs (${fmt(d.total - d.rows.length)})</button>` : ""}</div></div>
+    ${r ? `<div class="card" id="sk-run"><div class="sk-h"><h2>${esc(r.name)} ${pill(skSt(r)[1], { off: "", run: "run" }[skSt(r)[0]] ?? skSt(r)[0])}</h2><span>${r.state === "approval" ? '<button type="button" class="btn" id="sk-ap">Approve…</button>' : ""}${["running", "waiting"].includes(r.state) ? `<button type="button" class="btn g" id="sk-stop">${r.job ? "Stop…" : "Cancel this run"}</button>` : ""}${r.jobs.length ? '<button type="button" class="btn g" id="sk-logs">Open logs</button>' : ""}${there ? `<button type="button" class="btn g" id="sk-ed">Edit schedule</button>${["failed", "skipped", "stopped"].includes(r.state) ? '<button type="button" class="btn" id="sk-again">▶ Run again</button>' : ""}` : ""}</span></div>
+      <p class="mut" style="margin:-6px 0 ${r.why && r.state !== "finished" ? 10 : 18}px;font-size:13.5px">planned ${skAt(r.due)}${r.started ? ` · started ${skAt(r.started)}` : ""}${r.ended ? ` · ended ${skAt(r.ended)}` : ""} · ${r.by === "schedule" ? "started by the schedule" : "started by " + esc(r.by)}</p>${r.why && r.state !== "finished" ? `<div class="bn ${skSt(r)[0] === "err" ? "err" : skSt(r)[0] === "warn" ? "warn" : ""}" style="margin-bottom:18px">${esc(r.why)}</div>` : ""}
+      ${r.log.map((e, i) => { const [c, s] = ic[e.k] || ic.wait, nx = r.log[i + 1], at = e.m.indexOf(": "), a = at > 0 && at < 90 ? e.m.slice(0, at) : e.m, z = at > 0 && at < 90 ? e.m.slice(at + 2) : ""; return `<div class="sk-l"><span class="tm">${skT(e.t)}</span><span class="i ${c}">${s}</span><div><b>${esc(a)}</b>${z ? `<small>${esc(z)}</small>` : ""}</div><span class="mut">${nx && nx.t - e.t >= 60 && e.k !== "ok" ? skLen(nx.t - e.t) : ""}</span></div>`; }).join("")}
+      <h3 style="margin:20px 0 6px">Steps</h3><div class="sk-ol">${r.steps.map((s, i) => `<div><b>${i + 1}. ${esc(s.title)}</b> <span class="mut">${{ done: "finished", failed: "failed", running: "running", next: "running", retry: "tries again" }[s.state] || "not run"}${s.ok_by ? ", approved by " + esc(s.ok_by) : ""}</span><code>${esc(s.command)}</code></div>`).join("")}</div></div>` : ""}</div>`);
+}
+
+/* ---- New schedule / Edit: what, when, and what happens after a failure. The server checks every change and answers with the next starts ---- */
+const SKF = { load: "Load files", all: "All steps of a track", chain: "Load and promote (chain)", promote: "Promote one layer", models: "Data models", fe: "Apply FE files", validate: "Validate a layer", reconcile: "Compare two layers", purge: "Purge deltas", cmd: "Another command" };
+const skKind = s => s.kind === "step" ? (s.params.step === "load-data" ? "load" : "cmd") : { run_all: "all", chain: "chain", promote: "promote", models: "models", fe: "fe", validate: "validate", reconcile: "reconcile", purge: "purge", command: "cmd" }[s.kind] || "";
+const skFresh = k => ({ load: { kind: "step", params: { track: "oracle", step: "load-data", values: {} } }, all: { kind: "run_all", params: { track: "oracle", values: {} } }, chain: { kind: "chain", params: { until: "gold" } }, promote: { kind: "promote", params: { from: "bronze", to: "silver" } }, models: { kind: "models", params: { op: "run" } }, fe: { kind: "fe", params: { op: "apply", layer: "silver" } },
+  validate: { kind: "validate", params: { layer: "gold" } }, reconcile: { kind: "reconcile", params: { from: "bronze", to: "silver" } }, purge: { kind: "purge", params: {} }, cmd: { kind: "command", params: { track: "oracle", step: "gate", text: "python3 sweep.py oracle gate" } } })[k];
+const skClean = p => { const q = JSON.parse(JSON.stringify(p || {})); delete q.dry_run; if (q.values) delete q.values["--dry-run"]; if (q.text) q.text = q.text.replace(/\s--dry-run\b/g, ""); return q; };      // a schedule that writes nothing is no use: the switch of the page is left out
+const skTomorrow = () => ({ type: "once", date: skIso(skNow() + 86400), time: "01:30", tz: "Asia/Kolkata", days: [0, 1, 2, 3, 4], day: 1, after: "" });
+function skWhen(w, S, id, quick) {                             // the fields of the start time
+  const seg = [["once", "Once"], ["weekly", "Weekly"], ["monthly", "Monthly"], ...(quick ? [["more", "More…"]] : [["after", "After another schedule"]])], z = (SK.d || {}).zones || [["Asia/Kolkata", "India (IST)"]];
+  const time = `<span>at</span><input type="time" data-w="time" value="${esc(w.time)}" aria-label="Start time">${quick ? '<span class="mut">IST</span>' : `<select data-w="tz" aria-label="Time zone">${z.map(([k, t]) => `<option value="${k}" ${k === w.tz ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`}`, O = S.filter(s => s.id !== id);
+  return `<span class="sw2" role="group" aria-label="When">${seg.map(([k, t]) => `<button type="button" data-wt="${k}" class="${w.type === k ? "on" : ""}" aria-pressed="${w.type === k}">${t}</button>`).join("")}</span><div class="sk-wh">${w.type === "once" ? `<span>on</span><input type="date" data-w="date" value="${esc(w.date)}" aria-label="Day">${time}` : w.type === "weekly" ? `<span class="sk-7">${SK7.map((d, i) => `<button type="button" data-wd="${i}" class="${w.days.includes(i) ? "on" : ""}" aria-pressed="${w.days.includes(i)}">${d}</button>`).join("")}</span>${time}`
+    : w.type === "monthly" ? `<span>on day</span><select data-w="day" aria-label="Day of the month">${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${i + 1 === +w.day ? "selected" : ""}>${i === 30 ? "last day" : i + 1}</option>`).join("")}</select>${time}` : O.length ? `<span>when</span><select data-w="after" aria-label="Schedule before">${`<option value="">choose…</option>` + O.map(s => `<option value="${esc(s.id)}" ${s.id === w.after ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><span>has finished well</span>` : '<span class="mut">There is no other schedule yet.</span>'}</div>`;
+}
+function skWhenBind(box, w, changed, more) {                   // changed(redraw)
+  box.querySelectorAll("[data-wt]").forEach(b => { b.onclick = () => { if (b.dataset.wt === "more") return more(); w.type = b.dataset.wt; changed(true); }; });
+  box.querySelectorAll("[data-wd]").forEach(b => { b.onclick = () => { const i = +b.dataset.wd; w.days = w.days.includes(i) ? w.days.filter(x => x !== i) : [...w.days, i].sort(); changed(true); }; });
+  box.querySelectorAll("[data-w]").forEach(i => { i.oninput = () => { w[i.dataset.w] = i.dataset.w === "day" ? +i.value : i.value; changed(false); }; });
+}
+const skBody = x => ({ ...(x.id ? { id: x.id } : {}), name: x.name, when: { type: x.when.type, time: x.when.time, date: x.when.date, days: x.when.days, day: +x.when.day, after: x.when.after, tz: x.when.tz }, steps: x.steps.map(s => ({ kind: s.kind, params: s.params, if_fails: s.if_fails })), retries: +x.retries, wait: +x.wait, late: +x.late, fe: x.fe });
+function skForm(s) {                                           // the fields of one step
+  const k = skKind(s), p = s.params, v = p.values || {}, sel = (n, L, cur) => `<select data-p="${n}">${L.map(x => { const [a, b] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(a)}" ${String(a) === String(cur ?? "") ? "selected" : ""}>${esc(b)}</option>`; }).join("")}</select>`, txt = (n, cur, ph) => `<input data-p="${n}" value="${esc(cur || "")}" placeholder="${esc(ph)}" spellcheck="false">`, box = (n, on, t) => `<label class="ck"><input type="checkbox" class="tick" data-p="${n}" ${on ? "checked" : ""}> ${t}</label>`;
+  const T = [["oracle", "Oracle"], ["vsam", "VSAM"]], hop = LAYERS.slice(1, 4).map((l, i) => [`${LAYERS[i]}>${l}`, `${LAYERS[i]} to ${l}`]), main = LAYERS.slice(0, 4), f = (l, x) => `<label>${l}</label>${x}`;
+  return { load: () => f("Track", sel("track", T, p.track)) + f("File names", txt("--filename", v["--filename"], "empty = all new and changed files; several with commas")) + f("Schemas", txt("--schemas", v["--schemas"], "empty = all")) + f("Tables", txt("--tables", v["--tables"], "empty = all")),
+    all: () => f("Track", sel("track", [...T, ["all", "Oracle, then VSAM"]], p.track)), chain: () => f("Up to", sel("until", ["bronze", "silver", ["models", "silver and data models"], "gold", ["diamond", "diamond (asks for your approval)"]], p.until)) + f("", box("load", !p.skip_load, "Load new files from S3 first") + box("models", !p.skip_models, "Run the data models")),
+    promote: () => f("Layers", sel("hop", [...hop, ...extraL().map(l => ["gold>" + l, "gold to " + l])], `${p.from}>${p.to}`)) + f("Tables", txt("tables", p.tables, "empty = all")), models: () => f("Models", txt("models", p.models, "empty = every model that has something to do")),
+    fe: () => f("Layer", sel("layer", LAYERS.slice(1), p.layer)), validate: () => f("Layer", sel("layer", main, p.layer)) + f("", box("exact", p.exact, "Exact (reads every row)")), reconcile: () => f("Layers", sel("hop", hop, `${p.from}>${p.to}`)) + f("", box("exact", p.exact, "Exact (reads every row)")),
+    purge: () => f("Layer", sel("layer", [["", "all layers"], ...LAYERS.slice(0, 3)], p.layer)), cmd: () => f("Command", txt("text", p.text || s.command, "python3 sweep.py oracle gate")) }[k];
+}
+function skRead(s, el) {                                       // a field of a step was changed
+  const k = skKind(s), p = s.params, n = el.dataset.p, v = el.type === "checkbox" ? el.checked : el.value.trim();
+  if (n === "hop") [p.from, p.to] = v.split(">"); else if (n.startsWith("--")) { p.values = p.values || {}; if (v) p.values[n] = v.replace(/\s*,\s*/g, ",").replace(/,+$/, ""); else delete p.values[n]; }
+  else if (k === "chain" && n === "load") { if (v) delete p.skip_load; else p.skip_load = true; if (p.from) delete p.from; } else if (k === "chain" && n === "models") { if (v) delete p.skip_models; else p.skip_models = true; } else if (k === "chain" && n === "until") { p.until = v; delete p.from; }
+  else if (k === "cmd") { const w = v.replace(/^(python3?|py)\s+/, "").replace(/^(\.\/)?sweep\.py\s+/, "").split(/\s+/), t = ["oracle", "vsam", "layers"].includes(w[0]); s.kind = "command"; s.params = { track: t ? w[0] : "layers", step: t ? w[1] || "" : w[0] || "", text: v }; }
+  else if (v === "" || v === false) delete p[n]; else p[n] = typeof v === "string" && n !== "layer" ? v.replace(/\s*,\s*/g, ",") : v;
+}
+async function skEdit(s0) {
+  if (!SK.d) { try { SK.d = await api("/api/schedules"); } catch (e) { return toast(e.message, true); } }
+  const s = s0 || {}, S = SK.d.schedules || [], x = { id: s.id || "", name: s.name || "", when: { ...skTomorrow(), ...(s.when || {}) }, steps: (s.steps || []).map(y => ({ kind: y.kind, params: JSON.parse(JSON.stringify(y.params || {})), if_fails: y.if_fails || "stop", command: (y.command || "").replace(/ --released(-fe)?\b/, "") })), retries: s.retries ?? 2, wait: s.wait ?? 15, late: s.late ?? 4, fe: s.fe || "released" };
+  if (s.done) x.when.date = skIso(skNow() + 86400); let open = x.steps.length ? -1 : 0, res = { steps: [], next: [], notes: [] }, n = 0, wait = 0, dirty = false; if (!x.steps.length) x.steps.push({ ...skFresh("load"), if_fails: "stop" });
+  const opt = (L, cur) => L.map(([a, b]) => `<option value="${a}" ${String(a) === String(cur) ? "selected" : ""}>${b}</option>`).join("");
+  const m = skWindow("sk-ed", `<div class="top"><h2>${x.id ? "Edit schedule" : "New schedule"}</h2><input data-name maxlength="60" value="${esc(x.name)}" placeholder="Name, for example: Daily load to gold" aria-label="Name"><button type="button" class="btn g" data-x aria-label="Close">✕</button></div>
+    <div class="bd"><div class="lf"><section><h4><i>1</i>What to run</h4><div data-steps></div><div class="sk-add"><select data-add aria-label="Add a step"><option value="">+ Add step…</option>${Object.entries(SKF).map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></div></section>
+      <section><h4><i>2</i>When</h4><div data-when></div></section>
+      <section><h4><i>3</i>If something goes wrong</h4><div class="sk-wh"><span>Try again</span><select data-o="retries" aria-label="Tries">${opt([[0, "never"], [1, "1 time"], [2, "2 times"], [3, "3 times"], [5, "5 times"], [10, "10 times"]], x.retries)}</select><span>after</span><select data-o="wait" aria-label="Minutes">${opt([[1, "1 minute"], [5, "5 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"], [120, "2 hours"]], x.wait)}</select></div>
+        <div class="sk-wh"><span>If the server was off at the start time: start up to</span><select data-o="late" aria-label="Hours late">${opt([[1, "1 hour"], [2, "2 hours"], [4, "4 hours"], [8, "8 hours"], [12, "12 hours"], [24, "1 day"], [72, "3 days"]], x.late)}</select><span>late, then skip it</span></div>
+        <div class="sk-wh" data-fe><span>New FE files in this run</span><select data-o="fe" aria-label="FE files">${opt([["released", "only files that were released"], ["all", "all files that wait"]], x.fe)}</select></div></section></div>
+      <div class="rg" data-side></div></div><div class="ft"><span class="err" data-e></span><button type="button" class="btn g" data-x>Cancel</button><button type="button" class="btn" data-go>${x.id ? "Save changes" : "Save schedule"}</button></div>`);
+  const $m = q => m.querySelector(q), say = t => { $m("[data-e]").textContent = t || ""; };
+  const side = () => { const w = res.when_error, fe = x.steps.some(y => y.kind === "chain" && !y.params.from && y.params.until !== "bronze" || y.kind === "fe" && y.params.layer === "silver"); $m("[data-fe]").hidden = !fe;
+    $m("[data-side]").innerHTML = `<h3>In words</h3><p class="say">${w || !res.text ? `<span class="mut">${esc(w || "…")}</span>` : `<b>${esc(res.text[0].toUpperCase() + res.text.slice(1))}</b>: ${res.steps.map(y => esc(y.title)).join(", then ") || "…"}.`}</p>
+      ${res.next && res.next.length ? `<h3>Next starts <span class="mut">IST</span></h3><ul>${res.next.map(t => `<li><span>${esc(skDay(t))}</span><b>${skT(t)}</b></li>`).join("")}</ul>` : ""}${res.est ? `<p class="mut" style="font-size:13px;margin-bottom:12px">It needs about ${skLen(res.est)}.</p>` : ""}
+      ${(res.notes || []).map(t => `<div class="bn warn">${esc(t)}</div>`).join("")}${res.steps.some(y => y.ok) ? '<div class="bn">The step into diamond waits for your approval. You see it here and at the red number in the menu.</div>' : ""}${fe && x.fe === "released" ? '<div class="bn">New FE files run only when they are released: page FE Files, silver.</div>' : ""}${x.when.type !== "once" && x.when.type !== "after" && res.steps.some(y => y.refresh || /^(All|Load)/.test(y.title)) ? '<div class="bn">A repeated load takes the files that are in S3 at that time.</div>' : ""}`; };
+  const rows = () => { const el = $m("[data-steps]"); el.innerHTML = x.steps.map((y, i) => { const r = res.steps[i] || {}, F = open === i && skForm(y); return `<div class="stp ${open === i ? "open" : ""}" data-i="${i}"><div class="hd"><b>${i + 1}. <span data-t>${esc(r.title || SKF[skKind(y)] || y.kind)}</span></b>${r.ok ? '<span class="pill warn">asks for approval</span>' : ""}<span class="fx"><span class="mut">if it fails</span><select data-ff aria-label="If step ${i + 1} fails">${opt([["stop", "stop"], ["go on", "go on"]], y.if_fails)}</select>${skForm(y) ? `<button type="button" class="btn g" data-b="open" aria-label="Edit step ${i + 1}">${open === i ? "Done" : "Edit"}</button>` : ""}<button type="button" class="btn g" data-b="up" ${i ? "" : "disabled"} aria-label="Move step ${i + 1} up">↑</button><button type="button" class="btn g" data-b="del" ${x.steps.length > 1 ? "" : "disabled"} aria-label="Remove step ${i + 1}">✕</button></span></div>${F ? `<div class="sk-f">${F()}</div>` : ""}<code data-c>${esc(r.command || y.command || "")}</code></div>`; }).join("");
+    el.querySelectorAll("[data-i]").forEach(d => { const i = +d.dataset.i, y = x.steps[i]; d.querySelector("[data-ff]").onchange = e => { y.if_fails = e.target.value; dirty = true; };
+      d.querySelectorAll("[data-b]").forEach(b => { b.onclick = () => { const k = b.dataset.b; if (k === "open") open = open === i ? -1 : i; else { dirty = true; open = -1; res.steps = []; if (k === "up") x.steps.splice(i - 1, 0, x.steps.splice(i, 1)[0]); else x.steps.splice(i, 1); check(0); } rows(); }; });
+      d.querySelectorAll("[data-p]").forEach(p => { p.oninput = () => { skRead(y, p); dirty = true; check(350); }; if (p.tagName === "SELECT" || p.type === "checkbox") p.onchange = () => { skRead(y, p); dirty = true; check(0); }; }); }); };
+  const when = () => { const w = $m("[data-when]"); w.innerHTML = skWhen(x.when, S, x.id); skWhenBind(w, x.when, re => { dirty = true; if (re) when(); check(re ? 0 : 350); }); };
+  const check = ms => { clearTimeout(wait); wait = setTimeout(async () => { const my = ++n; let r; try { r = await post("/api/schedules/check", skBody(x)); } catch (e) { return say(e.message); } if (my !== n || !m.isConnected) return;
+    say(r.step_error); const cut = r.plain && r.plain.length !== x.steps.length; res = r.step_error ? { ...r, steps: res.steps } : r;
+    if (cut) { x.steps = r.plain.map((y, i) => ({ ...y, command: r.steps[i].command })); open = -1; rows(); toast("Diamond is a step of its own now: it waits for your approval"); }
+    else m.querySelectorAll("[data-i]").forEach(d => { const y = res.steps[+d.dataset.i]; if (y) { d.querySelector("[data-t]").textContent = y.title; d.querySelector("[data-c]").textContent = y.command; } }); if (!cut && res.steps.some((y, i) => y.ok !== !!m.querySelector(`[data-i="${i}"] .pill`)) && open < 0) rows(); side(); }, ms); };
+  $m("[data-add]").onchange = e => { const k = e.target.value; e.target.value = ""; if (!k) return; x.steps.push({ ...skFresh(k), if_fails: "stop" }); open = x.steps.length - 1; dirty = true; rows(); check(0); const f = m.querySelector(`[data-i="${open}"] [data-p]`); if (f) f.focus(); };
+  $m("[data-name]").oninput = e => { x.name = e.target.value; dirty = true; }; m.querySelectorAll("[data-o]").forEach(o => { o.onchange = () => { x[o.dataset.o] = o.value; dirty = true; check(0); }; });
+  const shut = m.close; m.close = () => { if (dirty && !confirm("Close without saving?")) return; shut(); }; m.querySelectorAll("[data-x]").forEach(b => { b.onclick = () => m.close(); });
+  $m("[data-go]").onclick = async e => { const b = e.target; b.disabled = true; say(); clearTimeout(wait); try { const r = await skPost("save", skBody(x), "Saved: " + x.name.trim()); dirty = false; shut(); SK.d = null; if (pageKey() === "schedules") render(); else skSaved(r.name); } catch (x_) { say(x_.message); b.disabled = false; } };
+  rows(); when(); side(); check(0); if (!x.name) $m("[data-name]").focus();
+}
+/* a "Schedule…" button at the left of the buttons of a window */
+function skBtn(m, before, go) { const b = document.createElement("button"); b.type = "button"; b.className = "btn g"; b.style.marginRight = "auto"; b.textContent = "Schedule…"; b.onclick = go; before.parentElement.insertBefore(b, before.parentElement.firstElementChild); return b; }
+const skSaved = name => { toast(`Saved: ${name}. You find it on the page Schedules`); };
+/* Schedule… next to a Run button: the same command at a set time */
+async function skQuick(kind, params, label) {
+  if (!SK.d) { try { SK.d = await api("/api/schedules"); } catch (e) { return toast(e.message, true); } }
+  const x = { id: "", name: "", when: skTomorrow(), steps: [{ kind, params: skClean(params), if_fails: "stop" }], retries: 2, wait: 15, late: 4, fe: "released" }; let n = 0, wait = 0, own = false;
+  const m = skWindow("few", `<h2>Schedule this</h2><div class="mut" data-say style="font-size:13.5px;margin-bottom:12px">${esc(label)}</div><div data-cmd class="sk-ol"></div><div class="sk-f" style="margin-top:16px"><label>When</label><div data-when></div><label>Name</label><input data-name maxlength="60" aria-label="Name"></div>
+    <p class="mut" data-note style="margin:14px 0 0;font-size:13.5px;line-height:1.5"></p><div class="err" data-e style="min-height:18px;margin-top:8px;font-size:13px"></div><div class="sk-ft" style="margin-top:8px"><button type="button" class="btn g" data-x>Cancel</button><button type="button" class="btn" data-go disabled>Schedule</button></div>`), $m = q => m.querySelector(q);
+  const when = () => { const w = $m("[data-when]"); w.innerHTML = skWhen(x.when, [], "", true); skWhenBind(w, x.when, re => { if (re) when(); check(re ? 0 : 350); }, () => { m.close(); skEdit({ ...x, when: x.when, name: $m("[data-name]").value }); }); };
+  const check = ms => { clearTimeout(wait); wait = setTimeout(async () => { const my = ++n; let r; try { r = await post("/api/schedules/check", skBody(x)); } catch (e) { r = { step_error: e.message, steps: [], next: [], notes: [] }; } if (my !== n || !m.isConnected) return;
+    if (r.plain) x.steps = r.plain; $m("[data-e]").textContent = r.step_error || r.when_error || ""; $m("[data-go]").disabled = !!(r.step_error || r.when_error);
+    $m("[data-cmd]").innerHTML = r.steps.map((s, i) => `<div><b>${r.steps.length > 1 ? `${i + 1}. ` : ""}${esc(s.title)}</b>${s.ok ? ' <span class="pill warn">asks for approval</span>' : ""}<code>${esc(s.command)}</code></div>`).join("");
+    if (!own && r.steps.length) { const t = x.when, d = t.type === "once" && t.date ? `, ${+t.date.slice(8)} ${SKM[+t.date.slice(5, 7) - 1].slice(0, 3)}` : ""; $m("[data-name]").value = (r.steps.length > 1 ? r.steps.map(s => s.title).join(", ") : r.steps[0].title).slice(0, 60 - d.length) + d; }
+    $m("[data-note]").textContent = [r.next.length ? `${r.next.length > 1 ? "Next start" : "It starts"} ${skAt(r.next[0])} (${skIn(r.next[0])}). If another job still writes tables then, it waits.` : "", ...r.notes.slice(0, 1)].filter(Boolean).join(" "); }, ms); };
+  $m("[data-name]").oninput = () => { own = true; }; when(); check(0);
+  $m("[data-go]").onclick = async e => { const b = e.target; b.disabled = true; x.name = $m("[data-name]").value; try { const r = await skPost("save", skBody(x)); m.close(); SK.d = null; if (pageKey() === "schedules") render(); skSaved(r.name); } catch (x_) { $m("[data-e]").textContent = x_.message; b.disabled = false; } };
+}
+
 /* ---- FE Files: all files on the left, the chosen file on the right; a file goes to silver, then gold, then diamond ---- */
 const FEX = { sel: "", q: "", f: "", tab: "", layer: "" };      // tab "" = the failed statements when there are any, else the file
 const feT = f => { const m = /^FE0*(\d+)_(.*)\.sql$/.exec(f) || [0, "?", f], w = m[2].split("_"), k = w[0].toLowerCase(), t = [w[0]].concat(w.slice(1)).join(" "); return { no: m[1], kind: ["create", "alter", "drop", "rename"].includes(k) ? k : "", title: t[0].toUpperCase() + t.slice(1) }; };
@@ -1794,7 +2071,7 @@ function feRun(d, to, from, dry) {
     $m("[data-cmd]").textContent = `python3 sweep.py fe-ddl apply --layer ${to}${dry ? " --dry-run" : ""}`; };
   const run = async () => { go.disabled = true; try { const r = await post("/api/action", { kind: "fe", params: { op: "apply", layer: to, dry_run: dry || undefined }, confirm: cf.value }); toast((r.demo ? "[demo] " : "") + "Started: " + r.command + " (see Jobs & Logs)"); close(); document.dispatchEvent(new Event("jobstarted")); } catch (e) { toast(e.message, true); mark(); } };
   m.addEventListener("input", mark); m.addEventListener("mousedown", e => { if (e.target === m) close(); }); document.addEventListener("keydown", key); $m("[data-x]").onclick = close; go.onclick = run;
-  document.body.appendChild(m); mark(); $m("[data-x]").focus();
+  document.body.appendChild(m); mark(); $m("[data-x]").focus(); if (!dry && isAdmin()) skBtn(m, $m("[data-x]"), () => { close(); skQuick("fe", { op: "apply", layer: to }, "FE files in " + to); });
 }
 const shq = t => /^[\w@%+=:,.\/-]+$/.test(t) ? t : "'" + t.replace(/'/g, "'\"'\"'") + "'";      // a word of a shell command, in quotes when it needs them
 function feAgain(f, d, lay) {                                       // e.g. a data file whose table was still empty on day 1
@@ -1817,6 +2094,9 @@ V.fe = async () => {                                          // one layer at a 
   const due = F.filter(f => ["PENDING", "FAILED", "CHANGED"].includes(f[lay]) && !early(f)).length;
   const G = [["bad", "Failed", "err", "✕"], ["chg", "Changed", "warn", "+"], ["new", "Waiting", "", "…"], ["ok", "Applied", "ok", "✓"], ["skip", "Not for this layer", "", "–"]], g = k => G.find(x => x[0] === k), nOf = k => F.filter(f => st(f) === k).length;
   if (FEX.f && !nOf(FEX.f)) FEX.f = ""; if (!F.some(f => f.file === FEX.sel && (!FEX.f || st(f) === FEX.f))) { FEX.sel = ((G.map(x => F.find(f => st(f) === x[0] && (!FEX.f || x[0] === FEX.f))).find(Boolean)) || {}).file || ""; FEX.tab = ""; }
+  const rel = f => (d.released || {})[f.file], wants = f => lay === LAYERS[1] && isAdmin() && ["bad", "chg", "new"].includes(st(f)), left = F.filter(f => wants(f) && !rel(f));
+  const relBox = f => !wants(f) ? "" : rel(f) ? `<div class="bn ok sk-cr" style="margin-bottom:12px"><span><b>Released for scheduled runs</b> by ${esc(rel(f).by)}, ${skAt(rel(f).at)}. After a change of the file it must be released again.</span><button type="button" class="btn g" data-rel="0">Withdraw</button></div>`
+    : `<div class="bn sk-cr" style="margin-bottom:12px"><span><b>Not released for scheduled runs.</b> A schedule leaves this file out; you can still apply it here.</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn g" data-rel="1">Release</button>${left.length > 1 ? `<button type="button" class="btn g" data-rel="all">Release all ${left.length}</button>` : ""}</span></div>`;
   const cur = () => F.find(f => f.file === FEX.sel), sql = {}, chgs = {}, tags = f => isData(f) ? " " + FEDT : "";
   const word = f => { const k = st(f), x = sta(f) || [0, 0, 0], v = info(f); return k === "bad" ? `<span class="err">${fmt(x[2])} failed</span> · ${fmt(x[0])} passed` : k === "chg" ? `${fmt(((d.fresh || {})[f.file] || {})[lay] || 0)} new or changed` : k === "new" ? (early(f) ? `waits for ${esc(from)}` : "ready to apply") : k === "skip" ? "skipped" : `${fmt(x[0])} passed${v.at ? " · " + esc(v.at.slice(0, 10)) : ""}`; };
   const item = f => { const t = feT(f.file), x = g(st(f)); return `<button type="button" class="fxr" data-fe="${esc(f.file)}" title="${esc(f.file)}"><span class="no">${esc(t.no)}</span><b>${esc(t.title)}</b><small>${word(f)}</small><span class="fxi ${x[2]}" title="${x[1]}">${x[3]}</span></button>`; };
@@ -1833,7 +2113,7 @@ V.fe = async () => {                                          // one layer at a 
     const say = { bad: `${fmt((x || [0, 0, n])[2] || n)} statement${((x || [0, 0, n])[2] || n) === 1 ? "" : "s"} failed`, chg: "new or changed statements wait", new: early(f) ? `waits: ${esc(from)} does not have this file yet` : "ready to apply", ok: "applied", skip: "not for this layer" }[k];
     return `<div class="fxd"><span class="fxo ${g(k)[2]}">${g(k)[3]}</span><div><h2 class="fxh">FE${esc(t.no)} · ${esc(t.title)}${tags(f)}</h2><div class="fxw"><b style="color:var(${LCOL[lay] || "--fg"});text-transform:capitalize">${esc(lay)}</b>: ${say}${v.at && !["new", "skip"].includes(k) ? ` <span class="mut">· ${esc(v.at.slice(0, 16))}</span>` : ""}</div><div class="mut mono" style="font-size:12.5px;overflow-wrap:anywhere">${esc(f.file)}</div></div></div>
       ${((d.notes || {})[f.file] || []).map(n => `<div class="warn" style="font-size:12.5px;margin-bottom:10px;overflow-wrap:anywhere">⚠ ${esc(n)}</div>`).join("")}
-      ${x ? `<div class="fxn"><div><b>${fmt(x[0] + x[1] + x[2])}</b><span>statements</span></div><div><b class="ok">${fmt(x[0])}</b><span>passed</span></div><div><b class="mut">${fmt(x[1])}</b><span>skipped, exist already</span></div><div><b class="${x[2] ? "err" : "mut"}">${fmt(x[2])}</b><span>failed</span></div></div>` : ""}
+      ${relBox(f)}${x ? `<div class="fxn"><div><b>${fmt(x[0] + x[1] + x[2])}</b><span>statements</span></div><div><b class="ok">${fmt(x[0])}</b><span>passed</span></div><div><b class="mut">${fmt(x[1])}</b><span>skipped, exist already</span></div><div><b class="${x[2] ? "err" : "mut"}">${fmt(x[2])}</b><span>failed</span></div></div>` : ""}
       <div class="tabs fxt">${[...(n ? [["bad", `FAILED STATEMENTS ${pill(fmt(x && x[2] || n), "err")}`]] : []), ["sql", "SQL FILE"], ["chg", "CHANGES"]].map(([k, w]) => `<div role="button" tabindex="0" class="${k === tab ? "on" : ""}" data-ft="${k}">${w}</div>`).join("")}</div>
       <div id="fe-p">${tab === "bad" ? fails(f) : tab === "chg" ? changes(f) : code(f)}</div>${ran ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">${n ? `<button type="button" class="btn" data-again-bad>Apply the ${(x && x[2] || n) === 1 ? "failed statement" : fmt(x && x[2] || n) + " failed statements"} again</button>` : ""}<button type="button" class="btn g" data-again-all>Apply this file again…</button></div>` : ""}`; };
   const need = async () => { const f = cur(); if (!f) return; const n = fst(f).length, tab = FEX.tab || (n ? "bad" : "sql"), box = tab === "sql" ? sql : tab === "chg" ? chgs : null; if (!box || box[f.file]) return;
@@ -1846,7 +2126,8 @@ V.fe = async () => {                                          // one layer at a 
     if ($("#fe-go")) $("#fe-go").onclick = () => feRun(d, lay, from || ""); $("#fe-dry").onclick = () => feRun(d, lay, from || "", true); $("#fe-xl").onclick = () => { location.href = "/api/fe/report"; };
     if (oops || !F.length) return; list(); paint(); $("#fe-c").onclick = e => { const b = e.target.closest("[data-ff]"); if (b) { FEX.f = b.dataset.ff; const c = cur(); if (FEX.f && c && st(c) !== FEX.f) { FEX.sel = (F.find(f => st(f) === FEX.f) || {}).file || ""; FEX.tab = ""; } list(); paint(); } };
     $("#fe-l").onclick = e => { const b = e.target.closest("[data-fe]"); if (!b) return; FEX.sel = b.dataset.fe; if (FEX.tab !== "chg") FEX.tab = ""; mark(); paint(); if (innerWidth <= 1000) $("#fe-d").scrollIntoView({ block: "start", behavior: "smooth" }); };
-    const act = e => { const f = cur(), b = e.target.closest("[data-ft]"), l = e.target.closest("[data-line]"); if (b) { FEX.tab = b.dataset.ft; paint(); } else if (l) line(l.dataset.line); else if (e.target.closest("[data-again-all]")) feAgain(f, d, lay);
+    const act = e => { const f = cur(), b = e.target.closest("[data-ft]"), l = e.target.closest("[data-line]"); const rl = e.target.closest("[data-rel]");
+      if (rl) post("/api/fe/release", { files: rl.dataset.rel === "all" ? left.map(y => y.file) : [f.file], on: rl.dataset.rel !== "0" }).then(() => { toast(rl.dataset.rel === "0" ? "Not released any more" : "Released for scheduled runs"); render(); }).catch(x => toast(x.message, true)); else if (b) { FEX.tab = b.dataset.ft; paint(); } else if (l) line(l.dataset.line); else if (e.target.closest("[data-again-all]")) feAgain(f, d, lay);
       else if (e.target.closest("[data-again-bad]")) { const live = LAYERS.indexOf(lay) >= 3 && isData(f); runAction("fe", { op: "apply", layer: lay, file: f.file }, `FE${feT(f.file).no}: failed statements in ${lay}`, { cmd: `python3 sweep.py fe-ddl apply --layer ${lay} --file ${shq(f.file)}`, live: live && lay }); } };
     $("#fe-d").onclick = act; $("#fe-d").onkeydown = e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-ft]")) { e.preventDefault(); act(e); } };
   });
@@ -2106,6 +2387,7 @@ function dmRun(m) {                                           // m: one model; w
   const read = () => { const p = { op: "run" }; if (m) p.models = m.name; box.querySelectorAll("[data-o]:checked").forEach(e => { p[e.dataset.o] = true; }); const w = box.querySelector("[data-w]"); if (w && +w.value > 1) p.workers = +w.value; return p; };
   const show = () => { const p = read(); box.querySelector("[data-cmd]").textContent = "python3 sweep.py models run" + (p.models ? " --models " + p.models : "") + (p.with_deps ? " --with-deps" : "") + (p.full ? " --full" : "") + (p.force ? " --force" : "") + (p.workers ? " --workers " + p.workers : ""); };
   box.querySelectorAll("input").forEach(e => { e.oninput = show; }); show();
+  skBtn(box, box.querySelector("[data-x]"), () => { const p_ = read(); box.remove(); skQuick("models", p_, m ? "Data model " + dmL(m) : "Data models"); });
 }
 function dmAdd() {                                            // a new script is checked before it is saved
   const m = boxDialog("Add data model script", `<input type="file" accept=".py" data-f hidden><div data-p style="border:2px dashed var(--line);border-radius:12px;padding:26px;text-align:center"><button class="btn" data-c>Choose a Python file…</button><div class="mut" style="margin-top:9px;font-size:13px">or drop it here · SWEEP checks it before it is saved in the folder data_models</div></div><div data-r></div>`, '<button class="btn g" data-x>Cancel</button><button class="btn" data-go disabled>Add script</button>');
@@ -2994,7 +3276,7 @@ async function render(quiet) {
   if (location.hash === "#users" && isAdmin()) { ST.tab = "users"; location.replace("#settings"); return; }      // old address of the Users page
   const key = (location.hash || "#overview").slice(1).split("?")[0], nav = NAV.concat(isAdmin() ? [SETP] : []).find(n => n[0] === key) || NAV[0]; $("#me").classList.toggle("on", nav[0] === "settings");
   $("#nav").innerHTML = NAV.map(([k, n]) => `<a class="nav ${k === nav[0] ? "on" : ""}" href="#${k}" title="${n}"><i><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NIC[k]}</svg></i><span class="nl">${n}</span></a>`).join("");
-  $("#title").textContent = nav[1]; document.body.dataset.page = nav[0]; jobsStart();
+  $("#title").textContent = nav[1]; document.body.dataset.page = nav[0]; skBadgeDraw(); jobsStart();
   const seq = RSEQ, view = $("#view"), slow = SHOWN === nav[0] ? null : setTimeout(() => { if (seq === RSEQ) { SHOWN = null; view.innerHTML = '<div class="ck-run"><span class="spin"></span>Loading…</div>'; } }, 250);
   let html, bad = null;
   try { html = await V[nav[0]](); } catch (e) { bad = e; }
@@ -3345,7 +3627,7 @@ def _reset_layers(vals):
         raise ActionError(f"{', '.join(final)} can only be reset from the command line (python3 sweep.py layers reset-table)")
 
 
-_DATA_JOB = re.compile(r"load|promote|chain|run.?all|models|reset|copy|purge", re.I)
+_DATA_JOB = re.compile(r"load|promote|chain|run.?all|models|reset|copy|purge|fe_apply|applyddl|migrate", re.I)      # the same list as DATA_JOB in sweep_jobs
 
 
 def busy_jobs():
@@ -3448,7 +3730,11 @@ def build(kind, p):
             raise ActionError("until: bronze|silver|models|gold|diamond")
         a = ["chain", "--until", until]
         live = until == "diamond"
-        for k, f, t in (("skip_models", "--skip-models", "flag"), ("skip_load", "--skip-load", "flag"), ("dry_run", "--dry-run", "flag"),
+        if p.get("from"):
+            if p["from"] not in ("silver", "gold"):
+                raise ActionError("from: silver|gold")
+            a += ["--from", p["from"]]
+        for k, f, t in (("released_fe", "--released-fe", "flag"), ("skip_models", "--skip-models", "flag"), ("skip_load", "--skip-load", "flag"), ("dry_run", "--dry-run", "flag"),
                         ("workers", "--workers", "workers"), ("tables", "--tables", "list"), ("schemas", "--schemas", "list"),
                         ("models", "--models", "list"), ("staging", "--staging", "choice")):
             _opt(a, p, k, f, t)
@@ -3468,6 +3754,7 @@ def build(kind, p):
             a += ["--file", name]
             _opt(a, p, "again", "--again", "flag")
         if op == "apply":
+            _opt(a, p, "released", "--released", "flag")
             _opt(a, p, "dry_run", "--dry-run", "flag")
         mut = op == "apply" and p.get("dry_run") is not True
         # files that may change rows, into the live database or an extra layer: the same typed confirmation as promoting data
@@ -3691,7 +3978,7 @@ def _job_state(info):
     code, status = info.get("exit_code"), str(info.get("status") or "").upper()
     if status == "STOPPED":
         return "stopped"
-    if code not in (None, 0) or status in ("ERRORED", "FAILED"):
+    if code not in (None, 0) or status in ("ERRORED", "FAILED", "INTERRUPTED"):
         return "failed"
     return "done"
 
@@ -6364,6 +6651,13 @@ def _fe_states():
     return files, list(zip(lay, _par(*[lambda ly=ly: _safe(read, ly) for ly in lay])))
 
 
+def _fe_released(files):
+    """{file: {by, at}} of the files that scheduled runs may apply: released, and not changed since."""
+    from engine.evolution.sweep_fe_release import is_released, released
+    table = released()
+    return {f.name: {"by": table[f.name].get("by", ""), "at": table[f.name].get("at", 0)} for f in files if is_released(f, table)}
+
+
 def fe():
     """Every FE file with its state in each layer (the same states as the engine): APPLIED | PARTLY | PENDING | FAILED | CHANGED, or why the layer could not be read."""
     from engine.evolution.sweep_fe_ddl import is_data_file
@@ -6394,7 +6688,7 @@ def fe():
                 rows.append([b["lines"], b["error"][:400], b["solution"]])
         before = st if not ly.extra else before
     return {"files": list(out.values()), "layers": [ly.name for ly, _ in got], "info": info, "errors": errors, "data": [f.name for f in files if is_data_file(f)], "stat": stat, "fresh": fresh, "failed": failed,
-            "notes": {f.name: f.problems for f in files if f.problems}, "only": {f.name: list(f.layers) for f in files if len(f.layers) < 3}}
+            "released": _fe_released(files), "notes": {f.name: f.problems for f in files if f.problems}, "only": {f.name: list(f.layers) for f in files if len(f.layers) < 3}}
 
 
 def fe_report():
@@ -8150,7 +8444,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.70
+    txt = """[+] Framework Version ------- SWEEP v8.71
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -9289,7 +9583,7 @@ def demo_fe():
         if st[0] != "PENDING":
             stat[n] = {ly: [counts.get(no, 9) - len(bad.get(no, [])), 3 if no == 6 else 0, len(bad.get(no, []))] for ly, x in zip(LAYERS[1:], st) if x != "PENDING"}
     name = lambda no: f"FE{no}_{T[no]}.sql"      # noqa: E731
-    return {"layers": list(layer_names()[1:]), "files": files, "info": info, "errors": {x: NOT_FILLED for x, _, _, src in _demo_extra() if not src}, "data": [name(k) for k in (2, 5, 8, 9, 14, 17)], "only": {}, "notes": {},
+    return {"layers": list(layer_names()[1:]), "files": files, "info": info, "released": STATE.get("demo_released", {}), "errors": {x: NOT_FILLED for x, _, _, src in _demo_extra() if not src}, "data": [name(k) for k in (2, 5, 8, 9, 14, 17)], "only": {}, "notes": {},
             "stat": stat, "fresh": {name(12): {"silver": 1}}, "failed": {name(k): {ly: [list(b) for b in v] for ly in LAYERS[1:]} for k, v in bad.items()}}
 
 
@@ -9380,9 +9674,389 @@ def demo_step_run(track, step):
 
 
 # =====================================================================================================================
+# Schedules (engine/monitor/sweep_schedule.py): the steps of a schedule are the same whitelisted commands as the buttons, built when it is saved
+# =====================================================================================================================
+SCHED_KINDS = ("step", "command", "run_all", "load_rejects", "table_objects", "promote", "purge", "chain", "fe", "models", "validate", "reconcile", "copy")
+_TRK = {"oracle": "Oracle", "vsam": "VSAM", "all": "Oracle and VSAM", "layers": "Layers"}
+
+
+def _sched():
+    import engine.monitor.sweep_schedule as sc
+    return sc
+
+
+def _sched_title(kind, p):
+    """A step in words: Load Oracle files: f1.csv.gz"""
+    vals, trk = p.get("values") or {}, _TRK.get(p.get("track"), "")
+    only = next((f": {vals[k]}" for k in ("--filename", "--file", "--tables", "--schemas") if vals.get(k)), "")
+    if kind == "step":
+        text = f"Load {trk} files" if p.get("step") == "load-data" else f"{trk} {p.get('step')}"
+        text += only
+    elif kind == "run_all":
+        text = f"All {trk} steps{only}"
+    elif kind == "chain":
+        until = p.get("until", "gold")
+        goal = "silver and the data models" if until == "models" else until
+        text = f"Gold to {goal}" if p.get("from") == "gold" else f"Silver to {goal}" if p.get("from") == "silver" else f"Promote to {goal}" if p.get("skip_load") else "Load into bronze" if until == "bronze" else f"Load and promote to {goal}"
+    elif kind == "promote":
+        text = f"Promote {p.get('from')} to {p.get('to')}"
+    elif kind == "models":
+        text = "Data models" + (f": {p['models']}" if p.get("models") else "")
+    elif kind == "validate":
+        text = f"Validate {p.get('layer')}"
+    elif kind == "reconcile":
+        text = f"Reconcile {p.get('from')} with {p.get('to')}"
+    elif kind == "purge":
+        text = f"Purge deltas of {p.get('layer') or 'all layers'}"
+    elif kind == "fe":
+        text = f"FE files in {p.get('layer') or 'silver'}" + (f": {p['file']}" if p.get("file") else "")
+    elif kind == "copy":
+        text = f"Copy {p.get('from')} to {p.get('to')}"
+    elif kind == "load_rejects":
+        text = f"Reload rejected rows of {p.get('table')}"
+    else:
+        text = f"Create missing objects of {p.get('table')} in {p.get('layer')}"
+    dry = p.get("dry_run") or vals.get("--dry-run")
+    return text[:180] + (" (dry run)" if dry else "")
+
+
+def sched_steps(raw, fe="released"):
+    """
+    (the steps of the editor, the same steps as the scheduler runs them). Every step goes through build(), like a button. A chain into diamond becomes two steps, so that a person
+    can look at gold before anything is written into diamond. Raises ActionError with the number of the step.
+    """
+    if not isinstance(raw, list) or len(raw) > 20:
+        raise ActionError("a schedule has at most 20 steps")
+    plain, out = [], []
+    for x in raw:
+        x = x if isinstance(x, dict) else {}
+        kind, p = x.get("kind"), x.get("params")
+        p, n = dict(p) if isinstance(p, dict) else {}, len(plain) + 1
+        keep = {"if_fails": "go on" if x.get("if_fails") == "go on" else "stop"}
+        try:
+            if kind not in SCHED_KINDS or kind == "fe" and p.get("op") != "apply" or kind == "models" and p.get("op", "run") != "run":
+                raise ActionError("this cannot be scheduled")
+            if kind == "command":
+                kind, p = "step", {"track": p.get("track"), "step": p.get("step"), "values": parse_command(p.get("text"), p.get("track"), p.get("step"))}
+            parts = [p]
+            if kind == "chain" and p.get("until") == "diamond" and not p.get("from") and not p.get("dry_run"):
+                parts = [{**p, "until": "gold"}, {k: v for k, v in {**p, "from": "gold"}.items() if k not in ("skip_load", "skip_models", "models")}]
+            for q in parts:
+                run = dict(q)
+                if fe != "all" and not q.get("file"):          # nobody looks at the result of an FE file at night: only released ones
+                    run.update({"released_fe": True} if kind == "chain" and q.get("from") in (None, "") else {"released": True} if kind == "fe" and (q.get("layer") or "silver") == "silver" else {})
+                after, live, mut, _label = build(kind, run)
+                why = _sched().forbidden(after)
+                if why:
+                    raise ActionError(why)
+                into = after[after.index("--layer") + 1] if kind == "fe" and "--layer" in after else ""
+                load = kind == "step" and q.get("step") == "load-data" and "--dry-run" not in after
+                plain.append({"kind": kind, "params": q, **keep})
+                out.append({"kind": kind, "params": q, "title": _sched_title(kind, q), "argv": after, "job": re.sub(r"_\d+$", "", job_name(kind, run, after)), **keep,
+                            "refresh": [q["track"], "inventory"] if load else None, "ok": bool(mut and (live or into in {"diamond", *extra_names()}))})
+        except ActionError as e:
+            raise ActionError(f"step {n}: {e}")
+    return plain, out
+
+
+def _sched_shown(after):
+    return shlex.join(["python3", "sweep.py"] + after)
+
+
+@contextlib.contextmanager
+def _sched_book(write=True):
+    """The Book of schedules: the files, or the pretended one of the demo."""
+    if STATE["demo"]:
+        with DEMO_SCHED_LOCK:
+            yield _demo_book()
+    elif write:
+        with _sched().opened() as b:
+            yield b
+    else:
+        yield _sched().read_book()
+
+
+def _sched_say(fn):
+    """What the user has to change becomes a 400 with its text."""
+    try:
+        return fn()
+    except (ActionError, ValueError, RuntimeError, TimeoutError) as e:
+        raise HttpError(400, str(e))
+
+
+def _sec(v, default):
+    try:
+        return min(max(int(float(v)), 0), 1 << 40)
+    except (TypeError, ValueError):
+        return default
+
+
+def schedules_view(q):
+    """Schedules, and what happened and will happen between two times (the Day and the Week view)."""
+    sc, now = _sched(), int(time.time())
+    a = _sec(q.get("from"), now - 43200)
+    z = min(_sec(q.get("to"), a + 86400), a + 40 * 86400)
+    with _sched_book(False) as b:
+        names, beat = {s["id"]: s["name"] for s in b.schedules}, sc.beats() if not STATE["demo"] else {"cron": now, "ui": now}
+        runs = [sc.run_view(r) for r in b.runs if (r["started"] or r["due"]) < z and (r["ended"] or now) >= a]
+        for r in runs:
+            r["est"] = sc.typical(b, r["sid"])
+        return {"now": now, "paused": b.st["paused"], "schedules": [sc.schedule_view(b, s, now, names) for s in b.schedules], "runs": runs, "planned": sc.planned(b, a, z, now) if z > now else [],
+                "maintenance": b.maintenance, "attention": sc.attention(b), "cron": bool(beat.get("cron", 0) > now - 200), "zones": [[k, v] for k, v in sc.ZONES.items()]}
+
+
+def schedules_history(q):
+    sc, size = _sched(), 40
+    with _sched_book(False) as b:
+        rows = [r for r in reversed(b.runs) if r["state"] != "waiting" and (not q.get("sid") or r["sid"] == q["sid"])]
+        kinds = {"": lambda r: True, "failed": lambda r: r["state"] == "failed", "skipped": lambda r: r["state"] in ("skipped", "stopped"), "approval": lambda r: r["state"] == "approval"}
+        counts = {k: sum(1 for r in rows if f(r)) for k, f in kinds.items()}
+        hit = [r for r in rows if kinds.get(q.get("state") or "", kinds[""])(r)]
+        rid = q.get("id") or (hit[0]["id"] if hit else "")
+        one = next((r for r in b.runs if r["id"] == rid), None)
+        n = size * max(1, _sec(q.get("more"), 0) + 1)
+        return {"rows": [sc.run_view(r) for r in hit[:n]], "total": len(hit), "counts": counts, "run": sc.run_view(one, full=True) if one else None, "names": [[s["id"], s["name"]] for s in b.schedules]}
+
+
+def schedules_badge(q):
+    with _sched_book(False) as b:
+        return {"n": _sched().attention(b), "paused": bool(b.st["paused"])}
+
+
+def _ui_args():
+    return (["--http"] if not STATE["tls"] else []) + ([] if STATE["port"] == 8000 else ["--port", str(STATE["port"])]) + ([] if STATE.get("host", "0.0.0.0") == "0.0.0.0" else ["--host", STATE["host"]])
+
+
+def schedules_setup(q):
+    return {"lines": [list(x) for x in _sched().setup_lines(_ui_args())], "windows": WINDOWS}
+
+
+def schedules_check(body):
+    """What the editor shows while a schedule is written: the steps as commands, the next starts, other schedules around them. Nothing is saved."""
+    sc, now, out = _sched(), int(time.time()), {"steps": [], "plain": None, "next": [], "notes": [], "text": ""}
+    try:
+        plain, steps = sched_steps(body.get("steps") or [], body.get("fe"))
+        out["plain"] = plain
+        out["steps"] = [{"title": s["title"], "command": _sched_shown(s["argv"]), "ok": s["ok"], "refresh": bool(s["refresh"])} for s in steps]
+    except ActionError as e:
+        out["step_error"] = str(e)
+    with _sched_book(False) as b:
+        sid = body.get("id") or ""
+        try:
+            when = sc.clean_when(body.get("when"), b, sid, now)
+            out["text"] = sc.describe(when, {s["id"]: s["name"] for s in b.schedules})
+            out["next"] = sc.occurrences(when, now + 1, now + 800 * 86400, limit=4)
+            out["est"] = sc.typical(b, sid)
+            out["notes"] = [x["text"] for x in sc.overlaps(b, sid, out["next"], out["est"])]
+        except ValueError as e:
+            out["when_error"] = str(e)
+    return out
+
+
+def schedules_post(what, body, who):
+    """Every change of the Schedules page. Admins only, like all routes that are not in VIEWER_GET."""
+    sc, now, me_ = _sched(), int(time.time()), who.user or "admin"
+    if what == "check":
+        return schedules_check(body)
+    if what == "maintenance_check":
+        def look():
+            a, z = _sec(body.get("from"), 0), _sec(body.get("to"), 0)
+            with _sched_book(False) as b:
+                return {"hits": sc.affected(b, a, z, now) if a < z <= a + 8 * 86400 else []}
+        return _sched_say(look)
+    if what == "approve" and body.get("confirm") != CONFIRM_PHRASE:
+        raise HttpError(412, f"type {CONFIRM_PHRASE!r} to approve writing into diamond")
+
+    def change():
+        with _sched_book() as b:
+            if what == "save":
+                _plain, steps = sched_steps(body.get("steps"), body.get("fe"))
+                s = sc.save_schedule(b, {**body, "steps": steps}, me_, now)
+                return {"id": s["id"], "name": s["name"]}, f"{'change' if body.get('id') else 'add'} {s['name']}"
+            if what == "switch":
+                s = sc.switch(b, body.get("id"), bool(body.get("on")), me_, now)
+                return {"on": s["on"]}, f"{'on' if s['on'] else 'off'} {s['name']}"
+            if what == "delete":
+                return {"deleted": True}, "delete " + sc.delete_schedule(b, body.get("id"), me_, now)["name"]
+            if what == "run":
+                r = sc.run_now(b, body.get("id"), me_, now)
+                return {"run": r["id"]}, "run " + r["name"]
+            if what == "pause":
+                sc.pause(b, bool(body.get("on")), me_, now)
+                return {"paused": bool(body.get("on"))}, "pause all" if body.get("on") else "end the pause"
+            if what == "maintenance":
+                m = sc.set_maintenance(b, body, me_, now)
+                return {"id": m["id"]}, f"maintenance {sc.clock(m['from'])} to {sc.clock(m['to'])}"
+            if what == "maintenance_delete":
+                sc.drop_maintenance(b, body.get("id"))
+                return {"deleted": True}, "delete maintenance"
+            if what in ("approve", "decline", "cancel"):
+                f = {"approve": sc.approve, "decline": sc.decline, "cancel": sc.cancel}[what]
+                r = f(b, body.get("id"), me_, now)
+                return {"state": r["state"]}, f"{what} {r['name']}"
+            if what == "seen":
+                sc.mark_seen(b, body.get("id") or None)
+                return {"n": sc.attention(b)}, ""
+            raise HttpError(404, "not found")
+    out, said = _sched_say(change)
+    if said:
+        audit(who, "schedule", action=said)
+        if not STATE["demo"] and what in ("run", "approve", "pause"):
+            threading.Thread(target=schedule_tick, daemon=True).start()          # the first step starts now, not with the next look at the clock
+    return out
+
+
+def schedule_tick():
+    """One look at the clock. DB_LOCK: the environment a new job inherits must not be the one of a layer that a page is reading at this moment."""
+    with DB_LOCK:
+        return _sched().tick("ui")
+
+
+def _schedule_loop():
+    """The clock of the UI: every 10 seconds, as long as it runs. cron does the same every minute, also when the UI is off."""
+    told = ""
+    while True:
+        try:
+            for line in schedule_tick():
+                print(f"schedule: {line}", flush=True)
+            told = ""
+        except Exception as e:      # noqa: BLE001 - the UI goes on, and the reason is in its output once
+            if str(e) != told:
+                told = str(e)
+                print(f"schedule: {told}", file=sys.stderr, flush=True)
+        time.sleep(10)
+
+
+def fe_release(body, who):
+    """Releases FE files for scheduled runs, or takes the release back."""
+    names = body.get("files")
+    if not isinstance(names, list) or not names or len(names) > 500 or not all(isinstance(x, str) for x in names) or not set(names) <= _fe_names():
+        raise HttpError(400, "files: names of FE files")
+    on = bool(body.get("on"))
+    if STATE["demo"]:
+        rel = STATE.setdefault("demo_released", {})
+        for x in names:
+            rel.pop(x, None)
+            if on:
+                rel[x] = {"by": "demo", "at": int(time.time())}
+    else:
+        from engine.evolution import sweep_fe_release as fr
+        from engine.evolution.sweep_fe_ddl import list_files
+        fr.change([f for f in list_files() if f.name in names], on, who.user or "admin")
+    audit(who, "fe release" if on else "fe release withdrawn", files=names[:50])
+    return {"released": len(names) if on else 0}
+
+
+# ---------------------------------------------------------------- demo: schedules that work, with jobs that are only pretended
+DEMO_SCHED_LOCK = threading.RLock()
+
+
+def _demo_book():
+    """The schedules of the demo, made at the first look: a week of runs, one that waits for an approval, one that failed. Changes stay until the UI is restarted."""
+    sc, now = _sched(), int(time.time())
+    b = STATE.get("demo_book")
+    if b is None:
+        b = STATE["demo_book"] = _demo_book_new(sc, now)
+
+    def launch(name, cmd, track=None):
+        _demo_add_job(name, shlex.join(["python3", "sweep.py"] + cmd[2:]))
+
+    def jobs_():
+        out = [{"name": x["name"], "alive": time.time() - x["start"] < DEMO_JOB_S and x["name"] not in STATE.get("demo_stopped", ()), "exit_code": 0, "command": "--dry-run", "ended_at": "", "log_file": "",
+                "status": "STOPPED" if x["name"] in STATE.get("demo_stopped", ()) else "FINISHED"} for x in STATE.get("demo_jobs", [])]
+        return out + [{"name": t["job"], "alive": now < t["until"], "status": "FINISHED", "exit_code": 0, "ended_at": ""} for r in b.runs for s in r["steps"] for t in s["tries"] if t.get("until")]
+    sc.work(b, now, jobs_, launch, lambda j: None)
+    return b
+
+
+def _demo_book_new(sc, now):
+    b = sc.Book()
+    day0 = now - 9 * 86400
+    clock_ = lambda h: {"type": "weekly", "days": list(range(7)), "time": h}      # noqa: E731
+
+    def add(name, when, steps, **kw):
+        s = sc.save_schedule(b, {"name": name, "when": when, "steps": sched_steps(steps)[1], **kw}, "admin", day0)
+        return s
+    load = add("Daily load to gold", {"type": "weekly", "days": [0, 1, 2, 3, 4, 5], "time": "01:30"}, [{"kind": "run_all", "params": {"track": "oracle"}}, {"kind": "run_all", "params": {"track": "vsam"}, "if_fails": "go on"},
+                                                                                                    {"kind": "chain", "params": {"until": "gold", "skip_load": True}}])
+    dia = add("Gold to diamond", {"type": "after", "after": load["id"]}, [{"kind": "chain", "params": {"from": "gold", "until": "diamond"}}])
+    late = add("VSAM 2nd delivery", clock_("13:00"), [{"kind": "step", "params": {"track": "vsam", "step": "load-data", "values": {}}}, {"kind": "chain", "params": {"until": "silver", "skip_load": True}}])
+    val = add("Validate all", clock_("07:30"), [{"kind": "validate", "params": {"layer": x}} for x in LAYERS[:3]])
+    f1, f2 = "BSS01001.BROKERACCOUNTDETAIL_002.csv.gz", "BSS01104.DAILYACCOUNTENTRY_004.csv.gz"
+    t = datetime(1970, 1, 1) + timedelta(seconds=now + IST + 7500)
+    sc.save_schedule(b, {"name": "Load 2 files", "when": {"type": "once", "date": t.date().isoformat(), "time": f"{t:%H}:{t.minute // 5 * 5:02d}"},
+                         "steps": sched_steps([{"kind": "step", "params": {"track": "oracle", "step": "load-data", "values": {"--filename": f}}} for f in (f1, f2)])[1]}, "admin", now)
+    add("Purge old deltas", {"type": "monthly", "day": 1, "time": "05:00"}, [{"kind": "purge", "params": {}}])["on"] = False
+
+    def run(s, due, mins, tries=(1,), by="schedule", ok_by=None):
+        """A finished run whose steps took `mins` minutes; as much of it as is over by now."""
+        r, at = sc._new_run(b, s, due, due, by), due
+        r.update(started=due, state="running")
+        for i, (x, m) in enumerate(zip(r["steps"], mins)):
+            n = tries[i] if i < len(tries) else 1
+            for k in range(n):
+                last, sec = k == n - 1, int(m * 60 if k == n - 1 else 360)
+                t_ = {"job": f"{x['job']}_{at}", "part": "main", "started": at, "ended": at + sec if at + sec <= now else None, "state": "ok" if last else "failed", "until": at + sec}
+                x["tries"].append(t_)
+                sc._say(r, at, "run", f"{x['title']}: started" + (" again" if k else ""))
+                if at + sec > now:
+                    x["state"] = t_["state"] = "running"
+                    return r, at
+                if last:
+                    sc._say(r, at + sec, "ok", f"{x['title']}: finished in {sc.say_time(sec)}")
+                    x["state"] = "done"
+                else:
+                    x["failed"] += 1
+                    sc._say(r, at + sec, "err", f"{x['title']}: connection to the server was lost. The next try starts at {sc.clock(at + sec + 900, False)}")
+                    sec += 900
+                at += sec
+            if ok_by:
+                x["ok_by"] = ok_by
+        sc._close(r, "finished", "", at)
+        r["seen"] = True
+        return r, at
+    for due, s in sorted((d, s["name"]) for s in (load, late, val) for d in sc.occurrences(s["when"], now - 7 * 86400, now)):
+        w = int(due // 86400)
+        if s == load["name"]:
+            if w % 7 == 5:
+                r = sc._new_run(b, load, due, due)
+                sc._close(r, "skipped", "SWEEP or the server was off: more than 4 h late", due + 6 * 3600)
+                r["seen"] = True
+                continue
+            r, end = run(load, due, (82 + w % 5, 27 + w % 4, 30 + w % 3), (1, 2 if w % 3 == 0 else 1))
+            if r["state"] != "finished":
+                continue
+            if any(d > end for d in sc.occurrences(load["when"], end, now)):
+                run(dia, end + 1900, (46 + w % 4,), ok_by="admin")
+            else:
+                x = sc._new_run(b, dia, end, end)
+                x.update(state="approval", why=f"{x['steps'][0]['title']} waits for your approval", asked=end)
+                sc._say(x, end, "wait", f"{x['steps'][0]['title']}: waits for an approval. Nothing is written before that")
+        elif s == late["name"]:
+            newest = not sc.occurrences(late["when"], due + 1, now)
+            r, end = run(late, due, (38 + w % 4, 15))
+            if newest and r["state"] == "finished":
+                r.update(state="failed", why="Load VSAM files: connection to the server was lost", ended=due + 1980, seen=False, log=[])
+                r["steps"][0].update(state="failed", failed=3, note="connection to the server was lost", tries=[{"job": f"VSAM_07_Loaddata_Bronze_{due + k * 960}", "part": "main", "started": due + k * 960,
+                                                                                                          "ended": due + k * 960 + 60, "state": "failed", "until": due} for k in range(3)])
+                r["steps"][1].update(state="", tries=[])
+                for k in range(3):
+                    sc._say(r, due + k * 960, "run", "Load VSAM files: started" + (" again" if k else ""))
+                    sc._say(r, due + k * 960 + 60, "err", "Load VSAM files: connection to the server was lost" + (f". The next try starts at {sc.clock(due + k * 960 + 960, False)}" if k < 2 else ""))
+        else:
+            run(val, due, (14, 13, 12 + w % 4))
+    for s in b.schedules:
+        b.rn["seen"][s["id"]] = now
+    sat = next(d for d in range(1, 9) if (datetime(1970, 1, 1) + timedelta(seconds=now + IST + d * 86400)).weekday() == 5) + 7
+    mid = (now + IST) // 86400 * 86400 - IST + sat * 86400
+    sc.set_maintenance(b, {"from": mid + 2 * 3600, "to": mid + 5 * 3600, "note": "announced by the server team"}, "admin", now)
+    return b
+
+
+# =====================================================================================================================
 # HTTP server (standard library)
 # =====================================================================================================================
-STATE = {"demo": False, "auth": True, "port": 8000, "tls": False, "cert": None}
+STATE = {"demo": False, "auth": True, "host": "0.0.0.0", "port": 8000, "tls": False, "cert": None}
 MAX_BODY = 64 * 1024
 CSV_BODY = 64 << 20               # the changed rows of a table, or the text, of a file of at most EDIT_MAX bytes
 UI_DIR = ROOT / "settings"                     # certificate, key, users and logs of the UI, and the settings file; not in git
@@ -9420,7 +10094,7 @@ def _qlayer(q):
 
 def api_get(path, q, who):
     data = _api_get(path, q, who)
-    if not isinstance(data, (dict, list)) or STATE["demo"] or path.startswith(("/api/explorer/", "/api/objects")) or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/csv", "/api/text", "/api/lineage", "/api/columns"):
+    if not isinstance(data, (dict, list)) or STATE["demo"] or path.startswith(("/api/explorer/", "/api/objects", "/api/schedules")) or path in ("/api/spec", "/api/me", "/api/users", "/api/https", "/api/env", "/api/names", "/api/logs", "/api/file", "/api/files", "/api/sheet", "/api/csv", "/api/text", "/api/lineage", "/api/columns"):
         return data
     return ist_times(data, _server_offset() if path in ("/api/jobs", "/api/monitor", "/api/steps", "/api/step_run", "/api/validation") else _db_offset())
 
@@ -9503,6 +10177,9 @@ def _api_get(path, q, who):
             return _read(fn, q)
     if path == "/api/scripts":
         return _read("scripts")
+    for route, fn in (("/api/schedules", schedules_view), ("/api/schedules/history", schedules_history), ("/api/schedules/badge", schedules_badge), ("/api/schedules/setup", schedules_setup)):
+        if path == route:
+            return _safe(fn, q)
     if path == "/api/fe/sql":
         return _read("fe_sql", one("name"))
     if path == "/api/fe/changes":
@@ -9517,6 +10194,10 @@ def api_post(path, body, who):
            "/api/explorer/restore": explorer_restore, "/api/explorer/purge": explorer_purge, "/api/explorer/csv": csv_save, "/api/explorer/sheet": sheet_save, "/api/explorer/model_check": lambda b, w: model_check(b)}.get(path)
     if run:
         return run(body, who)
+    if path.startswith("/api/schedules/"):
+        return schedules_post(path.rsplit("/", 1)[1], body, who)
+    if path == "/api/fe/release":
+        return fe_release(body, who)
     if path == "/api/counters/reset":
         return reset_counters(who)
     if path == "/api/preflight":
@@ -9570,9 +10251,13 @@ def api_post(path, body, who):
             _layers_changed()
             if STATE["demo"]:
                 STATE.setdefault("demo_copied", {})[to] = after[after.index("--from") + 1]
-        audit(who, "run", action=label, argv=after, app=live, dry=not mutating)
         shown = shlex.join(["python3", "sweep.py"] + after)
         job = job_name(body.get("kind"), body.get("params"), after)
+        if mutating and not STATE["demo"] and not body.get("anyway") and _sched().writes(job, shown):
+            busy = [str(j["name"]) for j in jobs() if j.get("alive") and _sched().writes(j["name"], j.get("command"))]
+            if busy:                                           # 428: the page asks and sends it again with "anyway"
+                raise HttpError(428, f"{' and '.join(busy[:3])} {'is' if len(busy) == 1 else 'are'} running and write{'s' if len(busy) == 1 else ''} tables. Start this job at the same time?")
+        audit(who, "run", action=label, argv=after, app=live, dry=not mutating)
         if STATE["demo"]:
             _demo_add_job(job, shown)
             return {"started": True, "demo": True, "job": job, "command": shown}
@@ -10442,7 +11127,7 @@ class Handler(BaseHTTPRequestHandler):
 def make_server(host="0.0.0.0", port=8000, demo=False, auth=None, cert=None, key=None):
     """auth: None = a login unless demo. cert / key: PEM files for https."""
     srv = ThreadingHTTPServer((host, port), Handler)
-    STATE.update(demo=bool(demo), auth=not demo if auth is None else bool(auth), port=srv.server_address[1], tls=bool(cert), cert=None)
+    STATE.update(demo=bool(demo), auth=not demo if auth is None else bool(auth), host=host, port=srv.server_address[1], tls=bool(cert), cert=None)
     if cert:
         try:
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -10644,6 +11329,8 @@ def main(argv_=None):
         sys.exit(1)
     srv = make_server(a.host, a.port, a.demo, **({} if a.http else {"cert": str(CERT_FILE), "key": str(KEY_FILE)}))
     print(f"SWEEP UI listening on {a.host}:{a.port}  ->  open http{'' if a.http else 's'}://<this-host-ip>:{a.port}   ({_login_note(a)})", flush=True)
+    if not a.demo:
+        threading.Thread(target=_schedule_loop, daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

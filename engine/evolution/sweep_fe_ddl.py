@@ -746,6 +746,11 @@ def _run(args, layer, source=None):
     files, chosen = _all_files(args)
     if again and len(chosen) == len(files) and not (getattr(args, "file", None) or getattr(args, "filename", None)):
         raise FeError("--again needs --file: it runs every statement of the file again, also those that insert or change rows")
+    if getattr(args, "released", False) and source is None:
+        from engine.evolution.sweep_fe_release import split
+        chosen, left = split(layer, chosen)
+        if left:
+            print(f"[{layer.name}] {len(left)} file(s) are not released for scheduled runs and wait: {_numbers(left)}. Release them in the web UI (FE Files) or with fe-ddl release --file")
     res = fr.run_files(layer, chosen, source=source, again=again, dry=dry)
     late = _not_there_yet(layer, source, chosen)
     if late:
@@ -828,6 +833,21 @@ def cmd_check(args):
         print_result(res)
         bad += len(res.failed)
     return 1 if bad else 0
+
+
+def cmd_release(args):
+    """Releases FE files for scheduled runs, or takes the release back (--withdraw). Without --file: the list. No database is used."""
+    from engine.evolution import sweep_fe_release as rel
+    files, chosen = _all_files(args)
+    if getattr(args, "file", None) or getattr(args, "filename", None):
+        rel.change(chosen, not args.withdraw, f"{os.environ.get('USER') or os.environ.get('USERNAME') or 'terminal'} (terminal)")
+        print(f"{len(chosen)} file(s) {'not released any more' if args.withdraw else 'released for scheduled runs'}: {', '.join(f.name for f in chosen)}")
+        return 0
+    table = rel.released()
+    for f in files:
+        x = table.get(f.name)
+        print(f"{'released' if rel.is_released(f, table) else 'changed since' if x else '-':<14} {f.name}" + (f"   by {x['by']}" if x else ""))
+    return 0
 
 
 def cmd_report(args):

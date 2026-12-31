@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.71] - 2026-12-31
+
+Schedules: loads, chains and other commands start at a set time.
+
+**Update:** run `python3 sweep.py schedule setup` once on the server and add the two lines it prints to `crontab -e`. Without them schedules start only while the web UI runs. No `migrate` is needed.
+
+### Added
+- **Page Schedules** (Admins) with Day, Week and History, and **Schedule…** next to the Run buttons of the other pages. Start once, weekly, monthly or after another schedule, each with its own time zone.
+- **Several steps in order,** for example file 1 and then file 2. A failed step is tried again. A schedule waits while another job writes tables.
+- **Restart of the server:** an interrupted step starts again. A missed start is made up for (default up to 4 hours late), later it is skipped and shown.
+- **Server maintenance** is entered when it is announced, and all schedules can be paused.
+- **Diamond waits for an approval** (typed `CONFIRM PROMOTE`). Until then the run stops at gold.
+- **FE files are released for scheduled runs:** a schedule applies only released files. Applying by hand is as before.
+- `python3 sweep.py schedule` (list, history, run, on, off, pause, resume, approve, decline, tick, setup), `chain --from LAYER`, `chain --released-fe`, `fe-ddl release`, `fe-ddl apply --released`.
+
+### Changed
+- When a job already writes tables, the web UI asks before it starts another one.
+- Reset table also waits for a running `fe-ddl apply`, `apply-ddl` and `migrate`.
+
+### Fixed
+- **A job that was killed, for example by a restart of the server, is shown as INTERRUPTED.** Before, it was shown as FINISHED when its log had no error.
+
 ## [8.70] - 2026-12-31
 
 Web UI: a calmer light theme, Settings in the user menu, new icons, all layers side by side in Data Overview.
