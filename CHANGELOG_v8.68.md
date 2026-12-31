@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.68] - 2026-12-31
+
+### Fixed
+- **Oracle Step 08 no longer reports a false row count difference after day 2.** It compared the table with the sum of the rows of all files, so a row that day 2 updates was counted twice and looked like a missing row. The expected number now comes from the load history (rows before + inserted rows). Rows that are really missing or extra are reported as before, with the right number.
+
+### Added
+- Column `expected_rows` in the sheet `Row_Count_Audit`.
+
 ## [8.67] - 2026-12-31
 
 One rule for the audit columns in every table and every layer: `createdby` and `createddate` are `NOT NULL` and always filled, the other four are nullable. It replaces the rule of 8.64 (all six nullable).

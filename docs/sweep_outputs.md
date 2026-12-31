@@ -14,9 +14,9 @@ Executes comprehensive diagnostics verifying local prerequisites, database conne
 Pre-flight environment and connectivity diagnostics:
 
 ===========================================================================
-SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v8.67)
+SWEEP UNIFIED PRE-FLIGHT ENVIRONMENT & CONNECTIVITY CHECK (v8.68)
 ===========================================================================
-[+] Framework Version ----------- SWEEP v8.67
+[+] Framework Version ----------- SWEEP v8.68
 
 [+] Python Version -------------- 3.12.4 on linux
 [+] Module openpyxl ------------- AVAILABLE
@@ -248,6 +248,8 @@ Cross-tabulates rows against schemas:
 ### 2.3 VSAM Step 08 & Oracle Step 08: Validation Reports
 
 Both reports have the ledger check (`ledger_rows`, `ledger_status` = `LEDGER_MATCH` / `LEDGER_MISMATCH`, `ledger_note` in `Row_Count_Audit` / `RowCounts`; VSAM also a `Ledger` sheet) and an `FE_Changes` sheet with the differences an applied FE file explains (`FE_ADDED` / `FE_CHANGED` / `FE_DROPPED`; they count as PASS).
+
+The row count check of Oracle Step 08 (`Row_Count_Audit`) takes `expected_rows` from the load history: rows before + inserted rows. A row that a later file updates is therefore counted once. `s3_loaded_rows` is the sum of the rows of all files and may be higher. Only a table the history has no baseline for (`LEDGER_BASELINE_UNKNOWN`) is still compared with that sum.
 
 * **Oracle:** `track_oracle/reports/<db>_oracle_08_validate_report_<timestamp>.xlsx` (12 sheets: `Executive_Summary`, `Schema_Comparison`, `Table_Comparison`, `Column_Comparison`, `Constraints_Comparison`, `Index_Comparison`, `Sequence_Comparison`, `Views_and_Triggers`, `Row_Count_Audit`, `Partitions`, `FE_Changes`, `Discrepancies`). The step exits `0` only for a full-parity verdict.
 * **VSAM:** `track_vsam/reports/<db>_vsam_08_validate_report_<timestamp>.xlsx` (7 sheets: `FileReconciliation`, `RowCounts`, `ColumnAudit`, `TypeAudit`, `PKAudit`, `Ledger`, `FE_Changes`). The step exits `1` when files are not loaded, columns are missing or types mismatch.

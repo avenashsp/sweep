@@ -297,7 +297,9 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
             r["overall_status"] = st
             drop_discrepancies(discrepancies, r["target_schema"], r["target_table"], r["column_name"], categories=("COLUMN",))
 
-    row_count_audit = reconcile_row_counts(db_connected, discrepancies, exact_counts, meta, oracle_tables, pg_cat, pg_child_partitions, s3_loaded_map, s3_planned_map, schemas_filter, tables_filter, s3_file_state)
+    # ledger check: count(table) == rows before + sum(rows_inserted) of sweep_ctl.load_history
+    ledger = ledger_check(schemas_filter, tables_filter, fe) if db_connected else []
+    row_count_audit = reconcile_row_counts(db_connected, discrepancies, exact_counts, meta, oracle_tables, pg_cat, pg_child_partitions, s3_loaded_map, s3_planned_map, schemas_filter, tables_filter, s3_file_state, ledger)
 
     for r in row_count_audit:
         key = (r["target_schema"], r["target_table"])
@@ -306,8 +308,6 @@ def run_full_parity_audit(exact_counts=False, tables_filter=None, schemas_filter
             felog.add("FE_DROPPED", key[0], key[1], file=fe.dropped_tables[key], was="row count", detail="table dropped by an applied FE file")
             drop_discrepancies(discrepancies, key[0], key[1], categories=("ROW_COUNT", "S3_FILE"))
 
-    # ledger check: count(table) == rows before + sum(rows_inserted) of sweep_ctl.load_history
-    ledger = ledger_check(schemas_filter, tables_filter, fe) if db_connected else []
     by_table = {(r["target_schema"], r["target_table"]): r for r in row_count_audit}
     for lr in ledger:
         row = by_table.get((lr["target_schema"], lr["target_table"]))

@@ -201,3 +201,40 @@ def test_the_validators_and_catalog_lists_ignore_sweep_stage(load):
     assert "sweep_stage" in sv._NOT_USER_SCHEMAS and "sweep_stage" in so.SYSTEM_SCHEMAS and "sweep_stage" in fd.SYSTEM_SCHEMAS
     assert not any(o[1] == "sweep_stage" for o in so.db_objects())
     c.run_psql("DROP VIEW sweep_stage.v_val0001; DROP TABLE sweep_stage._stg_val0001")
+
+
+# =============================================================== 8.68: day 2 updates rows
+def _row_audit(exact=True):
+    """The row count part of Oracle step 08, with the catalogs of the test database."""
+    from track_oracle.oracle_08_audit import reconcile_row_counts
+    from track_oracle.oracle_08_catalog import fetch_target_postgres_catalogs
+    cat = fetch_target_postgres_catalogs(exact_counts=exact)
+    loaded = {(r["target_schema"], r["target_table"]): {"files": int(r["s3_files_loaded"]), "rows": int(r["s3_loaded_rows"]), "bytes": 0, "seconds": 0.0} for r in cat["load_log"]}
+    bad = []
+    rows = reconcile_row_counts(True, bad, exact, {"table_stats": []}, {("oo", "t"): 1}, cat, {}, loaded, {}, None, None, ledger=ledger_check())
+    return {r["target_table"]: r for r in rows}["t"], bad
+
+
+@pytest.mark.parametrize("exact", [True, False])
+def test_step_08_counts_a_row_that_day_2_updates_once_and_still_finds_a_real_gap(load, exact):
+    c.run_psql("CREATE TABLE oo.t (id int PRIMARY KEY, v text);")
+    load("t", "ID,V\n1,a\n2,b\n")
+    load("t", "ID,V\n1,changed\n3,c\n")                                                      # 1 updated, 3 new
+    row, bad = _row_audit(exact)
+    assert (row["s3_loaded_rows"], row["expected_rows"], row["pg_table_rows"], row["row_difference"], row["parity_status"], bad) == (4, 3, 3, 0, "EXACT_MATCH", [])
+    c.run_psql("DELETE FROM oo.t WHERE id = 2")                                                # a real gap: reported with the right number
+    row, bad = _row_audit(exact)
+    assert (row["row_difference"], row["parity_status"]) == (-1, "MISMATCH")
+    assert [(d["Discrepancy_Type"], d["Oracle_Expected"], d["Postgres_Actual"]) for d in bad] == [("ROW_COUNT_DISCREPANCY", "3 rows by the load history", "PG Count: 2 rows (Diff: -1)")]
+    c.run_psql("INSERT INTO oo.t VALUES (7, 'x'), (8, 'y')")                                   # 4 rows like the files, but not the right ones: this was a match before
+    assert _row_audit(exact)[0]["parity_status"] == "MISMATCH"
+
+
+def test_step_08_without_a_baseline_compares_with_the_files_as_before(load):
+    c.run_psql("CREATE TABLE oo.t (id int PRIMARY KEY, v text);")
+    load("t", "ID,V\n1,a\n2,b\n")
+    c.run_psql("UPDATE sweep_ctl.load_history SET rows_before = NULL")
+    row, bad = _row_audit()
+    assert (row["expected_rows"], row["parity_status"], bad) == (2, "EXACT_MATCH", [])
+    c.run_psql("DELETE FROM oo.t WHERE id = 2")
+    assert [d["Oracle_Expected"] for d in _row_audit()[1]] == ["S3 Streamed: 2 rows"]

@@ -751,9 +751,11 @@ def compare_views_and_triggers(db_connected, discrepancies, meta, pg_cat, schema
     return oracle_triggers, oracle_views, views_triggers_comparison
 
 
-def reconcile_row_counts(db_connected, discrepancies, exact_counts, meta, oracle_tables, pg_cat, pg_child_partitions, s3_loaded_map, s3_planned_map, schemas_filter, tables_filter, s3_file_state=None):
+def reconcile_row_counts(db_connected, discrepancies, exact_counts, meta, oracle_tables, pg_cat, pg_child_partitions, s3_loaded_map, s3_planned_map, schemas_filter, tables_filter, s3_file_state=None, ledger=()):
     # -------------------------------------------------------------------------
     # LEVEL 8: Approximate Row Counts & S3 Parity Reconciliation
+    # The expected number of rows comes from the load history (`ledger`, the rows of ledger_check: rows before + inserted) when it knows the table. The sum of the loaded
+    # file rows is only right as long as no row was updated: a row that a later file updates is in two files, but once in the table (8.68).
     # -------------------------------------------------------------------------
     logger.info("[6/7] Reconciling table row counts: PostgreSQL approximate live rows vs S3 mapped files...")
     # Oracle Source Stats Mapping
@@ -785,6 +787,7 @@ def reconcile_row_counts(db_connected, discrepancies, exact_counts, meta, oracle
         child_sum = sum(pg_table_approx.get((ps, ct), 0) for ct in children)
         pg_table_approx[(ps, pt)] = child_sum
 
+    known = {(lr["target_schema"], lr["target_table"]): lr for lr in ledger if lr["ledger_status"] in ("LEDGER_MATCH", "LEDGER_MISMATCH") and lr["actual_rows"] != ""}
     row_count_audit = []
     all_audit_tables = sorted(set(oracle_tables.keys()) | set(s3_planned_map.keys()) | set(s3_loaded_map.keys()))
 
@@ -806,20 +809,24 @@ def reconcile_row_counts(db_connected, discrepancies, exact_counts, meta, oracle
         else:
             pg_rows = pg_table_approx.get((s, t), 0)
             count_method = "APPROXIMATE (pg_catalog)"
+        history = known.get((s, t))
+        expected = s3_loaded_rows
+        if history and s3_loaded_rows > 0:
+            expected, pg_rows, count_method = history["ledger_rows"], history["actual_rows"], "EXACT (COUNT(*))"
 
-        # Parity comparison: PG row count vs S3 loaded rows
+        # Parity comparison: PG row count vs expected rows
         if not db_connected:
             parity_status = "DB_UNREACHABLE"
             diff = 0
             var_pct = "N/A"
         elif s3_loaded_rows > 0:
-            diff = pg_rows - s3_loaded_rows
-            diff_pct = round((diff / s3_loaded_rows) * 100, 2)
+            diff = pg_rows - expected
+            diff_pct = round((diff / max(expected, 1)) * 100, 2)
             var_pct = f"{diff_pct}%"
 
             if diff == 0:
                 parity_status = "EXACT_MATCH"
-            elif not exact_counts and abs(diff) / max(s3_loaded_rows, 1) <= 0.05:
+            elif not history and not exact_counts and abs(diff) / max(expected, 1) <= 0.05:
                 # Within 5% tolerance for PostgreSQL pg_class statistical approximation
                 parity_status = "APPROX_MATCH"
             else:
@@ -827,7 +834,7 @@ def reconcile_row_counts(db_connected, discrepancies, exact_counts, meta, oracle
                 discrepancies.append({
                     "Object_Category": "ROW_COUNT", "Target_Schema": s, "Target_Table": t,
                     "Object_Name": t, "Discrepancy_Type": "ROW_COUNT_DISCREPANCY",
-                    "Oracle_Expected": f"S3 Streamed: {s3_loaded_rows:,} rows",
+                    "Oracle_Expected": f"{expected:,} rows by the load history" if history else f"S3 Streamed: {s3_loaded_rows:,} rows",
                     "Postgres_Actual": f"PG Count: {pg_rows:,} rows (Diff: {diff:+,})",
                     "Actionable_Recommendation": f"Investigate streaming load for {s}.{t} in sweep_ctl.load_log."
                 })
@@ -866,6 +873,7 @@ def reconcile_row_counts(db_connected, discrepancies, exact_counts, meta, oracle
             "s3_files_changed": fstate["changed"],
             "s3_files_pending": fstate["pending"],
             "s3_loaded_rows": s3_loaded_rows,
+            "expected_rows": expected,
             "oracle_source_rows": ora_source_rows if ora_source_rows is not None else "N/A",
             "row_difference": diff if db_connected else "N/A",
             "variance_pct": var_pct,
