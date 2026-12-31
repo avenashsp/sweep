@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.65] - 2026-12-31
+
+`vsam_load_log` holds loaded files only, and the validation finds VSAM files that failed. Smaller changes in the web UI.
+
+**Update:** nothing to do. VSAM step 8 and `validate --layer bronze` can now fail where they passed before: that is a file that did not load.
+
+### Fixed
+- **VSAM step 8 (`validate`) counted a file whose load had failed as loaded** and could say PASS with a missing file. Only `SUCCESS` counts now. The report shows the file as `NOT_LOADED` with the error of its last attempt (new column `last_error` in `FileReconciliation`).
+- A failed `--reload` no longer replaces the `SUCCESS` entry of a VSAM file whose rows are still in the table.
+
+### Changed
+- **`vsam_load_log` gets an entry only when a file is loaded,** like `oracle_load_log`. Failed attempts are in `load_history`, as before. A VSAM load removes `FAILED` entries of earlier versions when it starts.
+- After a failed `--reload` of an unchanged VSAM file, a normal run skips the file, because its old rows are still there (Oracle always did). Use `--reload` again to repeat it.
+
+### Changed (web UI)
+- **Live Monitor > Workers:** the staging of each file, cluster, temp or none. The reason is in the text at the mouse.
+- **Load Log > Files and Load Time** show loaded files only; their status filter is gone, and the column *Failed* of Load Time.
+- **Load Log > All attempts:** the source filter is gone. *Source* names S3 or the layer before, *File / Delta* what a promote applied (*delta 8*, *whole table*).
+- **Data Models > Models:** no search bar.
+- **Tables:** no lens at the mouse any more. Beside a file name nothing opens; other cut-off texts open with a click as before.
+
 ## [8.64] - 2026-12-30
 
 The six audit columns are nullable in every layer. Web UI: a new Validate & Reconcile page, what every worker loads right now, and more about one table. The pages say what is wrong in one sentence.

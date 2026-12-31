@@ -128,6 +128,16 @@ def write_load_log(full_path, dest_schema, table, size_bytes, rows, seconds, wor
     run_psql(load_log_sql(full_path, dest_schema, table, size_bytes, rows, seconds, worker_id, status, message))
 
 
+def drop_failed_entries():
+    """vsam_load_log holds loaded files only, like oracle_load_log; every attempt is in load_history. Versions before 8.65 also wrote FAILED entries here."""
+    try:
+        n = query_db_dicts(f"WITH d AS (DELETE FROM {VSAM_LOAD_LOG_TABLE} WHERE status IS DISTINCT FROM 'SUCCESS' RETURNING 1) SELECT count(*) AS n FROM d")[0]["n"]
+        if int(n):
+            logger.info(f"Removed {n} FAILED entries of an earlier version from {VSAM_LOAD_LOG_TABLE}; the attempts stay in sweep_ctl.load_history")
+    except RuntimeError as e:                                  # harmless: every reader only looks at SUCCESS
+        logger.warning(f"Could not remove old FAILED entries from {VSAM_LOAD_LOG_TABLE}: {clip_error(e)}")
+
+
 def get_loaded_rows():
     """{(file uri, destination schema): rows loaded} of every SUCCESS row of vsam_load_log."""
     try:
@@ -492,7 +502,7 @@ def run_unit(table, specs, worker_id, run, tg_prof):
             for d in info["dests"]:
                 ensure_delta_table(d, table)
         logger.info(f"[Worker {worker_id}] Started: {names} -> {table} ({'upsert on ' + ', '.join(info['arbiter']) if info['arbiter'] else 'snapshot replace, no key'}; {stage_why})")
-        HEARTBEAT.loading(worker_id)
+        HEARTBEAT.loading(worker_id, "one", stage.label(), stage_why)
         res = run_psql_script(build_unit_script(unit), options=PSQL_LOAD_OPTIONS, stall_after=stall_seconds(),
                               on_stall=lambda idle: log_stall(logger, f"[Worker {worker_id}] {names}", idle))
         sec = round(time.time() - t0, 2)
@@ -527,14 +537,6 @@ def run_unit(table, specs, worker_id, run, tg_prof):
             err = clip_error(f"{err} (all {len(specs)} files of {table} were rolled back together; the table keeps its old data)")
         logger.error(f"[Worker {worker_id}] Load failed for {names}: {e}")
         for s in specs:
-            try:
-                run_psql(
-                    f"INSERT INTO {VSAM_LOAD_LOG_TABLE} (uri, target_schema, target_table, size_bytes, loaded_rows, seconds, worker_id, "
-                    f"status, message, loaded_at) VALUES ({lit(s['uri'])}, {lit(','.join(info['dests']) if info else 'bcs')}, {lit(table)}, "
-                    f"{s['size_bytes']}, 0, {sec}, {worker_id}, 'FAILED', {lit(err)}, now()) "
-                    f"ON CONFLICT (uri, target_schema) DO UPDATE SET status='FAILED', message={lit(err)}, loaded_at=now();")
-            except RuntimeError as log_err:
-                logger.error(f"[Worker {worker_id}] Could not record FAILED status for {s['name']}: {log_err}")
             record_history_failure("vsam", LAYER or "bronze", "s3", current_run_id(), s["uri"],
                                    (info["dests"][0] if info and info.get("dests") else "bcs"), table, err)
         return _failed_results(specs, err, sec, worker_id, info)
@@ -718,6 +720,7 @@ def main():
     require_bronze(layer, logger, "VSAM Step 07")
     if not sel.dry_run:
         require_migrated(logger)
+        drop_failed_entries()
 
     global FORCE_TRUNCATE, PARTIAL_RUN
     FORCE_TRUNCATE = args.force_truncate

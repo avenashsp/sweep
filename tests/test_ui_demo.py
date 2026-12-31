@@ -122,7 +122,7 @@ def test_one_search_finds_schema_table_and_both_together():
     """Load Log and Load Time have no boxes for schema, table and file any more: the search has to find all of them."""
     n = lambda ds, **p: len(ui.demo_data_page({"ds": ds, "_export": "1", **p})["rows"])      # noqa: E731
     for ds in ("load_log", "attempts"):
-        assert [f["k"] for f in ui.datasets_meta()["datasets"][ds]["filters"]] == (["track", "status"] if ds == "load_log" else ["track", "source", "status"])
+        assert [f["k"] for f in ui.datasets_meta()["datasets"][ds]["filters"]] == (["track"] if ds == "load_log" else ["track", "status"])
         assert n(ds, q="bss01104") > n(ds, q="bss01104.investoraccount") == 6 and n(ds, q="investoraccount") > 6 and n(ds, q="FDICSWP_FDIC_MXSOPT") > 0
         w = ui.build_where(ui.DATASETS[ds], {"q": "bcs.ba'nk"})
         assert """("schema" || '.' || "table")::text ILIKE '%bcs.ba''nk%'""" in w and "ILIKE" not in ui.build_where(ui.DATASETS[ds], {"f_schema": "x", "f_table": "y"})

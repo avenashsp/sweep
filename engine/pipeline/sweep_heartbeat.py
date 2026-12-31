@@ -86,10 +86,11 @@ class Heartbeat:
     def progress(self, worker_id):
         return Progress(self, worker_id)
 
-    def loading(self, worker_id, mode="one"):
+    def loading(self, worker_id, mode="one", staging="", why=""):
         """The load itself begins (what the worker read before was only the header of the file). mode: one = the file in one piece, chunks = batches of ONE
-        transaction, delta = the file is read first, then committed in batches, insert = every batch is committed while the file is read."""
-        self._set(worker_id, mode=mode, read=None, read_end=False, _last=False, _gone=0, moved=time.time())
+        transaction, delta = the file is read first, then committed in batches, insert = every batch is committed while the file is read.
+        staging: cluster | temp | none (a direct COPY), why = the text of the log line."""
+        self._set(worker_id, mode=mode, staging=staging, staging_why=why.replace("staging: ", "", 1), read=None, read_end=False, _last=False, _gone=0, moved=time.time())
 
     def step(self, worker_id):
         self._set(worker_id, moved=time.time())

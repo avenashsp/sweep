@@ -48,7 +48,7 @@ FE rules (`ignore-column`, `rename-column`, `default-column`, `skip-table`) do n
 | Table | Key | Content |
 |---|---|---|
 | `sweep_ctl.oracle_load_log` | `uri` | one row per Oracle S3 file |
-| `sweep_ctl.vsam_load_log` | `(uri, target_schema)` | one row per VSAM file and destination schema; with the real URI |
+| `sweep_ctl.vsam_load_log` | `(uri, target_schema)` | one row per loaded VSAM file and destination schema; with the real URI. Failed attempts are only in `load_history` |
 | `sweep_ctl.load_rejects`, `sweep_ctl.load_audit` | | shared by both tracks, with a `track` column (`oracle` / `vsam`) |
 | `sweep_ctl.load_history` | `id` | one row per attempt, append-only |
 | `sweep_ctl.load_log_legacy` | | only in databases of older versions: the old single `load_log`, kept (renamed) by migration 1 |

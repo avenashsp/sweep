@@ -200,3 +200,32 @@ def test_page_rules_of_8_64():
     keys = re.findall(r"(\w+): n =>", js[js.index("const vlOpen = {"):].split("};")[0])
     d = ui.demo_validation()
     assert {x["k"] for l in d["layers"].values() if l for x in l["checks"]} == set(keys)
+
+
+# ---------------------------------------------------------------- 8.65
+def test_the_load_log_has_loaded_files_and_the_history_every_attempt():
+    rows = lambda ds, **p: ui.demo_data_page({"ds": ds, "_export": "1", **p})["rows"]      # noqa: E731
+    assert {r["status"] for r in rows("load_log")} == {"SUCCESS"} and {r["status"] for r in rows("attempts")} == {"SUCCESS", "FAILED"}
+    assert {r["source"] for r in rows("attempts")} == {"S3"} and {r["source"] for r in rows("attempts", layer="gold")} == {"silver"}
+    assert all(r["uri"].startswith("promote://bronze/") for r in rows("attempts", layer="silver")) and rows("load_log", layer="silver") == [] and ui.demo_loadtime({"layer": "gold"})["rows"] == []
+    assert [k for k in ui.DATASETS["load_log"]["filters"]] == ["track", "name"] and "status" in {x["k"] for x in ui.DATASETS["load_log"]["cols"]} and "source" not in ui.DATASETS["attempts"]["filters"]
+    assert "failed" not in {x["k"] for x in ui.demo_loadtime({})["cols"]}
+
+
+@pytest.mark.integration
+def test_logs_of_a_real_database(pg_db, monkeypatch):
+    c.run_psql("""INSERT INTO sweep_ctl.vsam_load_log (uri, target_schema, target_table, loaded_rows, seconds, status) VALUES ('s3://b/a', 'bcs', 't', 5, 1, 'SUCCESS'), ('s3://b/x', 'bcs', 't', 0, 9, 'FAILED');
+      INSERT INTO sweep_ctl.load_history (run_id, track, layer, source, uri, target_schema, target_table, status) VALUES ('r', 'vsam', 'bronze', 's3', 's3://b/a', 'bcs', 't', 'SUCCESS'), ('r', 'vsam', 'silver', 'promote', 'promote://bronze/bcs.t#3', 'bcs', 't', 'FAILED')""")
+    monkeypatch.setattr(ui, "layer_names", lambda: ui.LAYERS)
+    monkeypatch.setattr(ui, "_ro", lambda layer, sql, ms=0: c.query_db_dicts(sql))
+    page = lambda ds: ui.data_page({"ds": ds, "layer": "bronze"})["rows"]      # noqa: E731
+    assert [(r["uri"], r["status"]) for r in page("load_log")] == [("s3://b/a", "SUCCESS")] and {(r["source"], r["status"]) for r in page("attempts")} == {("S3", "SUCCESS"), ("bronze", "FAILED")}
+    t = ui.loadtime({"by": "table", "layer": "bronze"})
+    assert [(r["files"], float(r["seconds"])) for r in t["rows"]] == [("1", 1.0)] and t["totals"]["files"] == "1"
+
+
+def test_page_rules_of_8_65():
+    js, css = ui.APP_JS, ui.STYLE_CSS
+    assert "zoom-in" not in css and "dm-q" not in js and "DMX.q" not in js
+    assert js.count("[data-s3]") >= 3 and '"no staging"' in js and '"staging: " + w.staging' in js
+    assert {w["staging"] for w in ui._demo_workers()} == {"cluster", "temp", "none"}

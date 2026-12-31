@@ -475,7 +475,7 @@ python3 sweep.py vsam load-rejects --layer bronze --tables bcs.stg_achfile_v --r
 
 ### Step 08: End-to-End Validation & Parity Audit (`validate` / `verify`)
 Performs thorough reconciliation and audit:
-- Reconciles S3 files against `sweep_ctl.vsam_load_log`.
+- Reconciles S3 files against `sweep_ctl.vsam_load_log`. A file without an entry is `NOT_LOADED` and fails the step; `last_error` in the sheet `FileReconciliation` names the error of its last attempt (from `load_history`).
 - Executes exact PostgreSQL row counts (`COUNT(*)` with `--exact-counts`).
 - Verifies column structures, data types, lengths, precision, scale, and PK constraint status against copybook specifications (a table without a planned key and without a key is `KEYLESS_OK`). Tables whose columns were inferred from the data (no copybook) are audited too.
 - Ledger check: compares each table with the rows recorded in `sweep_ctl.load_history` (a table without a key: with its latest snapshot).

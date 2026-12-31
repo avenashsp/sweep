@@ -420,7 +420,8 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         # timeout (SWEEP_LOAD_TIMEOUT) that also kills the S3/gzip pipeline it spawned.
         load_options = "-c synchronous_commit=off -c statement_timeout=0 -c lock_timeout=0"
         progress = HEARTBEAT.progress(worker_id)
-        HEARTBEAT.loading(worker_id, "insert" if insert_only else "delta" if delta else "chunks" if chunked else "one")
+        HEARTBEAT.loading(worker_id, "insert" if insert_only else "delta" if delta else "chunks" if chunked else "one",
+                          *(("none", "fast bulk: direct COPY into a table without keys") if use_fast else (stage.label(), stage_why)))
         if insert_only:
             res = run_insert_only_load(uri=uri, schema=schema, table=table, raw_cols=file_cols, header_cols=header_cols, meta=meta, plan=plan,
                                        trigger_mode=trigger_mode, max_rejects=max_rejects, size_bytes=size_bytes, file_format=file_format, worker_id=worker_id,
@@ -553,7 +554,7 @@ def load_snapshot_table(jobs, worker_id, region=AWS_REGION, max_rejects=DEFAULT_
         logger.info(f"{label}: no key in Oracle - TRUNCATE and load {len(jobs)} file(s) ({format_size_actual(size_mb)}) in one transaction ({stage_why})")
         ensure_delta_table(schema, table)
         script = snapshot_script(schema, table, files, meta, trigger_mode, max_rejects, current_run_id(), worker_id, stage, LAYER or "bronze")
-        HEARTBEAT.loading(worker_id)
+        HEARTBEAT.loading(worker_id, "one", stage.label(), stage_why)
         res, parts = run_snapshot_load(script, "-c synchronous_commit=off -c statement_timeout=0 -c lock_timeout=0", label, logger)
         if res.returncode != 0:
             return fail(clip_error(res.stderr or res.stdout or "psql failed"), parts, staging=stage.label())

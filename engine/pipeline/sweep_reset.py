@@ -53,7 +53,7 @@ def _and(schema, table):
 
 
 def _vsam_uris(schema, table):
-    """Files that loaded (or failed to load) into the table. A failed file names all its schemas in one row: 'a,b'."""
+    """Files that loaded into the table. A FAILED entry of a version before 8.65 names all its schemas in one row: 'a,b'."""
     return (f"SELECT uri FROM {VSAM_LOAD_LOG_TABLE} WHERE target_table = {lit(table)} AND "
             f"{lit(schema)} = ANY(string_to_array(replace(target_schema, ' ', ''), ','))")
 

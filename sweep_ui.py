@@ -160,7 +160,7 @@ a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .fact{display:flex;flex-wrap:wrap;gap:12px 26px}.fact span{display:block;color:var(--mut);font-size:12px}.fact b{font-size:16px;overflow-wrap:anywhere}.fact b.mono{font-size:13px}.fact .btn{padding:3px 10px;font-size:12px;margin-top:6px;color:var(--run)}.fact a b{color:var(--run)}
 .bn{border:1px solid;border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.5;color:var(--fg);overflow-wrap:anywhere}.bn.run{background:var(--runbg);border-color:color-mix(in srgb,var(--run) 35%,transparent)}.bn.err{background:var(--errbg);border-color:color-mix(in srgb,var(--err) 35%,transparent)}.bn.warn{background:var(--warnbg);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}.bn.ok{background:var(--okbg);border-color:color-mix(in srgb,var(--ok) 35%,transparent)}.bn .mono{font-size:12.5px}.bn.act{display:flex;gap:16px;align-items:center}.bn.act>div{flex:1;min-width:0}.bn small{display:block;color:var(--mut);font-size:12.5px}.bn .btn{white-space:nowrap}
 #pl-ban:empty,#pl-last:empty{display:none}#pl-ban .bn{margin-bottom:0}#pl-ban{margin-bottom:0}#tx-t td,#tx-t th{padding-left:6px;padding-right:6px}.lrun td{white-space:normal}#vl-d>.card{margin-bottom:16px}.lrun{display:grid;grid-template-columns:2fr 3fr;gap:16px}.lrun.one{grid-template-columns:1fr}.lrun>.card{margin:0 0 16px}.lrun h3{align-items:center}@media(max-width:1000px){.lrun{grid-template-columns:1fr}}
-.wk{display:grid;grid-template-columns:92px minmax(0,1fr) 90px;gap:4px 16px;padding:13px 0;border-top:1px solid var(--line);align-items:center}.wk .no{font-weight:700;font-size:13px}.wk .no small{display:block;color:var(--mut);font-weight:500}.wk .f{font-size:13px;font-weight:600;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.wk .m{font-size:12.5px;color:var(--mut)}.wk .rt{text-align:right;font-size:13px;color:var(--mut);background:none;border:0;padding:0}.wk .rt b{color:var(--fg);font-size:15px;display:block}.wk .bar{margin:9px 0 7px}.blk{display:flex;gap:3px;margin:7px 0 5px}.blk i{flex:1;height:16px;border-radius:3px;background:var(--line);max-width:52px}.blk .d{background:var(--ok)}.blk .r{background:var(--run)}.wkl{display:flex;flex-wrap:wrap;gap:6px 18px;border-top:1px solid var(--line);padding-top:12px;font-size:12.5px;color:var(--mut)}.wkl i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
+.wk{display:grid;grid-template-columns:92px minmax(0,1fr) 90px;gap:4px 16px;padding:13px 0;border-top:1px solid var(--line);align-items:center}.wk .no{font-weight:700;font-size:13px}.wk .no small{display:block;color:var(--mut);font-weight:500}.wk .f{font-size:13px;font-weight:600;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.wk .m{font-size:12.5px;color:var(--mut)}.stg{font-size:11px;padding:1px 9px;margin-left:8px;color:var(--mut)}.stg.cluster{color:var(--run);background:var(--runbg)}.wk .rt{text-align:right;font-size:13px;color:var(--mut);background:none;border:0;padding:0}.wk .rt b{color:var(--fg);font-size:15px;display:block}.wk .bar{margin:9px 0 7px}.blk{display:flex;gap:3px;margin:7px 0 5px}.blk i{flex:1;height:16px;border-radius:3px;background:var(--line);max-width:52px}.blk .d{background:var(--ok)}.blk .r{background:var(--run)}.wkl{display:flex;flex-wrap:wrap;gap:6px 18px;border-top:1px solid var(--line);padding-top:12px;font-size:12.5px;color:var(--mut)}.wkl i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
 .vcw{overflow-x:auto;margin:0 -4px;padding:4px}.vc{display:grid;grid-template-columns:minmax(150px,1fr) minmax(104px,132px) minmax(150px,1fr) minmax(104px,132px) minmax(150px,1fr) minmax(104px,132px) minmax(150px,1fr);align-items:center}.vn,.va{font:inherit;color:var(--fg);text-align:left;cursor:pointer}.vn{border:1.5px solid var(--line);border-top:4px solid var(--lc);border-radius:12px;background:var(--card);padding:14px 16px;height:142px;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start}.vn:hover{background:var(--card2)}.vn h4{margin:0;font-size:15px;color:var(--lc);letter-spacing:.3px;text-transform:uppercase}.vn .big{font-size:24px;font-weight:700;margin:5px 0 3px}.vn small,.va small{color:var(--mut);font-size:12px;display:block}.vn small{margin-top:auto}.vn.on,.va.on .vb,.vn:focus-visible,.va:focus-visible .vb{box-shadow:0 0 0 2.5px var(--run);outline:none}.va{display:flex;flex-direction:column;align-items:center;position:relative;background:none;border:0;padding:0}.va:before{content:"";position:absolute;left:0;right:0;top:21px;height:3px;background:var(--c)}.vb{position:relative;width:44px;height:44px;box-sizing:border-box;border-radius:50%;background:var(--card);border:3px solid var(--c);color:var(--c);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;margin-bottom:6px}.va:hover .vb{background:var(--hov)}.va small{text-align:center;line-height:1.35}.vx{display:flex;gap:12px 26px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);align-items:center}.vx .vn{height:auto;padding:9px 14px;border-top-width:1.5px;border-left:4px solid var(--lc);flex-direction:row;gap:10px;align-items:center}.vx .vn h4{font-size:13px}.vx .va{width:96px}.vx>div{display:flex;align-items:center}
 .vh{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-bottom:14px}.vh h2{font-size:18px;margin:0;text-transform:capitalize}.vh .sp{flex:1}.vh label.f{display:flex;align-items:center;gap:8px;font-size:13px}.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}@media(max-width:900px){.cmp{grid-template-columns:1fr 1fr}}.cm{border:1px solid var(--line);border-radius:10px;padding:11px 14px}.cm.warn{border-color:var(--warn);background:var(--warnbg)}.cm.err{border-color:var(--err);background:var(--errbg)}.cm.warn,.cm.err{color:var(--fg)}.cm span{color:var(--mut);font-size:12.5px}.cm b{display:block;font-size:18px;margin:2px 0}.cm b span{font-weight:500;font-size:13px}.cm i{font-style:normal;font-size:12.5px;font-weight:600}
 .td{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}h3+.td{border-top:0;padding-top:2px}.td>i{font-style:normal;font-weight:700;color:var(--warn);width:16px}.td>div{flex:1;min-width:0;overflow-wrap:anywhere}.td small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}.td .btn{white-space:nowrap}
@@ -187,7 +187,7 @@ h2.rsn{font-size:19px;margin:-4px 0 14px;overflow-wrap:anywhere}.rs{display:flex
 .card h3{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin-bottom:12px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
 .kpi .v{font-size:28px;font-weight:700}.kpi .s{color:var(--mut);font-size:12px}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding:6px 8px;border-bottom:1px solid var(--line)}
-td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}.tw{overflow-x:auto;max-width:100%}th{white-space:nowrap}td.cut{cursor:zoom-in}
+td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}.tw{overflow-x:auto;max-width:100%}th{white-space:nowrap}td.cut{cursor:pointer}
 .cellpop{position:fixed;z-index:70;max-width:min(640px,80vw);max-height:40vh;overflow:auto;background:var(--card);border:1px solid var(--run);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.3);padding:10px 12px;font-size:13px}.cellpop pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace}.cellpop .btn{margin-top:8px;padding:3px 12px}
 .mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 16px;margin-top:14px}.mk{font-size:13px}.mk .mut{font-size:11px;text-transform:uppercase;letter-spacing:.5px}
 a{text-decoration:none}.s3f{color:var(--fg);cursor:pointer}.s3f:hover,.s3f:focus-visible{color:var(--run);outline:none}.newjob td{background:color-mix(in srgb,var(--ok) 18%,transparent)}.n{text-align:right;font-variant-numeric:tabular-nums}tr.click{cursor:pointer}tr.click:hover{background:var(--hov)}
@@ -278,7 +278,7 @@ header .rb{width:34px;height:33px;border-color:var(--line);background:var(--card
 .go{cursor:pointer}.card.go:hover,.layer.go:hover,.go:focus-visible{border-color:var(--run)}[data-go]:focus-visible{outline:2px solid var(--run);outline-offset:1px}tr[data-go]:focus-visible{outline-offset:-2px}
 .dg{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:start}.dg>*,.fm>*{min-width:0}@media(max-width:1100px){.dg{grid-template-columns:minmax(0,1fr)}}.dc{display:flex;flex-direction:column;gap:16px}.fm{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 #dash-obj td{padding:5px 8px}.lc{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;font-size:14px;color:var(--mut)}.lc b{display:block;color:var(--fg);font-size:22px;line-height:1.25}
-.gb{padding:14px 16px}.gb .ts{display:block;width:calc(100% - 28px);min-width:0}.gr{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}.gl,.gp{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.gp{margin-left:auto}.gb select,.gb .btn,.gb .sw2,.gb input[type=date]{height:34px;box-sizing:border-box}.gb .btn{white-space:nowrap;padding:0 12px;display:inline-flex;align-items:center}.gb .pgb{width:34px;justify-content:center;padding:0;font-size:17px}.gb select{padding:0 6px 0 9px}.gb .gp .mut{font-size:13px;white-space:nowrap}.gdx{display:inline-flex;gap:8px;align-items:center}.gdx[hidden]{display:none}.gb input[type=date]{width:132px}.gb .gr:not(:has(.gl>*,.gp>*)){display:none}.dt-extra:not(:empty){margin-top:16px}.dt-extra+.dt-body{margin-top:16px}.gb+#ob-t{margin-top:16px}.gb [data-days]{width:118px}
+.gb{padding:14px 16px}.gb>.gr:first-child{margin-top:0}.gb .ts{display:block;width:calc(100% - 28px);min-width:0}.gr{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}.gl,.gp{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.gp{margin-left:auto}.gb select,.gb .btn,.gb .sw2,.gb input[type=date]{height:34px;box-sizing:border-box}.gb .btn{white-space:nowrap;padding:0 12px;display:inline-flex;align-items:center}.gb .pgb{width:34px;justify-content:center;padding:0;font-size:17px}.gb select{padding:0 6px 0 9px}.gb .gp .mut{font-size:13px;white-space:nowrap}.gdx{display:inline-flex;gap:8px;align-items:center}.gdx[hidden]{display:none}.gb input[type=date]{width:132px}.gb .gr:not(:has(.gl>*,.gp>*)){display:none}.dt-extra:not(:empty){margin-top:16px}.dt-extra+.dt-body{margin-top:16px}.gb+#ob-t{margin-top:16px}.gb [data-days]{width:118px}
 .toolbar .btn{white-space:nowrap}.tr .dr [data-size]{flex:0 0 74px}.tr .dr:has([data-size]){justify-content:flex-end}
 @media(max-width:800px){.dr{flex-wrap:wrap}}
 .tabs .btn+.btn{margin-left:0!important}.tabs:has(.btn){flex-wrap:wrap}.tabs .btn{margin-left:auto;align-self:center;padding:4px 12px;font-size:12px}
@@ -1391,8 +1391,10 @@ function liveWorkers(W) {
     if (w.total) return `batch 1${of}`;
     const read = w.read_end ? "the file is read" : w.read !== null && w.read !== undefined ? `${w.read}%${mb} read` : "";
     return w.mode === "delta" ? `${read || "the file is read"}, then its batches are loaded` : w.mode === "one" ? `loaded in one piece${read ? " · " + read : ""}${w.read_end ? ", the rows are written to the table" : ""}` : `batch 1${read ? " · " + read : ""}`; };
+  const STG = { cluster: "The staging tables are in sweep_stage on the cluster volume", temp: "Temporary staging tables on the local disk of the database server", none: "The file goes straight into the table" };
+  const stg = w => STG[w.staging] ? `<span class="pill stg ${w.staging}" title="${esc(STG[w.staging] + (w.staging_why && w.staging_why !== w.staging ? `\n${w.staging_why}` : ""))}">${w.staging === "none" ? "no staging" : "staging: " + w.staging}</span>` : "";
   const pic = w => w.total && w.total <= 80 ? `<div class="blk" title="${fmt(w.done)} of ${fmt(w.total)} batches">${Array.from({ length: w.total }, (_, i) => `<i class="${i < w.done ? "d" : i === w.done ? "r" : ""}"></i>`).join("")}</div>` : bar(w.pct || 0);
-  return `<div class="card" data-rc="workers"><h3>Workers <span class="mut" style="text-transform:none">which file each worker loads now${W.length ? ` · ${fmt(W.length)} busy` : ""}</span></h3>${W.length ? W.map(w => `<div class="wk"><div class="no">Worker ${esc(w.worker)}<small>${esc(w.track)}</small></div><div><div class="f">${w.files.length ? w.files.slice(0, 3).map(s3f).join("") : `<span class="mono">${esc(w.file)}</span>`}${w.files.length > 3 ? `<span class="mut">and ${fmt(w.files.length - 3)} more</span>` : ""}${w.idle ? pill(`no progress for ${fmt(Math.round(w.idle / 60))} min`, "warn") : ""}</div><div class="m">→ <span class="mono">${esc(w.table)}</span></div>${pic(w)}<div class="m">${say(w)}</div></div><div class="rt"><b>${w.pct === null || w.pct === undefined ? "" : w.pct + "%"}</b>${dur(w.seconds)}</div></div>`).join("") + '<div class="wkl"><span><i style="background:var(--ok)"></i>batch loaded</span><span><i style="background:var(--run)"></i>loading now</span><span><i style="background:var(--line)"></i>still to do</span></div>' : '<span class="mut">No file is being loaded now.</span>'}</div>`;
+  return `<div class="card" data-rc="workers"><h3>Workers <span class="mut" style="text-transform:none">which file each worker loads now${W.length ? ` · ${fmt(W.length)} busy` : ""}</span></h3>${W.length ? W.map(w => `<div class="wk"><div class="no">Worker ${esc(w.worker)}<small>${esc(w.track)}</small></div><div><div class="f">${w.files.length ? w.files.slice(0, 3).map(s3f).join("") : `<span class="mono">${esc(w.file)}</span>`}${w.files.length > 3 ? `<span class="mut">and ${fmt(w.files.length - 3)} more</span>` : ""}${w.idle ? pill(`no progress for ${fmt(Math.round(w.idle / 60))} min`, "warn") : ""}</div><div class="m">→ <span class="mono">${esc(w.table)}</span>${stg(w)}</div>${pic(w)}<div class="m">${say(w)}</div></div><div class="rt"><b>${w.pct === null || w.pct === undefined ? "" : w.pct + "%"}</b>${dur(w.seconds)}</div></div>`).join("") + '<div class="wkl"><span><i style="background:var(--ok)"></i>batch loaded</span><span><i style="background:var(--run)"></i>loading now</span><span><i style="background:var(--line)"></i>still to do</span></div>' : '<span class="mut">No file is being loaded now.</span>'}</div>`;
 }
 async function liveTab() {
   const d = await api("/api/monitor"), t = x => x && !x.error ? x : null;
@@ -1953,7 +1955,7 @@ function colTab() {
 }
 let DMS = { tab: "graph", st: null };
 /* ---- Data Models > Models: the run order as a line of circles; a click opens the model in a pop-up ---- */
-const DMX = { d: null, q: "", f: "", n: 0 };
+const DMX = { d: null, f: "", n: 0 };
 const dmNo = m => (/^(?:dm)?0*(\d+)[_-]/i.exec(m.file) || [0, ""])[1], dmT = m => m.name.replace(/^dm\d+[_-]/i, "").replace(/_/g, " "), dmL = m => (dmNo(m) ? `DM${dmNo(m)} ` : "") + dmT(m);
 const DMS_ST = { SUCCESS: ["ok", "--p1", "ok"], FAILED: ["failed", "--err", "err"], RUNNING: ["running", "--p2", "run"], SKIPPED: ["skipped", "--p3", "warn"], "": ["never run", "--mut", ""] };
 const dmSt = m => { const s = String((m.last || {}).status || "").toUpperCase(); return ["OK", "DONE", "FINISHED"].includes(s) ? "SUCCESS" : s in DMS_ST ? s : s ? "FAILED" : ""; }, dmAt = m => m.last && m.last.at ? m.last.at.slice(5, 16) : "";
@@ -1985,17 +1987,17 @@ function dmGraph(d) {
   DMX.d = d;
   after(() => {
     document.querySelectorAll("[data-dmtab]").forEach(e => e.onclick = () => { DMS.tab = e.dataset.dmtab; render(); });
-    RFN.models = () => dmLoad(true); const q = $("#dm-q"); q.oninput = () => { DMX.q = q.value; dmPaint(); };
+    RFN.models = () => dmLoad(true);
     if ($("#dm-add")) $("#dm-add").onclick = dmAdd; if ($("#dm-run")) $("#dm-run").onclick = () => dmRun();
     dmPaint(); new ResizeObserver(dmLines).observe($("#dm-b"));
     timer = setInterval(() => { if (DMX.d && DMX.d.active && !ME.demo && !document.querySelector(".modal")) dmLoad().catch(() => { }); }, 5000);
   });
-  return dmTabs() + `${gbar(`<input id="dm-q" class="ts" placeholder="🔍 search…" value="${esc(DMX.q)}" spellcheck="false">`, '<span class="chips" id="dm-c"></span>', isAdmin() ? '<button class="btn g" id="dm-add">＋ Add script…</button><button class="btn" id="dm-run">▶ Run due models…</button>' : "")}
+  return dmTabs() + `${gbar('', '<span class="chips" id="dm-c"></span>', isAdmin() ? '<button class="btn g" id="dm-add">＋ Add script…</button><button class="btn" id="dm-run">▶ Run due models…</button>' : "")}
     <div class="card" data-rc="models"><h3>Run order <span class="mut" style="text-transform:none">a line shows which model waits for which · click a model to open it</span></h3><div id="dm-b"></div></div>`;
 }
 function dmPaint() {
-  const d = DMX.d, M = d.models, box = $("#dm-b"); if (!box) return; const { S, lv } = dmSteps(M), q = DMX.q.trim().toLowerCase(), cnt = s => M.filter(m => dmSt(m) === s).length;
-  const hit = m => (!DMX.f || dmSt(m) === (DMX.f === "none" ? "" : DMX.f)) && (!q || (m.name + " " + dmL(m) + " " + m.file + " " + m.inputs.concat(m.outputs).join(" ")).toLowerCase().includes(q));
+  const d = DMX.d, M = d.models, box = $("#dm-b"); if (!box) return; const { S, lv } = dmSteps(M), cnt = s => M.filter(m => dmSt(m) === s).length;
+  const hit = m => !DMX.f || dmSt(m) === (DMX.f === "none" ? "" : DMX.f);
   if (DMX.f && !cnt(DMX.f === "none" ? "" : DMX.f)) DMX.f = "";
   $("#dm-c").innerHTML = [["", "All", M.length], ["FAILED", "Failed", cnt("FAILED")], ["SKIPPED", "Skipped", cnt("SKIPPED")], ["RUNNING", "Running", cnt("RUNNING")], ["none", "Never run", cnt("")]].filter(x => !x[0] || x[2]).map(([k, t, n]) => `<button class="chip ${DMX.f === k ? "on" : ""}" data-mf="${k}">${t}<b>${n}</b></button>`).join("");
   document.querySelectorAll("#dm-c [data-mf]").forEach(e => e.onclick = () => { DMX.f = e.dataset.mf; dmPaint(); });
@@ -2394,7 +2396,7 @@ const TS = {}; let DSM = null;
 const dsMeta = async () => DSM || (DSM = await api("/api/datasets"));
 const dur = s => { s = Number(s); if (!isFinite(s)) return "—"; if (s >= 59.95) s = Math.round(s); if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}m`; if (s >= 60) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`; return s.toFixed(1) + "s"; };
 /* a file shows its name; a click opens the full S3 path with Copy */
-const s3f = v => v ? `<a class="s3f mono" role="button" tabindex="0" data-s3="${esc(v)}" title="Click to copy the full path">${esc(String(v).replace(/\/+$/, "").split("/").pop())}</a>` : '<span class="mut">—</span>';
+const s3f = v => /^promote:/.test(v || "") ? `<span title="${esc(v)}">${/#\d+$/.test(v) ? "delta " + v.split("#").pop() : /#model$/.test(v) ? "changes of the data model" : "whole table"}</span>` : v ? `<a class="s3f mono" role="button" tabindex="0" data-s3="${esc(v)}" title="${esc(v)}&#10;Click to copy the full path">${esc(String(v).replace(/\/+$/, "").split("/").pop())}</a>` : '<span class="mut">—</span>';
 function cell(v, kind) {
   if (v === null || v === undefined || v === "") return '<span class="mut">—</span>';
   switch (kind) {
@@ -2430,7 +2432,7 @@ async function mountTable(el, cfg) {
     if (cfg.extra) el.querySelector(".dt-extra").innerHTML = cfg.extra(d);
     const arrow = k => S.sort === k ? (S.dir === "asc" ? " ▲" : " ▼") : "";
     body.innerHTML = `<table><tr>${d.cols.map(c => `<th class="sortable ${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}" data-sort="${c.k}">${esc(c.label)}${arrow(c.k)}</th>`).join("")}</tr>
-      ${d.rows.map((r, i) => `<tr class="${cfg.onRow ? "click" : ""}" data-i="${i}">${d.cols.map(c => `<td class="${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}">${cell(r[c.k], c.kind)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${d.cols.length}" class="mut">No rows match.</td></tr>`}</table>`;
+      ${d.rows.map((r, i) => `<tr class="${cfg.onRow ? "click" : ""}" data-i="${i}">${d.cols.map(c => `<td class="${["int", "bytes", "secs"].includes(c.kind) ? "n" : ""}">${cell(r[c.k], c.kind)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${d.cols.length}" class="mut">${esc(cfg.empty && cfg.empty() || "No rows match.")}</td></tr>`}</table>`;
     body.querySelectorAll("[data-sort]").forEach(th => th.onclick = () => { const k = th.dataset.sort; S.dir = S.sort === k && S.dir === "desc" ? "asc" : "desc"; S.sort = k; S.page = 0; draw(); });
     el.querySelector("[data-page]").textContent = `page ${d.page + 1}`; prev.disabled = !d.page; next.disabled = !d.has_more;
     if (cfg.onRow) body.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => cfg.onRow(d.rows[+tr.dataset.i]));
@@ -2587,9 +2589,10 @@ V.monitor = async () => {
     const layer = () => LM.layer;
     const wire = () => { $("#ld-layer").onchange = e => { LM.layer = e.target.value; render(); }; document.querySelectorAll("[data-src]").forEach(b => b.onclick = () => { LM.src = b.dataset.src; render(); }); document.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { LM.by = b.dataset.by; render(); }); };
     const lead = (LM.tab === "log" ? ldSeg([["load_log", "Files"], ["attempts", "All attempts"]], LM.src, "data-src") : LM.tab === "time" ? ldSeg([["file", "File"], ["table", "Table"], ["schema", "Schema"]].filter(x => isAdmin() || x[0] !== "file"), LM.by, "data-by") : "") + layerSel("ld-layer", LM.layer);
+    const empty = () => LM.layer !== "bronze" && (LM.tab === "time" || LM.src === "load_log") ? "Only bronze loads files. The other layers get their data from the layer before: see Load log, All attempts." : "";
     const host = $("#ld-table"); RFN.table = () => host._draw && host._draw(true);
-    if (LM.tab === "log") mountTable(host, { lead, wire, id: "ld-" + LM.src, ds: LM.src, endpoint: "/api/data", layer });
-    else if (LM.tab === "time") mountTable(host, { lead, wire, id: "ld-time-" + LM.by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by: LM.by }),
+    if (LM.tab === "log") mountTable(host, { lead, wire, empty, id: "ld-" + LM.src, ds: LM.src, endpoint: "/api/data", layer });
+    else if (LM.tab === "time") mountTable(host, { lead, wire, empty, id: "ld-time-" + LM.by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by: LM.by }),
       extra: d => { const t = d.totals || {}, mx = Math.max(1, ...(d.chart || []).map(c => +c.seconds));
         return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px"><div class="card kpi"><h3>Files</h3><div class="v">${fmt(t.files)}</div></div><div class="card kpi"><h3>Rows</h3><div class="v">${big(t.rows)}</div></div>
           <div class="card kpi"><h3>Total load time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div><div class="s">${bytes(t.size_bytes)} loaded</div></div></div>
@@ -2872,12 +2875,12 @@ document.addEventListener("click", e => {
   if (CP && !(e.target.closest && e.target.closest(".cellpop"))) cellClose();
   if (f) { s3Copy(f); return; }
   if (!td || (e.target.closest && e.target.closest("button,a,input,select,textarea,label"))) return;
-  if (td.scrollWidth <= td.clientWidth + 1) return;
+  if (td.scrollWidth <= td.clientWidth + 1 || td.querySelector("[data-s3]")) return;      // beside a file name there is nothing to open
   cellPop(td, td.innerText || td.textContent);
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") cellClose(); else if (e.key === "Enter" && e.target.matches && e.target.matches("[data-s3]")) { cellClose(); s3Copy(e.target); } });
 window.addEventListener("scroll", e => { if (!(e.target.closest && e.target.closest(".cellpop"))) cellClose(); }, true);
-document.addEventListener("mouseover", e => { const td = e.target.closest ? e.target.closest("td") : null; if (td) td.classList.toggle("cut", td.scrollWidth > td.clientWidth + 1); });
+document.addEventListener("mouseover", e => { const td = e.target.closest ? e.target.closest("td") : null; if (td) td.classList.toggle("cut", td.scrollWidth > td.clientWidth + 1 && !td.querySelector("[data-s3]")); });
 
 /* ---- name suggestions: tables / schemas parsed from the Oracle SQL dump and the VSAM mapping sheet ---- */
 let NAMES = null, SG = { el: null, box: null, items: [], i: -1 };
@@ -6921,9 +6924,9 @@ def _c(k, label, kind="text"):
 
 
 _LOAD_LOG = ("(SELECT 'oracle' AS track, uri, target_schema AS schema, target_table AS \"table\", size_bytes, loaded_rows AS rows, seconds::numeric AS seconds, "
-             "rows_per_sec, worker_id, status, loaded_at, left(message,300) AS message FROM sweep_ctl.oracle_load_log UNION ALL "
+             "rows_per_sec, worker_id, status, loaded_at, left(message,300) AS message FROM sweep_ctl.oracle_load_log WHERE status = 'SUCCESS' UNION ALL "
              "SELECT 'vsam', uri, target_schema, target_table, size_bytes, loaded_rows, seconds::numeric, rows_per_sec, worker_id, status, loaded_at, "
-             "left(message,300) FROM sweep_ctl.vsam_load_log) x")
+             "left(message,300) FROM sweep_ctl.vsam_load_log WHERE status = 'SUCCESS') x")      # loaded files only; every attempt is in load_history
 _STATUS = ["SUCCESS", "FAILED"]
 _FULL_NAME = '("schema" || \'.\' || "table")'                # the search also finds schema.table; the filter "name" is this alone (the search of a Viewer) and has no box on the page
 DATASETS = {
@@ -6932,16 +6935,16 @@ DATASETS = {
                           _c("rows", "Rows", "int"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Rows/s", "int"), _c("worker_id", "Worker", "int"),
                           _c("status", "Status", "status"), _c("loaded_at", "Loaded at", "ts"), _c("message", "Message", "long")],
                  "search": ["uri", "schema", "table", "message"],
-                 "filters": {"track": ("eq", ["oracle", "vsam"]), "status": ("eq", _STATUS + ["ERROR"]), "name": ("name", None)}},
+                 "filters": {"track": ("eq", ["oracle", "vsam"]), "name": ("name", None)}},
     "attempts": {"title": "All load attempts (history)", "date": "finished_at", "order": '"finished_at" DESC',
-                 "sql": ("(SELECT id, run_id, track, layer, source, uri, target_schema AS schema, target_table AS \"table\", status, rows_read, rows_inserted, rows_updated, "
+                 "sql": ("(SELECT id, run_id, track, layer, CASE WHEN source = 'promote' THEN split_part(uri, '/', 3) ELSE upper(source) END AS source, uri, target_schema AS schema, target_table AS \"table\", status, rows_read, rows_inserted, rows_updated, "
                          "rows_unchanged, rows_rejected, rows_duplicates, round(extract(epoch FROM (finished_at - started_at))::numeric, 1) AS seconds, started_at, "
                          "finished_at, left(message,300) AS message FROM sweep_ctl.load_history) x"),
-                 "cols": [_c("id", "#", "int"), _c("track", "Track"), _c("source", "Source"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("uri", "File", "s3"),
+                 "cols": [_c("id", "#", "int"), _c("track", "Track"), _c("source", "Source"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("uri", "File / Delta", "s3"),
                           _c("status", "Status", "status"), _c("rows_read", "Read", "int"), _c("rows_inserted", "Inserted", "int"), _c("rows_updated", "Updated", "int"),
                           _c("rows_rejected", "Rejected", "int"), _c("seconds", "Time", "secs"), _c("finished_at", "Finished", "ts"), _c("message", "Message", "long")],
                  "search": ["uri", "schema", "table", "message", "run_id"],
-                 "filters": {"track": ("eq", ["oracle", "vsam"]), "source": ("eq", ["s3", "promote"]), "status": ("eq", _STATUS)}},
+                 "filters": {"track": ("eq", ["oracle", "vsam"]), "status": ("eq", _STATUS)}},
     "deltas": {"title": "Delta registry", "date": "applied_at", "order": '"applied_at" DESC',
                "sql": ("(SELECT delta_id, seq, run_id, target_schema AS schema, target_table AS \"table\", origin_layer, rows_inserted, rows_updated, rows_total, full_copy, "
                        "delta_table, (purged_at IS NOT NULL) AS purged, status, created_at, applied_at, left(source_uris,20000) AS source_uris, left(message,300) AS message "
@@ -7091,10 +7094,10 @@ def _loadtime_sql(p, export=False):
     grp = ", ".join(f'"{k}"' for k in keys)
     cols = [_c(k, _LABELS[k], {"uri": "s3", "table": "mono"}.get(k, "text")) for k in keys] + [
         _c("files", "Files", "int"), _c("rows", "Rows", "int"), _c("size_bytes", "Size", "bytes"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Avg rows/s", "int"),
-        _c("max_seconds", "Slowest file", "secs"), _c("failed", "Failed", "int"), _c("last_load", "Last load", "ts")]
+        _c("max_seconds", "Slowest file", "secs"), _c("last_load", "Last load", "ts")]
     inner = (f"SELECT {grp}, count(*) AS files, COALESCE(sum(rows),0) AS rows, COALESCE(sum(size_bytes),0) AS size_bytes, COALESCE(sum(seconds),0) AS seconds, "
              f"CASE WHEN sum(seconds) > 0 THEN round(sum(rows) / sum(seconds)) END AS rows_per_sec, max(seconds) AS max_seconds, "
-             f"count(*) FILTER (WHERE status <> 'SUCCESS') AS failed, max(loaded_at) AS last_load FROM {ds['sql']} {build_where(ds, p)} GROUP BY {grp}")
+             f"max(loaded_at) AS last_load FROM {ds['sql']} {build_where(ds, p)} GROUP BY {grp}")
     size, page = _page(p, export)
     order = _order(cols, p, '"seconds" DESC')
     return cols, inner, f"SELECT * FROM ({inner}) g {order} LIMIT {size + 1} OFFSET {page * size}", size, page
@@ -7948,7 +7951,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.64
+    txt = """[+] Framework Version ------- SWEEP v8.65
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -8347,7 +8350,10 @@ def demo_copy_check(frm, to):
     return {"facts": facts, "notes": [f"rights of the database demo_{frm} that {db} lacks and a copy does not carry over (GRANT ... ON DATABASE): app_user: CONNECT"], "blockers": [], "filled": bool(src), "database": db}
 
 
-def _demo_rows(ds):
+def _demo_rows(ds, layer="bronze"):
+    if layer != "bronze" and ds in ("load_log", "attempts"):
+        up = LAYERS[LAYERS.index(layer) - 1] if layer in LAYERS else "gold"
+        return [] if ds == "load_log" else [{**r, "source": up, "uri": f"promote://{up}/{r['schema']}.{r['table']}#{r['id'] // len(_demo_tables()) + 1 if r['id'] >= len(_demo_tables()) else 'full'}"} for r in _demo_rows(ds) if layer in _demo_has((r["schema"], r["table"])) or layer not in LAYERS]
     if ds not in _DEMO_MEMO:
         _DEMO_MEMO[ds] = _demo_make_rows(ds)
     return [dict(r) for r in _DEMO_MEMO[ds]]
@@ -8364,10 +8370,11 @@ def _demo_make_rows(ds):
             bad = k in _DEMO_FAILED and part == 6
             r = {"track": cat[k], "schema": k[0], "table": k[1], "uri": _demo_uri(k, f"2026-12-{9 + part:02d}", part), "size_bytes": n * 90, "rows": n, "seconds": sec, "rows_per_sec": round(n / sec), "worker_id": 1 + i % 8,
                  "status": "FAILED" if bad else "SUCCESS", "loaded_at": at, "message": _DEMO_FAILED[k].format(n=n, m=n - 2) if bad else ""}
+            if ds == "load_log" and bad:
+                continue                                              # only loaded files are in the load log
             if ds == "attempts":
-                src = "s3" if i % 9 else "promote"
-                r.update({"id": i + 1, "source": src, "rows_read": n, "rows_inserted": 0 if bad else n, "rows_updated": 0, "rows_unchanged": 0, "rows_rejected": 0 if bad else rnd.choice([0, 0, 0, 12, 310]), "rows_duplicates": 0, "finished_at": at,
-                          "run_id": _demo_run(at[:10]), **({"uri": f"promote://bronze/{k[0]}.{k[1]}#{part}"} if src == "promote" else {})})
+                r.update({"id": i + 1, "source": "S3", "rows_read": n, "rows_inserted": 0 if bad else n, "rows_updated": 0, "rows_unchanged": 0, "rows_rejected": 0 if bad else rnd.choice([0, 0, 0, 12, 310]), "rows_duplicates": 0, "finished_at": at,
+                          "run_id": _demo_run(at[:10])})
             rows.append(r)
     elif ds == "deltas":
         for i in range(7 * len(T) + 10):
@@ -8474,30 +8481,29 @@ def demo_data_page(p):
     ds = p.get("ds", "")
     if ds not in DATASETS:
         return {"error": "unknown dataset"}
-    rows = _sort_rows(_demo_match(ds, _demo_rows(ds), p), DATASETS[ds]["cols"], p, (DATASETS[ds]["order"].split('"')[1], False))
+    rows = _sort_rows(_demo_match(ds, _demo_rows(ds, p.get("layer") or "bronze"), p), DATASETS[ds]["cols"], p, (DATASETS[ds]["order"].split('"')[1], False))
     page_rows, more, page, size = _demo_paginate(rows, p)
     return {"cols": DATASETS[ds]["cols"], "rows": page_rows, "has_more": more, "page": page, "size": size}
 
 
 def demo_loadtime(p):
-    rows = _demo_match("load_log", _demo_rows("load_log"), p)
+    rows = _demo_match("load_log", _demo_rows("load_log", p.get("layer") or "bronze"), p)
     keys = LOADTIME_BY.get(p.get("by", "table"), LOADTIME_BY["table"])
     agg = {}
     for r in rows:
-        a = agg.setdefault(tuple(r[k] for k in keys), {k: r[k] for k in keys} | {"files": 0, "rows": 0, "size_bytes": 0, "seconds": 0.0, "max_seconds": 0.0, "failed": 0, "last_load": ""})
+        a = agg.setdefault(tuple(r[k] for k in keys), {k: r[k] for k in keys} | {"files": 0, "rows": 0, "size_bytes": 0, "seconds": 0.0, "max_seconds": 0.0, "last_load": ""})
         a["files"] += 1
         a["rows"] += r["rows"]
         a["size_bytes"] += r["size_bytes"]
         a["seconds"] = round(a["seconds"] + r["seconds"], 1)
         a["max_seconds"] = max(a["max_seconds"], r["seconds"])
-        a["failed"] += r["status"] != "SUCCESS"
         a["last_load"] = max(a["last_load"], r["loaded_at"])
     out = list(agg.values())
     for a in out:
         a["rows_per_sec"] = round(a["rows"] / a["seconds"]) if a["seconds"] else 0
     cols = [_c(k, _LABELS[k], {"uri": "s3", "table": "mono"}.get(k, "text")) for k in keys] + [
         _c("files", "Files", "int"), _c("rows", "Rows", "int"), _c("size_bytes", "Size", "bytes"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Avg rows/s", "int"),
-        _c("max_seconds", "Slowest file", "secs"), _c("failed", "Failed", "int"), _c("last_load", "Last load", "ts")]
+        _c("max_seconds", "Slowest file", "secs"), _c("last_load", "Last load", "ts")]
     out = _sort_rows(out, cols, p, ("seconds", False))
     top = sorted(out, key=lambda a: -a["seconds"])[:10]
     page_rows, more, page, size = _demo_paginate(out, p)
@@ -8843,6 +8849,7 @@ def _demo_workers():
         done = done if done is None or stuck else min(total - 1, done + int(at // 60))
         read = min(97, 30 + (no * 17 + int(at)) % 70) if done is None else min(100, round(100 * (done + .4) / total))
         out.append({"track": track.upper(), "worker": no, "pid": 48211 if track == "oracle" else 48230, "file": uri.rsplit("/", 1)[1], "files": [uri], "table": ".".join(k), "mb": mb, "seconds": sec + int(at), "rows": (done or 0) * 5_000_000 if no == 2 and done else (done or 0) * 3_400_000,
+                    "staging": "none" if (no, track) == (5, "oracle") else "cluster" if mb >= 256 else "temp", "staging_why": "fast bulk: direct COPY into a table without keys" if (no, track) == (5, "oracle") else f"cluster because {mb:,} MB >= 256 MB" if mb >= 256 else "temp",
                     "mode": "one" if total is None else "delta" if no == 2 else "insert" if total == 60 else "chunks", "done": done, "total": total, "exact": no == 2, "skipped": 7 if (no, total) == (1, 60) else 0, "read": read, "read_end": False, "pct": round(100 * done / total) if total else read, "idle": 1500 if stuck else 0})
     return sorted(out, key=lambda w: (w["track"], w["worker"]))
 
@@ -9720,7 +9727,7 @@ def _v_overview_tables(q, who):
 
 
 def _v_loadtime(q, who):
-    p = _pick(q, "layer", "by", "f_track", "f_status", "from", "to", "sort", "dir", "page", "size")
+    p = _pick(q, "layer", "by", "f_track", "from", "to", "sort", "dir", "page", "size")
     if p.get("by", "table") not in ("table", "schema"):                 # by file would list the S3 paths
         raise HttpError(403, "not available for the Viewer role")
     if q.get("q"):                                                      # the normal search also looks into paths and messages
@@ -9730,7 +9737,7 @@ def _v_loadtime(q, who):
 
 def _v_datasets(q, who):
     m = api_get("/api/datasets", {}, who)["datasets"]["load_log"]
-    return {"datasets": {"load_log": {**_pick(m, "title", "date"), "cols": [], "filters": [f for f in m["filters"] if f["k"] in ("track", "status")]}}, "ctl": []}
+    return {"datasets": {"load_log": {**_pick(m, "title", "date"), "cols": [], "filters": [f for f in m["filters"] if f["k"] == "track"]}}, "ctl": []}
 
 
 def _v_models(q, who):

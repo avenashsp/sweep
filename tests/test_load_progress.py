@@ -90,13 +90,14 @@ def test_what_the_web_ui_gets_for_each_worker(tmp_path, monkeypatch):
     now, me = time.time(), os.getpid()
     w = {"pid": me, "filename": "f.gz", "uri": "s3://b/f.gz", "files": ["s3://b/f.gz"], "table": "s.t", "mb": 2.0, "start_time": now - 60, "bytes": 200, "stall": 1200}
     (tmp_path / "active_workers.json").write_text(json.dumps([
-        {**w, "worker_id": 10, "done": 3, "total": 12, "rows": 9, "read": 60, "idle": 1300, "mode": "insert"}, {**w, "worker_id": 2, "read": 50, "idle": 60},
+        {**w, "worker_id": 10, "done": 3, "total": 12, "rows": 9, "read": 60, "idle": 1300, "mode": "insert", "staging": "cluster", "staging_why": "cluster (forced)"}, {**w, "worker_id": 2, "read": 50, "idle": 60},
         {**w, "worker_id": 4, "pid": 2 ** 22 + 1}, {k: v for k, v in w.items() if k not in ("files", "bytes", "stall")}]))      # a dead load; an entry of a version before 8.64
     monkeypatch.setattr(sm, "ORACLE_LOGS_DIR", tmp_path)
     monkeypatch.setattr(sm, "VSAM_LOGS_DIR", tmp_path / "none")
     old, two, ten = sm.loading_workers()
     assert (ten["worker"], ten["pct"], ten["read"], ten["idle"], ten["mode"]) == (10, 25, 30, 1300, "insert")
     assert (two["worker"], two["pct"], two["done"], two["idle"], two["mode"]) == (2, 25, None, 0, "one") and 60 <= two["seconds"] <= 65
+    assert (ten["staging"], ten["staging_why"], two["staging"]) == ("cluster", "cluster (forced)", "")
     assert old["pct"] is None and old["files"] == ["s3://b/f.gz"]
 
 
@@ -105,12 +106,13 @@ def test_the_loaders_report_their_batches(pg_db, gz_file, monkeypatch, tmp_path)
     o6.META_CACHE.clear()
     pl.ensure_reject_table()
     c.run_psql("CREATE SCHEMA IF NOT EXISTS sweep_stage; CREATE SCHEMA hb; CREATE TABLE hb.t (id int primary key, v text); CREATE TABLE hb.brokeraccountdetail (id int primary key, v text)")
-    calls = []
+    calls, stagings = [], []
 
     class Spy(hb.Heartbeat):
-        def loading(self, w, mode="one"):
+        def loading(self, w, mode="one", staging="", why=""):
             calls.append(mode)
-            super().loading(w, mode)
+            stagings.append((staging, why))
+            super().loading(w, mode, staging, why)
 
         def batch(self, w, done, total=None, rows=None, skipped=0):
             calls.append((done, total, rows, skipped))
@@ -126,7 +128,10 @@ def test_the_loaders_report_their_batches(pg_db, gz_file, monkeypatch, tmp_path)
         assert r.status == "SUCCESS", r.error
         assert spy.items == {} and json.loads(spy.path.read_text()) == []
         return list(calls)
-    assert load("t") == ["one"]
+    assert load("t") == ["one"] and stagings[-1] == ("temp", "staging: temp")
+    assert load("t", staging="cluster") == ["one"] and stagings[-1][0] == "cluster"
+    c.run_psql("CREATE TABLE hb.bare (id int, v text)")
+    assert load("bare", fast_bulk=True) == ["one"] and stagings[-1][0] == "none"
     assert load("t", chunk_rows=5, chunk_min_mb=0, delta_rows=0) == ["chunks", (1, None, 5, 0), (2, None, 10, 0), (3, None, 12, 0)]
     assert load("t", chunk_rows=5, chunk_min_mb=0, delta_rows=4) == ["delta", (0, 3, 0, 0), (1, 3, 4, 0), (2, 3, 8, 0), (3, 3, 12, 0)]
     assert load("t", chunk_rows=5, chunk_min_mb=0, delta_rows=4, skip_batches=1)[1:] == [(1, 3, 0, 1), (2, 3, 4, 1), (3, 3, 8, 1)]

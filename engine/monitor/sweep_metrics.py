@@ -220,7 +220,7 @@ def get_track_metrics(track_name, jobs=None):
 def loading_workers():
     """
     What each busy worker of the running loads does, from the heartbeat files of the loaders (engine/pipeline/sweep_heartbeat.py), for the web UI:
-    [{track, worker, file, files: [uri], table, mb, seconds, rows, mode, done, total, exact, skipped, read, read_end, pct, idle}].
+    [{track, worker, file, files: [uri], table, mb, seconds, rows, mode, staging, staging_why, done, total, exact, skipped, read, read_end, pct, idle}].
     done / total = batches (None = the file is loaded in one piece), read = percent of the file that is read (None = unknown), idle = seconds without
     progress when that is long enough for a warning. A worker without a file has no entry.
     """
@@ -239,7 +239,7 @@ def loading_workers():
             idle, stall = int(w.get("idle") or 0), int(w.get("stall") or 0)
             out.append({"track": track, "worker": w.get("worker_id", ""), "pid": w.get("pid"), "file": w.get("filename") or w.get("table") or "", "files": w.get("files") or [x for x in [w.get("uri")] if x],
                         "table": w.get("table") or "", "mb": float(w.get("mb") or 0), "seconds": max(1, int(time.time() - float(w.get("start_time") or time.time()))), "rows": int(w.get("rows") or 0),
-                        "done": done, "total": total, "exact": bool(w.get("exact")), "mode": w.get("mode") or "one", "skipped": int(w.get("skipped") or 0), "read": part, "read_end": bool(w.get("read_end")),
+                        "done": done, "total": total, "exact": bool(w.get("exact")), "mode": w.get("mode") or "one", "staging": w.get("staging") or "", "staging_why": w.get("staging_why") or "", "skipped": int(w.get("skipped") or 0), "read": part, "read_end": bool(w.get("read_end")),
                         "pct": min(100, round(100 * done / total)) if done is not None and total else part, "idle": idle if stall and idle >= stall else 0})
     return sorted(out, key=lambda w: (w["track"], int(w["worker"]) if str(w["worker"]).isdigit() else 0))
 

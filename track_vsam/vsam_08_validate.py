@@ -28,7 +28,7 @@ from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
 from engine.core.sweep_common import (
     log_summary,
     VSAM_REPORTS_DIR, VSAM_LOAD_LOG_TABLE,
-    get_logger, get_timestamp, get_db_name, generate_excel_report, run_psql, query_db_rows, q
+    CTL_SCHEMA, get_logger, get_timestamp, get_db_name, generate_excel_report, run_psql, query_db_dicts, query_db_rows, q
 )
 from engine.core.sweep_targeting import add_targeting_args, selector_or_exit, validate_or_exit
 from engine.pipeline.sweep_layers import add_layer_arg, ensure_layer
@@ -115,7 +115,7 @@ def main():
     # ===========================================================================
     logger.info("1. Reconciling loaded files against sweep_ctl.vsam_load_log...")
     try:
-        log_sql = f"SELECT uri || '|' || target_schema || '|' || target_table || '|' || status || '|' || COALESCE(loaded_rows::text, '0') FROM {VSAM_LOAD_LOG_TABLE};"
+        log_sql = f"SELECT uri || '|' || target_schema || '|' || target_table || '|' || status || '|' || COALESCE(loaded_rows::text, '0') FROM {VSAM_LOAD_LOG_TABLE} WHERE status = 'SUCCESS';"
         log_rows = query_db_rows(log_sql)
         loaded_map = {}
         for r in log_rows:
@@ -129,6 +129,15 @@ def main():
         logger.error(f"Cannot validate: failed to query {VSAM_LOAD_LOG_TABLE}: {e}")
         return False
 
+    # only a SUCCESS entry is a loaded file; why a file is missing is in the history of all attempts
+    try:
+        last_error = {r["uri"]: r["message"] for r in query_db_dicts(
+            f"SELECT * FROM (SELECT DISTINCT ON (uri) uri, status, left(message, 300) AS message FROM {CTL_SCHEMA}.load_history WHERE track = 'vsam' AND source = 's3' "
+            "ORDER BY uri, id DESC) h WHERE status = 'FAILED'")}
+    except RuntimeError as e:
+        logger.warning(f"Could not read the failed attempts from load_history: {e}")
+        last_error = {}
+
     fname_col = "s3_filename" if "s3_filename" in lm.columns else "csv_filename"
     recon = []
     for r in lm.itertuples():
@@ -141,7 +150,8 @@ def main():
             "schema": r.target_schema, "table": r.target_table,
             "filename": fname, "full_path": r.full_path,
             "load_status": l_info.get("status", "NOT_LOADED"),
-            "loaded_rows": l_info.get("rows", 0)
+            "loaded_rows": l_info.get("rows", 0),
+            "last_error": "" if l_info else last_error.get(r.full_path, "")
         })
 
     # ===========================================================================
@@ -420,7 +430,7 @@ def main():
                 + [{"k": "columns", "table": name(r), "name": r["copybook_col"], "text": "the column is missing"} for r in col_audit_rows if r["status"] not in ("OK",) + FE_STATUSES and name(r) not in gone]
                 + [{"k": "columns", "table": name(r), "name": r["column"], "text": f"expected {r['expected_type']}, found {r['actual_pg_type']}"} for r in type_audit_rows if r["match"] == "MISMATCH"]
                 + [{"k": "keys", "table": name(r), "name": r["expected_pk"], "text": f"expected key {r['expected_pk']}, found {r['actual_pk_in_db'].lower()}"} for r in keys_bad if name(r) not in gone]
-                + [{"k": "files", "table": name(r), "name": r["filename"], "text": "the file is not loaded"} for r in recon if r["load_status"] == "NOT_LOADED"])
+                + [{"k": "files", "table": name(r), "name": r["filename"], "text": "not loaded" + (f", the last attempt failed: {r['last_error']}" if r["last_error"] else "")} for r in recon if r["load_status"] == "NOT_LOADED"])
         save(f"validate_last_{lay.name if lay else 'bronze'}_vsam", {"layer": lay.name if lay else "bronze", "report": report_file.name, "exact": bool(args.exact_counts), "rows": rows, "checks": [
             check("files", "Files loaded", len(recon) - not_loaded, len(recon), "warn"), count("ledger", "Tables that differ from the load history", len(ledger_bad)),
             check("tables", "Tables", len(row_count_rows) - len(no_table), len(row_count_rows)), check("columns", "Columns and types", len(col_audit_rows) - missing_cols - sum(1 for r in type_audit_rows if r["match"] == "MISMATCH"), len(col_audit_rows)),

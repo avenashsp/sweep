@@ -87,7 +87,7 @@ python3 sweep_ui.py --bg
 
 | Tab | Shows |
 |---|---|
-| Load log | one row per loaded file (`oracle_load_log` + `vsam_load_log`) or, with the toggle, every attempt (`load_history`). The search looks into schema, table, `schema.table`, file and message |
+| Load log | one row per loaded file (`oracle_load_log` + `vsam_load_log`) or, with the toggle, every attempt, failed ones too (`load_history`). Only bronze loads files; in the later layers *All attempts* shows the promotes, with the layer before as source and the delta that was applied. The search looks into schema, table, `schema.table`, file and message |
 | Load time | load time grouped **by file, by table or by schema**, with totals (files, rows, time, rows/s) and a chart of the 10 slowest |
 | Delta registry | `delta_registry` **by table** (a bar for each of the last 12 deltas, missing numbers, how many deltas each layer is behind), **by day** (IST), or all deltas as a list with filters and CSV; click a bar or a line for the details of a delta. *Behind* is counted against the layer a table is filled from: bronze, or gold for an extra layer |
 | Runs | `load_audit` |
@@ -208,7 +208,7 @@ Four tabs, for Admins only.
 
 - **Layer copy** (only while a layer is copied): step, tables, rows, volume, speed and the estimated time left.
 - **Oracle and VSAM track** cards: status, progress, files loaded / planned, rows committed, volume loaded / planned, average speed, runtime, estimated time left, daemon and PID. The estimated time left is the remaining volume divided by the volume loaded while the page is open; it needs a few minutes and is only an estimate.
-- **Workers** (Admins): one row per busy worker with its file, the table and the time. A worker that has nothing to do is not shown. A big file has one block per batch: green = loaded, blue = loading now, grey = still to do. While the file is read, the number of batches is an estimate from the share that is read (*about 60*). A small file is loaded in one piece and gets a bar with the share that is read (Linux only). *No progress for … min* appears after `SWEEP_STALL_WARN_MIN` minutes; the log then names the running query.
+- **Workers** (Admins): one row per busy worker with its file, the table and the time. A worker that has nothing to do is not shown. A big file has one block per batch: green = loaded, blue = loading now, grey = still to do. While the file is read, the number of batches is an estimate from the share that is read (*about 60*). A small file is loaded in one piece and gets a bar with the share that is read (Linux only). Beside the table stands the staging of the file: `cluster` (tables in `sweep_stage`), `temp` (temporary tables on the local disk of the server) or none (`--fast-bulk` into a table without keys); hold the mouse over it for the reason. *No progress for … min* appears after `SWEEP_STALL_WARN_MIN` minutes; the log then names the running query.
 - Then the 10 newest completed loads. The header shows the server time and the last page refresh.
 - RUNNING needs a job or a real Python load process; one that is not in the job list is labelled "not started from the UI".
 

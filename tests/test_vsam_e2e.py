@@ -261,8 +261,17 @@ def test_a_failing_keyless_load_rolls_back_and_keeps_the_old_snapshot(repo):
     assert q("SELECT count(*), min(ref_name) FROM bcs.stg_bcsxref_rec_v") == "5|x1"      # old snapshot untouched
     assert q("SELECT count(*) FROM sweep_ctl.vsam_load_log WHERE uri LIKE '%20240301%' AND status = 'SUCCESS'") == "0"
     assert q("SELECT count(*) FROM sweep_ctl.load_rejects WHERE file_status = 'FILE_FAILED'") == "1"
+    # 8.65: no entry in the load log, the validation says that the file is missing and why
+    assert q("SELECT count(*) FROM sweep_ctl.vsam_load_log WHERE uri LIKE '%20240301%' OR status <> 'SUCCESS'") == "0"
+    q("INSERT INTO sweep_ctl.vsam_load_log (uri, target_schema, target_table, status) SELECT uri, 'bss01104,bcs', target_table, 'FAILED' FROM sweep_ctl.load_history WHERE status = 'FAILED'")      # as 8.64 left it
+    v = subprocess.run([sys.executable, "-m", "track_vsam.vsam_08_validate"], cwd=repo_dir, env=env, capture_output=True, text=True, timeout=300)
+    assert v.returncode != 0
+    d = json.loads((repo_dir / "track_oracle" / "reports" / "validate_last_bronze_vsam.json").read_text())
+    assert next(x["open"] for x in d["checks"] if x["k"] == "files") == 1
+    assert [("20240301" in x["name"], x["text"].startswith("not loaded, the last attempt failed: ")) for x in d["rows"] if x["k"] == "files"] == [(True, True)]
     # default (no reject limit): the valid rows load, the bad one is reported
     r = run_step6(repo_dir, env)
+    assert "Removed 1 FAILED entries" in r.stdout + r.stderr and q("SELECT string_agg(DISTINCT status, ',') FROM sweep_ctl.vsam_load_log") == "SUCCESS"
     assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
     assert q("SELECT count(*), min(ref_name) FROM bcs.stg_bcsxref_rec_v") == "2|new"
     assert q("SELECT count(*) FROM sweep_ctl.load_rejects WHERE reason = 'BAD_VALUE' AND file_status = 'LOADED'") == "1"
