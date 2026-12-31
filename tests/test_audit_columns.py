@@ -17,11 +17,11 @@ SIX = ("createdby", "createddate", "modifiedby", "modifieddate", "createddate_m"
 def test_the_six_columns_have_the_exact_types_and_defaults():
     spec = {n: (t, nn, d) for n, t, nn, d in au.AUDIT_COLUMNS}
     assert tuple(spec) == SIX
-    assert spec["createdby"] == ("character varying(40)", False, "SESSION_USER")
+    assert spec["createdby"] == ("character varying(40)", True, "SESSION_USER")
     assert spec["modifiedby"] == ("character varying(40)", False, "SESSION_USER")
-    assert spec["createddate"] == ("timestamp without time zone", False, "now()")
+    assert spec["createddate"] == ("timestamp without time zone", True, "now()")
     assert spec["modifieddate"] == ("timestamp without time zone", False, "now()")
-    assert spec["createddate_m"][1] is False and spec["createdby_m"][1] is False             # all six are nullable since 8.64
+    assert spec["createddate_m"][1] is False and spec["createdby_m"][1] is False             # only createdby and createddate are NOT NULL (8.67)
     assert "sweep.loader" in spec["createdby_m"][2] and "sweep.loader" in spec["createddate_m"][2]
     assert not any("CURRENT_USER" in d for _, _, _, d in au.AUDIT_COLUMNS)
 
@@ -253,8 +253,8 @@ def test_post_step_normalises_type_default_and_nulls_and_is_idempotent(pg_db):
     _norm("t")
     types = _q("SELECT string_agg(column_name || '=' || data_type || coalesce('(' || character_maximum_length || ')', '') || '/' || is_nullable, ',' ORDER BY column_name) "
                "FROM information_schema.columns WHERE table_schema = 'na' AND table_name = 't' AND column_name <> 'id'")
-    assert "createdby=character varying(40)/YES" in types and "modifiedby=character varying(40)/YES" in types
-    assert "createddate=timestamp without time zone/YES" in types and "modifieddate=timestamp without time zone/YES" in types
+    assert "createdby=character varying(40)/NO" in types and "modifiedby=character varying(40)/YES" in types
+    assert "createddate=timestamp without time zone/NO" in types and "modifieddate=timestamp without time zone/YES" in types
     assert "createdby_m=character varying(40)/YES" in types and "createddate_m=character varying(10)/YES" in types      # only default + nullability; the type is only reported
     assert _q("SELECT createdby || '|' || modifiedby || '|' || createddate::text || '|' || modifieddate::text FROM na.t WHERE id = 1") == "SRC|SRC2|2020-01-02 00:00:00|2020-01-03 04:05:06"
     assert _q("SELECT createdby = SESSION_USER AND modifiedby = SESSION_USER AND createddate IS NOT NULL AND modifieddate IS NOT NULL FROM na.t WHERE id = 2") == "t"      # NULLs got the defaults

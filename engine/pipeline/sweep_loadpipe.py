@@ -306,7 +306,8 @@ def _cmp(expr, type_name):
 def insert_items(header_cols, cols, audit=None):
     """
     (columns, SELECT items over the alias `s`) of an INSERT from the staging table. A loader tag adds the six audit columns explicitly (a value the
-    file carries wins unless it is NULL); audit="copy" and None copy the columns as they are.
+    file carries wins unless it is NULL); audit="copy" (promote) copies them and fills
+    only an empty createdby / createddate, which are NOT NULL; None copies the columns as they are.
     """
     header_cols = list(header_cols)
     sel_items = [f"s.{q(c)}" for c in header_cols]
@@ -323,6 +324,10 @@ def insert_items(header_cols, cols, audit=None):
                 header_cols.append(c)
                 # modifieddate falls back to createddate (like the trigger), so a first insert has them equal even when only createddate is in the file
                 sel_items.append(f"COALESCE(s.{q('createddate')}, {exprs[c]})" if c == "modifieddate" and "createddate" in file_cols_in else exprs[c])
+    elif audit == "copy":
+        # localtimestamp, not now(): COALESCE with a time zone type would shift a time that daylight saving skips by one hour
+        fill = {**sweep_audit.REQUIRED, "createddate": "localtimestamp"}
+        sel_items = [f"COALESCE(s.{q(c)}, {fill[c]})" if c in sweep_audit.REQUIRED else x for c, x in zip(header_cols, sel_items)]
     return header_cols, sel_items
 
 

@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.67] - 2026-12-31
+
+One rule for the audit columns in every table and every layer: `createdby` and `createddate` are `NOT NULL` and always filled, the other four are nullable. It replaces the rule of 8.64 (all six nullable).
+
+**Update:** run `python3 sweep.py migrate --all-layers` once when the databases already have tables. Then run `gen-ddl` again if step 4 wrote its DDL files with an earlier version (`run-all` does it).
+
+### Changed
+- **`createdby` and `createddate` are `NOT NULL`,** also when the column is nullable in Oracle, in an FE file or in a data model. After an FE file or a model SWEEP fills empty values and sets the rule, in silver, gold, diamond and the extra layers.
+- **Promote fills an empty `createdby` or `createddate`** (database user, time of the promote). The row is not rejected.
+- `modifiedby`, `modifieddate`, `createdby_m` and `createddate_m` stay nullable, also when the source has them as `NOT NULL`. SWEEP fills them on every load as before.
+- `migrate` brings existing tables to this rule. Only tables made with 8.64 to 8.66 are read once and are locked for that time.
+
 ## [8.66] - 2026-12-31
 
 Every load and every promote is stored with its real start and end, and the pages show for each layer its own times.

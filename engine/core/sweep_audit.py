@@ -2,17 +2,17 @@
 """
 sweep_audit.py - the SIX canonical audit columns of every table in every layer (single source of truth; sweep_common re-exports it).
 
-    createdby      varchar(40)  NULL  DEFAULT SESSION_USER
-    createddate    timestamp    NULL  DEFAULT now()
-    modifiedby     varchar(40)  NULL  DEFAULT SESSION_USER
-    modifieddate   timestamp    NULL  DEFAULT now()
-    createddate_m  timestamp    NULL  DEFAULT <now() only in a loader / model session, else NULL>
-    createdby_m    varchar(40)  NULL  DEFAULT nullif(current_setting('sweep.loader', true), '')
+    createdby      varchar(40)  NOT NULL  DEFAULT SESSION_USER
+    createddate    timestamp    NOT NULL  DEFAULT now()
+    modifiedby     varchar(40)  NULL      DEFAULT SESSION_USER
+    modifieddate   timestamp    NULL      DEFAULT now()
+    createddate_m  timestamp    NULL      DEFAULT <now() only in a loader / model session, else NULL>
+    createdby_m    varchar(40)  NULL      DEFAULT nullif(current_setting('sweep.loader', true), '')
 
 Rules (docs/audit_columns.md): createdby / modifiedby are ALWAYS SESSION_USER (never CURRENT_USER, never a literal); only createdby_m may carry a
-hard-coded literal - `dcc_migration` (rows the Oracle / VSAM loaders load and promote copies) or `fe_migration` (rows data models create). None of the six
-is NOT NULL in the database (8.64; before, only the two `_m` columns could be empty), but the loaders, the models and the trigger still fill the first four; a row
-that anybody else inserts has NULL in the two `_m` columns. First insert: createddate = modifieddate. An update changes ONLY
+hard-coded literal - `dcc_migration` (rows the Oracle / VSAM loaders load and promote copies) or `fe_migration` (rows data models create). createdby and
+createddate are NOT NULL in every table and always filled, the other four are nullable in every table, whatever Oracle or an FE file says (8.67). The loaders and
+the models fill all six, the trigger the first four; a row that anybody else inserts has NULL in the two `_m` columns. First insert: createddate = modifieddate. An update changes ONLY
 modifiedby / modifieddate. The session setting `sweep.loader` ('dcc_migration' / 'fe_migration') is what tells the database that the code - not a
 person - is writing: loader, promote and model sessions set it, nothing else does.
 
@@ -38,8 +38,8 @@ VC = "character varying(40)"
 
 # (name, type, not null, default expression)
 AUDIT_COLUMNS = (
-    ("createdby", VC, False, "SESSION_USER"),
-    ("createddate", TS, False, "now()"),
+    ("createdby", VC, True, "SESSION_USER"),
+    ("createddate", TS, True, "now()"),
     ("modifiedby", VC, False, "SESSION_USER"),
     ("modifieddate", TS, False, "now()"),
     ("createddate_m", TS, False, f"CASE WHEN {SETTING_EXPR} IS NOT NULL THEN now() END"),
@@ -48,6 +48,7 @@ AUDIT_COLUMNS = (
 AUDIT_NAMES = tuple(c[0] for c in AUDIT_COLUMNS)
 AUDIT_SET = frozenset(AUDIT_NAMES)
 AUDIT_TYPES = {c[0]: c[1] for c in AUDIT_COLUMNS}
+REQUIRED = {c[0]: c[3] for c in AUDIT_COLUMNS if c[2]}          # {NOT NULL column: its default}: createdby, createddate. An empty value is filled, never rejected
 # the columns a loader / model never overwrites on an update of an existing row
 CREATED_NAMES = ("createdby", "createddate", "createdby_m", "createddate_m")
 # legacy variants of the audit columns: never touched by the DDL code; models that still carry them fill them with CURRENT_TIMESTAMP / SESSION_USER
@@ -139,7 +140,7 @@ def _normalise_block():
     the canonical definition instead of being skipped. createdby / modifiedby: type varchar(40) (a value longer than 40 characters STOPS with an error
     naming table, column and number of rows - never truncated); createddate / modifieddate: timestamp; then SET DEFAULT. NULLs are filled
     with the default as long as the table has no audit trigger, i.e. once: later the trigger fills them, and a big table is not read again. createddate_m / createdby_m:
-    only the canonical default (a different type is reported with a WARNING). NOT NULL is taken off by _nullable_block. Idempotent."""
+    only the canonical default (a different type is reported with a WARNING). NOT NULL is the work of _not_null_block. Idempotent."""
     defaults = {c[0]: c[3] for c in AUDIT_COLUMNS}
     return f"""
     FOR a IN SELECT att.attname::text AS n, format_type(att.atttypid, att.atttypmod) AS t, att.attnotnull AS nn
@@ -175,19 +176,45 @@ def _normalise_block():
 """
 
 
-# an audit column that is NOT NULL although nothing needs it: a column of the primary key cannot be nullable and stays as it is (`att` = its pg_attribute row)
-NOT_NULL_AUDIT = ("att.attnum > 0 AND NOT att.attisdropped AND att.attnotnull AND att.attname IN (" + ", ".join(f"'{n}'" for n in AUDIT_NAMES) + ") AND NOT EXISTS "
-                  "(SELECT 1 FROM pg_index i WHERE i.indrelid = att.attrelid AND i.indisprimary AND att.attnum = ANY(i.indkey::int2[]))")
+def _names(names):
+    return ", ".join(f"'{n}'" for n in names)
 
 
-def _nullable_block():
-    """PL/pgSQL (inside the table loop of ensure_for_query_sql): takes NOT NULL off the audit columns, also when an FE file or the Oracle dump set it. No row is read or changed."""
+# an audit column that does not follow the rule (`att` = its pg_attribute row): createdby / createddate without NOT NULL, or another one with it. A column of the
+# primary key cannot be nullable and stays as it is
+NOT_NULL_DIFF = (f"att.attnum > 0 AND NOT att.attisdropped AND ((att.attname IN ({_names(REQUIRED)}) AND NOT att.attnotnull) OR "
+                 f"(att.attname IN ({_names(n for n in AUDIT_NAMES if n not in REQUIRED)}) AND att.attnotnull AND NOT EXISTS "
+                 "(SELECT 1 FROM pg_index i WHERE i.indrelid = att.attrelid AND i.indisprimary AND att.attnum = ANY(i.indkey::int2[]))))")
+
+
+def _not_null_block():
+    """PL/pgSQL (inside a loop with the table in r.s, r.t): createdby / createddate become NOT NULL, empty values are filled first (audit trigger off: it would keep them empty and
+    change modifieddate); NOT NULL is taken off the other four, also when an FE file or the Oracle dump set it. A table that follows the rule is not read."""
     return f"""
-    FOR a IN SELECT att.attname::text AS n FROM pg_attribute att WHERE att.attrelid = to_regclass(format('%I.%I', r.s, r.t)) AND {NOT_NULL_AUDIT}
+    FOR a IN SELECT att.attname::text AS n, att.attnotnull AS nn FROM pg_attribute att WHERE att.attrelid = to_regclass(format('%I.%I', r.s, r.t)) AND {NOT_NULL_DIFF}
     LOOP
-      EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I DROP NOT NULL', r.s, r.t, a.n);
+      IF a.nn THEN
+        EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I DROP NOT NULL', r.s, r.t, a.n);
+      ELSE
+        EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I.%I WHERE %I IS NULL)', r.s, r.t, a.n) INTO has_null;
+        IF has_null THEN
+          has_trg := EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass(format('%I.%I', r.s, r.t)) AND tgname = '{TRIGGER_NAME}');
+          IF has_trg THEN EXECUTE format('ALTER TABLE %I.%I DISABLE TRIGGER {TRIGGER_NAME}', r.s, r.t); END IF;
+          EXECUTE format('UPDATE %I.%I SET %I = %s WHERE %I IS NULL', r.s, r.t, a.n,
+                         (CASE a.n WHEN 'createdby' THEN $d${REQUIRED['createdby']}$d$ ELSE $d${REQUIRED['createddate']}$d$ END), a.n);
+          IF has_trg THEN EXECUTE format('ALTER TABLE %I.%I ENABLE TRIGGER {TRIGGER_NAME}', r.s, r.t); END IF;
+        END IF;
+        EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I SET NOT NULL', r.s, r.t, a.n);
+      END IF;
     END LOOP;
 """
+
+
+def not_null_sql(schema, table):
+    """The DO block that brings ONE existing table to the NOT NULL rule (`migrate`)."""
+    s, t = (str(x).replace("'", "''") for x in (schema, table))
+    return (f"DO $audit$ DECLARE r record; a record; has_null boolean; has_trg boolean; BEGIN\n  FOR r IN SELECT '{s}' AS s, '{t}' AS t LOOP{_not_null_block()}"
+            "  END LOOP;\nEND $audit$;\n")
 
 
 def ensure_for_query_sql(query, normalize=False):
@@ -196,7 +223,7 @@ def ensure_for_query_sql(query, normalize=False):
     views, partition children and sweep_ctl / sweep_delta / system schemas are skipped) the six audit columns and the audit trigger. The
     post-step of fe-ddl (tables an FE file created or altered) and of the models runner (tables a model wrote) is built from it.
     normalize=True (silver, where FE files and models run): a column that ALREADY has the name of one of the six is first brought to the canonical
-    definition (see _normalise_block); otherwise an existing column keeps its type and default. NOT NULL is taken off in every layer (8.64).
+    definition (see _normalise_block); otherwise an existing column keeps its type and default. The NOT NULL rule is applied in every layer (8.67).
     """
     from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL as excluded      # imported here: sweep_common imports this module
     alters = "".join(f"ALTER TABLE %I.%I ADD COLUMN IF NOT EXISTS {column_def(c)};\n" for c in AUDIT_COLUMNS)
@@ -205,12 +232,12 @@ def ensure_for_query_sql(query, normalize=False):
     n_alter = len(AUDIT_COLUMNS)
     args_alter = ", ".join(["r.s, r.t"] * n_alter)
     norm = _normalise_block() if normalize else ""
-    return (f"DO $audit$ DECLARE r record; a record; n_bad bigint; BEGIN\n"
+    return (f"DO $audit$ DECLARE r record; a record; n_bad bigint; has_null boolean; has_trg boolean; BEGIN\n"
             f"  FOR r IN SELECT DISTINCT x.s, x.t FROM ({query}) x\n"
             f"    JOIN pg_class c ON c.oid = to_regclass(format('%I.%I', x.s, x.t))\n"
             f"   WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND x.s NOT IN {excluded}\n"
             f"  LOOP\n"
-            f"{norm}{_nullable_block()}"
+            f"{norm}{_not_null_block()}"
             f"    EXECUTE format($q${alters}$q$, {args_alter});\n"
             f"    EXECUTE format($q${trig}$q$, r.s, r.t, r.s, r.t);\n"
             f"  END LOOP;\nEND $audit$;\n")

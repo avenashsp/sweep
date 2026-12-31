@@ -127,12 +127,12 @@ def test_step_04_turns_every_not_null_row_into_set_not_null(step1, monkeypatch):
     assert 'ALTER COLUMN "closed_date" SET NOT NULL' not in sql and 'ALTER COLUMN "branch_no" SET NOT NULL' not in sql
 
 
-def test_step_04_leaves_the_audit_columns_nullable_also_when_oracle_has_not_null(step1, monkeypatch):
+def test_step_04_has_its_own_not_null_rule_for_the_audit_columns(step1, monkeypatch):
     meta, tmp = step1
-    with open(meta / "constraints.csv", newline="") as fh:                       # CREATEDBY NOT NULL and CREATEDDATE NOT NULL in Oracle
+    with open(meta / "constraints.csv", newline="") as fh:                       # CREATEDBY and MODIFIEDBY NOT NULL in Oracle
         head = next(csv.reader(fh))
     with open(meta / "constraints.csv", "a", newline="") as fh:
-        for col in ("CREATEDBY", "CREATEDDATE"):
+        for col in ("CREATEDBY", "MODIFIEDBY"):
             csv.DictWriter(fh, fieldnames=head).writerow({**dict.fromkeys(head, ""), "owner": "BSS01001", "table_name": "ACCOUNT", "constraint_name": f"NN_{col}", "ctype": "NOT_NULL", "columns": col})
     for key in ("TABLES", "CONSTRAINTS", "INDEXES", "PARTITIONS", "TABLE_STATS", "SEQUENCES", "OBJECTS"):
         if hasattr(o4, f"META_{key}_CSV"):
@@ -146,8 +146,10 @@ def test_step_04_leaves_the_audit_columns_nullable_also_when_oracle_has_not_null
     monkeypatch.setattr(o4, "extract_views_and_triggers_from_dump", lambda: ({}, {}))
     assert o4.generate_ddl() is True
     sql = "".join(p.read_text() for d in (tmp / "out" / "ddl_fragments", tmp / "pre", tmp / "post") for p in d.rglob("*.sql"))
-    assert 'ALTER COLUMN "balance" SET NOT NULL' in sql and 'ALTER COLUMN "createdby" SET NOT NULL' not in sql and 'ALTER COLUMN "createddate" SET NOT NULL' not in sql
-    assert '"createdby" character varying(40) DEFAULT SESSION_USER' in sql and '"createddate" timestamp without time zone DEFAULT now()' in sql
+    assert 'ALTER COLUMN "balance" SET NOT NULL' in sql and 'ALTER COLUMN "createdby" SET' not in sql and 'ALTER COLUMN "modifiedby" SET' not in sql
+    for line in ('"createdby" character varying(40) NOT NULL DEFAULT SESSION_USER', '"createddate" timestamp without time zone NOT NULL DEFAULT now()',
+                 '"modifiedby" character varying(40) DEFAULT SESSION_USER', '"modifieddate" timestamp without time zone DEFAULT now()'):
+        assert line in sql
 
 
 # ---------------------------------------------------------------- Step 08

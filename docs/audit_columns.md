@@ -6,8 +6,8 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
 
 | Column | Type | NULL? | Default |
 |---|---|---|---|
-| `createdby` | varchar(40) | NULL allowed | `SESSION_USER` |
-| `createddate` | timestamp | NULL allowed | `now()` |
+| `createdby` | varchar(40) | NOT NULL | `SESSION_USER` |
+| `createddate` | timestamp | NOT NULL | `now()` |
 | `modifiedby` | varchar(40) | NULL allowed | `SESSION_USER` |
 | `modifieddate` | timestamp | NULL allowed | `now()` |
 | `createddate_m` | timestamp | NULL allowed | `now()` when `sweep.loader` is set, otherwise NULL |
@@ -19,13 +19,16 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
 2. **Only `createdby_m` may hold a literal**, and only one of two values:
    * `'dcc_migration'` - rows written by the Oracle / VSAM loaders and by promote of the oracle / vsam tracks;
    * `'fe_migration'` - rows written by the data models (DM01-DM11), FE-created data, promote of model outputs.
-3. **None of the six is `NOT NULL` in the database** (8.64). SWEEP still fills them: the loaders, the models and the trigger write `createdby`, `createddate`, `modifiedby` and
-   `modifieddate`, so they are empty only when somebody writes a row with the trigger switched off. A row inserted by a third party (an application, a DBA) has `createddate_m`
-   and `createdby_m` NULL and `createdby` / `modifiedby` = that user.
-   * **`NOT NULL` in the source is not taken over:** SWEEP takes the rule off when Oracle has it (Step 04), when an FE file sets it and when a data model creates the table (after the file
-     or the model, in every layer). The values are never changed. A column that is part of the **primary key** stays `NOT NULL`: PostgreSQL needs it.
-   * **Tables from before 8.64:** `python3 sweep.py migrate --all-layers` takes the rule off once. It reads no row and waits at most 3 seconds for a table that is in use, tries again, and
-     names the tables that are still busy; the next `migrate` takes them.
+3. **`createdby` and `createddate` are `NOT NULL` in every table and always filled; the other four are nullable in every table** (8.67). It is the same rule in all layers, whatever the
+   source says:
+   * **No value in the source, or the source column is nullable** (Oracle, an FE file, a data model): `createdby` and `createddate` are `NOT NULL` all the same. An empty value becomes the
+     database user of SWEEP and the time of the load. A row is never rejected because of them, neither by a load nor by promote. Only empty values are filled.
+   * **`NOT NULL` on one of the other four is not taken over.** SWEEP takes it off when Oracle has it (Step 04), and after an FE file or a data model that sets it. Only a column of the
+     **primary key** keeps it: PostgreSQL needs it.
+   * **SWEEP fills all six in every row it loads.** `modifiedby` and `modifieddate` are empty only when somebody writes a row with the trigger switched off. A row inserted by a third party
+     (an application, a DBA) has `createddate_m` and `createdby_m` NULL and `createdby` / `modifiedby` = that user.
+   * **Tables that exist already:** `python3 sweep.py migrate --all-layers` brings them to the rule. It waits at most 3 seconds for a table that is in use, tries again, and names the tables
+     that are still busy; the next `migrate` takes them. Tables from before 8.64 are not read. A table that was made with 8.64 - 8.66 is read once, and locked while PostgreSQL checks its rows.
 4. On the **first insert** `createddate = modifieddate` (one `now()`).
 5. An **update changes only `modifiedby` and `modifieddate`**. `createdby`, `createddate`, `createddate_m` and `createdby_m` of an existing row are
    never overwritten by a loader (the trigger keeps them; the loaders' `ON CONFLICT DO UPDATE` lists none of them and the `IS DISTINCT FROM`
@@ -33,7 +36,7 @@ changed a row, **when**, and - for rows the migration tools wrote - **which tool
 6. The VSAM datatype standard (the conversions of VSAM Step 07, the type decisions of Step 03 and the `type_overrides` sheet) **never touches the six audit column names**: they keep their
    canonical types.
 7. A **source column that is named like one of the six** (an Oracle table with a `CREATEDBY` column) is kept as data but takes the standard type and
-   default and is nullable, also when it is `NOT NULL` in Oracle; NULLs in the file are filled with the defaults.
+   default, and follows rule 3 for `NOT NULL`; NULLs in the file are filled with the defaults.
    Rules of the clash case (both tracks):
    * the table has ONE column with that name, with the canonical definition, and it carries the source data; a NULL gets the default
      (`createdby` / `modifiedby` = `SESSION_USER`, `createddate` / `modifieddate` = `now()`; when only `createddate` is in the file `modifieddate` follows it, so a first insert has them equal);

@@ -135,8 +135,8 @@ def test_vsam_ddl_keeps_a_data_column_named_like_an_audit_column_as_the_canonica
             {"col_name": "createdby_m", "sql_type": "text"}]
     pre, _ = build_table_ddl("bcs", "t", cols, ["id"])
     assert pre.count('"createdby"') == 1 and pre.count('"createddate"') == 1 and pre.count('"createdby_m"') == 1          # ONE column each: the canonical one
-    assert '"createdby" character varying(40) DEFAULT SESSION_USER' in pre
-    assert '"createddate" timestamp without time zone DEFAULT now()' in pre
+    assert '"createdby" character varying(40) NOT NULL DEFAULT SESSION_USER' in pre
+    assert '"createddate" timestamp without time zone NOT NULL DEFAULT now()' in pre
     assert "createdby_m\" character varying(40) DEFAULT" in pre and "NOT NULL DEFAULT nullif" not in pre
     assert "clash" not in caplog.text and "skipping" not in caplog.text                                                  # the old warning is gone
 

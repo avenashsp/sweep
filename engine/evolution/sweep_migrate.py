@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS does not add columns to an existing table, so every c
 may lack is also added with ALTER TABLE ... ADD COLUMN IF NOT EXISTS. sweep_meta.sql (root folder) creates the
 same objects for a fresh install; a test keeps both in step.
 """
-from engine.core.sweep_common import get_logger, lit, q, query_db_dicts, run_psql, run_psql_script
+from engine.core.sweep_common import get_logger, lit, query_db_dicts, run_psql, run_psql_script
 
 logger = get_logger("sweep_migrate", to_file=False)
 
@@ -582,30 +582,34 @@ def migrate_current_database(dry_run=False, layer=None):
     return done
 
 
-def nullable_audit_columns(dry_run=False, tries=3, pause=5):
+def audit_not_null_rule(dry_run=False, tries=3, pause=5):
     """
-    Takes NOT NULL off the audit columns of the tables that were created before 8.64. Returns (columns changed, [tables that are still busy]). Only the catalog changes, no row is read. Every
-    table is its own transaction with a short wait for its lock: a table the application uses is tried again, and the next `migrate` takes what is left.
+    Brings the tables that exist to the NOT NULL rule of the audit columns (createdby and createddate NOT NULL, the other four nullable; sweep_audit.not_null_sql). Returns
+    (columns changed, [tables that are left]). Taking NOT NULL off changes only the catalog; setting it fills empty values and reads the table once, which happens only for tables
+    of 8.64 - 8.66. Every table is its own transaction with a short wait for its lock: a table the application uses is tried again, and the next `migrate` takes what is left.
     """
     import time
-    from engine.core.sweep_audit import AUDIT_NAMES, NOT_NULL_AUDIT
+    from engine.core.sweep_audit import AUDIT_NAMES, NOT_NULL_DIFF, not_null_sql
     from engine.core.sweep_common import EXCLUDED_SCHEMAS_SQL
-    find = ("SELECT n.nspname AS s, c.relname AS t, string_agg(att.attname, ',' ORDER BY att.attnum) AS cols FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+    find = ("SELECT n.nspname AS s, c.relname AS t, count(*) AS cols FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
             f"JOIN pg_attribute att ON att.attrelid = c.oid WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND n.nspname NOT IN {EXCLUDED_SCHEMAS_SQL} AND n.nspname !~ '^pg_' "
-            f"AND {NOT_NULL_AUDIT} AND (SELECT count(*) FROM pg_attribute x WHERE x.attrelid = c.oid AND NOT x.attisdropped AND x.attname IN ({', '.join(lit(a) for a in AUDIT_NAMES)})) = "
+            f"AND {NOT_NULL_DIFF} AND (SELECT count(*) FROM pg_attribute x WHERE x.attrelid = c.oid AND NOT x.attisdropped AND x.attname IN ({', '.join(lit(a) for a in AUDIT_NAMES)})) = "
             f"{len(AUDIT_NAMES)} GROUP BY 1, 2 ORDER BY 1, 2")
-    count = lambda rows: sum(len(r["cols"].split(",")) for r in rows)      # noqa: E731
+    count = lambda rows: sum(int(r["cols"]) for r in rows)      # noqa: E731
     left = first = query_db_dicts(find)
     if dry_run or not left:
         return count(first), []
+    errors = []
     for n in range(tries):
         if n:
             time.sleep(pause)
-        run_psql_script("\\set ON_ERROR_STOP off\nSET lock_timeout = '3s';\n" + "".join(
-            f"ALTER TABLE {q(r['s'])}.{q(r['t'])} " + ", ".join(f"ALTER COLUMN {q(x)} DROP NOT NULL" for x in r["cols"].split(",")) + ";\n" for r in left), timeout=0)
+        res = run_psql_script("\\set ON_ERROR_STOP off\nSET lock_timeout = '3s';\nSET statement_timeout = 0;\n" + "".join(not_null_sql(r["s"], r["t"]) for r in left), timeout=0)
+        errors = [x for x in (res.stderr or "").splitlines() if "ERROR:" in x and "lock timeout" not in x]
         left = query_db_dicts(find)
         if not left:
             break
+    for x in errors[:5]:                                       # not a busy table: say what it is
+        logger.warning(f"audit columns: {x.split('ERROR:', 1)[1].strip()}")
     return count(first) - count(left), [f"{r['s']}.{r['t']}" for r in left]
 
 

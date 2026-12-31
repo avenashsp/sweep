@@ -4232,7 +4232,7 @@ def _demo_columns(k):
         return [("korg", "character varying(20)", False), ("record_type", "character varying(4)", True), ("account_number", "character varying(17)", True), ("branch", "character varying(6)", True), ("amount", "character varying(18)", True), ("eff_date", "character varying(10)", True)]
     a = re.sub(r"_(a|ref|temp|ext)$", "", t)
     return [(f"{a}id"[:60], "bigint", False), ("accountno", "character varying(20)", True), ("branchid", "integer", True), ("name", "character varying(80)", True), ("status", "character(1)", True), ("tradedate", "date", True), ("amount", "numeric(18,2)", True),
-            ("createdby", "character varying(40)", True), ("createddate", "timestamp without time zone", True), ("modifiedby", "character varying(40)", True), ("modifieddate", "timestamp without time zone", True)]
+            ("createdby", "character varying(40)", False), ("createddate", "timestamp without time zone", False), ("modifiedby", "character varying(40)", True), ("modifieddate", "timestamp without time zone", True)]
 
 
 DEMO_JOB_S = 20                                                # a job started in the demo is shown as running for this long
@@ -7982,7 +7982,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.66
+    txt = """[+] Framework Version ------- SWEEP v8.67
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE

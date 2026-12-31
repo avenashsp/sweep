@@ -862,7 +862,7 @@ $$ LANGUAGE sql IMMUTABLE;
                     h_alter.write(f"ALTER TABLE {q(schema)}.{q(t_clean)} ADD CONSTRAINT {q(c_name)} CHECK ({ck_cond}) NOT VALID;\n")
             elif ctype == "NOT_NULL":
                 raw_c = norm_col(cn.get("columns", ""))
-                if raw_c and raw_c not in sweep_audit.AUDIT_SET:             # the audit columns are nullable, also when they are NOT NULL in Oracle (8.64)
+                if raw_c and raw_c not in sweep_audit.AUDIT_SET:             # the audit columns have their own rule, set in CREATE TABLE: Oracle's is not taken over (8.67)
                     h_alter.write(f"ALTER TABLE {q(schema)}.{q(t_clean)} ALTER COLUMN {q(raw_c)} SET NOT NULL;\n")
             elif ctype == "DEFAULT":
                 raw_c = norm_col(cn.get("columns", ""))

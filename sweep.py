@@ -708,11 +708,11 @@ def cmd_migrate(args):
             with use_layer(lay):
                 verify_database(lay, migrating=True)
                 applied = sweep_migrate.migrate_current_database(dry_run=args.dry_run, layer=lay.name)
-                n, busy = sweep_migrate.nullable_audit_columns(dry_run=args.dry_run)
+                n, busy = sweep_migrate.audit_not_null_rule(dry_run=args.dry_run)
                 what = (("would apply " if args.dry_run else "applied ") + ", ".join(map(str, applied))) if applied else "up to date"
-                print(f"{lay.name} ({lay.database}): {what}" + (f"; {n:,} audit column(s) {'would be' if args.dry_run else 'are'} nullable now" if n else ""))
+                print(f"{lay.name} ({lay.database}): {what}" + (f"; {n:,} audit column(s) {'would be' if args.dry_run else 'are'} brought to the NOT NULL rule" if n else ""))
                 if busy:
-                    print(f"  WARNING {len(busy)} table(s) are in use, their audit columns are still NOT NULL: {', '.join(busy[:5])}{' ...' if len(busy) > 5 else ''}. Run migrate again later.")
+                    print(f"  WARNING {len(busy)} table(s) are in use, their audit columns are not changed yet: {', '.join(busy[:5])}{' ...' if len(busy) > 5 else ''}. Run migrate again later.")
         return 0
     except (LayerError, RuntimeError) as e:
         return _layer_error(e)

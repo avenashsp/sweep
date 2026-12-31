@@ -279,7 +279,7 @@ def staged_validate(schema, table, header_cols, meta, plan, ci=None, *, col_map=
     mark("read, validated and staged")
     # 3. NOT NULL + CHECK in one pass
     tests = [f"CASE WHEN {q(c)} IS NULL THEN {lit('NOT_NULL:' + c)} END" for c in plan["not_null"]
-             if not (audit and audit != "copy" and c in sweep_audit.AUDIT_SET)]      # a NULL in a file-carried audit column is filled with the default (COALESCE in the INSERT)
+             if not (audit and c in (sweep_audit.REQUIRED if audit == "copy" else sweep_audit.AUDIT_SET))]      # an empty audit value is filled with the default (COALESCE in the INSERT)
     tests += [f"CASE WHEN (({ck['expr']})) IS FALSE THEN {lit('CHECK:' + ck['name'])} END" for ck in plan["checks"]]
     if tests:
         add("INSERT INTO _rej SELECT x._row_no, split_part(r, ':', 1), substr(r, strpos(r, ':') + 1), x.js FROM "
@@ -517,7 +517,7 @@ def fast_bulk_blockers(meta, header_cols, has_rules=False):
         why.append("table has user trigger(s): " + ", ".join(f"{t['name']}{'' if t['enabled'] else ' (disabled)'} on {t['on']}" for t in trg[:3])
                    + (" ..." if len(trg) > 3 else ""))
     aud = [c for c in header_cols if c in sweep_audit.AUDIT_SET and c not in sweep_audit.DISCARD_COLUMNS]
-    if aud:                       # the audit trigger is off in the direct COPY: a NULL would stay empty, the staged load fills it in
+    if aud:                       # the audit trigger is off in the direct COPY: a NULL would fail the file or stay empty, the staged load fills it in
         why.append("file carries audit column(s) (" + ", ".join(aud) + "): a NULL needs the default (staged load)")
     always = [c for c in header_cols if meta["columns"][c]["identity"] == "a"]
     if always:
