@@ -2102,8 +2102,8 @@ const vlOpen = { files: n => plN(n, "file is", "files are") + " not loaded", row
   columns: n => plN(n, "column is", "columns are") + " missing or different", keys: n => plN(n, "key or check is", "keys or checks are") + " missing", indexes: n => plN(n, "index is", "indexes are") + " missing", sequences: n => plN(n, "sequence is", "sequences are") + " missing", views: n => plN(n, "view is", "views are") + " missing", triggers: n => plN(n, "trigger is", "triggers are") + " missing",
   partitions: n => plN(n, "partition differs", "partitions differ"), objects: n => plN(n, "view, sequence or function is", "views, sequences or functions are") + " missing" };
 V.validate = async () => {
-  const tabs = pgTabs([["main", "Validate & Reconcile"], ["reports", "Validation reports"]], VL.tab, "data-vlt"), bind = () => document.querySelectorAll("[data-vlt]").forEach(e => e.onclick = () => { VL.tab = e.dataset.vlt; render(); });
-  if (VL.tab === "reports") { const pane = await filesPane(VS, "Validation reports", "the Excel reports of validate and reconcile, the newest first · click a report to open it", "No reports yet. They appear after the first validate or reconcile."); after(bind); return tabs + pane; }
+  const tabs = pgTabs([["main", "Validation"], ["reports", "Reports"]], VL.tab, "data-vlt"), bind = () => document.querySelectorAll("[data-vlt]").forEach(e => e.onclick = () => { VL.tab = e.dataset.vlt; render(); });
+  if (VL.tab === "reports") { const pane = await filesPane(VS, "Reports", "the Excel reports of validate and reconcile, the newest first · click a report to open it", "No reports yet. They appear after the first validate or reconcile."); after(bind); return tabs + pane; }
   const d = await api("/api/validation"); if (d.error) return err(d); VL.d = d;
   if (VL.sel.includes(">") ? !d.pairs.some(p => `${p.from}>${p.to}` === VL.sel) : !(VL.sel in d.layers)) VL.sel = "bronze";
   after(() => { bind(); RFN.vl = async () => { const x = await api("/api/validation"); if (x.error) throw new Error(x.error); VL.d = x; vlPaint(); }; vlPaint(); });
@@ -4345,7 +4345,7 @@ def _files_filter(rows, q):
     g, tr, ly, qs = q.get("group", ""), q.get("track", ""), q.get("layer", ""), (q.get("q") or "").lower()
     if q.get("scope") == "ddl":                                # everything but the reports
         rows = [r for r in rows if r["group"] != "report"]
-    if q.get("only") == "validation":                          # the Validation reports tab
+    if q.get("only") == "validation":                          # the Reports tab of Validate & Reconcile
         rows = [r for r in rows if r["group"] == "report" and _VALIDATION.search(r["name"])]
     rows = [r for r in rows if (not tr or r["track"] == tr) and (not ly or r["layer"] == ly) and (not qs or qs in r["name"].lower())]
     counts = {k: sum(1 for r in rows if r["group"] == k) for k, _ in FILE_GROUPS}         # chip counts ignore the group chip itself

@@ -193,7 +193,7 @@ def test_page_rules_of_8_64():
     assert "underline" not in css and "underline" not in js
     assert '"Copied: " + f.dataset.s3' in js and "a{text-decoration:none}" in css
     assert "Rows per second" not in js and "Active workers" not in js and "Get Exact Count" in js
-    assert '[["main", "Validate & Reconcile"], ["reports", "Validation reports"]]' in js
+    assert '[["main", "Validation"], ["reports", "Reports"]]' in js
     tabs = js[js.index('const tabs = [["columns"'):][:400]
     assert tabs.index('"columns"') < tabs.index('"keys"') < tabs.index('"parts"') < tabs.index('"loads"') and '"rejects"' not in tabs
     assert 'confirm("Stop job' not in js and js.count("stopDialog(") == 3

@@ -25,7 +25,7 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 | Table Explorer | all tables with their state; one table in all layers: columns, keys and objects, partitions, loads; reset table |
 | FE Files | one layer at a time: all files on the left, the chosen file on the right with its failed statements and solutions, its SQL and what it changed |
 | Data Models | run order, one model with its tables, run, add a script; lineage and column lineage |
-| Validate & Reconcile | the layers in a row with the last validation of each and the last reconcile between two, what to do, tab *Validation reports* |
+| Validate & Reconcile | the layers in a row with the last validation of each and the last reconcile between two, what to do, tab *Reports* |
 | File Explorer | view, upload, download, edit and delete files |
 | Settings | databases and layer profiles, environment, users, security |
 
@@ -202,7 +202,7 @@ Four tabs, for Admins only.
 - **Click a circle:** the reconcile of the two layers with the tables that differ.
 - *Validate* and *Reconcile* only read. *exact* counts every row instead of estimates and samples; that can take long.
 - The page shows the last run over **all** tables. A run for single tables writes its Excel report, but does not change the page. For bronze, step 8 of the Oracle or VSAM track counts too.
-- **Validation reports** lists the Excel reports of validate and reconcile. A click opens one as a table; download from there.
+- The tab **Reports** lists the Excel reports of validate and reconcile. A click opens one as a table; download from there.
 
 ## Loads & Monitor > Live Monitor
 
