@@ -144,6 +144,12 @@ def test_the_demo_has_the_new_pages(monkeypatch):
     assert {r["layer"] for r in ui.demo_data_page({"ds": "object_log", "layer": "gold"})["rows"]} == {"gold"} and time.time() - t0 < 20
 
 
+def test_the_data_overview_shows_all_layers_side_by_side():
+    page = ui.APP_JS.split("/* one list: the schemas", 1)[1].split("/* live text filter", 1)[0]
+    assert 'const OVS = { by: "name"' in ui.APP_JS and 'ldSeg([["name", "Name"], ["size", "Size"]], OVS.by' in page and "OVS.layer" not in ui.APP_JS and "data-ly" not in page
+    assert page.count('Tables</th><th class="n">Rows</th><th class="n">Size</th>') == 1 and 'colspan="${2 + 3 * L.length}"' in page
+
+
 def test_the_menu_the_icons_and_the_light_theme():
     js, css = ui.APP_JS, ui.STYLE_CSS
     nav, viewer = (re.findall(r'\["(\w+)", "[^"]+"\]', js.split(f"{v} = [", 1)[1].split("]];", 1)[0] + "]") for v in ("let NAV", "const VIEWER_NAV"))

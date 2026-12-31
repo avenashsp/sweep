@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [8.70] - 2026-12-31
 
-Web UI: a calmer light theme, Settings in the user menu, new icons.
+Web UI: a calmer light theme, Settings in the user menu, new icons, all layers side by side in Data Overview.
 
 **Update:** nothing to do.
 
@@ -19,6 +19,7 @@ Web UI: a calmer light theme, Settings in the user menu, new icons.
 - **Light theme:** grey instead of white. Text and status colours are a little darker, so they stay easy to read. The dark theme is as before.
 - **User menu** opens with a click, no longer when the mouse is over it. It has an arrow and an icon for each entry. **Settings** (Admins) moved from the sidebar into this menu.
 - **Sidebar:** new icons for all pages, and the open page is blue.
+- **Data Overview** shows tables, rows and size of every layer side by side, one line for each schema and each table. The layer cards only show the totals. Sorted by name, or by size.
 - **Settings > ABOUT:** a bigger card that also explains the steps and the layers.
 
 ## [8.69] - 2026-12-31
