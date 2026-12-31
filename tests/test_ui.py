@@ -887,7 +887,7 @@ def test_purge_action_and_overview(base):
     assert post(base, "purge", {"layer": "gold"}).json()["command"] == "python3 sweep.py promote --purge --layer gold"      # nothing to type
     d = call(base, "/api/purge").json()
     assert [x["name"] for x in d["layers"]] == ["bronze", "silver", "gold"] and all(x["saved"] == x["ready"] + x["needed"] + x["new"] for x in d["layers"])
-    assert '["promote", "⇶", "Promote & Purge"]' in ui.APP_JS
+    assert '["promote", "Promote & Purge"]' in ui.APP_JS
 
 
 def test_purge_state_sorts_the_deltas():

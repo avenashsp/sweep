@@ -2,6 +2,7 @@
 import argparse
 import gzip
 import json
+import re
 import time
 
 import pytest
@@ -141,6 +142,23 @@ def test_the_demo_has_the_new_pages(monkeypatch):
     first, last = (ui.demo_s3_peek({"root": "oracle", "uri": big["uri"], "part": p}, WHO) for p in ("first", "last"))
     assert len(first["rows"]) == len(last["rows"]) == 5 and first["cols"] == last["cols"] and first["rows"] != last["rows"]
     assert {r["layer"] for r in ui.demo_data_page({"ds": "object_log", "layer": "gold"})["rows"]} == {"gold"} and time.time() - t0 < 20
+
+
+def test_the_menu_the_icons_and_the_light_theme():
+    js, css = ui.APP_JS, ui.STYLE_CSS
+    nav, viewer = (re.findall(r'\["(\w+)", "[^"]+"\]', js.split(f"{v} = [", 1)[1].split("]];", 1)[0] + "]") for v in ("let NAV", "const VIEWER_NAV"))
+    icons = set(re.findall(r"(\w+): '<", js.split("const NIC = {", 1)[1].split("};", 1)[0]))
+    assert set(nav) | set(viewer) == icons and "settings" not in nav + viewer and len(nav) == 12
+    assert "isAdmin() ? '<button class=\"mi\" id=\"me-st\">Settings'" in js and "#me:hover" not in css and "#me.open .mm{display:block}" in css     # opened by a click, Settings for Admins
+    light = dict(re.findall(r"--(\w+):(#\w{6})", css.split("[data-theme=light]{", 1)[1].split("}", 1)[0]))
+
+    def lum(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        return sum(w * (x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4) for w, x in zip((.2126, .7152, .0722), c))
+    ratio = lambda a, b: (max(lum(a), lum(b)) + .05) / (min(lum(a), lum(b)) + .05)      # noqa: E731
+    assert max(lum(light[k]) for k in ("bg", "side", "card", "card2")) < .85                                          # no white areas
+    assert min(ratio(light[t], light[b]) for t in ("fg", "mut", "ok", "warn", "err", "run", "b", "s", "g", "a", "x") for b in ("bg", "side", "card", "card2")) >= 4.5
+    assert min(ratio(light[t], light[t + "bg"]) for t in ("ok", "warn", "err", "run")) >= 4.5 and ratio("#ffffff", light["btn"]) >= 4.5
 
 
 def test_the_pages():

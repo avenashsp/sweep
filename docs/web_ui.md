@@ -106,7 +106,7 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 
 ## Settings
 
-Six tabs, for Admins only.
+Six tabs, for Admins only. Settings is in the user menu at the top right (click your name), together with the theme, the animations, *Change password* and *Log out*.
 
 **DATABASES** has two cards. **Databases** lists the four main layers and the extra layers with their state. **+ Add database** asks for a layer name and the name of an existing, empty database, tests the connection and offers to copy data into it. *Copy into…* opens Promote & Purge with that layer selected. *Remove* only takes the layer out of the settings; the database is never deleted. New layers appear on all pages without a restart.
 
@@ -117,7 +117,7 @@ Six tabs, for Admins only.
 
 **QUERY TRACKER** shows `sweep_ctl.ddl_history`: every change of the structure of a database, for example CREATE, ALTER and DROP. Reading and loading data is not recorded. On the left are the changes by day, on the right the chosen one with its full SQL, who did it, when and from which address, and all other changes of the same object. Filters: created, changed, dropped, layer, user, date and search (also in the SQL); CSV takes the filters along. A copied layer shows only what was changed in it after the copy.
 
-**ABOUT** names the version. The version is also on the login page and in the menu.
+**ABOUT** names the version, the steps and the layers. The version is also on the login page and in the menu.
 
 **ENVIRONMENT** edits `settings/sweep_settings.env`, the one settings file of all layers. The picture at the top shows the S3 folders (bronze only), the Aurora server and the database of each layer (`PGDATABASE_1` = bronze, `_2` = silver, `_3` = gold, `_4` = diamond); the cards below hold loading, VSAM files, timeouts and retries, promote and deltas. Values are shown as you say them (21600 seconds = 6 hours, 0 = no limit); point at a line for the variable and its real value. **Click a box** to change its settings in a window; *use it* puts the default back. The first click of a visit asks for a confirmation, because these settings change how SWEEP works and what it connects to for all users. After that the tab says *EDITING UNLOCKED* until you click **Lock** or leave the tab. The search finds readable names and variables, *Changed from default* shows only values that differ from the default.
 
