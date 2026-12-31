@@ -275,6 +275,14 @@ def test_a_failing_keyless_load_rolls_back_and_keeps_the_old_snapshot(repo):
     assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
     assert q("SELECT count(*), min(ref_name) FROM bcs.stg_bcsxref_rec_v") == "2|new"
     assert q("SELECT count(*) FROM sweep_ctl.load_rejects WHERE reason = 'BAD_VALUE' AND file_status = 'LOADED'") == "1"
+    # 8.66: a file that cannot even be prepared (here: gone since the inventory) is on record too, with the reason
+    f = data / "FDICSWP_SWP_BCSXREF_FLAT_20240401.csv"
+    write_csv(f, ["ref_id", "ref_name", "ref_date"], [[1, "newer", "2024-04-01"]])
+    run_steps(repo_dir, env, ["vsam_02_inventory"])
+    f.unlink()
+    assert run_step6(repo_dir, env).returncode != 0
+    assert q("SELECT count(*) || '|' || min(status) || '|' || min(target_table) || '|' || bool_and(message <> '' AND finished_at >= started_at) FROM sweep_ctl.load_history WHERE uri LIKE '%20240401%'") == "1|FAILED|stg_bcsxref_rec_v|true"
+    assert q("SELECT count(*), min(ref_name) FROM bcs.stg_bcsxref_rec_v") == "2|new"
 
 
 def test_a_key_the_data_cannot_carry_is_not_applied_and_the_table_is_loaded_keyless(repo):

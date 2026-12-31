@@ -27,6 +27,7 @@ Every load and every promote is stored with its real start and end, and the page
 
 ### Fixed
 - The time of an attempt was always empty in *All attempts* and in the Table Explorer.
+- **Files refused before the load starts are in `load_history` as `FAILED` with the reason,** for example a file with a column the table does not have, a missing table or key, or a VSAM file that cannot be prepared. Before, they were only in the log and the Excel report. A dry run still writes nothing.
 
 ## [8.65] - 2026-12-31
 

@@ -319,6 +319,11 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
 
     t0 = time.time()
     size_mb_val = float(job.get("size_mb") or (size_bytes / (1024**2)))
+
+    def refused(error):
+        """The file fails before anything is loaded; the attempt is in load_history like every other one."""
+        record_history_failure("oracle", LAYER or "bronze", "s3", current_run_id(), uri, schema, table, error, started=t0)
+        return _failed(error, round(time.time() - t0, 2))
     record_stream_start(worker_id, job, size_mb_val)
     try:
         skip, file_cols, meta, resolution, plan, problem = plan_file(job, region)
@@ -326,7 +331,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
             logger.info(f"[Worker {worker_id}] SKIPPED {job.get('filename', uri)}: {skip}")
             return LoadOutcome("SKIPPED", 0, round(time.time() - t0, 2), skip)
         if problem:
-            return _failed(problem)
+            return refused(problem)
         header_cols = resolution.table_cols
         for ign in resolution.ignored:
             logger.info(f"[Worker {worker_id}] INFO column {ign} of {job.get('filename', uri)} is ignored (FE ignore-column rule)")
@@ -353,7 +358,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
             max_rejects = 1
         insert_only = is_insert_only(schema, table) and not day1
         if insert_only and not meta["keys"] and oracle_key_state(job.get("owner") or schema, job.get("table_name") or table) != KEYLESS:
-            return _failed(f"{schema}.{table} has no primary key in PostgreSQL: use --fast-bulk for the Day 1 load, or apply the keys first "
+            return refused(f"{schema}.{table} has no primary key in PostgreSQL: use --fast-bulk for the Day 1 load, or apply the keys first "
                            f"(python3 sweep.py oracle load-obj) for a Day 2 load")
         if fast_bulk:
             why = fast_bulk_blockers(meta, header_cols, has_rules)
@@ -384,7 +389,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
                 if stage.cluster:
                     require_stage_schema()
             except (RuntimeError, ValueError) as e:
-                return _failed(str(e))
+                return refused(str(e))
             logger.info(f"[Worker {worker_id}] Started stream: {name} ({format_size_actual(size_mb_val)}) -> {schema}.{table} (insert-only table: plain insert "
                         f"in committed batches of {batch_rows:,} rows, a row whose key is taken is rejected; triggers off via {trigger_mode}; {stage_why})")
             ensure_delta_table(schema, table)
@@ -401,7 +406,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
                 if delta:
                     _c = lambda kind: ksum(stage, kind)            # the counters of a delta load are summed over its batches (staging.cnt)
             except (RuntimeError, ValueError) as e:
-                return _failed(str(e))
+                return refused(str(e))
             logger.info(f"[Worker {worker_id}] Started stream: {name} ({format_size_actual(size_mb_val)}) -> {schema}.{table} "
                         f"({path} load, {how}; triggers off via {trigger_mode}{f'; chunks of {chunk_rows:,} rows' if chunked else ''}"
                         f"{f'; batches of {delta_rows:,} rows, the last version of a key wins' if delta else ''}; {stage_why})")
@@ -885,6 +890,8 @@ def run_stream_load(workers=DEFAULT_WORKERS, tables_filter=None, exclude_tables=
             logger.info(f"--- level {level}: loading {len(level_jobs)} file(s); the next level starts when all of them are done ---")
         units = plan_units(level_jobs, map_jobs, fast_bulk, dry_run)
         for u in units:
+            for j in u["jobs"] if u["mode"] == "refuse" else ():                 # never in a dry run (plan_units)
+                record_history_failure("oracle", LAYER or "bronze", "s3", current_run_id(), j["uri"], *table_of(j), u["error"], started=time.time())
             if u["mode"] == "snapshot" and len(u["jobs"]) > sum(1 for j in level_jobs if table_of(j) == table_of(u["jobs"][0])):
                 logger.info(f"{'.'.join(table_of(u['jobs'][0]))}: the table is replaced, so all {len(u['jobs'])} file(s) of the file map are loaded")
 

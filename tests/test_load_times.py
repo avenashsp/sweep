@@ -57,6 +57,25 @@ def test_a_layer_shows_its_own_promotes_and_their_time(live):
 
 
 @pytest.mark.integration
+def test_files_refused_before_the_load_are_on_record(live):
+    b = live.dbs["bronze"]
+    failed = lambda: psql(b, "SELECT string_agg(split_part(uri, '/', -1) || '|' || target_schema || '.' || target_table || '|' || rows_read || '|' || (finished_at >= started_at) || '|' || message, E'\\n' ORDER BY id) "      # noqa: E731
+                             "FROM sweep_ctl.load_history WHERE status = 'FAILED'")
+    live.load({"t": {"c.csv.gz": "id,code,n,nope\n1,a,1,2\n"}}, ok=False, dry_run=True)
+    assert failed() == ""                                                          # a dry run writes nothing
+    live.load({"t": {"c.csv.gz": "id,code,n,nope\n1,a,1,2\n"}}, ok=False)            # a column the table does not have
+    assert failed().startswith("c.csv.gz|app.t|0|true|Columns in S3 file not found in table: nope") and "\n" not in failed()
+    live.load({"gone": {"g.csv.gz": "id\n1\n"}}, ok=False)                         # the table does not exist
+    assert "g.csv.gz|app.gone|0|true|Target table app.gone does not exist" in failed()
+    psql(b, "ALTER TABLE app.t DROP CONSTRAINT t_pkey")
+    live.load({"t": {"d.csv.gz": "id,code,n\n9,x,9\n"}}, ok=False)                 # the whole table is refused: it lost its key
+    assert "d.csv.gz|app.t|0|true|app.t has a primary / unique key in Oracle that is missing" in failed()
+    rows = ui.data_page({"ds": "attempts", "layer": "bronze", "f_status": "FAILED"})["rows"]
+    assert {r["uri"].rsplit("/", 1)[-1] for r in rows} == {"c.csv.gz", "g.csv.gz", "d.csv.gz"} and all(r["message"] for r in rows)
+    assert psql(b, "SELECT count(*) FROM app.t") == "2" and psql(b, "SELECT count(*) FROM sweep_ctl.oracle_load_log") == "1"
+
+
+@pytest.mark.integration
 def test_failed_promotes_and_files_have_a_time(live):
     b, s = live.dbs["bronze"], live.dbs["silver"]
     assert sc.copy_layer("bronze", "silver", 2) == 0

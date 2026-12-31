@@ -881,9 +881,14 @@ def main():
 
     def work(unit, worker_id):
         table, group = unit
+        t0 = time.time()
         specs, failed = prepare_unit(table, group, worker_id)
         if failed:
             out = []
+            blocked = f"not loaded: another file of {table} could not be prepared; the table keeps its old data"
+            for t, err in failed + ([(s["task"], blocked) for s in specs] if len(group) > 1 else []):      # refused before the load: the attempt is on record too
+                schemas = [x.strip().lower() for x in (t.get("target_schemas") or [t.get("target_schema") or ""]) if x and x.strip()]
+                record_history_failure("vsam", LAYER or "bronze", "s3", current_run_id(), t["full_path"], schemas[0] if schemas else "bcs", table, err, started=t0)
             for t, err in failed:
                 logger.error(f"[Worker {worker_id}] Cannot prepare {t.get('s3_filename')}: {err}")
                 out.append({"s3_filename": t.get("s3_filename"), "filename": t.get("s3_filename"), "table": table,
@@ -897,7 +902,7 @@ def main():
                                 "korg_display": s["sc_display"], "uri": s["uri"], "full_path": s["uri"], "status": "FAILED",
                                 "seconds": 0, "rows_loaded": 0, "records_loaded": 0, "total_records": 0, "skipped_count": 0,
                                 "load_pct": "0%", "schema_counts": {},
-                                "error": f"not loaded: another file of {table} could not be prepared; the table keeps its old data"})
+                                "error": blocked})
             return out
         from engine.pipeline.sweep_loadpipe import retry_file_load          # 7.4.4: a stream error / lost connection reloads the unit from the start
         failed_err = lambda rs: next((r.get("error") for r in rs if r.get("status") == "FAILED" and r.get("error")), "")
