@@ -294,6 +294,7 @@ def test_vsam_loads_write_history_and_step_7_checks_the_ledger(repo):
     write_snapshot(data, "20240101", "A", range(1, 11), "x", 5)
     run_steps(repo_dir, env, STEPS[:7])
     assert q("SELECT string_agg(DISTINCT track || ':' || status || ':' || source, ',') FROM sweep_ctl.load_history") == "vsam:SUCCESS:s3"
+    assert q("SELECT bool_and(started_at < finished_at) FROM sweep_ctl.load_history") == "t"
     assert q("SELECT sum(rows_inserted) FROM sweep_ctl.load_history WHERE target_table = 'stg_achfile_v'") == "10"
     assert q("SELECT sum(rows_inserted) FROM sweep_ctl.load_history WHERE target_table = 'stg_bcsxref_rec_v'") == "5"
     assert {(r["target_table"], r["ledger_status"]) for r in ledger_check()} == {("stg_achfile_v", "LEDGER_MATCH"), ("stg_bcsxref_rec_v", "LEDGER_MATCH")}

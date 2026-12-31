@@ -14,6 +14,7 @@ stay as KEY_EXISTS), and the rows of a table without a key are skipped (that lat
 """
 import argparse
 import sys
+import time
 from typing import NamedTuple
 
 import engine.core.sweep_audit as sweep_audit
@@ -196,6 +197,7 @@ def vsam_script(g, reasons, trigger_mode, dry):
 
 def load_group(track, g, reasons, trigger_mode, dry):
     """One file of one table in ONE transaction; a dry run does exactly the same work and rolls it back."""
+    begun = time.time()
     try:
         script = (oracle_script if track == "oracle" else vsam_script)(g, reasons, trigger_mode, dry)
         if dry:
@@ -208,7 +210,7 @@ def load_group(track, g, reasons, trigger_mode, dry):
         return Result("SKIPPED", rows=g["n"], left=g["n"], message=str(e))
     except RuntimeError as e:
         if not dry:
-            record_history_failure(track, "bronze", "s3", current_run_id(), g["uri"], g["schema"], g["table"], f"{RETRY_TAG}: {clip_error(e)}")
+            record_history_failure(track, "bronze", "s3", current_run_id(), g["uri"], g["schema"], g["table"], f"{RETRY_TAG}: {clip_error(e)}", started=begun)
         return Result("FAILED", rows=g["n"], left=g["n"], message=clip_error(e))
     counts, summary, _rows = parse_output(res.stdout)
     total = lambda kind: sum(v for k, v in counts.items() if k.split("|")[0] == kind)

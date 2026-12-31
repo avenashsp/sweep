@@ -145,7 +145,7 @@ python3 sweep.py promote --purge [--layer bronze|silver|gold] [--dry-run]
 * **`--status`** prints the delta x layer matrix (`SUCCESS` / `FAILED` / `PENDING` / `BLOCKED`). **`--purge`** removes delta tables once **every** later layer applied them plus `SWEEP_DELTA_RETENTION_DAYS` (default 14); the registry rows stay. `--layer` limits it to one layer; a dry run lists the deltas of every table.
 * **`--full`** copies the whole source table (baseline or resynchronization) instead of the deltas.
 * **FE files and promote:** FE files run in silver (never in bronze) and then in gold and diamond (`fe-ddl apply --layer gold`). When the target of a hop silver -> gold / gold -> diamond lacks FE files that the source layer already applied, `promote` names them and goes on: a table that needs them fails, the others move on. `chain` applies them first. **bronze -> silver applies the FE rules of silver** (`ignore-column`, `rename-column`, `default-column`, `skip-table`) while it stages the bronze delta. Columns and tables that an FE file dropped or renamed need no rule. A bronze column that is missing in silver for any other reason is still schema drift. See [fe_ddl.md](fe_ddl.md).
-* **`sweep_ctl.load_history`:** every load attempt - an S3 file (Oracle Step 06 / VSAM Step 07) or a promote hop - is one append-only row (run id, track, layer, source, uri, table, SUCCESS / FAILED, rows read / inserted / updated / unchanged / rejected / duplicates, `rows_before` on the first row of a table = its ledger baseline, S3 metadata), written **inside the load transaction**; a failed attempt gets a FAILED row of its own.
+* **`sweep_ctl.load_history`:** every load attempt - an S3 file (Oracle Step 06 / VSAM Step 07) or a promote hop - is one append-only row (run id, track, layer, source, uri, table, SUCCESS / FAILED, rows read / inserted / updated / unchanged / rejected / duplicates, `rows_before` on the first row of a table = its ledger baseline, S3 metadata, start and end), written **inside the load transaction**; a failed attempt gets a FAILED row of its own.
 
 ### Diamond safeguards (diamond is live)
 
@@ -237,6 +237,7 @@ Applies versioned, idempotent, transactional migrations and records them in `swe
 | 9 | `layer_identity` also keeps the origin of a copied extra layer |
 | 10 | the layer `app` is called `diamond` |
 | 11 | `fe_ddl_statements`: every statement of the FE files and its last result (`fe_ddl_before`: helper table, empty between runs) |
+| 12 | `layer_identity.copied_seconds`: how long the copy of the layer took |
 
 ## 7. Baseline and checks
 

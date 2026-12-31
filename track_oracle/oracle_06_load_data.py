@@ -344,7 +344,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
         stream_args = stream_argv(uri, region, xml_cols, len(file_cols))
         log_sql = load_log_insert(uri, schema, table, size_bytes, file_format, worker_id, s3_meta)
         _c = csum                                  # counters are summed over all chunks (a single pass has one)
-        hist = lambda **kw: history_insert_sql("oracle", LAYER or "bronze", "s3", current_run_id(), uri, schema, table, s3_meta=s3_meta, **kw)
+        hist = lambda **kw: history_insert_sql("oracle", LAYER or "bronze", "s3", current_run_id(), uri, schema, table, s3_meta=s3_meta, started=t0, **kw)
         name = job.get("filename", Path(uri).name)
 
         use_fast = False
@@ -477,7 +477,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
                     persist_failed_file_rejects(uri, schema, table, reject_rows)
                 except RuntimeError as e:
                     logger.warning(f"[Worker {worker_id}] Could not store the rejected rows of {uri}: {e}")
-            record_history_failure("oracle", LAYER or "bronze", "s3", current_run_id(), uri, schema, table, err, counts.get("raw", 0))
+            record_history_failure("oracle", LAYER or "bronze", "s3", current_run_id(), uri, schema, table, err, counts.get("raw", 0), started=t0)
             return _failed(err, sec, **extra)
 
         if use_fast:
@@ -502,7 +502,7 @@ def load_single_file(job, worker_id, region=AWS_REGION, dry_run=False, max_rejec
                            unchanged=counts.get("unchanged", 0), **extra)
     except Exception as e:  # noqa: BLE001 - a worker must report any failure, never crash the pool
         logger.error(f"[Worker {worker_id}] Load failed for {uri}: {e}")
-        record_history_failure("oracle", LAYER or "bronze", "s3", current_run_id(), uri, schema, table, clip_error(e))
+        record_history_failure("oracle", LAYER or "bronze", "s3", current_run_id(), uri, schema, table, clip_error(e), started=t0)
         return _failed(clip_error(e), round(time.time() - t0, 2))
     finally:
         record_stream_end(worker_id)
@@ -520,7 +520,7 @@ def load_snapshot_table(jobs, worker_id, region=AWS_REGION, max_rejects=DEFAULT_
 
     def fail(error, parts=(), **extra):
         for j in jobs:
-            record_history_failure("oracle", LAYER or "bronze", "s3", current_run_id(), j["uri"], schema, table, error)
+            record_history_failure("oracle", LAYER or "bronze", "s3", current_run_id(), j["uri"], schema, table, error, started=t0)
         sec = round(time.time() - t0, 2)
         out = []
         for i, j in enumerate(jobs):

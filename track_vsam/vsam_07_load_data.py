@@ -494,7 +494,7 @@ def run_unit(table, specs, worker_id, run, tg_prof):
         route = [(k, v) for k, v in get_active_schemas_map().items()]
         unit = {"table": table, "files": specs, "dests": info["dests"], "cols": info["cols"], "arbiter": info["arbiter"],
                 "route": route, "max_rejects": run["max_rejects"], "replica": run["replica"], "encoding": PG_ENCODING,
-                "capture": run.get("capture"), "layer": LAYER or "bronze", "run_id": current_run_id()}
+                "capture": run.get("capture"), "layer": LAYER or "bronze", "run_id": current_run_id(), "started": t0}
         # big staging tables: UNLOGGED in sweep_stage (cluster volume) or TEMP (local disk); the SUM of the compressed sizes of this group's files decides
         stage, stage_why = unit_staging(specs, run)
         unit["stage"] = stage
@@ -538,7 +538,7 @@ def run_unit(table, specs, worker_id, run, tg_prof):
         logger.error(f"[Worker {worker_id}] Load failed for {names}: {e}")
         for s in specs:
             record_history_failure("vsam", LAYER or "bronze", "s3", current_run_id(), s["uri"],
-                                   (info["dests"][0] if info and info.get("dests") else "bcs"), table, err)
+                                   (info["dests"][0] if info and info.get("dests") else "bcs"), table, err, started=t0)
         return _failed_results(specs, err, sec, worker_id, info)
     finally:
         record_stream_end(worker_id)

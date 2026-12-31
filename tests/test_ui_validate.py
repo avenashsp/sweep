@@ -206,8 +206,8 @@ def test_page_rules_of_8_64():
 def test_the_load_log_has_loaded_files_and_the_history_every_attempt():
     rows = lambda ds, **p: ui.demo_data_page({"ds": ds, "_export": "1", **p})["rows"]      # noqa: E731
     assert {r["status"] for r in rows("load_log")} == {"SUCCESS"} and {r["status"] for r in rows("attempts")} == {"SUCCESS", "FAILED"}
-    assert {r["source"] for r in rows("attempts")} == {"S3"} and {r["source"] for r in rows("attempts", layer="gold")} == {"silver"}
-    assert all(r["uri"].startswith("promote://bronze/") for r in rows("attempts", layer="silver")) and rows("load_log", layer="silver") == [] and ui.demo_loadtime({"layer": "gold"})["rows"] == []
+    assert {r["source"] for r in rows("attempts")} == {"S3"} and {r["source"] for r in rows("attempts", layer="gold", own="1")} == {"silver"}
+    assert all(r["uri"].startswith("promote://bronze/") for r in rows("attempts", layer="silver", own="1"))
     assert [k for k in ui.DATASETS["load_log"]["filters"]] == ["track", "name"] and "status" in {x["k"] for x in ui.DATASETS["load_log"]["cols"]} and "source" not in ui.DATASETS["attempts"]["filters"]
     assert "failed" not in {x["k"] for x in ui.demo_loadtime({})["cols"]}
 

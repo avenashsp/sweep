@@ -281,6 +281,7 @@ def snapshot_script(schema, table, files, meta, trigger_mode, max_rejects, run_i
     for i, f in enumerate(files, 1):
         res = f["resolution"]
         k = lambda kind, i=i: f"(SELECT COALESCE(sum(n), 0) FROM _c WHERE k = '{kind}|{i}')"
+        add("DO $$ BEGIN PERFORM set_config('sweep.file_start', clock_timestamp()::text, true); END $$;\n")      # every file has its own time
         add(copy_from_program(f["raw_cols"], f["stream_cmd"], stage))
         add(staged_chunk(schema, table, f["header_cols"], meta, f["plan"], 0, i, capture=capture, apply_pre_sql=replace if i == 1 else "",
                          col_map=res.col_map, defaults=res.defaults, stage=stage))
@@ -294,7 +295,8 @@ def snapshot_script(schema, table, files, meta, trigger_mode, max_rejects, run_i
             f"{lit(f['uri'])}, {lit(schema)}, {lit(table)}, row_no, reason, detail, row_data, 'LOADED' FROM _rej;\nTRUNCATE _rej;\n")
         add(load_log_insert(f["uri"], schema, table, f["size_bytes"], f["file_format"], worker_id, f["s3_meta"]) + "\n")
         add(history_insert_sql("oracle", layer, "s3", run_id, f["uri"], schema, table, read=k("raw"), inserted=k("inserted"), updated="0", unchanged="0",
-                               rejected=k("rejected"), dup="0", s3_meta=f["s3_meta"], message="truncate and load", before_sql="0" if i == 1 else "NULL"))
+                               rejected=k("rejected"), dup="0", s3_meta=f["s3_meta"], message="truncate and load", before_sql="0" if i == 1 else "NULL",
+                               started="current_setting('sweep.file_start')::timestamptz"))
     total = lambda kind: f"(SELECT COALESCE(sum(n), 0) FROM _c WHERE split_part(k, '|', 1) = '{kind}')"
     add("DO $$ DECLARE r bigint; a bigint; i bigint; BEGIN "
         f"r := {total('raw')}; i := {total('inserted')}; a := i + {total('rejected')}; "

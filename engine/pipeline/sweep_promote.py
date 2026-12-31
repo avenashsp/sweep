@@ -37,7 +37,7 @@ from engine.core.sweep_common import CTL_SCHEMA, clip_error, get_logger, lit, ps
 from engine.pipeline.sweep_delta import REGISTRY, ensure_delta_table, reset_marker_sql
 from engine.pipeline.sweep_layers import (DATA_KINDS, KINDS, LayerError, chain, every_layer, get_layer, layer_conn, manifest_rows, read_manifest, same_credentials, use_layer, validate_manifest_rows)
 from engine.pipeline.sweep_loadpipe import (ensure_reject_table, history_insert_sql, load_table_meta, parse_output, persist_failed_file_rejects,
-                            probe_trigger_mode, record_history_failure, sequence_sql)
+                            probe_trigger_mode, record_history_failure, sequence_sql, started_sql)
 from engine.evolution.sweep_fe_rules import load_rules, resolve_columns, rules_for
 from engine.core.sweep_merge import current_run_id
 from engine.pipeline.sweep_s3meta import canon_time
@@ -456,12 +456,12 @@ def apply_insert_only(src, tgt, mrow, delta, opts, meta_cache):
     out = {"inserted": 0, "updated": 0, "unchanged": 0, "rejected": 0, "staging": stage.label(), "staging_why": stage_why}
     if downstream:
         ensure_delta_table(schema, table)
-    batch = delta_batch_rows() or DEFAULT_DELTA_BATCH_ROWS
+    batch, begun = delta_batch_rows() or DEFAULT_DELTA_BATCH_ROWS, time.time()
 
     def promote_log(inserted, rejected):
         return (f"INSERT INTO {CTL_SCHEMA}.promote_log (run_id, source_layer, target_layer, target_schema, target_table, track, seq, mode, inserted, updated, "
-                f"unchanged, rejected, status, finished_at) VALUES ({lit(opts['run_id'])}, {lit(src.name)}, {lit(tgt.name)}, {lit(schema)}, {lit(table)}, "
-                f"{lit(track)}, {'NULL' if seq is None else int(seq)}, 'insert_only', {inserted}, 0, 0, {rejected}, 'SUCCESS', now());\n")
+                f"unchanged, rejected, status, started_at, finished_at) VALUES ({lit(opts['run_id'])}, {lit(src.name)}, {lit(tgt.name)}, {lit(schema)}, {lit(table)}, "
+                f"{lit(track)}, {'NULL' if seq is None else int(seq)}, 'insert_only', {inserted}, 0, 0, {rejected}, 'SUCCESS', {started_sql(begun)}, clock_timestamp());\n")
 
     def piece(select_sql, message, capture, before_sql, tail):
         """One committed transaction: the rows of `select_sql` from the source database."""
@@ -652,7 +652,7 @@ def apply_one(src, tgt, mrow, delta, opts, meta_cache):
                f"inserted, updated, unchanged, rejected, status, finished_at) VALUES ({lit(opts['run_id'])}, {lit(src.name)}, {lit(tgt.name)}, "
                f"{lit(schema)}, {lit(table)}, {lit(track)}, {'NULL' if seq is None else int(seq)}, {lit(mode)}, "
                f"(SELECT n FROM _c WHERE k = 'inserted'), (SELECT n FROM _c WHERE k = 'updated'), (SELECT n FROM _c WHERE k = 'unchanged'), "
-               f"(SELECT n FROM _c WHERE k = 'rejected'), 'SUCCESS', now());")
+               f"(SELECT n FROM _c WHERE k = 'rejected'), 'SUCCESS', clock_timestamp());")            # started_at: the start of the transaction (default)
     _c = lambda k: f"(SELECT n FROM _c WHERE k = '{k}')"
     log_sql += "\n" + history_insert_sql(track, tgt.name, "promote", opts["run_id"], uri, schema, table,
                                          read=_c("raw"), inserted=_c("inserted"), updated=_c("updated"), unchanged=_c("unchanged"),
@@ -811,19 +811,19 @@ def covered_registry_sql(schema, table, run_id, uri, columns, origin, seq, cover
         for s in covers if s != seq)
 
 
-def record_failure(src, tgt, mrow, delta, message, opts):
+def record_failure(src, tgt, mrow, delta, message, opts, started=None):
     """FAILED row in promote_log (autocommit, the data transaction rolled back)."""
     try:
         run_psql(f"INSERT INTO {CTL_SCHEMA}.promote_log (run_id, source_layer, target_layer, target_schema, target_table, track, seq, mode, "
-                 f"status, message, finished_at) VALUES ({lit(opts['run_id'])}, {lit(src.name)}, {lit(tgt.name)}, {lit(mrow['schema'])}, "
+                 f"status, message, started_at, finished_at) VALUES ({lit(opts['run_id'])}, {lit(src.name)}, {lit(tgt.name)}, {lit(mrow['schema'])}, "
                  f"{lit(mrow['table'])}, {lit(mrow['track'])}, {'NULL' if delta.get('seq') is None else int(delta['seq'])}, "
-                 f"{lit(mrow['promote_mode'])}, 'FAILED', {lit(message)}, now());")
+                 f"{lit(mrow['promote_mode'])}, 'FAILED', {lit(message)}, {started_sql(started)}, clock_timestamp());")
     except RuntimeError as e:
         logger.error(f"could not record the failure of {mrow['schema']}.{mrow['table']}: {e}")
     seq = delta.get("seq")
     record_history_failure(mrow["track"], tgt.name, "promote", opts["run_id"],
                            f"promote://{src.name}/{mrow['schema']}.{mrow['table']}#{seq if seq is not None else 'full'}",
-                           mrow["schema"], mrow["table"], message)
+                           mrow["schema"], mrow["table"], message, started=started)
 
 
 def check_partition_children(tgt, mrow, partition_children):
@@ -885,13 +885,13 @@ def promote_table(src, tgt, mrow, opts, meta_cache):
                 res.update(status="FAILED", message=clip_error(e))
                 logger.error(f"{name}: delta {d['seq']} failed - {res['message']}")
                 if not opts["dry_run"]:
-                    record_failure(src, tgt, mrow, d, res["message"], opts)
+                    record_failure(src, tgt, mrow, d, res["message"], opts, t0)
             return res
         except RuntimeError as e:
             res.update(status="FAILED", message=clip_error(e))
             logger.error(f"{name}: delta {d['seq']} failed - {res['message']}")
             if not opts["dry_run"]:
-                record_failure(src, tgt, mrow, d, res["message"], opts)
+                record_failure(src, tgt, mrow, d, res["message"], opts, t0)
             return res
         for k in ("inserted", "updated", "unchanged", "rejected"):
             res[k] += r[k]

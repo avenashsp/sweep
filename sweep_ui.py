@@ -2587,16 +2587,20 @@ V.monitor = async () => {
     document.querySelectorAll("[data-lmtab]").forEach(e => e.onclick = () => { LM.tab = e.dataset.lmtab; render(); });
     if (live) return;
     const layer = () => LM.layer;
-    const wire = () => { $("#ld-layer").onchange = e => { LM.layer = e.target.value; render(); }; document.querySelectorAll("[data-src]").forEach(b => b.onclick = () => { LM.src = b.dataset.src; render(); }); document.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { LM.by = b.dataset.by; render(); }); };
-    const lead = (LM.tab === "log" ? ldSeg([["load_log", "Files"], ["attempts", "All attempts"]], LM.src, "data-src") : LM.tab === "time" ? ldSeg([["file", "File"], ["table", "Table"], ["schema", "Schema"]].filter(x => isAdmin() || x[0] !== "file"), LM.by, "data-by") : "") + layerSel("ld-layer", LM.layer);
-    const empty = () => LM.layer !== "bronze" && (LM.tab === "time" || LM.src === "load_log") ? "Only bronze loads files. The other layers get their data from the layer before: see Load log, All attempts." : "";
+    const files = LM.tab === "log" && LM.src === "load_log", later = !files && LM.layer !== "bronze", by = later && LM.by === "file" ? "table" : LM.by;
+    const wire = () => { if ($("#ld-layer")) $("#ld-layer").onchange = e => { LM.layer = e.target.value; render(); }; document.querySelectorAll("[data-src]").forEach(b => b.onclick = () => { LM.src = b.dataset.src; render(); }); document.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { LM.by = b.dataset.by; render(); }); };
+    const lead = (LM.tab === "log" ? ldSeg([["load_log", "Files"], ["attempts", "All attempts"]], LM.src, "data-src") : LM.tab === "time" ? ldSeg([["file", "File"], ["table", "Table"], ["schema", "Schema"]].filter(x => isAdmin() && !later || x[0] !== "file"), by, "data-by") : "") + (files ? "" : layerSel("ld-layer", LM.layer));
+    const empty = () => later ? "No promotes yet, or none match." : "";
+    const copied = d => { const c = d.copy; return c ? note(`Day 1: the whole layer was copied from ${esc(c.from)}`, [`finished ${esc(c.at)}`, c.seconds === null ? "" : `took ${dur(c.seconds)}`, `${fmt(c.tables)} tables`, `${big(c.rows)} rows`].filter(Boolean).join(" · ")) : ""; };
+    const note = (a, b) => `<div class="card" style="margin-bottom:12px;padding:13px 18px;border-left:4px solid var(--run)"><b>${a}</b> <span class="mut" style="margin-left:6px">${b}</span></div>`;
     const host = $("#ld-table"); RFN.table = () => host._draw && host._draw(true);
-    if (LM.tab === "log") mountTable(host, { lead, wire, empty, id: "ld-" + LM.src, ds: LM.src, endpoint: "/api/data", layer });
-    else if (LM.tab === "time") mountTable(host, { lead, wire, empty, id: "ld-time-" + LM.by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by: LM.by }),
+    if (files) mountTable(host, { lead, wire, id: "ld-load_log", ds: "load_log", endpoint: "/api/data", layer: () => "bronze", extra: () => note("Only bronze loads files from S3.", "The other layers are copied on day 1, so the load times are the ones of bronze.") });
+    else if (LM.tab === "log") mountTable(host, { lead, wire, empty, id: "ld-attempts", ds: "attempts", endpoint: "/api/data", layer, params: () => ({ own: 1 }), extra: copied });
+    else if (LM.tab === "time") mountTable(host, { lead, wire, empty, id: "ld-time-" + by, ds: "loadtime", meta: "load_log", exportKey: "loadtime", endpoint: "/api/loadtime", layer, params: () => ({ by }),
       extra: d => { const t = d.totals || {}, mx = Math.max(1, ...(d.chart || []).map(c => +c.seconds));
-        return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px"><div class="card kpi"><h3>Files</h3><div class="v">${fmt(t.files)}</div></div><div class="card kpi"><h3>Rows</h3><div class="v">${big(t.rows)}</div></div>
-          <div class="card kpi"><h3>Total load time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div><div class="s">${bytes(t.size_bytes)} loaded</div></div></div>
-          <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(LM.by)}s (by total load time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${c.uri ? s3f(c.uri) + " · " : ""}${esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
+        return `${copied(d)}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px"><div class="card kpi"><h3>${later ? "Promotes" : "Files"}</h3><div class="v">${fmt(t.files)}</div></div><div class="card kpi"><h3>Rows</h3><div class="v">${big(t.rows)}</div></div>
+          <div class="card kpi"><h3>Total ${later ? "promote" : "load"} time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div>${later ? "" : `<div class="s">${bytes(t.size_bytes)} loaded</div>`}</div></div>
+          <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(by)}s (by total ${later ? "promote" : "load"} time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${c.uri ? s3f(c.uri) : esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
     else mountTable(host, { lead, wire, id: "ld-runs", ds: "runs", endpoint: "/api/data", layer });
   });
   if (live) return bar + live;
@@ -6206,7 +6210,7 @@ def table_page(p):
                 .replace("SELECT n.nspname", "SELECT (SELECT count(*) FROM pg_inherits i WHERE i.inhparent = c.oid) AS parts, n.nspname", 1))
     seq_sql = f"SELECT COALESCE(max(seq), 0) AS n FROM {CTL_SCHEMA}.delta_registry WHERE status IN ('SUCCESS', 'RESET') AND {where}"
     hist = lambda: _safe(_ro, layer, "SELECT id, track, source, uri, status, rows_read, rows_inserted, rows_updated, rows_unchanged, rows_rejected, rows_duplicates, left(message, 300) AS message, "
-                                     "finished_at::timestamp(0) AS at, round(extract(epoch FROM finished_at - started_at)) AS sec, count(*) OVER () AS total "
+                                     "finished_at::timestamp(0) AS at, round(extract(epoch FROM finished_at - started_at)::numeric, 1) AS sec, count(*) OVER () AS total "
                                      f"FROM {CTL_SCHEMA}.load_history WHERE {where} ORDER BY id DESC LIMIT 30")
     pk = lambda: _safe(_ro, layer, "SELECT a.attname AS name FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a "
                                    f"ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indisprimary AND n.nspname = {_lit(schema)} AND c.relname = {_lit(table)} ORDER BY array_position(i.indkey::int2[], a.attnum)")
@@ -7073,6 +7077,20 @@ def build_select(ds, p, export=False):
     return (f"SELECT {cols} FROM {ds['sql']} {build_where(ds, p)} {_order(ds['cols'], p, ds['order'])} LIMIT {size + 1} OFFSET {page * size}"), size, page
 
 
+# What one layer got by itself: a copied layer also holds the history of the layer it was copied from (rows finished before copied_at)
+_OWN = "finished_at > COALESCE((SELECT max(copied_at) FROM sweep_ctl.layer_identity), '-infinity')"
+# The promotes of a layer with the columns of the load log; the pieces of one big full copy are one promote (same uri)
+_PROMOTES = ("(SELECT track, uri, target_schema AS schema, target_table AS \"table\", NULL::bigint AS size_bytes, rows_inserted + rows_updated AS rows, "
+             "round(extract(epoch FROM finished_at - started_at)::numeric, 1) AS seconds, finished_at AS loaded_at, left(message,300) AS message "
+             f"FROM sweep_ctl.load_history WHERE source = 'promote' AND status = 'SUCCESS' AND {_OWN}) x")
+
+
+def layer_copy(layer):
+    """The day 1 copy of a layer: {from, at, seconds, tables, rows}, or None when the layer was not filled by a copy."""
+    r = _ro(layer, "SELECT copied_from, copied_at::timestamp(0) AS at, copied_seconds, copied_tables, copied_rows FROM sweep_ctl.layer_identity WHERE copied_from IS NOT NULL LIMIT 1")
+    return {"from": r[0]["copied_from"], "at": r[0]["at"], "seconds": _int(r[0]["copied_seconds"]) if r[0]["copied_seconds"] else None, "tables": _int(r[0]["copied_tables"]), "rows": _int(r[0]["copied_rows"])} if r else None
+
+
 def data_page(p, export=False):
     ds = DATASETS.get(p.get("ds", ""))
     if not ds:
@@ -7080,39 +7098,52 @@ def data_page(p, export=False):
     layer = p.get("layer", "bronze")
     if layer not in layer_names():
         return {"error": "bad layer"}
-    sql, size, page = build_select(ds, p, export)
-    rows = _ro(layer, sql)
-    return {"cols": ds["cols"], "rows": rows[:size], "has_more": len(rows) > size, "page": page, "size": size}
+    own = p.get("own") == "1" and p["ds"] == "attempts" and layer != "bronze"             # Load log: without the entries that came with the copy
+    sql, size, page = build_select({**ds, "sql": ds["sql"].replace("FROM sweep_ctl.load_history)", f"FROM sweep_ctl.load_history WHERE {_OWN})")} if own else ds, p, export)
+    rows, copied = _par(lambda: _ro(layer, sql), lambda: layer_copy(layer) if own and not export else None)
+    return {"cols": ds["cols"], "rows": rows[:size], "has_more": len(rows) > size, "page": page, "size": size, **({"copy": copied} if own else {})}
+
+
+def _loadtime_cols(keys, promotes):
+    """Bronze: load times of files. The other layers: their promotes (no file sizes)."""
+    return [_c(k, _LABELS[k], {"uri": "s3", "table": "mono"}.get(k, "text")) for k in keys] + [
+        _c("files", "Promotes" if promotes else "Files", "int"), _c("rows", "Rows", "int"), *([] if promotes else [_c("size_bytes", "Size", "bytes")]),
+        _c("seconds", "Promote time" if promotes else "Load time", "secs"), _c("rows_per_sec", "Avg rows/s", "int"),
+        _c("max_seconds", "Slowest promote" if promotes else "Slowest file", "secs"), _c("last_load", "Last promote" if promotes else "Last load", "ts")]
+
+
+def _loadtime_by(p, layer):
+    by = p.get("by", "table")
+    if by not in LOADTIME_BY or by == "file" and layer != "bronze":
+        raise ValueError("by: file|table|schema" if layer == "bronze" else "by: table|schema (only bronze loads files)")
+    return LOADTIME_BY[by]
 
 
 def _loadtime_sql(p, export=False):
-    ds = DATASETS["load_log"]
-    by = p.get("by", "table")
-    if by not in LOADTIME_BY:
-        raise ValueError("by: file|table|schema")
-    keys = LOADTIME_BY[by]
+    layer = p.get("layer", "bronze")
+    ds = DATASETS["load_log"] if layer == "bronze" else {**DATASETS["load_log"], "sql": _PROMOTES}
+    keys, count = _loadtime_by(p, layer), "count(*)" if layer == "bronze" else "count(DISTINCT (uri, schema, \"table\"))"
     grp = ", ".join(f'"{k}"' for k in keys)
-    cols = [_c(k, _LABELS[k], {"uri": "s3", "table": "mono"}.get(k, "text")) for k in keys] + [
-        _c("files", "Files", "int"), _c("rows", "Rows", "int"), _c("size_bytes", "Size", "bytes"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Avg rows/s", "int"),
-        _c("max_seconds", "Slowest file", "secs"), _c("last_load", "Last load", "ts")]
-    inner = (f"SELECT {grp}, count(*) AS files, COALESCE(sum(rows),0) AS rows, COALESCE(sum(size_bytes),0) AS size_bytes, COALESCE(sum(seconds),0) AS seconds, "
+    cols = _loadtime_cols(keys, layer != "bronze")
+    inner = (f"SELECT {grp}, {count} AS files, COALESCE(sum(rows),0) AS rows, COALESCE(sum(size_bytes),0) AS size_bytes, COALESCE(sum(seconds),0) AS seconds, "
              f"CASE WHEN sum(seconds) > 0 THEN round(sum(rows) / sum(seconds)) END AS rows_per_sec, max(seconds) AS max_seconds, "
              f"max(loaded_at) AS last_load FROM {ds['sql']} {build_where(ds, p)} GROUP BY {grp}")
     size, page = _page(p, export)
     order = _order(cols, p, '"seconds" DESC')
-    return cols, inner, f"SELECT * FROM ({inner}) g {order} LIMIT {size + 1} OFFSET {page * size}", size, page
+    totals = (f"SELECT {count} AS files, COALESCE(sum(rows),0) AS rows, COALESCE(sum(seconds),0) AS seconds, COALESCE(sum(size_bytes),0) AS size_bytes, "
+              f"CASE WHEN sum(seconds) > 0 THEN round(sum(rows)/sum(seconds)) END AS rows_per_sec FROM {ds['sql']} {build_where(ds, p)}")
+    return cols, inner, f"SELECT * FROM ({inner}) g {order} LIMIT {size + 1} OFFSET {page * size}", totals, size, page
 
 
 def loadtime(p, export=False):
     layer = p.get("layer", "bronze")
     if layer not in layer_names():
         return {"error": "bad layer"}
-    cols, inner, sql, size, page = _loadtime_sql(p, export)
+    cols, inner, sql, totals, size, page = _loadtime_sql(p, export)
     keys = LOADTIME_BY[p.get("by", "table")]
-    rows, chart, tot = _par(lambda: _ro(layer, sql), lambda: _ro(layer, f"SELECT * FROM ({inner}) g ORDER BY \"seconds\" DESC LIMIT 10") if not export else [],
-                            lambda: _ro(layer, "SELECT count(*) AS files, COALESCE(sum(rows),0) AS rows, COALESCE(sum(seconds),0) AS seconds, COALESCE(sum(size_bytes),0) AS size_bytes, "
-                     f"CASE WHEN sum(seconds) > 0 THEN round(sum(rows)/sum(seconds)) END AS rows_per_sec FROM {DATASETS['load_log']['sql']} {build_where(DATASETS['load_log'], p)}"))
-    return {"cols": cols, "rows": rows[:size], "has_more": len(rows) > size, "page": page, "size": size, "totals": tot[0] if tot else {},
+    rows, chart, tot, copied = _par(lambda: _ro(layer, sql), lambda: _ro(layer, f"SELECT * FROM ({inner}) g ORDER BY \"seconds\" DESC LIMIT 10") if not export else [],
+                                    lambda: _ro(layer, totals), lambda: layer_copy(layer) if layer != "bronze" and not export else None)
+    return {"cols": cols, "copy": copied, "rows": rows[:size], "has_more": len(rows) > size, "page": page, "size": size, "totals": tot[0] if tot else {},
             "chart": [{"uri": r.get("uri") or "", "label": " . ".join(str(r[k]) for k in keys if k not in ("track", "uri")).replace("None", ""), "seconds": r["seconds"], "rows": r["rows"]} for r in chart]}
 
 
@@ -7951,7 +7982,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.65
+    txt = """[+] Framework Version ------- SWEEP v8.66
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -8350,10 +8381,25 @@ def demo_copy_check(frm, to):
     return {"facts": facts, "notes": [f"rights of the database demo_{frm} that {db} lacks and a copy does not carry over (GRANT ... ON DATABASE): app_user: CONNECT"], "blockers": [], "filled": bool(src), "database": db}
 
 
-def _demo_rows(ds, layer="bronze"):
+DEMO_DAY1 = "2026-12-11"                                             # the demo layers were copied on the evening before this day; from here on they get promotes
+
+
+def _demo_copy(layer):
+    """The day 1 copy of a layer of the demo (as layer_copy)."""
+    i = LAYERS.index(layer) if layer in LAYERS else 4
+    src = LAYERS[i - 1] if layer in LAYERS else dict((n, x) for n, _, _, x in _demo_extra()).get(layer)
+    n, _, r = _demo_layer_facts()["diamond" if layer not in LAYERS else layer]
+    return {"from": src, "at": f"2026-12-10 {18 + i}:{(i * 17) % 60:02d}:40", "seconds": (0, 3260, 3010, 2740, 2690)[i], "tables": n, "rows": r} if i and src else None
+
+
+def _demo_rows(ds, layer="bronze", own=False):
     if layer != "bronze" and ds in ("load_log", "attempts"):
         up = LAYERS[LAYERS.index(layer) - 1] if layer in LAYERS else "gold"
-        return [] if ds == "load_log" else [{**r, "source": up, "uri": f"promote://{up}/{r['schema']}.{r['table']}#{r['id'] // len(_demo_tables()) + 1 if r['id'] >= len(_demo_tables()) else 'full'}"} for r in _demo_rows(ds) if layer in _demo_has((r["schema"], r["table"])) or layer not in LAYERS]
+        rows = [r for r in _demo_rows(ds) if layer in _demo_has((r["schema"], r["table"])) or layer not in LAYERS]
+        came = [r for r in rows if r["loaded_at"] < DEMO_DAY1]                    # as in a real layer: the log of bronze came along with the copy
+        if ds == "load_log":
+            return came
+        return ([] if own else came) + [{**r, "source": up, "uri": f"promote://{up}/{r['schema']}.{r['table']}#{(r['id'] - 1) // len(_demo_tables()) + 1}"} for r in rows if r["loaded_at"] >= DEMO_DAY1]
     if ds not in _DEMO_MEMO:
         _DEMO_MEMO[ds] = _demo_make_rows(ds)
     return [dict(r) for r in _DEMO_MEMO[ds]]
@@ -8425,7 +8471,7 @@ def _demo_make_rows(ds):
     elif ds == "schema_version":
         rows = [{"version": i, "name": n, "applied_at": "2026-12-01 09:00:00", "applied_by": "sweep"} for i, n in enumerate(
             ("log_tables_delta_registry_promote_log", "fwd_ddl_load_history_model_runs", "audit_trigger_function_ddl_capture", "object_log", "sweep_stage_schema", "object_log_all_objects_timestamp", "fe_ddl_tables_renamed", "layer_identity",
-             "layer_identity_copy", "layer_app_is_diamond", "fe_ddl_statements"), 1)]
+             "layer_identity_copy", "layer_app_is_diamond", "fe_ddl_statements", "layer_copy_seconds"), 1)]
     return rows
 
 
@@ -8481,14 +8527,17 @@ def demo_data_page(p):
     ds = p.get("ds", "")
     if ds not in DATASETS:
         return {"error": "unknown dataset"}
-    rows = _sort_rows(_demo_match(ds, _demo_rows(ds, p.get("layer") or "bronze"), p), DATASETS[ds]["cols"], p, (DATASETS[ds]["order"].split('"')[1], False))
+    layer = p.get("layer") or "bronze"
+    own = p.get("own") == "1" and ds == "attempts" and layer != "bronze"
+    rows = _sort_rows(_demo_match(ds, _demo_rows(ds, layer, own), p), DATASETS[ds]["cols"], p, (DATASETS[ds]["order"].split('"')[1], False))
     page_rows, more, page, size = _demo_paginate(rows, p)
-    return {"cols": DATASETS[ds]["cols"], "rows": page_rows, "has_more": more, "page": page, "size": size}
+    return {"cols": DATASETS[ds]["cols"], "rows": page_rows, "has_more": more, "page": page, "size": size, **({"copy": _demo_copy(layer)} if own else {})}
 
 
 def demo_loadtime(p):
-    rows = _demo_match("load_log", _demo_rows("load_log", p.get("layer") or "bronze"), p)
-    keys = LOADTIME_BY.get(p.get("by", "table"), LOADTIME_BY["table"])
+    layer = p.get("layer") or "bronze"
+    rows, keys = _demo_rows("load_log") if layer == "bronze" else [r for r in _demo_rows("attempts", layer, True) if r["status"] == "SUCCESS"], _loadtime_by(p, layer)
+    rows = _demo_match("load_log", rows, p)
     agg = {}
     for r in rows:
         a = agg.setdefault(tuple(r[k] for k in keys), {k: r[k] for k in keys} | {"files": 0, "rows": 0, "size_bytes": 0, "seconds": 0.0, "max_seconds": 0.0, "last_load": ""})
@@ -8501,14 +8550,12 @@ def demo_loadtime(p):
     out = list(agg.values())
     for a in out:
         a["rows_per_sec"] = round(a["rows"] / a["seconds"]) if a["seconds"] else 0
-    cols = [_c(k, _LABELS[k], {"uri": "s3", "table": "mono"}.get(k, "text")) for k in keys] + [
-        _c("files", "Files", "int"), _c("rows", "Rows", "int"), _c("size_bytes", "Size", "bytes"), _c("seconds", "Load time", "secs"), _c("rows_per_sec", "Avg rows/s", "int"),
-        _c("max_seconds", "Slowest file", "secs"), _c("last_load", "Last load", "ts")]
+    cols = _loadtime_cols(keys, layer != "bronze")
     out = _sort_rows(out, cols, p, ("seconds", False))
     top = sorted(out, key=lambda a: -a["seconds"])[:10]
     page_rows, more, page, size = _demo_paginate(out, p)
     tot_s = sum(r["seconds"] for r in rows)
-    return {"cols": cols, "rows": page_rows, "has_more": more, "page": page, "size": size,
+    return {"cols": cols, "copy": _demo_copy(layer), "rows": page_rows, "has_more": more, "page": page, "size": size,
             "totals": {"files": len(rows), "rows": sum(r["rows"] for r in rows), "seconds": round(tot_s, 1), "size_bytes": sum(r["size_bytes"] for r in rows),
                        "rows_per_sec": round(sum(r["rows"] for r in rows) / tot_s) if tot_s else 0},
             "chart": [{"uri": a.get("uri") or "", "label": " . ".join(str(a[k]) for k in keys if k not in ("track", "uri")), "seconds": a["seconds"], "rows": a["rows"]} for a in top]}

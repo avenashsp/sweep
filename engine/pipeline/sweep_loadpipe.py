@@ -509,13 +509,19 @@ def persist_failed_file_rejects(uri, schema, table, rows, track="oracle"):
 HISTORY_TABLE = f"{CTL_SCHEMA}.load_history"
 
 
+def started_sql(started=None):
+    """The start of a load as an SQL expression: `started` (time.time() of this host, or an SQL expression), or without it the start of the transaction.
+    now() is no end time: it is the start of the transaction too, so the logs use clock_timestamp() for the end."""
+    return "now()" if started is None else started if isinstance(started, str) else f"LEAST(to_timestamp({float(started):.3f}), clock_timestamp())"
+
+
 def history_insert_sql(track, layer, source, run_id, uri, schema, table, *, read, inserted, updated, unchanged, rejected, dup,
-                       s3_meta=None, reset=False, status="SUCCESS", message=None, count_target=None, where="true", before_sql=None):
+                       s3_meta=None, reset=False, status="SUCCESS", message=None, count_target=None, where="true", before_sql=None, started=None):
     """
     One load_history row. The counts are SQL scalar expressions evaluated INSIDE the load transaction, so the row exists only if
     the data does. rows_before (the ledger baseline) is stored on the first row of a table - the rows it already held - or as 0 when
     the load replaced the table (`reset`). `before_sql` overrides the baseline with an SQL expression (the fast-bulk path, which never counts
-    the target table).
+    the target table). started: see started_sql.
     """
     from engine.pipeline.sweep_s3meta import meta_sql_values
     tgt = f"{q(schema)}.{q(table)}"
@@ -533,15 +539,16 @@ def history_insert_sql(track, layer, source, run_id, uri, schema, table, *, read
             f"rows_inserted, rows_updated, rows_unchanged, rows_rejected, rows_duplicates, rows_before, s3_last_modified, s3_etag, "
             f"s3_size, message, started_at, finished_at) SELECT {lit(run_id)}, {lit(track)}, {lit(layer)}, {lit(source)}, {lit(uri)}, "
             f"{lit(schema)}, {lit(table)}, {lit(status)}, {n(read)}, {ins}, {n(updated)}, {n(unchanged)}, {n(rejected)}, {n(dup)}, "
-            f"{before}, {lm}, {etag}, {size}, {lit(message) if message else 'NULL'}, NULL, now() WHERE {where};\n")
+            f"{before}, {lm}, {etag}, {size}, {lit(message) if message else 'NULL'}, {started_sql(started)}, clock_timestamp() WHERE {where};\n")
 
 
-def record_history_failure(track, layer, source, run_id, uri, schema, table, message, read=0):
+def record_history_failure(track, layer, source, run_id, uri, schema, table, message, read=0, started=None):
     """FAILED row (autocommit): the data transaction rolled back, the attempt stays on record. Never raises."""
     try:
         run_psql(f"INSERT INTO {HISTORY_TABLE} (run_id, track, layer, source, uri, target_schema, target_table, status, rows_read, "
-                 f"message, finished_at) VALUES ({lit(run_id)}, {lit(track)}, {lit(layer)}, {lit(source)}, {lit(uri)}, {lit(schema)}, "
-                 f"{lit(table)}, 'FAILED', {int(read or 0)}, {lit(str(message)[:2000])}, now());")
+                 f"message, started_at, finished_at) VALUES ({lit(run_id)}, {lit(track)}, {lit(layer)}, {lit(source)}, {lit(uri)}, {lit(schema)}, "
+                 f"{lit(table)}, 'FAILED', {int(read or 0)}, {lit(str(message)[:2000])}, "
+                 f"{'NULL' if started is None else started_sql(started)}, clock_timestamp());")
     except Exception:       # noqa: BLE001 - the failure itself is already reported; a lost history row must not hide it
         pass
 

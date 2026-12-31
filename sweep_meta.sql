@@ -598,3 +598,8 @@ CREATE UNLOGGED TABLE IF NOT EXISTS sweep_ctl.fe_ddl_before (
     tbl      text,
     detail   jsonb
 );
+
+-- -----------------------------------------------------------------------------
+-- 8.66: how long the copy of a layer took (migration 12)
+-- -----------------------------------------------------------------------------
+ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_seconds bigint;

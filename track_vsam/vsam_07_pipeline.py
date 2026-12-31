@@ -24,7 +24,7 @@ import engine.core.sweep_audit as sweep_audit
 from engine.core.sweep_common import VSAM_LOAD_LOG_TABLE, lit, q
 from engine.pipeline.sweep_delta import capture_setup_sql, capture_spec, registry_sql
 from engine.pipeline.sweep_loadpipe import (MAX_DUP_ROWS_PRINTED, StageNames, MAX_REJECT_ROWS_PRINTED, REJECT_TABLE, TEXT_TYPES, history_insert_sql,
-                            sequence_sql, upsert_statements)
+                            sequence_sql, upsert_statements, started_sql)
 from engine.pipeline.sweep_s3meta import meta_sql_values
 
 WS = "E' \\t\\r\\n'"          # SQL constant holding the whitespace characters that are trimmed
@@ -267,6 +267,9 @@ def build_unit_script(unit):
 
     # rejects + load_log rows (inside the transaction: they exist only if the data does)
     done_kinds = "('inserted', 'updated', 'unchanged')"
+    started = started_sql(unit.get("started"))
+    if len(files) > 1:                                      # files loaded together: each gets its share of the time, as in the load log
+        started = f"clock_timestamp() - (clock_timestamp() - {started}) / {len(files)}"
     for f in files:
         i, uri = f["i"], f["uri"]
         if unit.get("log_sql") is None:
@@ -302,7 +305,7 @@ def build_unit_script(unit):
                 "vsam", unit.get("layer") or "bronze", "s3", unit.get("run_id"), uri, d, table,
                 read=fc("raw"), inserted=c("inserted"), updated=c("updated"), unchanged=c("unchanged"),
                 rejected=fc("rejected"), dup=fc("dup"), s3_meta=f["s3_meta"],
-                reset=not keyed and f is files[0],
+                reset=not keyed and f is files[0], started=started,
                 where=f"{tot(d)} > 0 OR ({none_at_all} AND {k} = 0)"))
     for d in dests:                          # explicit ids in the file: the identity / serial sequences follow max(column), in the same transaction
         add(sequence_sql(d, table, {"columns": unit["cols"]}))

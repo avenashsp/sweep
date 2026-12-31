@@ -58,7 +58,7 @@ Tests: `python3 -m pytest tests/ -k ui`.
 | Loads & Monitor > Live Monitor | progress, speed, time left, completed tables | also workers, daemon, PID |
 | Data Overview | estimated rows and size per table and layer | also columns, exact counts, control tables |
 | Objects Explorer | lists and counts, without check conditions, index and type definitions | also the SQL and CSV |
-| Loads & Monitor > Load Time | load time by table or schema | also by file, CSV, and the tabs Load Log and Runs |
+| Loads & Monitor > Load Time | load time (bronze) or promote time (the later layers) by table or schema | also by file, CSV, and the tabs Load Log and Runs |
 | Deltas & Rejects | – | everything |
 | Data Models | run order, lineage, last status | also error messages, columns, Run and Add script |
 | Reports | validate and reconcile reports, with download | all reports (Pipelines, REPORTS) |
@@ -87,8 +87,8 @@ python3 sweep_ui.py --bg
 
 | Tab | Shows |
 |---|---|
-| Load log | one row per loaded file (`oracle_load_log` + `vsam_load_log`) or, with the toggle, every attempt, failed ones too (`load_history`). Only bronze loads files; in the later layers *All attempts* shows the promotes, with the layer before as source and the delta that was applied. The search looks into schema, table, `schema.table`, file and message |
-| Load time | load time grouped **by file, by table or by schema**, with totals (files, rows, time, rows/s) and a chart of the 10 slowest |
+| Load log | one row per loaded file (`oracle_load_log` + `vsam_load_log`) or, with the toggle, every attempt, failed ones too (`load_history`). *Files* always shows bronze: only bronze loads files. In the later layers *All attempts* shows one line for the day 1 copy and below it the promotes of the layer, with the layer before as source, the delta that was applied and the time. The search looks into schema, table, `schema.table`, file and message |
+| Load time | load time grouped **by file, by table or by schema**, with totals (files, rows, time, rows/s) and a chart of the 10 slowest. The later layers show their promote times, by table or schema |
 | Delta registry | `delta_registry` **by table** (a bar for each of the last 12 deltas, missing numbers, how many deltas each layer is behind), **by day** (IST), or all deltas as a list with filters and CSV; click a bar or a line for the details of a delta. *Behind* is counted against the layer a table is filled from: bronze, or gold for an extra layer |
 | Runs | `load_audit` |
 | Rejects | **Overview**: rejected rows by reason and by table, with *Reload…* per table. Click a reason to see the rows as `load_rejects` saved them, the refused value in red. **All rows**: the list with filters and CSV (without values) |

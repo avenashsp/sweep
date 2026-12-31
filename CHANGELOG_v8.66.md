@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.66] - 2026-12-31
+
+Every load and every promote is stored with its real start and end, and the pages show for each layer its own times.
+
+**Update:** on databases that exist already run `python3 sweep.py migrate --all-layers` once (migration 12). Entries of earlier versions stay without a time.
+
+### Added
+- **`load_history` and `promote_log` hold the real start and end** of every load attempt and every promote, failed ones too. Before, `load_history` had no start, and both times of `promote_log` were the same.
+- **`layer_identity.copied_seconds`:** how long the day 1 copy of a layer took. Empty when the copy was interrupted and went on later.
+
+### Changed (web UI)
+- **Load Log > Files** always shows bronze, without a layer filter: only bronze loads files from S3.
+- **Load Log > All attempts** of silver, gold, diamond and the extra layers: one line for the day 1 copy (from which layer, when, how long, tables and rows) and below it only the promotes of that layer. The entries of the source layer that came with the copy are not shown there.
+- **Load Time** of these layers shows their own promote times, by table or schema. Before, it showed the load times of bronze that came with the copy.
+- **Slowest files:** the file name only.
+
+### Fixed
+- The time of an attempt was always empty in *All attempts* and in the Table Explorer.
+
 ## [8.65] - 2026-12-31
 
 `vsam_load_log` holds loaded files only, and the validation finds VSAM files that failed. Smaller changes in the web UI.

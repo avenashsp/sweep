@@ -798,8 +798,8 @@ def _run(src, tgt, workers, filled):
         more = sorted(now - want)
         if more:
             all_notes.append(f"{len(more)} object(s) that {src.name} does not have: " + ", ".join(f"{k} {n}" for k, n in more[:8]))
-        c.run_psql(f"BEGIN; DELETE FROM sweep_ctl.layer_identity; INSERT INTO sweep_ctl.layer_identity (layer, copied_from, copied_at, copied_tables, copied_rows) "
-                   f"VALUES ({lit(tgt.name)}, {lit(src.name)}, localtimestamp, {n_tables}, {rows}); DROP SCHEMA {STATE_SCHEMA} CASCADE; COMMIT", dbname=tgt.database)
+        c.run_psql(f"BEGIN; DELETE FROM sweep_ctl.layer_identity; INSERT INTO sweep_ctl.layer_identity (layer, copied_from, copied_at, copied_tables, copied_rows, copied_seconds) "
+                   f"VALUES ({lit(tgt.name)}, {lit(src.name)}, localtimestamp, {n_tables}, {rows}, {round(time.time() - t0) if have is None else 'NULL'}); DROP SCHEMA {STATE_SCHEMA} CASCADE; COMMIT", dbname=tgt.database)
         show.set(status="DONE", text="finished")
     except (RuntimeError, LayerError) as e:
         logger.error(f"copy {src.name} -> {tgt.name} failed: {e}")

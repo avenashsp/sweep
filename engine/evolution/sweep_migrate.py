@@ -6,6 +6,8 @@ sweep_migrate.py - versioned, idempotent, transactional migrations of the sweep_
 does not list yet. Each migration runs in ONE transaction together with its schema_version row, so a failure leaves
 the database exactly as it was. Re-running is a no-op.
 
+Migration 12 (v8.66): how long the copy of a layer took (sweep_ctl.layer_identity).
+Migration 11 (v8.53): sweep_ctl.fe_ddl_statements, every statement of the FE files.
 Migration 10 (v8.40): the layer app is called diamond; the stored layer names are changed.
 Migration 9 (v8.36): where an extra layer was copied from (sweep_ctl.layer_identity).
 Migration 8 (v8.35): sweep_ctl.layer_identity, the layer this database belongs to.
@@ -516,6 +518,11 @@ CREATE UNLOGGED TABLE IF NOT EXISTS sweep_ctl.fe_ddl_before (
 );
 """
 
+# Migration 12 (v8.66): how long the copy of a layer took (empty when it was interrupted and went on later)
+CTL_OBJECTS_V12_SQL = """
+ALTER TABLE sweep_ctl.layer_identity ADD COLUMN IF NOT EXISTS copied_seconds bigint;
+"""
+
 # (version, name, sql) - append new migrations here; never edit one that has been released.
 MIGRATIONS = [
     (1, "log_tables_delta_registry_promote_log", CTL_OBJECTS_SQL + LEGACY_COPY_SQL),
@@ -529,8 +536,9 @@ MIGRATIONS = [
     (9, "layer_identity_copy", CTL_OBJECTS_V9_SQL),
     (10, "layer_app_is_diamond", CTL_OBJECTS_V10_SQL),
     (11, "fe_ddl_statements", CTL_OBJECTS_V11_SQL),
+    (12, "layer_copy_seconds", CTL_OBJECTS_V12_SQL),
 ]
-CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL + CTL_OBJECTS_V7_SQL + CTL_OBJECTS_V8_SQL + CTL_OBJECTS_V9_SQL + CTL_OBJECTS_V11_SQL      # the state a fresh install (sweep_meta.sql) creates
+CTL_ALL_SQL = CTL_OBJECTS_SQL + CTL_OBJECTS_V2_SQL + CTL_OBJECTS_V3_SQL + CTL_OBJECTS_V4_SQL + CTL_OBJECTS_V5_SQL + CTL_OBJECTS_V6_SQL + CTL_OBJECTS_V7_SQL + CTL_OBJECTS_V8_SQL + CTL_OBJECTS_V9_SQL + CTL_OBJECTS_V11_SQL + CTL_OBJECTS_V12_SQL      # the state a fresh install (sweep_meta.sql) creates
 LATEST_VERSION = MIGRATIONS[-1][0]
 
 _VERSION_TABLE_SQL = """
