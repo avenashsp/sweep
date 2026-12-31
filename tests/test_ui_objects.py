@@ -179,15 +179,6 @@ def test_catalog_sql_on_a_real_database(pg_db, monkeypatch):
     full = query_db_dicts(ui.OBJ_SQL)
     less = [r for r in full if r["name"] not in ("ix_acc", "v1", "f", "bare", "pk_ev") and r["tables"] != "app.bare"]
     data = {**ui._obj_merge({"bronze": full, "silver": less}, {"app.bank": {"Oracle"}, "app.acc": {"VSAM"}}), "errors": {}}
-    tree = {s["s"]: s for s in ui._obj_tree(data)["schemas"]}
-    assert set(tree) == {"app", "odd.x"} and tree["odd.x"]["tables"] == [["T able", 1, 0]] and [t[0] for t in tree["app"]["tables"]] == ["acc", "bank", "bare", "ev"]
-    assert dict((t[0], t[1:]) for t in tree["app"]["tables"])["bare"] == [0, 0] and tree["app"]["miss"] == 5                     # ix_acc, v1, pk_ev, f, f
-    s = ui._obj_schema(data, "app")
-    assert [t["t"] for t in s["tables"]] == ["acc", "bank", "ev", "bare"]                                                        # something missing first
-    bare = s["tables"][-1]
-    assert bare["c"] == {} and bare["in"] == ["yes", "missing"] and bare["miss"] == [0, 0]
-    assert {g["k"]: [o["name"] for o in g["rows"]] for g in s["rest"]} == {"sequence": ["seq_free"], "function": ["f", "f"], "procedure": ["p"], "type": ["d_pos", "t_pair", "t_status"]}
-    assert sum(t["n"] for t in s["types"]) == tree["app"]["n"] and ui._obj_schema(data, "odd.x")["tables"][0]["t"] == "T able" and "error" in ui._obj_schema(data, "nope")
     b = ui._obj_table(data, "APP.bank")
     assert b["table"] == "app.bank" and [g["k"] for g in b["groups"]] == ["pk", "uk", "check", "index", "sequence", "view"] and [o["tables"] for o in b["kids"]] == ["app.acc", "app.ev"] and b["absent"] == []
     assert ui._obj_table(data, "app.bare")["absent"] == ["silver"] and ui._obj_table(data, "app.bare")["groups"] == [] and "error" in ui._obj_table(data, "app.v1")
@@ -220,28 +211,19 @@ def test_viewers_get_no_errors_from_board_and_map(monkeypatch):
     assert "db-1" not in out and '"p"' in out
 
 
-def test_schemas_tables_and_what_belongs_to_them(get):
-    tree = get("/api/objects/tree")[1]
-    n = {x["k"]: x for x in get("/api/objects/board?type=pk")[1]["types"]}
-    assert sum(s["n"] for s in tree["schemas"]) == sum(x["n"] for x in n.values()) and sum(s["miss"] for s in tree["schemas"]) == sum(x["missing"] for x in n.values())
-    s = next(x for x in tree["schemas"] if x["s"] == "bcs")
-    d = get("/api/objects/schema?schema=bcs")[1]
-    assert len(d["tables"]) == len(s["tables"]) and sum(t["n"] for t in d["types"]) == s["n"] and [g["k"] for g in d["rest"]] == ["function", "procedure", "type"]
-    bad = [t["t"] for t in d["tables"] if any(t["miss"])]
-    assert bad and [t["t"] for t in d["tables"][:len(bad)]] == bad and {t[0] for t in s["tables"] if t[2]} == set(bad)          # the ones with something missing are first
-    t = get(f"/api/objects/table?table=bcs.{bad[0]}")[1]
-    assert dict((g["k"], len(g["rows"])) for g in t["groups"]) == d["tables"][0]["c"] and all(f"bcs.{bad[0]}" in o["tables"].split(", ") for g in t["groups"] for o in g["rows"])
-    assert "error" in get("/api/objects/table?table=x.y")[1] and "error" in get("/api/objects/schema?schema=nope")[1]
-    v = get("/api/objects/table?table=bcs.bankscorecard", True)[1]                                                       # a Viewer: the same lists without expressions
-    assert {g["k"] for g in v["groups"]} >= {"check", "index"} and "CHECK (" not in json.dumps(v) and "btree" not in json.dumps(v) and all(o["d1"] for g in v["groups"] for o in g["rows"] if g["k"] == "pk")
-    assert get("/api/objects/tree", True)[0] == 200 and "open, closed" not in json.dumps(get("/api/objects/schema?schema=bcs", True)[1])
+def test_a_table_and_what_belongs_to_it(get):
+    ob = get("/api/objects?type=pk&missing=any")[1]["rows"][0]
+    t = get(f"/api/objects/table?table={ob['tables']}")[1]
+    assert ob["id"] in {o["id"] for g in t["groups"] for o in g["rows"]} and all(ob["tables"] in o["tables"].split(", ") for g in t["groups"] for o in g["rows"])
+    assert "error" in get("/api/objects/table?table=x.y")[1]
+    assert get("/api/objects/table?table=bcs.bankscorecard", True)[0] == 403                                  # Viewers have the list by type only
 
 
 def test_viewers_get_no_errors_from_the_new_lists(monkeypatch):
     monkeypatch.setitem(ui.STATE, "demo", False)
     d = {**ui._obj_merge({"bronze": [row("pk", "p", "a.t", "id"), row("#name", "t", "a.t")], "silver": None}, {}), "errors": {"silver": "host db-1.internal refused"}}
     monkeypatch.setattr(ui, "objects_load", lambda refresh=False: d)
-    out = json.dumps([ui.viewer_get(p, {"table": "a.t", "schema": "a"}, "v") for p in ("/api/objects/tree", "/api/objects/schema", "/api/objects/table")])
+    out = json.dumps([ui.viewer_get(p, {"table": "a.t", "schema": "a"}, "v") for p in ("/api/objects", "/api/objects/board", "/api/objects/summary")])
     assert "db-1" not in out and out.count('"p"') == 1 and '"?"' in out
 
 

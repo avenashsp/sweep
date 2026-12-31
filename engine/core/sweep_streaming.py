@@ -106,3 +106,43 @@ def read_stream_head(uri, region=AWS_REGION, max_lines=1, timeout=DEFAULT_STREAM
         # Short file fully read but the pipeline reported a failure (e.g. truncated gzip)
         return lines, stderr_txt
     return lines, ""
+
+
+def read_stream_tail(uri, region=AWS_REGION, max_lines=5, timeout=1800, encoding="utf-8", keep=1 << 20):
+    """
+    The last `max_lines` text lines of the (decompressed) file: (lines, error_message). A gzip file has no way to jump to its end, so the whole file is streamed
+    and only its last `keep` bytes stay in memory. Any failure on the way gives no lines: a cut-off stream has no last lines.
+    """
+    tail, cut, timed_out = b"", False, threading.Event()
+    with tempfile.TemporaryFile() as errf:
+        try:
+            proc = subprocess.Popen(stream_argv(uri, region), stdout=subprocess.PIPE, stderr=errf, **group_popen_kwargs())
+        except (OSError, ValueError) as e:
+            return [], str(e)
+
+        def _expire():
+            timed_out.set()
+            kill_process_group(proc)
+        timer = threading.Timer(timeout, _expire)
+        timer.start()
+        try:
+            for part in iter(lambda: proc.stdout.read(1 << 20), b""):
+                tail += part
+                if len(tail) > keep:
+                    tail, cut = tail[-keep:], True
+        finally:
+            timer.cancel()
+            if proc.poll() is None and timed_out.is_set():
+                kill_process_group(proc)
+            proc.stdout.close()
+            rc = proc.wait()
+        errf.seek(0)
+        err = errf.read().decode("utf-8", errors="replace").strip()
+    if timed_out.is_set():
+        return [], f"Timed out after {timeout}s reading {uri}"
+    if rc != 0:
+        return [], err or f"Stream exited with code {rc}"
+    lines = tail.decode(encoding, errors="replace").splitlines()
+    if cut:
+        lines = lines[1:]                                                # the first one is only the end of a line
+    return lines[-max_lines:], ""

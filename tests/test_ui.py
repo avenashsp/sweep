@@ -186,7 +186,7 @@ def test_overview_deltas_and_export(base):
     assert get(base, "/api/count?layer=bronze&schema=bcs&table=bank").json()["count"] > 0
     r = call(base, "/api/export?ds=load_log", H)
     assert r.status_code == 200 and r.raw.decode("utf-8-sig").splitlines()[0].startswith("Track")
-    assert get(base, "/api/datasets").json()["ctl"]
+    assert get(base, "/api/datasets").json()["datasets"]["object_log"]["cols"]
 
 
 def test_sql_builder_is_safe():
@@ -1003,9 +1003,9 @@ def test_demo_models_and_fe_files_have_every_state(monkeypatch):
     assert {x["silver"] for x in f["files"]} == {"APPLIED", "PARTLY", "CHANGED", "PENDING"} and all(sum(1 for b in v) for v in f["failed"].values()) and set(f["info"]) <= {x["file"] for x in f["files"]}
 
 
-def test_objects_explorer_has_two_views_and_the_table_explorer_names_its_layer():
+def test_objects_explorer_has_one_view_and_the_table_explorer_names_its_layer():
     js = ui.APP_JS
-    assert '["table", "By schema & table"], ["type", "By object type"]' in js and "Where is something missing" not in js
+    assert "V.objects = () => OB.map ? obMapPage() : obTypes();" in js and "By schema & table" not in js
     assert 'class="shw">showing <b' in js
     names = js[js.index("const OBT = {"):js.index("const obMis =")]
     assert set(re.findall(r"(\w+): \[", names)) == set(ui.OBJ_TYPES)              # every type has its words
@@ -1036,7 +1036,7 @@ def test_no_table_shares_its_style_name_with_something_else():
 
 def test_databases_and_layer_profiles_are_one_tab_and_a_database_is_added_there_only():
     js = ui.APP_JS
-    assert 'const STABS = [["dbs", "Databases"], ["env", "Environment"], ["users", "Users"], ["https", "Security"]];' in js and "Promise.all([databasesTab(), profilesTab()])" in js
+    assert 'const STABS = [["dbs", "Databases"], ["env", "Environment"], ["users", "Users"], ["https", "Security"], ["ddl", "Query Tracker"], ["about", "About"]];' in js and "Promise.all([databasesTab(), profilesTab()])" in js
     assert js.count("+ Add database") == 1 and js.index("+ Add database") > js.index("function drawDbs(")
     extra = js[js.index("async function drawExtra()"):js.index("async function databasesTab()")]
     assert 'href="#settings"' in extra and "addDatabase" not in extra

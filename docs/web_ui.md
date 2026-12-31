@@ -17,17 +17,17 @@ Open `https://<ec2-private-ip>:8000` from a machine that can reach the host (`12
 |---|---|
 | Dashboard | state of all layers, delta overview, object counts, purge overview |
 | Pipelines | tabs ORACLE, VSAM (the steps), LAYERS (migrate, manifests, views, reset-table), REPORTS |
-| Loads & Monitor | live monitor (progress, speed, time left and workers of running loads), load log, load time, runs |
+| Loads & Monitor | live monitor (progress, speed, time left and workers of running loads), load log, load time, runs, object log |
 | Promote & Purge | delta x layer matrix, promote, chain, extra layers, purge of stored deltas |
 | Deltas & Rejects | delta registry, rejects |
-| Data Overview | tables of all layers side by side, control tables |
-| Objects Explorer | keys, indexes, views, triggers and other objects by schema and table or by type, and what is missing |
+| Data Overview | schemas and tables of all layers side by side: size, rows, what is missing |
+| Objects Explorer | keys, indexes, views, triggers and other objects by type, and what is missing |
 | Table Explorer | all tables with their state; one table in all layers: columns, keys and objects, partitions, loads; reset table |
 | FE Files | one layer at a time: all files on the left, the chosen file on the right with its failed statements and solutions, its SQL and what it changed |
 | Data Models | run order, one model with its tables, run, add a script; lineage and column lineage |
 | Validate & Reconcile | the layers in a row with the last validation of each and the last reconcile between two, what to do, tab *Reports* |
-| File Explorer | view, upload, download, edit and delete files |
-| Settings | databases and layer profiles, environment, users, security |
+| File Explorer | view, upload, download, edit and delete files; the files of the S3 bucket (read only) |
+| Settings | databases and layer profiles, environment, users, security, query tracker, about |
 
 **First start:** while the control tables (`sweep_ctl`) are missing in a database, the pages say *not set up yet*. The Dashboard shows a note with the button **Create control tables…**, which runs `python3 sweep.py migrate --all-layers` as a job. Other database problems are shown as errors.
 
@@ -56,7 +56,7 @@ Tests: `python3 -m pytest tests/ -k ui`.
 |---|---|---|
 | Dashboard | numbers, progress, object counts, job names and status | everything |
 | Loads & Monitor > Live Monitor | progress, speed, time left, completed tables | also workers, daemon, PID |
-| Data Overview | estimated rows and size per table and layer | also columns, exact counts, control tables |
+| Data Overview | estimated rows and size per table and layer | also exact counts |
 | Objects Explorer | lists and counts, without check conditions, index and type definitions | also the SQL and CSV |
 | Loads & Monitor > Load Time | load time (bronze) or promote time (the later layers) by table or schema | also by file, CSV, and the tabs Load Log and Runs |
 | Deltas & Rejects | – | everything |
@@ -83,7 +83,7 @@ python3 sweep_ui.py --bg
 
 ## Loads & Monitor, Deltas & Rejects, Data Overview, switches and filters
 
-**Loads & Monitor** has the tabs *Live Monitor* (opens first, see below), *Load Log*, *Load Time* and *Runs*; **Deltas & Rejects** has *Delta Registry* and *Rejects*. They read the `sweep_ctl` logs of the chosen layer (default bronze):
+**Loads & Monitor** has the tabs *Live Monitor* (opens first, see below), *Load Log*, *Load Time*, *Runs* and *Object Log*; **Deltas & Rejects** has *Delta Registry* and *Rejects*. They read the `sweep_ctl` logs of the chosen layer (default bronze):
 
 | Tab | Shows |
 |---|---|
@@ -91,11 +91,12 @@ python3 sweep_ui.py --bg
 | Load time | load time grouped **by file, by table or by schema**, with totals (files, rows, time, rows/s) and a chart of the 10 slowest. The later layers show their promote times, by table or schema |
 | Delta registry | `delta_registry` **by table** (a bar for each of the last 12 deltas, missing numbers, how many deltas each layer is behind), **by day** (IST), or all deltas as a list with filters and CSV; click a bar or a line for the details of a delta. *Behind* is counted against the layer a table is filled from: bronze, or gold for an extra layer |
 | Runs | `load_audit` |
+| Object log | `object_log`: every view, function, trigger and other object that SWEEP created in the layer, with the error of those that failed |
 | Rejects | **Overview**: rejected rows by reason and by table, with *Reload…* per table. Click a reason to see the rows as `load_rejects` saved them, the refused value in red. **All rows**: the list with filters and CSV (without values) |
 
 **The rows in Rejects are real values of the source files.** Only Admins can open them (the server refuses Viewers). The audit log records who opened which table and reason, never the values; the CSV and the log of the web server do not contain them either. Of the rows that are twice in a file (`DUP_IN_FILE`), SWEEP saves only a sample with values.
 
-**Data Overview** has two tabs. *Tables in all layers* lists every `schema.table` with estimated rows and size in bronze, silver, gold and diamond side by side (– = the table list of the layer leaves the table out), filter *missing in a layer*, and a click shows the columns/keys plus an **Exact count** button per layer (estimates come from PostgreSQL statistics and may be stale until ANALYZE). *Control tables* browses `promote_log`, `ddl_history`, `fe_ddl_log`, `model_run_log`, `object_log`, `schema_version` and the load tables. It is metadata only: there is no preview of table data.
+**Data Overview** is one list. The cards on top show size, tables, rows and missing tables of each layer; click one and the list shows the numbers of that layer. Below are the schemas; click one to open its tables. The dots on the right show in which layers a table exists: ✕ (red) = missing, an empty ring = not planned, because the table list of the layer leaves it out. *Missing* shows only what is missing somewhere. Click a table for its rows and size in every layer, the exact **Count** and a link to the Table Explorer (Admins). Row counts are estimates from the PostgreSQL statistics and can be old until the next ANALYZE. There is no preview of table data.
 
 Every table has search, dropdown filters, a date range, click-to-sort headers, a page-size selector and **CSV export** (up to 50,000 rows, the current filter). The Promote matrix, FE Files, Data Models and Jobs have a quick text filter. Timestamps are shown as stored (no time-zone conversion).
 
@@ -105,7 +106,7 @@ All reads are fixed `SELECT`s (no free SQL) in a READ ONLY session with a 30 s s
 
 ## Settings
 
-Four tabs, for Admins only.
+Six tabs, for Admins only.
 
 **DATABASES** has two cards. **Databases** lists the four main layers and the extra layers with their state. **+ Add database** asks for a layer name and the name of an existing, empty database, tests the connection and offers to copy data into it. *Copy into…* opens Promote & Purge with that layer selected. *Remove* only takes the layer out of the settings; the database is never deleted. New layers appear on all pages without a restart.
 
@@ -113,6 +114,10 @@ Four tabs, for Admins only.
 
 - A save validates the values and keeps a backup `sweep_layers.json.bak.<time>` (newest 30). A file changed since you opened it is refused (409).
 - The file is tracked in git: a `git pull` that also changes it stops with an error. Put your copy aside, pull, then enter your values again (or commit them).
+
+**QUERY TRACKER** shows `sweep_ctl.ddl_history`: every change of the structure of a database, for example CREATE, ALTER and DROP. Reading and loading data is not recorded. On the left are the changes by day, on the right the chosen one with its full SQL, who did it, when and from which address, and all other changes of the same object. Filters: created, changed, dropped, layer, user, date and search (also in the SQL); CSV takes the filters along. A copied layer shows only what was changed in it after the copy.
+
+**ABOUT** names the version. The version is also on the login page and in the menu.
 
 **ENVIRONMENT** edits `settings/sweep_settings.env`, the one settings file of all layers. The picture at the top shows the S3 folders (bronze only), the Aurora server and the database of each layer (`PGDATABASE_1` = bronze, `_2` = silver, `_3` = gold, `_4` = diamond); the cards below hold loading, VSAM files, timeouts and retries, promote and deltas. Values are shown as you say them (21600 seconds = 6 hours, 0 = no limit); point at a line for the variable and its real value. **Click a box** to change its settings in a window; *use it* puts the default back. The first click of a visit asks for a confirmation, because these settings change how SWEEP works and what it connects to for all users. After that the tab says *EDITING UNLOCKED* until you click **Lock** or leave the tab. The search finds readable names and variables, *Changed from default* shows only values that differ from the default.
 
@@ -229,13 +234,12 @@ A main layer without tables says *empty, will be copied by the next chain*. Extr
 
 **Delta overview** (Admins): the deltas of bronze, how many came in on each of the last 14 days (IST), and for every layer how many tables are up to date or behind (counted as in Deltas & Rejects > DELTA REGISTRY). Click a day for its deltas, a layer that is behind for its tables, the red line for the tables with a missing number.
 
-**Objects Explorer** (8.47) has two views:
+**Objects Explorer** lists the objects by type. What belongs to one table is in the Table Explorer, tab *Keys & objects*.
 
-- **By schema & table:** choose a schema on the left for its counts and its tables (the ones with something missing first), or a table for everything that belongs to it: keys, checks, indexes, triggers, sequences, the views that read it and the tables that point to it. A click on a count opens the other view for this schema.
-- **By object type:** choose a type at the top; the list below has a search, the schema, the track, *All / Missing*, pages of 50 and CSV (Admins).
-- **Layers** are columns: ✓ = there, red **missing**, – = not in this layer. A table that the table list of a layer leaves out (`manifest/<layer>_tables.csv`), for example a VSAM table that no data model reads, is not missing there: it has a –, with its keys and what needs it, and its page says *not planned for* the layer. In the list of tables, *2 missing* counts the objects of that table.
+- Choose a type at the top; the list below has a search, the schema, the track, *All / Missing*, pages of 50 and CSV (Admins).
+- **Layers** are columns: ✓ = there, red **missing**, – = not in this layer. A table that the table list of a layer leaves out (`manifest/<layer>_tables.csv`), for example a VSAM table that no data model reads, is not missing there: it has a –, with its keys and what needs it.
 - **Click an object** for a window: what it does in one sentence, its layers and its SQL. For a missing object it says how it is created: a view or sequence by the next chain, a key or index by `load-obj` with its stage. In layers whose `objects` setting is `report` (diamond) SWEEP only reports views, functions and other schema objects; the owner of the layer creates them. Viewers see neither the SQL nor the step.
-- **Map** (on a table): keys, unique constraints, checks and sequences are above the table, indexes, triggers and views below, parent tables on the left, child tables on the right. Click a linked table to go there. A dashed box is missing in a later layer, a pale box is not in the chosen layer.
+- **Table map** (in the window of an object): keys, unique constraints, checks and sequences are above the table, indexes, triggers and views below, parent tables on the left, child tables on the right. Click a linked table to go there. A dashed box is missing in a later layer, a pale box is not in the chosen layer.
 
 How the numbers are made (from the PostgreSQL catalogs of each layer, read-only):
 
@@ -247,6 +251,8 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 - The list is kept for 5 minutes (1 minute when a layer could not be read). The refresh icon reads it again.
 
 ## File Explorer
+
+Two tabs, for Admins only. **PROJECT FILES:**
 
 - **Admin only.** The start page shows the main folders sorted by name, the Trash last: `track_oracle` and `track_vsam` inputs and outputs, `manifest`, `fe_ddl`, `data_models` and `docs` of the repository folder. The search there looks in all folders. In a folder, choose *Cards* or *List* (remembered); ⋯ on a file holds Open, Download and Delete. `docs` is read-only (view and download). Other folders cannot be reached. Hidden files and links are not listed and never followed. Reports are in the REPORTS tab of Pipelines.
 - **Select** files and folders with the tick boxes (Shift + click selects a range). **Download**: one file as it is, several files or a folder as one zip. **Delete** (red) moves everything to the Trash.
@@ -270,6 +276,14 @@ How the numbers are made (from the PostgreSQL catalogs of each layer, read-only)
 - **Data model scripts are programs.** A Python file uploaded to or changed in `data_models` runs on the server when the model is run, so an Admin login is as powerful as a login on the host. Use HTTPS and keep the number of Admins small.
 - `fe_ddl` and `data_models` are in git: commit the files you want to keep, or the next `git pull` can stop with a conflict. Deleting an FE file does not undo it in a database.
 - With `--demo` the page works on sample files in a temporary folder (5 MB per file).
+
+**S3 BUCKET** shows the files below `ORACLE_S3_BUCKET` and `VSAM_S3_BUCKET` of the settings file, and nothing else. It is read only: no upload, no delete.
+
+- **Status** of a file: *loaded*, *changed since the load* (date, ETag or size differ, the next load takes it again), *last load failed* (with the reason in the window of the file), *not loaded yet*, or *not a load file*. The table comes from the load log, or for a new Oracle file from the last inventory.
+- The list is read once and kept for 5 minutes; ↻ reads it again. The first 50,000 files are listed. The search looks in the folder and everything below it.
+- **Click a file** for its first 5 and last 5 rows. SWEEP has to read a `.gz` file completely to find its last rows: up to 200 MB it does so by itself, for a larger file there is a button. At most two files are read to their end at the same time.
+- These are real values of the source. Only Admins see them, and the audit log records who opened which file, never the values.
+- The page uses the same access to AWS as the loads (`s3:ListBucket` and `s3:GetObject`).
 
 ## Reload rejected rows and reset a table
 

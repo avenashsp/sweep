@@ -61,11 +61,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
     from engine.core.sweep_common import (BASE_DIR, CTL_SCHEMA, psql_base_args, psql_env, run_subprocess_checked,
-                                          has_db_auth, AUTH_HELP, ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, load_env_file, parse_env_line, settings_file, settings_label,
+                                          __version__ as VERSION, has_db_auth, AUTH_HELP, ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME, load_env_file, parse_env_line, settings_file, settings_label,
                                           DB_NAME_RE as DB_NAME, ENV_LAYER_VAR, layer_line_problems, layer_numbers)
     from engine.pipeline.sweep_layers import LAYERS_FILE, OBJECTS_MODES, LayerError, list_problems, load_layers, manifest_dir, manifest_rows, use_layer
 except ImportError:                      # --demo works even when only this file is present
-    BASE_DIR, CTL_SCHEMA = ROOT, "sweep_ctl"
+    BASE_DIR, CTL_SCHEMA, VERSION = ROOT, "sweep_ctl", ""
     load_layers = use_layer = manifest_dir = manifest_rows = list_problems = psql_base_args = psql_env = run_subprocess_checked = has_db_auth = load_env_file = settings_file = settings_label = parse_env_line = layer_line_problems = layer_numbers = None
     DB_NAME, ENV_LAYER_VAR = re.compile(r"^[A-Za-z_][A-Za-z0-9_$-]{0,62}$"), re.compile(r"^(?:PGDATABASE|LAYER)_\d+$")
     ENV_REGISTRY, ENV_SECTIONS, SETTINGS_NAME = [], (), "sweep_settings.env"
@@ -84,6 +84,18 @@ STYLE_CSS = r'''
 --b:#a15c1a;--s:#6e7781;--g:#9a7400;--a:#7a5fc7;--x:#1f6fd0;--okbg:#dafbe1;--errbg:#ffebe9;--warnbg:#fff8c5;--runbg:#ddf4ff;--p1:#1a7f37;--p2:#0969da;--p3:#9a6700}
 :root{color-scheme:dark}[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;margin:0;padding:0}
+.ver{font-size:10px;line-height:1.3;color:var(--mut)}aside .logo{padding-bottom:0}aside .ver{padding:1px 11px 14px}body.mini aside .ver{padding:2px 0 12px;text-align:center;font-size:9px}#login .ver{text-align:center;padding-bottom:10px}
+.ovl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.ovl button{border:1px solid var(--line);border-top:4px solid var(--lc);border-radius:10px;background:var(--card);padding:12px 16px;text-align:left;font:inherit;color:inherit;cursor:pointer}.ovl button:hover{background:var(--hov)}.ovl button.on{background:var(--hov);border-color:var(--lc)}.ovl b{color:var(--lc);text-transform:capitalize;font-size:14px}.ovl .z{float:right;font-size:19px;font-weight:700}.ovl small{display:block;color:var(--mut);margin-top:3px}.ovl small.err{color:var(--err)}.ovl small.ok{color:var(--ok)}
+.ovk{display:inline-flex;gap:6px;align-items:center;font-size:12.5px}.ovk i:not(:first-child),.ovk b{margin-left:8px}.dt{text-align:center!important;width:84px}.dt i,.dtl{display:inline-block;width:10px;height:10px;border-radius:50%}.dt .no,.dtl.no{border:1.5px solid var(--mut);opacity:.45}.dt b{font-size:12.5px;white-space:nowrap}
+.ovs td{padding-top:11px;padding-bottom:11px}.ovs .ar{color:var(--mut);display:inline-block;width:20px}.ovr td{border-top-color:transparent;background:var(--card2)}.ovr td:first-child{padding-left:34px}.modal .card.ovw{width:720px;max-width:95vw}.modal .card.s3w{width:940px;max-width:95vw}
+.ovf{display:flex;gap:12px 40px;flex-wrap:wrap}.ovf small{display:block;color:var(--mut);font-size:12px}.ovf b{font-size:14.5px}
+.abw{display:flex;align-items:center;justify-content:center;min-height:calc(100vh - 165px)}.card.abt{width:380px;max-width:100%;padding:20px 24px 16px;text-align:center}.abt .logo{font-size:18px;padding:0}.abv{color:var(--mut);font-size:11px;margin-bottom:10px}.abt p{font-size:12px;line-height:1.55}.abs{margin:12px 0;padding:7px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-size:11.5px}.abs i{font-style:normal;color:var(--mut);margin:0 7px}.abd{margin-bottom:12px;font-size:12.5px}.abd small{display:block;color:var(--mut);font-size:11px}.abt img{display:block;margin:0 auto 3px}.abt>small{font-size:10.5px}
+.qt{display:grid;grid-template-columns:minmax(280px,390px) minmax(0,1fr);gap:16px;align-items:start}.card.qtl{padding:6px 0;max-height:calc(100vh - 290px);min-height:320px;overflow:auto}.qty{display:flex;justify-content:space-between;padding:12px 18px 6px;font-weight:700;font-size:12.5px;color:var(--mut)}.qty span{font-weight:400}.qtr{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:1px 11px;align-items:center;width:100%;padding:8px 18px 8px 15px;border:0;border-left:3px solid transparent;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}.qtr:hover,.qtm:hover{background:var(--hov)}.qtr.on{background:var(--runbg);border-left-color:var(--run)}
+.qtr>i,.qtm>i{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}.qtr>b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.qtr b span,.qth h2 span{color:var(--mut)}.qtr small{color:var(--mut);font-size:12px}.qtr em{grid-column:2;font-style:normal;font-size:11.5px}.qtc{padding:14px 18px;font-size:12.5px}
+.card.qtd{padding:22px 24px}.qth{display:flex;align-items:flex-start;gap:14px;margin-bottom:16px}.qth>div{flex:1;min-width:0}.qth h2{font-size:20px;line-height:1.3;overflow-wrap:anywhere}.qth h2+span{font-weight:600}.qts{margin:18px 0 22px;padding:16px 18px;border-radius:10px;background:var(--code);border:1px solid var(--line);font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;max-height:52vh;overflow:auto}.qts b{color:var(--run);font-weight:600}
+.qtm{display:flex;gap:12px;align-items:center;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;font:inherit;font-size:13px;color:inherit;text-align:left;cursor:pointer}.qtm.on{background:var(--card2)}.qtm b{width:130px;font-size:12px}@media(max-width:1000px){.qt{grid-template-columns:minmax(0,1fr)}.card.qtl{max-height:340px}}
+.s3r{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}.s3r button{display:flex;gap:14px;align-items:center;text-align:left;font:inherit;color:inherit;cursor:pointer;margin:0}.s3r button:hover{background:var(--hov)}.s3r .on{border-color:var(--run);box-shadow:inset 0 0 0 1px var(--run)}.s3r small{display:block;color:var(--mut);font-size:12px;overflow-wrap:anywhere}.s3c{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-right:6px}.s3c i{font-style:normal;color:var(--mut)}.s3c a{color:var(--mut);cursor:pointer}.s3c a:hover{color:var(--run)}.s3f1{display:inline-flex;gap:9px;align-items:center}
+.s3b{display:flex;gap:16px;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--card2);padding:14px 16px}.s3b>div{flex:1}
 div.setup,div.card.setup{border-left:4px solid var(--run);display:flex;align-items:center;gap:18px;flex-wrap:wrap}.setup:not(.card){padding:10px 14px;background:var(--card2);border-radius:8px}.setup>div{flex:1;min-width:260px}.setup b.t{display:block;font-size:15px;margin-bottom:4px}
 .fl{overflow-x:auto;margin:0 -4px}.fl svg{display:block;width:100%;min-width:900px;height:auto}.fl text{font-family:inherit;fill:var(--fg)}.fl .m{fill:var(--mut)}
 .fl .ln{fill:none;stroke:var(--line);stroke-width:4;stroke-linecap:round}.fl .ln.on{stroke:var(--run);stroke-dasharray:3 11;animation:flow 1.1s steps(4) infinite}.fl .ln.bg{stroke:var(--run);opacity:.18;stroke-width:10}
@@ -107,8 +119,8 @@ header h1{font-size:18px}.sp{flex:1}.content{padding:20px 24px;display:flex;flex
 a.logo{color:inherit;text-decoration:none}a.logo:hover{opacity:.75}
 .oc{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:var(--card);cursor:pointer;text-align:left;color:var(--fg);font:inherit;white-space:nowrap;overflow:hidden;min-width:0}.oc:hover{border-color:var(--run)}.oc.on{border-color:var(--run);box-shadow:inset 0 0 0 1px var(--run);background:var(--runbg)}.otp{display:flex;align-items:center;gap:9px;margin-bottom:9px}
 .oc .ic{flex:none;width:30px;height:30px;border-radius:9px;background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--run)}.oc.on .ic{background:var(--card)}.oc .nn{font-size:21px;font-weight:700;line-height:1.1}.oc .l{font-size:13.5px;font-weight:600}.oc .st{margin-top:3px;font-size:12px;font-weight:700}
-.flr{display:flex;flex-direction:column;gap:12px}.fl1{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}.okr{margin-bottom:20px}.okr .flr,.okr .fl1{gap:8px}.okr .fb{border:1px solid var(--line);border-radius:10px;padding:8px 9px;background:none;font:inherit;font-size:12.5px;color:var(--mut);text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;min-width:0}.okr .fb:hover{background:var(--hov)}.okr .fb.bad{border-color:var(--err)}.okr b{display:block;font-size:16px;color:var(--fg)}.okr u{display:block;text-decoration:none}.okr i{display:block;font-style:normal;font-size:11.5px;font-weight:700;margin-top:3px}
-.obx .txl .ts{padding-right:38px}.txr small.err{color:var(--err);font-weight:700}.txg.on{color:var(--run)}.ohd{display:flex;align-items:flex-start;gap:10px 16px;flex-wrap:wrap;padding-right:34px;margin-bottom:16px}.ohd>div:first-child{flex:1;min-width:220px}.ohd h2{font-size:21px;line-height:1.25;overflow-wrap:anywhere;margin:2px 0 0}.ohd h2 span,.ogt .rw b span,.ops h2 span{color:var(--mut);font-weight:500}.ohd p{color:var(--mut);font-size:13.5px;margin-top:5px}
+.flr{display:flex;flex-direction:column;gap:12px}.fl1{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}
+.txr small.err{color:var(--err);font-weight:700}.txg.on{color:var(--run)}.ogt .rw b span,.ops h2 span{color:var(--mut);font-weight:500}
 .ogw{overflow-x:auto}.ogt{--w:78px;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:calc(var(--n)*var(--w) + 170px)}.ogt>div,.ogt>button{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),var(--w));align-items:center;padding:0 10px 0 16px;border:0;border-top:1px solid var(--line);width:100%;background:none;font:inherit;color:inherit;text-align:left}.ogt>:first-child{border-top:0}
 .ogt .hd{background:var(--card2);font-size:12px;font-weight:700;min-height:38px}.ogt .hd span{text-align:center;text-transform:capitalize;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ogt .hd span:first-child{text-align:left;color:var(--mut);text-transform:none}.ogt .sec{background:var(--card2);min-height:36px;font-weight:700;font-size:13px;display:flex;gap:9px}.ogt .sec svg{color:var(--run);flex:none}.ogt .sec i{font-style:normal;color:var(--mut);font-weight:500}
 .ogt .rw{min-height:50px;cursor:pointer}.ogt .rw:hover{background:var(--hov)}.ogt .rw:focus-visible{outline-offset:-2px}.ogt .rw>div{padding:8px 12px 8px 0;min-width:0}.ogt .rw>div>b{font:600 13.5px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}.ogt .rw small{display:block;font-size:12.5px;color:var(--mut);margin-top:2px;overflow-wrap:anywhere}.ogt .rw.bd{box-shadow:inset 3px 0 0 var(--err)}
@@ -347,7 +359,7 @@ let NAV = [["overview", "◈", "Dashboard"], ["pipeline", "▶", "Pipelines"], [
   ["tables", "▤", "Table Explorer"], ["objects", "◫", "Objects Explorer"], ["data", "▦", "Data Overview"], ["validate", "✔", "Validate & Reconcile"], ["files", "❐", "File Explorer"], ["settings", "⚙", "Settings"]];
 /* Viewers: read-only pages. The server decides what they may read (VIEWER_GET); this list only builds their menu. */
 const VIEWER_NAV = [["overview", "◈", "Dashboard"], ["models", "⬡", "Data Models"], ["monitor", "≋", "Loads & Monitor"], ["objects", "◫", "Objects Explorer"], ["data", "▦", "Data Overview"], ["reports", "❐", "Reports"]];
-const isAdmin = () => ME.role === "admin";
+const isAdmin = () => ME.role === "admin", VER = document.documentElement.dataset.v;
 /* idle logout: requests carry X-Sweep-Active only when the person really did something (a page that refreshes itself does not count) */
 let acted = Date.now(), told = 0;
 ["mousedown", "keydown", "wheel", "touchstart"].forEach(e => window.addEventListener(e, () => { acted = Date.now(); }, { capture: true, passive: true }));
@@ -554,7 +566,7 @@ const after = f => { AFT.push(f); }, wire = () => AFT.splice(0).forEach(f => { t
 const DASH = { obj: null, scr: null };
 const fresh = f => ({ q: "", f: f || {}, from: "", to: "", sort: "", dir: "desc", page: 0, size: 50 });
 const GO = {
-  data: () => { Object.assign(OVS, { tab: "tables", q: "", presence: "", page: 0 }); return "data"; },
+  data: () => { Object.assign(OVS, { q: "", miss: false }); return "data"; },
   log: () => { Object.assign(LM, { tab: "log", src: "load_log", layer: "bronze" }); TS["ld-load_log"] = fresh(); return "monitor"; },
   time: () => { Object.assign(LM, { tab: "time", by: "table", layer: "bronze" }); TS["ld-time-table"] = fresh(); return "monitor"; },
   rejects: t => { Object.assign(LD, { tab: "rejects", layer: "bronze", sel: null }); Object.assign(RJB, { v: "over", q: t || "", track: "", from: "", to: "", open: "", more: 0 }); return "loads"; },
@@ -562,8 +574,8 @@ const GO = {
   jobs: () => { if (!isAdmin()) { LM.tab = "live"; return "monitor"; } jobsOpen(); return ""; },
   purge: () => { PT.tab = "purge"; return "promote"; },
   delta: v => { const [k, x] = (v || "").split(":"); Object.assign(LD, { tab: "deltas", layer: LAYERS[0], sel: null }); Object.assign(DLB, { v: k === "day" ? "all" : "table", q: "", f: k === "day" ? "" : v, page: 1, day: 1 }); if (k === "day") TS["ld-deltas"] = { ...fresh({ status: "SUCCESS" }), from: x, to: x }; return "loads"; },
-  layer: l => { if (!isAdmin() || l === "bronze") return GO.data(); PT.tab = "promote"; return "promote"; }, fe: () => "fe", models: () => "models",
-  objects: k => { Object.assign(OB, OB0, { trail: [] }, k ? { type: k, view: "type" } : { view: "table" }); return "objects"; } };
+  layer: l => { if (!isAdmin() || l === "bronze") { OVS.layer = l || "bronze"; return GO.data(); } PT.tab = "promote"; return "promote"; }, fe: () => "fe", models: () => "models",
+  objects: k => { Object.assign(OB, OB0, { trail: [] }, k ? { type: k } : {}); return "objects"; } };
 const goA = (k, v, what) => `data-go="${k}" data-v="${esc(v || "")}" role="link" tabindex="0" title="Open ${esc(what)}"`;
 const goRun = e => { const n = e.target.closest ? e.target.closest("[data-go]") : null; if (!n || e.target.closest("button,a,input,select")) return; e.preventDefault(); const to = GO[n.dataset.go](n.dataset.v); if (to) location.hash = to; };
 document.addEventListener("click", e => { if (String(getSelection())) return; goRun(e); });
@@ -1202,7 +1214,39 @@ function xpMenu(at, items) {                                  // the menu of one
   const key = e => { const l = [...m.querySelectorAll("button:not(:disabled)")], i = l.indexOf(document.activeElement); if (e.key === "Escape") { e.stopPropagation(); end(true); } else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); l[(i + (e.key === "ArrowDown" ? 1 : l.length - 1)) % l.length].focus(); } };
   document.addEventListener("mousedown", out, true); document.addEventListener("keydown", key, true); window.addEventListener("scroll", gone, true); m.querySelectorAll("button").forEach(b => b.onclick = () => { end(); items[+b.dataset.i][1](); }); (m.querySelector("button:not(:disabled)") || m).focus();
 }
+/* S3 bucket: the two folders of the settings file, read only */
+const S3 = { on: false, root: "", dir: "", q: "", state: "", page: 1, n: 0, d: null }, S3T = { loaded: ["loaded", "ok"], changed: ["changed since the load", "warn"], failed: ["last load failed", "err"], new: ["not loaded yet", "run"], other: ["not a load file", ""] };
+const s3At = x => esc(String(x.at || "").replace("T", " ").slice(0, 16));
+const s3Tabs = () => { after(() => document.querySelectorAll("[data-s3v]").forEach(e => e.onclick = () => { S3.on = !!e.dataset.s3v; render(); })); return `<div class="tabs"><div class="${S3.on ? "" : "on"}" data-s3v="">Project files</div><div class="${S3.on ? "on" : ""}" data-s3v="1">S3 bucket</div></div>`; };
+const s3Page = () => {
+  after(() => { let tm; RFN.s3 = () => s3Load(true); $("#s3-q").oninput = e => { clearTimeout(tm); tm = setTimeout(() => s3Go({ q: e.target.value.trim() }), 350); }; $("#s3-s").onchange = e => s3Go({ state: e.target.value }); $("#s3-p").onclick = () => s3Go({ page: S3.page - 1 }); $("#s3-n").onclick = () => s3Go({ page: S3.page + 1 }); s3Load(); });
+  return s3Tabs() + `<div class="s3r" id="s3-r"></div><div data-rc="s3">${gbar(`<input id="s3-q" class="ts" placeholder="🔍 search in this folder…" value="${esc(S3.q)}" spellcheck="false">`, `<span class="s3c" id="s3-c"></span><select id="s3-s" title="Status"></select>`, gPage('id="s3-p" disabled', 'id="s3-i"', 'id="s3-n" disabled'))}</div><div class="card"><div id="s3-t"><span class="mut">Reading the list of files from S3…</span></div></div>`;
+};
+const s3Go = o => { Object.assign(S3, { page: 1 }, o); s3Load().catch(e => toast(e.message, true)); }, s3Dir = d => { if ($("#s3-q")) $("#s3-q").value = ""; s3Go({ dir: d, q: "", state: "" }); };
+async function s3Load(again) {
+  const n = ++S3.n, slow = setTimeout(() => { if (n === S3.n && $("#s3-t")) $("#s3-t").style.opacity = .5; }, 250); let d;
+  try { d = await api("/api/s3?" + new URLSearchParams({ root: S3.root, dir: S3.dir, q: S3.q, state: S3.state, page: S3.page, ...(again === true ? { refresh: 1 } : {}) })); } catch (e) { d = { error: e.message }; }
+  clearTimeout(slow); const box = $("#s3-t"); if (n !== S3.n || !box) return; box.style.opacity = ""; if (d.error) { if (again === true) throw new Error(d.error); box.innerHTML = errLine(d.error); return; }
+  S3.d = d; S3.root = d.root; S3.page = d.page || 1; const R = d.roots.find(r => r.k === d.root), crumbs = d.dir ? d.dir.split("/") : [];
+  $("#s3-r").innerHTML = d.roots.map(r => `<button type="button" class="card ${r.k === d.root ? "on" : ""}" data-sr="${r.k}" aria-pressed="${r.k === d.root}">${fdI(38, r.k === "oracle" ? "--p2" : "--b")}<div><b>${esc(r.label)}</b><small class="mono">${r.uri ? esc(r.uri) : "not set"}</small><small>${r.k === d.root && d.all ? `${fmt(d.all.files)}${d.more ? "+" : ""} files · ${bytes(d.all.size)}` : "&nbsp;"}</small></div></button>`).join("");
+  document.querySelectorAll("[data-sr]").forEach(e => e.onclick = () => { S3.root = e.dataset.sr; s3Dir(""); });
+  const ok = !d.unset && !d.failed; $("#s3-c").innerHTML = ok ? [["", R.uri.replace(/\/+$/, "").split("/").pop()], ...crumbs.map((c, i) => [crumbs.slice(0, i + 1).join("/"), c])].map(([k, t], i, l) => i === l.length - 1 ? `<b>${esc(t)}</b>` : `<a role="button" tabindex="0" data-sd="${esc(k)}">${esc(t)}</a><i>›</i>`).join("") : "";
+  $("#s3-s").innerHTML = `<option value="">Status: any</option>` + (ok ? Object.entries(S3T).filter(([k]) => d.counts[k] || k === S3.state).map(([k, t]) => `<option value="${k}" ${k === S3.state ? "selected" : ""}>${t[0]} (${fmt(d.counts[k])})</option>`).join("") : "");
+  $("#s3-i").textContent = ok ? `page ${fmt(d.page)} of ${fmt(d.pages)} · ${fmt(d.total)}` : ""; $("#s3-p").disabled = !ok || d.page <= 1; $("#s3-n").disabled = !ok || d.page >= d.pages;
+  if (!ok) { box.innerHTML = d.unset ? `<p class="mut">The S3 folder of the ${esc(R.label)} is not set. Set <b class="mono">${esc(R.var)}</b> in Settings, Environment.</p>` : `<p class="err">⚠ ${esc(d.failed)}</p><p class="mut" style="margin-top:8px">This page needs the same access to S3 as the loads: the right to list the bucket and to read its files.</p>`; return; }
+  box.innerHTML = `${d.status_error ? `<p class="warn" style="margin-bottom:10px">The status of the files is not known: ${noSetup(d.status_error) ? "the control tables are not set up yet" : esc(d.status_error)}.</p>` : ""}${d.more ? `<p class="warn" style="margin-bottom:10px">Only the first ${fmt(d.all.files)} files of the bucket folder are listed.</p>` : ""}${d.dirs.length || d.files.length ? `<table><tr><th>File</th><th class="n">Size</th><th>Changed</th><th>Table</th><th>Status</th></tr>${d.dirs.map(x => `<tr class="click" data-sd="${esc((d.dir ? d.dir + "/" : "") + x.name)}" tabindex="0"><td><span class="s3f1">${fdI(18, "--p3")}<b>${esc(x.name)}</b></span></td><td class="n">${bytes(x.size)}</td><td>${s3At(x)}</td><td class="mut">${fmt(x.files)} file${x.files === 1 ? "" : "s"}</td><td></td></tr>`).join("")}${d.files.map((x, i) => `<tr class="click" data-sf="${i}" tabindex="0"><td class="mono">${esc(x.name)}</td><td class="n">${bytes(x.size)}</td><td>${s3At(x)}</td><td class="mono mut">${esc(x.table)}</td><td>${!x.state ? '<span class="mut">?</span>' : S3T[x.state][1] ? pill(...S3T[x.state]) : `<span class="mut">${S3T[x.state][0]}</span>`}</td></tr>`).join("")}</table>` : `<p class="mut">${d.files_here || S3.q ? "No files match." : "This folder is empty."}</p>`}`;
+  const act = (root, sel, f) => root.querySelectorAll(sel).forEach(e => { e.onclick = () => f(e); e.onkeydown = k => { if (k.key === "Enter") f(e); }; }); act(document, "#s3-t [data-sd], #s3-c [data-sd]", e => s3Dir(e.dataset.sd)); act(box, "[data-sf]", e => s3Open(d.files[+e.dataset.sf]));
+}
+function s3Open(x) {                                         // one file: what is known about it, its first and its last rows
+  const T = S3T[x.state], big1 = x.size > S3.d.auto && /\.gz$/i.test(x.uri) || x.size > S3.d.auto * 5, m = boxDialog(x.name.split("/").pop(), `<div class="ovf" style="margin-bottom:16px">${[["Size", bytes(x.size)], ["Changed", s3At(x)], ["Status", T ? `<span class="${T[1] || "mut"}">${T[0]}</span>` : "not known"], ["Table", x.table ? `<span class="mono">${esc(x.table)}</span>` : "–"]].map(([a, b]) => `<div><small>${a}</small><b>${b}</b></div>`).join("")}</div>${x.message ? `<div class="err" style="margin-bottom:14px;overflow-wrap:anywhere">${esc(x.message)}</div>` : ""}<h3>First 5 rows</h3><div data-a="first"><span class="mut">Reading…</span></div><h3 style="margin-top:18px">Last 5 rows</h3><div data-a="last"></div>`, '<button class="btn g" data-cp>Copy S3 path</button><button class="btn g" data-x>Close</button>');
+  m.querySelector(".card").classList.add("s3w"); escClose(m); m.querySelector("[data-x]").focus(); m.querySelector("[data-cp]").onclick = () => copyText(x.uri).then(() => toast("Copied: " + x.uri));
+  const read = async part => { const box = m.querySelector(`[data-a="${part}"]`); box.innerHTML = `<span class="mut">${part === "last" ? "Reading the file to its end…" : "Reading…"}</span>`; let d; try { d = await api("/api/s3/peek?" + new URLSearchParams({ root: S3.root, uri: x.uri, part })); } catch (e) { d = { error: e.message }; } if (!m.isConnected) return false;
+    box.innerHTML = d.error ? errLine(d.error) : d.rows.length ? `<div style="overflow:auto"><table>${d.cols ? `<tr>${d.cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr>` : ""}${d.rows.map(r => `<tr>${r.map(c => `<td class="mono">${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>` : '<span class="mut">no rows</span>'; return !d.error; };
+  const last = m.querySelector('[data-a="last"]'); if (big1) { last.innerHTML = `<div class="s3b"><div><b>This file is large.</b><span class="mut"> To find the last rows, SWEEP must read all ${bytes(x.size)}. This can take a minute or more.</span></div><button class="btn g">Read the last 5 rows</button></div>`; last.querySelector("button").onclick = () => read("last"); }
+  read("first").then(ok => { if (!m.isConnected) return; if (!ok) last.innerHTML = '<span class="mut">–</span>'; else if (!big1) read("last"); });
+}
 V.files = async () => {
+  if (S3.on) return s3Page();
   const home = !XP.dir, trash = XP.dir === "trash", find = home && !!XP.q, [t, d] = await Promise.all([api("/api/explorer/tree"), trash ? api("/api/explorer/trash") : home && !find ? { dirs: [], files: [], readonly: true } : api("/api/explorer/list?" + new URLSearchParams({ dir: home ? "*" : XP.dir, q: XP.q }))]);
   XP.roots = t.roots; const ro = !!d.readonly || home, cards = XP.view !== "list" && !trash, roots = t.groups.flatMap(g => g.roots).sort((a, b) => xpNat(xpHome(a.id)[0], xpHome(b.id)[0]));
   const busy = t.busy.length > 0, lock = busy ? 'disabled title="Files cannot be changed while a job is running"' : "", srt = (XPS[XP.sort] || XPS.name)[1];
@@ -1246,7 +1290,7 @@ V.files = async () => {
     card.ondrop = async e => { if (busy) return; e.preventDefault(); card.classList.remove("drop"); const dir = XP.dir; try { xpUpload(await xpDropped(e.dataTransfer), dir, d); } catch (x) { toast("The dropped files could not be read", true); } };
   });
   const n = x => xpN(x, "file"), search = ph => `<input id="xp-q" class="ts" placeholder="🔍 ${ph}…" value="${esc(XP.q)}" spellcheck="false">`, warn = busy ? `<div class="xw warn">⚠ ${esc(t.busy.slice(0, 3).join(", "))} running: files can be viewed and downloaded, but not changed until the job has finished.</div>` : "";
-  if (home && !find) return `<div data-rc="files">${gbar(search("search"), "", `<span class="mut">${n(roots.reduce((a, r) => a + r.files, 0))} · ${bytes(roots.reduce((a, r) => a + r.size, 0))}</span>`)}</div>${warn}
+  if (home && !find) return s3Tabs() + `<div data-rc="files">${gbar(search("search"), "", `<span class="mut">${n(roots.reduce((a, r) => a + r.files, 0))} · ${bytes(roots.reduce((a, r) => a + r.size, 0))}</span>`)}</div>${warn}
    <div class="hg">${roots.map(r => { const [name, what, c] = xpHome(r.id); return `<button type="button" class="ht" data-dir="${esc(r.id)}"><div class="icn">${fdI(34, c)}</div><div style="min-width:0"><div class="hn">${esc(name)}</div><div class="hd">${esc(what)}</div><div class="hd"><b>${n(r.files)}</b> · ${bytes(r.size)}</div></div></button>`; }).join("")}
     <button type="button" class="ht" data-dir="trash" style="border-style:dashed"><div class="icn">${svgI('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', 26)}</div><div><div class="hn">Trash</div><div class="hd">restore or delete for good</div><div class="hd">${t.trash.items ? `<b>${xpN(t.trash.items, "item")}</b> · ${bytes(t.trash.size)}` : "empty"}</div></div></button></div>`;
   const root = XP.dir.split(":")[0] + ":", parts = home || trash ? [] : XP.dir.slice(root.length).split("/").filter(Boolean), sep = '<span class="mut">/</span>', here = trash ? "Trash" : find ? `Files with “${XP.q}”` : parts[parts.length - 1] || xpHome(root)[0];
@@ -1257,7 +1301,7 @@ V.files = async () => {
     : cards ? `<div class="gg">${rows.map(x => `<div class="fc xpi" ${link(x)} tabindex="0" title="${esc(sub(x) ? sub(x) + "/" + base(x) : x.name)}">${ck(x)}${dots(x)}<div class="pic">${ic(x, x.isdir ? 54 : 46)}</div><div class="fnm">${esc(base(x))}</div><div class="fin2">${XP.q ? esc(sub(x) || xpHome(root)[0]) : `${x.isdir ? n(x.files) : bytes(x.size)} · ${xpWhen(x.mtime).slice(0, 10)}`}</div></div>`).join("")}</div>`
     : `<table><tr><th class="xc"><input type="checkbox" class="tick" id="xp-all" title="Select all" aria-label="Select all"></th><th>Name</th>${trash ? "<th>Folder</th><th>Deleted by</th>" : ""}<th class="n">Size</th><th>${trash ? "Deleted" : "Modified"}</th><th></th></tr>`
       + rows.map(x => `<tr class="xpi"><td class="xc">${ck(x)}</td><td class="mono">${trash ? `<span class="xnm">${ic(x, 20)}${esc(x.name)}${x.why === "replaced" ? ' <span class="pill">replaced</span>' : ""}</span>` : `<a class="xa" href="#files" ${link(x)}><span class="xnm">${ic(x, 20)}<span>${XP.q && sub(x) ? `<span class="mut">${esc(sub(x))}/</span>` : ""}${esc(base(x))}</span></span></a>`}</td>${trash ? `<td class="mono">${esc(where(x).split("/").slice(0, -1).join("/"))}</td><td>${esc(x.user || "—")}</td>` : ""}<td class="n">${x.isdir ? n(x.files) + " · " : ""}${bytes(x.size)}</td><td class="mono">${xpWhen(x.mtime)}</td><td class="n">${dots(x)}</td></tr>`).join("") + "</table>";
-  return `<div data-rc="files">${gbar(search("search"), `<div class="bc">${crumbs}</div>`, `${trash ? "" : `<select id="xp-s" title="Sort">${Object.entries(XPS).map(([k, x]) => `<option value="${k}" ${(XP.sort || "name") === k ? "selected" : ""}>Sort: ${x[0]}</option>`).join("")}</select>`}${pages > 1 ? `${gPage('id="xp-prev"', "", 'id="xp-next"', `page ${XP.page} of ${pages} · ${fmt(all.length)}${d.more ? "+" : ""}`)}` : ""}${trash ? `<button class="btn d" id="xp-empty" ${all.length ? "" : "disabled"}>Empty trash</button>` : `<span class="sw2" role="group" aria-label="View"><button class="${cards ? "on" : ""}" data-vw="cards">▦ Cards</button><button class="${cards ? "" : "on"}" data-vw="list">☰ List</button></span>`}${trash || ro ? "" : `<span class="xum"><button class="btn" id="xp-ub" aria-haspopup="true" aria-expanded="false" ${lock}>⬆ Upload ▾</button><div id="xp-um" hidden><button id="xp-up">📄 Files…</button><button id="xp-upd">📁 Folder…</button><small>or drop them on this page</small></div></span><input type="file" id="xp-f" multiple hidden><input type="file" id="xp-fd" webkitdirectory hidden>`}`)}<div class="card" id="xp-card" style="margin-top:16px">
+  return s3Tabs() + `<div data-rc="files">${gbar(search("search"), `<div class="bc">${crumbs}</div>`, `${trash ? "" : `<select id="xp-s" title="Sort">${Object.entries(XPS).map(([k, x]) => `<option value="${k}" ${(XP.sort || "name") === k ? "selected" : ""}>Sort: ${x[0]}</option>`).join("")}</select>`}${pages > 1 ? `${gPage('id="xp-prev"', "", 'id="xp-next"', `page ${XP.page} of ${pages} · ${fmt(all.length)}${d.more ? "+" : ""}`)}` : ""}${trash ? `<button class="btn d" id="xp-empty" ${all.length ? "" : "disabled"}>Empty trash</button>` : `<span class="sw2" role="group" aria-label="View"><button class="${cards ? "on" : ""}" data-vw="cards">▦ Cards</button><button class="${cards ? "" : "on"}" data-vw="list">☰ List</button></span>`}${trash || ro ? "" : `<span class="xum"><button class="btn" id="xp-ub" aria-haspopup="true" aria-expanded="false" ${lock}>⬆ Upload ▾</button><div id="xp-um" hidden><button id="xp-up">📄 Files…</button><button id="xp-upd">📁 Folder…</button><small>or drop them on this page</small></div></span><input type="file" id="xp-f" multiple hidden><input type="file" id="xp-fd" webkitdirectory hidden>`}`)}<div class="card" id="xp-card" style="margin-top:16px">
   ${warn}${!trash && d.note ? `<div class="xw mut">ⓘ ${esc(d.note)}</div>` : ""}${d.more ? '<div class="xw mut">Only the first items are shown. Use the search to find the others.</div>' : ""}
   <div id="xp-bar" class="toolbar" hidden></div>${body}
   ${trash ? '<div class="mut" style="margin-top:12px;font-size:12px">Files stay here, and use disk space, until you delete them for good.</div>' : ro ? "" : `<div class="xdz">Drop files or folders here to upload<div style="font-size:12px;margin-top:4px">types: ${esc(d.types.join(" "))} · up to ${fmt(t.max_files)} files, ${bytes(t.max_file)} each</div></div>`}</div></div>`;
@@ -2309,15 +2353,52 @@ function openCheck(title, busy, url) {
     try { body.innerHTML = drawCheck(await post(url)); } catch (e) { body.innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } re.disabled = false; };
   re.onclick = run; run();
 }
-const STABS = [["dbs", "Databases"], ["env", "Environment"], ["users", "Users"], ["https", "Security"]];
+const STABS = [["dbs", "Databases"], ["env", "Environment"], ["users", "Users"], ["https", "Security"], ["ddl", "Query Tracker"], ["about", "About"]];
 V.settings = async () => {
-  const tab = ST.tab, pane = await { dbs: async () => (await Promise.all([databasesTab(), profilesTab()])).join(""), env: environmentTab, users: usersTab, https: httpsTab }[tab]();
+  const tab = ST.tab, pane = await { dbs: async () => (await Promise.all([databasesTab(), profilesTab()])).join(""), env: environmentTab, users: usersTab, https: httpsTab, ddl: ddlTab, about: aboutTab }[tab]();
   after(() => document.querySelectorAll("[data-sttab]").forEach(e => e.onclick = () => {
     if (e.dataset.sttab === tab) return;
     if (tab === "dbs" && LP.edit && lpCount() && !confirm("Discard your changes?")) return;
     ST.tab = e.dataset.sttab; render(); }));
   return `<div class="tabs">${STABS.map(([k, t]) => `<div class="${k === tab ? "on" : ""}" data-sttab="${k}">${t}</div>`).join("")}</div>` + pane;
 };
+const aboutTab = () => `<div class="abw"><div class="card abt"><div class="logo">DCC <span class="d">|</span> FDICSWEEP</div><div class="abv">Version ${esc(VER)}</div>
+  <p>SWEEP moves the data of Oracle databases and VSAM mainframe files to Amazon Aurora PostgreSQL. It loads, transforms, promotes and checks the data in one tool.</p>
+  <div class="abs">${["Load", "Transform", "Promote", "Validate"].map(x => `<b>${x}</b>`).join("<i>→</i>")}</div><div class="abd"><small>Developed by</small><b>DCC Migration Team</b></div><img src="/static/logo.png" alt="Capgemini" width="104"><small class="mut">All Rights Reserved</small></div></div>`;
+/* Query Tracker: the changes of the structure of one database. Left the list by day, right the chosen change with its SQL and the history of its object */
+const QT = { layer: "bronze", kind: "", user: "", q: "", from: "", to: "", page: 1, sel: 0, d: null, n: 0, m: 0 }, QTK = { CREATE: ["ok", "created"], ALTER: ["run", "changed"], DROP: ["err", "dropped"] };
+const qtK = tag => QTK[String(tag).split(" ")[0]] || ["mut", ""], qtN = o => { const i = String(o || "").indexOf("."); return `<span>${esc(String(o || "").slice(0, i + 1))}</span>${esc(String(o || "–").slice(i + 1))}`; }, qtDay = d => d === istDay(0) ? "Today" : d === istDay(1) ? "Yesterday" : d;
+const qtQs = x => new URLSearchParams(Object.assign({ layer: QT.layer, kind: QT.kind, user: QT.user, q: QT.q, from: QT.from, to: QT.to, page: QT.page }, x || {}));
+const qtSql = t => esc(t).replace(/(&#39;(?:(?!&#39;)[\s\S])*&#39;|'[^']*')|(--[^\n]*)|\b(CREATE|OR|REPLACE|TABLE|VIEW|MATERIALIZED|INDEX|UNIQUE|SEQUENCE|FUNCTION|PROCEDURE|TRIGGER|SCHEMA|TYPE|ALTER|DROP|ADD|COLUMN|CONSTRAINT|PRIMARY|FOREIGN|KEY|REFERENCES|CHECK|NOT|NULL|DEFAULT|ON|IF|EXISTS|CASCADE|SET|AS|SELECT|FROM|WHERE|AND|PARTITION|BY|OF|FOR|VALUES|IN|RENAME|TO|COMMENT|IS|OWNER|GRANT|USING)\b/gi, (m, s, c, k) => k ? `<b>${m}</b>` : c ? `<span class="mut">${m}</span>` : m);
+async function ddlTab() {
+  after(() => { let tm; RFN.ddl = () => qtLoad(true); $("#qt-q").oninput = e => { clearTimeout(tm); tm = setTimeout(() => qtGo({ q: e.target.value.trim() }), 350); }; $("#qt-l").onchange = e => qtGo({ layer: e.target.value, user: "", sel: 0 }); $("#qt-u").onchange = e => qtGo({ user: e.target.value }); gDateOn($("#qt-b"), QT, () => qtGo({}));
+    $("#qt-p").onclick = () => qtGo({ page: QT.page - 1 }); $("#qt-n").onclick = () => qtGo({ page: QT.page + 1 }); qtLoad(); });
+  return `<div data-rc="ddl" id="qt-b">${gbar(`<input id="qt-q" class="ts" placeholder="🔍 search object, user or SQL…" value="${esc(QT.q)}" spellcheck="false">`, `<span class="chips" id="qt-c"></span>${layerSel("qt-l", QT.layer)}<select id="qt-u" title="User"><option value="">User: any</option></select>${gDate(QT)}`, gPage('id="qt-p" disabled', 'id="qt-i"', 'id="qt-n" disabled') + '<a class="btn g" id="qt-x" download style="text-decoration:none">⬇ CSV</a>')}</div>
+   <div class="qt"><div class="card qtl" id="qt-t"><p class="mut" style="padding:10px 18px">Loading…</p></div><div class="card qtd" id="qt-d"></div></div><p class="mut" style="font-size:12.5px">Only changes of the structure are recorded, for example CREATE, ALTER and DROP. Reading and loading data is not.</p>`;
+}
+const qtGo = o => { Object.assign(QT, { page: 1 }, o); qtLoad().catch(e => toast(e.message, true)); };
+async function qtLoad(strict) {
+  const n = ++QT.n; let d; try { d = await api("/api/ddl?" + qtQs()); } catch (e) { d = { error: e.message }; } const box = $("#qt-t"); if (n !== QT.n || !box) return;
+  $("#qt-x").href = "/api/export?" + qtQs({ ds: "ddl" });
+  if (d.error) { if (strict === true) throw new Error(d.error); box.innerHTML = `<div style="padding:12px 18px">${noSetup(d.error) ? setupCard("", "") : errLine(d.error)}</div>`; $("#qt-d").hidden = true; return; }
+  QT.d = d; const c = d.copy;
+  $("#qt-c").innerHTML = [["", "All"], ["CREATE", "Created"], ["ALTER", "Changed"], ["DROP", "Dropped"]].map(([k, t]) => `<button class="chip ${QT.kind === k ? "on" : ""}" data-qk="${k}">${t}<b>${fmt(d.counts[k])}</b></button>`).join(""); document.querySelectorAll("#qt-c [data-qk]").forEach(e => e.onclick = () => qtGo({ kind: e.dataset.qk }));
+  $("#qt-u").innerHTML = `<option value="">User: any</option>` + d.users.map(u => `<option ${u === QT.user ? "selected" : ""}>${esc(u)}</option>`).join(""); $("#qt-i").textContent = `page ${fmt(d.page)} of ${fmt(d.pages)}`; $("#qt-p").disabled = d.page <= 1; $("#qt-n").disabled = d.page >= d.pages;
+  let day = ""; const by = {}; d.rows.forEach(r => { const k = r.at.slice(0, 10); by[k] = (by[k] || 0) + 1; });
+  box.innerHTML = d.rows.map(r => { const k = r.at.slice(0, 10), h = k === day ? "" : `<div class="qty">${esc(qtDay(k))}<span>${fmt(by[k])}</span></div>`; day = k; return h + `<button type="button" class="qtr" data-qi="${r.id}" title="${esc(r.object || "")}"><i class="${qtK(r.tag)[0]}"></i><b class="mono">${qtN(r.object)}</b><small>${esc(r.at.slice(11, 16))}</small><em class="${qtK(r.tag)[0]}">${esc(String(r.tag).toLowerCase())}</em></button>`; }).join("") || `<p class="mut" style="padding:10px 18px">${d.counts[""] || QT.q || QT.user || QT.from || QT.to ? "No changes match." : "No changes yet."}</p>`;
+  if (c) box.insertAdjacentHTML("beforeend", `<p class="mut qtc">${esc(QT.layer)} was copied from ${esc(c.from)} on ${esc(String(c.at).slice(0, 16))}. The changes before that are in ${esc(c.from)}.</p>`);
+  box.querySelectorAll("[data-qi]").forEach(e => e.onclick = () => qtShow(+e.dataset.qi)); if (strict !== true) box.scrollTop = 0; $("#qt-d").hidden = !d.rows.length;
+  if (d.rows.length) await qtShow(d.rows.some(r => +r.id === QT.sel) ? QT.sel : +d.rows[0].id);
+}
+async function qtShow(id) {
+  QT.sel = id; const n = ++QT.m, mark = () => document.querySelectorAll("#qt-t [data-qi]").forEach(e => { e.classList.toggle("on", +e.dataset.qi === id); e.setAttribute("aria-pressed", +e.dataset.qi === id); }); mark();
+  let r; try { r = await api("/api/ddl/one?" + new URLSearchParams({ layer: QT.layer, id })); } catch (e) { r = { error: e.message }; } const box = $("#qt-d"); if (n !== QT.m || !box) return; if (r.error) { box.innerHTML = errLine(r.error); return; }
+  const [c, w] = qtK(r.tag), cut = +r.chars > String(r.sql || "").length;
+  box.innerHTML = `<div class="qth"><div><h2 class="mono">${qtN(r.object)}</h2><span class="${c}">${esc(w ? `${r.type || String(r.tag).split(" ").slice(1).join(" ").toLowerCase()} ${w}` : String(r.tag).toLowerCase())}</span></div><button class="btn g" data-cp>Copy SQL</button></div>
+   <div class="ovf">${[["When", esc(`${qtDay(r.at.slice(0, 10))} ${r.at.slice(11, 19)}`)], ["User", esc(r.user || "–")], ["From", esc(r.client || "this server")], ["Layer", `<span style="color:var(${LCOL[QT.layer] || "--x"})">${esc(QT.layer)}</span>`]].map(([a, b]) => `<div><small>${a}</small><b>${b}</b></div>`).join("")}</div><pre class="qts">${r.sql ? qtSql(r.sql) : '<span class="mut">The SQL was not recorded.</span>'}</pre>${cut ? '<p class="warn" style="font-size:12.5px">The SQL is very long; only its beginning is shown.</p>' : ""}
+   ${r.same.length > 1 ? `<h3>All changes of this object</h3>${r.same.map(x => `<button type="button" class="qtm ${+x.id === id ? "on" : ""}" data-qm="${x.id}"><i class="${qtK(x.tag)[0]}"></i><b class="${qtK(x.tag)[0]}">${esc(x.tag)}</b><span class="mono mut">${esc(x.at.slice(0, 16))}</span><span class="mut">${+x.id === id ? "shown above" : esc(x.user || "")}</span></button>`).join("")}${r.same_total > r.same.length ? `<p class="mut" style="font-size:12.5px;margin-top:6px">The newest ${r.same.length} of ${fmt(r.same_total)}.</p>` : ""}` : ""}`;
+  box.querySelector("[data-cp]").onclick = () => copyText(r.sql || "").then(() => toast("SQL copied")); box.querySelectorAll("[data-qm]").forEach(e => e.onclick = () => qtShow(+e.dataset.qm));
+}
 const editing = what => new Error(`the ${what} being edited (Save or Cancel first). Nothing you typed was changed.`);
 async function profilesTab() {
   const d = await api("/api/settings");
@@ -2580,7 +2661,7 @@ V.loads = async () => {
 };
 /* ---- Loads & Monitor: Live monitor, Load log, Load time, Runs ---- */
 V.monitor = async () => {
-  const tabs = [["live", "Live monitor"], ["log", "Load log"], ["time", "Load time"], ["runs", "Runs"]].filter(t => isAdmin() || ["time", "live"].includes(t[0]));
+  const tabs = [["live", "Live monitor"], ["log", "Load log"], ["time", "Load time"], ["runs", "Runs"], ["obj", "Object log"]].filter(t => isAdmin() || ["time", "live"].includes(t[0]));
   if (!tabs.some(t => t[0] === LM.tab)) LM.tab = "live"; if (!isAdmin() && LM.by === "file") LM.by = "table";
   const bar = pgTabs(tabs, LM.tab, "data-lmtab"), live = LM.tab === "live" ? await liveTab() : "";
   after(() => {
@@ -2601,6 +2682,7 @@ V.monitor = async () => {
         return `${copied(d)}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px"><div class="card kpi"><h3>${later ? "Promotes" : "Files"}</h3><div class="v">${fmt(t.files)}</div></div><div class="card kpi"><h3>Rows</h3><div class="v">${big(t.rows)}</div></div>
           <div class="card kpi"><h3>Total ${later ? "promote" : "load"} time</h3><div class="v">${dur(t.seconds)}</div></div><div class="card kpi"><h3>Avg rows/s</h3><div class="v">${fmt(t.rows_per_sec)}</div>${later ? "" : `<div class="s">${bytes(t.size_bytes)} loaded</div>`}</div></div>
           <div class="card" style="margin-bottom:12px"><h3>Slowest ${esc(by)}s (by total ${later ? "promote" : "load"} time)</h3>${(d.chart || []).map(c => `<div class="hbar"><span class="lbl mono" title="${esc(c.label)}">${c.uri ? s3f(c.uri) : esc(c.label)}</span><span class="track"><b style="width:${100 * c.seconds / mx}%"></b></span><span class="mono">${dur(c.seconds)}</span></div>`).join("") || '<span class="mut">No data.</span>'}</div>`; } });
+    else if (LM.tab === "obj") mountTable(host, { lead, wire, id: "ld-obj", ds: "object_log", endpoint: "/api/data", layer, empty: () => "Nothing yet. SWEEP writes here every view, function, trigger and other object that it creates." });
     else mountTable(host, { lead, wire, id: "ld-runs", ds: "runs", endpoint: "/api/data", layer });
   });
   if (live) return bar + live;
@@ -2608,16 +2690,16 @@ V.monitor = async () => {
 };
 
 /* ---- Data Overview ---- */
-let OVS = { tab: "tables", ctl: "promote_log", layer: "bronze", q: "", presence: "", sort: "name", page: 0, size: 50, sel: null }, OVD = null;
-/* ---- Objects Explorer: by schema and table (what belongs to it), by object type, one object in a window, and a map of one table ---- */
+const OVS = { layer: "bronze", by: "size", q: "", miss: false, open: new Set(), all: new Set() }; let OVD = null;
+/* ---- Objects Explorer: by object type, one object in a window, and a map of one table ---- */
 const svgI = (d, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const OIC = { pk: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>', fk: '<path d="M9 15l6-6M8 9L5.5 11.5a4 4 0 005.7 5.7L13 15.5M16 15l2.5-2.5a4 4 0 00-5.7-5.7L11 8.5"/>', uk: '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>', check: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7H4V5h9"/>', index: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   view: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', matview: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>', sequence: '<path d="M4 18V9M10 18V5M16 18v-7M21 18H3"/>', trigger: '<path d="M12 3v3M5 6l2 2M19 6l-2 2M12 10a5 5 0 015 5v4H7v-4a5 5 0 015-5z"/>',
   trigfunc: '<path d="M8 4c-3 0-3 4-3 8s0 8-3 8M5 12h6M14 9l6 7M20 9l-6 7"/>', function: '<path d="M10 4c-3 0-3 4-3 8s0 8-3 8M5 11h6M14 9l6 7M20 9l-6 7"/>', procedure: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>', type: '<path d="M4 6V4h16v2M12 4v16M9 20h6"/>' };
 const layVar = l => `--lc:var(${LCOL[l] || "--fg"})`;
 const OB0 = { schema: "", track: "", missing: "", q: "", page: 1, map: "", trail: [] };
-const OB = Object.assign({ view: "table", type: "pk", s: "", t: "", open: new Set(), miss: false, tq: "", more: 0, tree: null, pick: "", layer: "", hide: new Set(), all: {}, b: null, d: null, n: 0, dn: 0 }, OB0);
-const obNo = l => /^not filled yet/.test(((OB.tree || OB.b || {}).errors || {})[l] || "") ? "not filled yet" : "could not be read";
+const OB = Object.assign({ type: "pk", layer: "", hide: new Set(), all: {}, b: null, d: null, n: 0 }, OB0);
+const obNo = l => /^not filled yet/.test(((OB.b || {}).errors || {})[l] || "") ? "not filled yet" : "could not be read";
 const obQs = x => new URLSearchParams(Object.assign({ type: OB.type, schema: OB.schema, track: OB.track, missing: OB.missing, q: OB.q, page: OB.page, size: 50 }, x || {}));
 const obErrs = e => Object.entries(e || {}).filter(([, t]) => !/^not filled yet/.test(t)).map(([l, t]) => `<div style="margin-bottom:8px">${errLine(t, l)}</div>`).join("");
 const obParts = p => (p.length > 1 ? '<div class="warn" style="margin-bottom:8px">The SQL is not the same in every layer.</div>' : "") + p.map(x => `${p.length > 1 ? `<div style="margin-bottom:6px">${x.layers.map(l => `<span class="pill" style="color:var(${LCOL[l] || "--fg"})">${esc(l)}</span>`).join(" ")}</div>` : ""}<pre class="log">${esc(x.sql)}</pre>`).join("");
@@ -2641,8 +2723,7 @@ const obCell = (s, l, n) => s === "missing" ? `<span class="lx x" title="missing
 const obHead = (L, t) => `<div class="hd"><span>${t}</span>${L.map(l => `<span style="color:var(${LCOL[l] || "--fg"})" title="${esc(l)}">${esc(l)}</span>`).join("")}</div>`;
 const obGrid = (L, body) => `<div class="ogw"><div class="ogt" style="--n:${L.length}">${body}</div></div>`;
 const obRow = (L, r, at, line) => { OBR.set(r.id, r); return `<button type="button" class="rw ${obMis(L, r).length ? "bd" : ""}" data-o="${esc(r.id)}"><div><b>${at ? (r.schema === at ? "" : `<span>${esc(r.schema)}.</span>`) : `<span>${esc(r.schema)}.</span>`}${esc(r.name)}</b><small>${line || esc(obLine(r, !!at))}</small></div>${L.map(l => obCell(r[l], l)).join("")}</button>`; };
-const obSec = (k, title, n) => `<div class="sec">${svgI(OIC[k], 16)}<span>${esc(title)}</span><i>${fmt(n)}</i></div>`;
-const obClicks = root => { root.querySelectorAll("[data-o]").forEach(e => { e.onclick = () => obPop(e.dataset.o); }); root.querySelectorAll("[data-tb]").forEach(e => { e.onclick = () => obPick(e.dataset.tb); }); };
+const obClicks = root => { root.querySelectorAll("[data-o]").forEach(e => { e.onclick = () => obPop(e.dataset.o); }); };
 /* boxes in two rows, every row as wide as the page; more rows only when a number would not fit */
 const obFill = l => `<div class="flr">${l.join("")}</div>`;
 function obFit(f) {
@@ -2653,65 +2734,11 @@ function obFit(f) {
 }
 const obFits = root => root.querySelectorAll(".flr").forEach(f => { obFit(f); let w = f.clientWidth; new ResizeObserver(() => { if (f.clientWidth !== w) { w = f.clientWidth; obFit(f); } }).observe(f); });
 
-V.objects = async () => {
-  if (OB.map) return obMapPage();
-  after(() => document.querySelectorAll("[data-obv]").forEach(e => e.onclick = () => { OB.view = e.dataset.obv; render(); }));
-  const tabs = `<div class="tabs">${[["table", "By schema & table"], ["type", "By object type"]].map(([k, t]) => `<div class="${OB.view === k ? "on" : ""}" data-obv="${k}">${t}</div>`).join("")}</div>`;
-  return tabs + await (OB.view === "type" ? obTypes() : obTables());
-};
-async function obTables() {
-  const d = await api("/api/objects/tree"); if (d.error) return err(d);
-  OB.tree = d; if (!d.schemas.length) return `<div class="card">${obErrs(d.errors)}<span class="mut">There are no objects yet. They appear after the first apply-ddl.</span></div>`;
-  if (OB.pick) { [OB.s, OB.t] = obSplit(OB.pick); OB.pick = ""; OB.open.add(OB.s); } let s = d.schemas.find(x => x.s === OB.s); if (!s) { s = d.schemas[0]; OB.s = s.s; OB.t = ""; OB.open.add(s.s); } if (OB.t && !s.tables.some(t => t[0] === OB.t)) OB.t = "";
-  after(() => {
-    const q = $("#ol-q"); let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { OB.tq = q.value; OB.more = 0; obList(); }, 150); };
-    RFN.list = RFN.detail = async () => { const n = await api("/api/objects/tree?refresh=1"); if (n.error) throw new Error(n.error); OB.tree = n; obList(); await obDetail(true); };
-    obList(); obDetail(); const on = document.querySelector("#ol .on"); if (on) on.scrollIntoView({ block: "nearest" });
-  });
-  return `<div class="tx obx"><div class="card txl" data-rc="list"><div class="top"><input id="ol-q" class="ts" placeholder="🔍 search schema or table…" value="${esc(OB.tq)}" spellcheck="false"><div class="chips" id="ol-c"></div></div><div class="txs" id="ol"></div></div><div><div class="card" data-rc="detail"><div id="od"><span class="mut">Loading…</span></div></div></div></div>`;
-}
-function obList() {
-  const box = $("#ol"); if (!box) return; const T = OB.tree.schemas, q = OB.tq.trim().toLowerCase(), all = q || OB.miss, hit = (s, t) => !q || `${s.s}.${t[0]}`.toLowerCase().includes(q);
-  const S = T.map(s => ({ s, l: s.tables.filter(t => hit(s, t) && (!OB.miss || t[2])) })).filter(x => x.l.length || (q ? x.s.s.toLowerCase().includes(q) && (!OB.miss || x.s.miss) : !OB.miss || x.s.miss)), n = f => T.reduce((a, s) => a + s.tables.filter(t => hit(s, t) && f(t)).length, 0);
-  $("#ol-c").innerHTML = [["", "All", () => true], ["1", "Something missing", t => t[2]]].map(([k, t, f]) => `<button class="chip ${!!k === OB.miss ? "on" : ""}" data-om="${k}">${t}<b>${fmt(n(f))}</b></button>`).join("");
-  let left = 300 + OB.more, cut = 0;                          // thousands of tables: draw some hundred, the rest on demand
-  box.innerHTML = S.map(({ s, l }) => { const open = all || OB.open.has(s.s), show = open ? l.slice(0, Math.max(0, left)) : []; if (open) { left -= show.length; cut += l.length - show.length; }
-    return `<div class="txg ${s.s === OB.s && !OB.t ? "on" : ""}" data-os="${esc(s.s)}" role="button" tabindex="0" aria-expanded="${!!open}"><span>${open ? "▾" : "▸"}</span>${esc(s.s)}${s.miss ? '<span class="dot err" title="Something is missing in a later layer"></span>' : ""}<span class="n">${fmt(l.length)}</span></div>`
-      + show.map(t => `<div class="txr ${s.s === OB.s && t[0] === OB.t ? "on" : ""}" data-ot="${esc(t[0])}" data-in="${esc(s.s)}" role="button" tabindex="0" title="${esc(`${s.s}.${t[0]}`)}"><span class="dot ${t[2] ? "err" : t[1] ? "ok" : ""}"></span><span class="mono">${esc(t[0])}</span><small class="${t[2] ? "err" : ""}" title="${fmt(t[1])} objects">${t[2] ? fmt(t[2]) + " missing" : fmt(t[1])}</small></div>`).join(""); }).join("")
-    + (cut ? `<div style="padding:10px 14px"><button class="btn g" data-more>Show ${fmt(Math.min(cut, 300))} more of ${fmt(cut)}</button></div>` : "") || '<div class="mut" style="padding:14px">No tables match.</div>';
-  $("#ol-c").querySelectorAll("[data-om]").forEach(b => b.onclick = () => { OB.miss = !!b.dataset.om; OB.more = 0; obList(); });
-  const act = (sel, f) => box.querySelectorAll(sel).forEach(e => { e.onclick = () => f(e); e.onkeydown = k => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); f(e); } }; }), again = sel => { const x = [...box.querySelectorAll(sel)].find(y => y.classList.contains("on")); if (x) x.focus({ preventScroll: true }); };
-  act("[data-os]", e => { const s = e.dataset.os; if (OB.s === s && !OB.t && OB.open.has(s) && !all) OB.open.delete(s); else OB.open.add(s); const same = OB.s === s && !OB.t; OB.s = s; OB.t = ""; obList(); again("[data-os]"); if (!same) obDetail(); });
-  act("[data-ot]", e => { OB.s = e.dataset.in; OB.t = e.dataset.ot; obList(); again("[data-ot]"); obDetail(); if (innerWidth <= 1000) $("#od").parentElement.scrollIntoView(); });
-  act("[data-more]", () => { OB.more += 300; obList(); });
-}
-function obSplit(f) { const s = OB.tree.schemas.find(x => f.startsWith(x.s + ".") && x.tables.some(t => t[0] === f.slice(x.s.length + 1))), at = s ? s.s.length : f.indexOf("."); return [f.slice(0, at), f.slice(at + 1)]; }      // a name can have a dot of its own
-function obPick(f) {                                          // show one table, from wherever it was clicked
-  if (OB.view !== "table" || OB.map || !$("#ol")) { Object.assign(OB, { view: "table", map: "", trail: [], pick: f }); return render(); }
-  [OB.s, OB.t] = obSplit(f); OB.open.add(OB.s);
-  obList(); let on = document.querySelector("#ol .on"); if (!on && (OB.tq || OB.miss)) { OB.tq = $("#ol-q").value = ""; OB.miss = false; obList(); on = document.querySelector("#ol .on"); } if (on) on.scrollIntoView({ block: "nearest" }); obDetail(); scrollTo(0, 0);
-}
-async function obDetail(strict) {
-  const n = ++OB.dn, one = !!OB.t, f = `${OB.s}.${OB.t}`, box = $("#od"), slow = setTimeout(() => { if (n === OB.dn) box.style.opacity = .5; }, 200);
-  let d; try { d = await api(one ? "/api/objects/table?" + new URLSearchParams({ table: f }) : "/api/objects/schema?" + new URLSearchParams({ schema: OB.s })); } catch (e) { d = { error: e.message }; }
-  clearTimeout(slow); if (n !== OB.dn || !$("#od")) return; box.style.opacity = "";
-  if (d.error) { if (strict) throw new Error(d.error); box.innerHTML = errLine(d.error); return; }
-  const L = d.layers, miss = k => k ? `<b class="err">${fmt(k)} missing in a later layer</b>` : '<b class="ok">nothing missing</b>', plural = (k, w) => `${fmt(k)} ${w}${k === 1 ? "" : "s"}`;
-  if (one) {
-    const rows = d.groups.flatMap(g => g.rows), bad = rows.filter(r => obMis(L, r).length).length;
-    box.innerHTML = `<div class="ohd"><div><div class="mut" style="font-size:12px;font-weight:700">TABLE</div><h2 class="mono"><span>${esc(OB.s)}.</span>${esc(OB.t)}</h2><p>${plural(rows.length, "object")} · ${miss(bad)}${d.absent.length ? ` · <span class="warn">the table is not in ${esc(d.absent.join(", "))}</span>` : ""}${(d.left || []).length ? ` · <span title="The table list of the layer does not have this table. SWEEP leaves it out, for example a VSAM table that no data model reads.">not planned for ${esc(d.left.join(", "))}</span>` : ""}</p></div>${rows.length || d.kids.length ? '<span class="sw2" role="group" aria-label="View"><button class="on">☰ List</button><button id="od-map">◫ Map</button></span>' : ""}</div>${obErrs(d.errors)}
-      ${rows.length || d.kids.length ? obGrid(L, obHead(L, "") + d.groups.map(g => obSec(g.k, OBT[g.k][1], g.rows.length) + g.rows.map(r => obRow(L, r, OB.s)).join("")).join("") + (d.kids.length ? obSec("fk", "Tables that point to this one", d.kids.length) + d.kids.map(r => obRow(L, r, OB.s, `from <b>${esc(r.tables)}</b>, ${r.d1.includes(",") ? "columns" : "column"} ${esc(r.d1)}`)).join("") : "")) : '<span class="mut">This table has no keys, indexes or other objects.</span>'}`;
-    if ($("#od-map")) $("#od-map").onclick = () => obOpen(f);
-  } else {
-    const words = c => Object.keys(OBT).filter(k => c[k]).map(k => `${fmt(c[k])} ${OBT[k][c[k] === 1 ? 2 : 3]}`).join(" · ") || "no keys, indexes or other objects", total = d.types.reduce((a, t) => a + t.n, 0), max = OB.all.tabs ? Infinity : 200;
-    box.innerHTML = `<div class="ohd"><div><div class="mut" style="font-size:12px;font-weight:700">SCHEMA</div><h2 class="mono">${esc(OB.s)}</h2><p>${plural(d.tables.length, "table")} · ${plural(total, "object")} · ${miss(d.types.reduce((a, t) => a + t.missing, 0))}</p></div></div>${obErrs(d.errors)}
-      <div class="okr">${obFill(d.types.map(t => `<button type="button" class="fb ${t.missing ? "bad" : ""}" data-okt="${t.k}" title="Show ${esc(OBT[t.k][1].split(" that ")[0].toLowerCase())} of ${esc(OB.s)}"><b>${fmt(t.n)}</b><u>${esc(t.label)}</u><i class="${t.missing ? "err" : "ok"}">${t.missing ? fmt(t.missing) + " missing" : "✓ complete"}</i></button>`))}</div>
-      ${obGrid(L, (d.tables.length ? obHead(L, "Tables") : obHead(L, "")) + d.tables.slice(0, max).map(t => `<button type="button" class="rw ${t.miss.some(x => x) ? "bd" : ""}" data-tb="${esc(`${OB.s}.${t.t}`)}"><div><b>${esc(t.t)}</b><small>${esc(words(t.c))}</small></div>${L.map((l, i) => t.miss[i] ? obCell("missing", l, fmt(t.miss[i])) : obCell(t.in[i] === "missing" ? "no" : t.in[i] || "yes", l)).join("")}</button>`).join("")
-        + (d.tables.length > max ? `<div class="sec"><button class="btn g" id="od-more">Show all ${fmt(d.tables.length)} tables</button></div>` : "") + d.rest.map(g => obSec(g.k, OBT[g.k][1].split(" that ")[0], g.rows.length) + g.rows.map(r => obRow(L, r, OB.s, esc(obLine(r)))).join("")).join(""))}`;
-    if ($("#od-more")) $("#od-more").onclick = () => { OB.all.tabs = true; obDetail(); };
-    box.querySelectorAll("[data-okt]").forEach(e => e.onclick = () => { const t = d.types.find(x => x.k === e.dataset.okt); Object.assign(OB, OB0, { trail: [], view: "type", type: t.k, schema: OB.s, missing: t.missing ? "any" : "" }); render(); }); obFits(box);
-  }
-  obClicks(box);
+V.objects = () => OB.map ? obMapPage() : obTypes();
+/* everything of one table: in the Table Explorer, or for a Viewer the list of the objects that name it */
+function obPick(f) {
+  if (!isAdmin()) { Object.assign(OB, OB0, { trail: [], q: f }); return render(); }
+  Object.assign(TB, { sel: f, layer: "bronze", tab: "keys", q: "", f: "", parts: false }); TB.open.add(f.slice(0, f.indexOf("."))); location.hash = "#tables";
 }
 async function obTypes() {
   const b = await api("/api/objects/board?type=" + OB.type); if (b.error) return err(b); OB.b = b; OB.d = null;
@@ -2750,14 +2777,14 @@ function obPaint() {
 }
 /* one object in a window: what it does, in which layers it is, its SQL and how a missing one is created */
 async function obPop(id) {
-  let r = OBR.get(id), L = OB.tree ? OB.tree.layers : OB.b ? OB.b.layers : []; const m = document.createElement("div"); m.className = "modal"; m.innerHTML = '<div class="card ops" role="dialog"></div>'; const c = m.firstElementChild;
+  let r = OBR.get(id), L = OB.b ? OB.b.layers : []; const m = document.createElement("div"); m.className = "modal"; m.innerHTML = '<div class="card ops" role="dialog"></div>'; const c = m.firstElementChild;
   const key = e => { if (e.key === "Escape") close(); }, had = document.activeElement, close = () => { m.remove(); document.removeEventListener("keydown", key); if (had && had.isConnected) had.focus({ preventScroll: true }); };
   document.addEventListener("keydown", key); m.addEventListener("mousedown", e => { if (e.target === m) close(); });
   const draw = x => {
     const head = t => `<div class="kd"><span>${esc(t)}</span><button class="btn g" data-x aria-label="Close">✕</button></div>`;
     if (!r) c.innerHTML = head("") + (x && x.error ? errLine(x.error) : '<span class="mut">Reading the SQL…</span>');
     else {
-      const mis = obMis(L, r), tabs = String(r.real || "").split(", ").filter(Boolean), here = $("#od") ? `${OB.s}.${OB.t}` : "", go = [...new Set(tabs.concat(r.type === "fk" ? [obRef(r)[0]] : []))].filter(t => t && t !== here), names = mis.map(l => `<b>${esc(l)}</b>`).join(", ").replace(/, (?=[^,]*$)/, " and ");
+      const mis = obMis(L, r), tabs = String(r.real || "").split(", ").filter(Boolean), go = [...new Set(tabs.concat(r.type === "fk" ? [obRef(r)[0]] : []))].filter(Boolean), names = mis.map(l => `<b>${esc(l)}</b>`).join(", ").replace(/, (?=[^,]*$)/, " and ");
       c.setAttribute("aria-label", r.name);
       c.innerHTML = head(OBT[r.type][0]) + `<h2><span>${esc(r.schema)}.</span>${esc(r.name)}</h2><div class="say">${obSay(r)}</div>
         <div class="olp">${L.map(l => { const s = r[l]; return `<div class="${s === "yes" ? "" : s === "missing" ? "x" : "o"}" style="${layVar(l)}"><i>${s === "yes" ? "✓" : s === "missing" ? "✕" : s === "?" ? "?" : "–"}</i><b>${esc(l)}</b><small>${s === "yes" ? "there" : s === "missing" ? "missing" : s === "?" ? obNo(l) : "not in this layer"}</small></div>`; }).join("")}</div>
@@ -2816,43 +2843,47 @@ function obLines() {
   each("right", (b, s, w) => { const y = Math.min(c.b - 14, c.t + 52), m = (b.l + c.r) / 2; return `<path d="M${b.l} ${b.y}C${m} ${b.y} ${m} ${y} ${c.r + 7} ${y}M${c.r + 9} ${y - 5}L${c.r + 2} ${y}L${c.r + 9} ${y + 5}" ${w}/>`; });
   g.querySelector("svg").innerHTML = `<g fill="none" stroke-width="2" opacity=".7">${out.join("")}</g>`;
 }
+/* one list: the schemas, below an open one its tables; the numbers are those of the layer that is chosen above */
+const OVT = { oracle: "Oracle", vsam: "VSAM", model_output: "data model" }, OVN = 8, OVM = 400;      // tables shown of an open schema before "Show all"; tables drawn at most
+const ovGone = (t, l) => !t[l] && !OVD.errors[l] && !(t.left_out || []).includes(l), ovSum = (l, f) => l.reduce((a, t) => a + f(t), 0);
 V.data = async () => {
-  const tabs = [["tables", "Tables in all layers"], ["ctl", "Control tables"]].filter(t => isAdmin() || t[0] === "tables");
-  let tableHtml = "", ovBar = "";
-  if (OVS.tab === "tables") {
-    if (!OVD) OVD = await api("/api/overview_tables");
-    const d = OVD, L = d.layers;
-    const out = (t, l) => (t.left_out || []).includes(l), gone = (t, l) => !t[l] && !out(t, l);
-    let rows = d.tables.filter(t => (!OVS.q || (t.schema + "." + t.table).toLowerCase().includes(OVS.q.toLowerCase()))
-      && (!OVS.presence || (OVS.presence === "all" ? L.every(l => t[l]) : OVS.presence === "any_missing" ? L.some(l => gone(t, l)) : gone(t, OVS.presence))));
-    rows.sort((a, b) => OVS.sort === "rows" ? ((b.bronze || {}).rows || 0) - ((a.bronze || {}).rows || 0) : OVS.sort === "size" ? ((b.bronze || {}).size || 0) - ((a.bronze || {}).size || 0) : (a.schema + a.table).localeCompare(b.schema + b.table));
-    const pages = rows.slice(OVS.page * OVS.size, OVS.page * OVS.size + OVS.size), cellL = (t, l) => t[l] ? `<span class="n">${t[l].rows === null ? '<span class="mut" title="not analysed yet">?</span>' : "~" + fmt(t[l].rows)}</span> <span class="mut" style="font-size:11px">${bytes(t[l].size)}</span>` : out(t, l) ? '<span class="mut" title="Not planned for this layer: its table list leaves this table out">–</span>' : '<span class="err">missing</span>';
-    ovBar = gbar(`<input id="ov-q" placeholder="🔍 search…" value="${esc(OVS.q)}" class="ts">`, `<select id="ov-p"><option value="">Presence: any</option><option value="all" ${OVS.presence === "all" ? "selected" : ""}>in all layers</option><option value="any_missing" ${OVS.presence === "any_missing" ? "selected" : ""}>missing somewhere</option>${L.map(l => `<option value="${l}" ${OVS.presence === l ? "selected" : ""}>missing in ${l}</option>`).join("")}</select>
-      <select id="ov-o"><option value="name">Sort: name</option><option value="rows" ${OVS.sort === "rows" ? "selected" : ""}>Sort: bronze rows</option><option value="size" ${OVS.sort === "size" ? "selected" : ""}>Sort: bronze size</option></select>`,
-      gPage(`id="ov-prev" ${OVS.page ? "" : "disabled"}`, "", `id="ov-next" ${(OVS.page + 1) * OVS.size < rows.length ? "" : "disabled"}`, `page ${OVS.page + 1} of ${Math.max(1, Math.ceil(rows.length / OVS.size))} · ${fmt(rows.length)}`));
-    tableHtml = `${Object.entries(d.errors || {}).map(([l, e]) => `<div class="err">⚠ ${esc(l)}: ${esc(e)}</div>`).join("")}<p class="mut" style="font-size:12px;margin-bottom:8px">${esc(d.note)}</p>
-    <table><tr><th>Table</th>${L.map(l => `<th style="color:var(${LCOL[l]})">${esc(l)}</th>`).join("")}</tr>${pages.map(t => `<tr class="${isAdmin() ? "click" : ""}" data-t="${esc(t.schema)}.${esc(t.table)}"><td class="mono">${esc(t.schema)}.${esc(t.table)}${t.kind === "p" ? ' <span class="pill">partitioned</span>' : ""}</td>${L.map(l => `<td>${cellL(t, l)}</td>`).join("")}</tr>`).join("") || '<tr><td class="mut">No tables match.</td></tr>'}</table>`;
-  } else {
-    const m = (await dsMeta()).ctl;
-  }
+  if (!OVD) OVD = await api("/api/overview_tables"); if (OVD.error) { const e = OVD.error; OVD = null; throw new Error(e); }
+  if (!OVD.layers.includes(OVS.layer)) OVS.layer = OVD.layers[0];
   after(() => {
-    document.querySelectorAll("[data-ovtab]").forEach(e => e.onclick = () => { OVS.tab = e.dataset.ovtab; render(); });
-    if (OVS.tab === "ctl") { const m = DSM.ctl;
-      mountTable($("#ov-ctl"), { lead: `<select id="ov-ds" title="Control table">${m.map(k => `<option value="${k}" ${k === OVS.ctl ? "selected" : ""}>${k}</option>`).join("")}</select>` + layerSel("ov-layer", OVS.layer), wire: () => { $("#ov-layer").onchange = e => { OVS.layer = e.target.value; render(); }; $("#ov-ds").onchange = e => { OVS.ctl = e.target.value; render(); }; }, id: "ov-" + OVS.ctl, ds: OVS.ctl, endpoint: "/api/data", layer: () => OVS.layer }); RFN.main = () => $("#ov-ctl")._draw && $("#ov-ctl")._draw(true); return; }
-    const re = () => render(), set = (k, v) => { OVS[k] = v; OVS.page = 0; re(); };
-    $("#ov-q").onchange = e => set("q", e.target.value); $("#ov-p").onchange = e => set("presence", e.target.value); $("#ov-o").onchange = e => set("sort", e.target.value);
-    $("#ov-prev").onclick = () => { OVS.page--; re(); }; $("#ov-next").onclick = () => { OVS.page++; re(); };
-    if (isAdmin()) document.querySelectorAll("[data-t]").forEach(r => r.onclick = async () => {
-      const [s, t] = r.dataset.t.split("."); OVS.sel = r.dataset.t;
-      const L = OVD.layers, ly = L.find(l => (OVD.tables.find(x => x.schema === s && x.table === t) || {})[l]) || "bronze";
-      const det = await api(`/api/tables/detail?layer=${ly}&schema=${s}&table=${t}`);
-      $("#ov-detail").innerHTML = `<div class="card"><h3>${esc(r.dataset.t)} <span class="mut" style="text-transform:none">columns from ${esc(ly)}</span></h3><div class="row"><div><table><tr><th>Column</th><th>Type</th><th>Null</th></tr>${(Array.isArray(det.columns) ? det.columns : []).map(c => `<tr><td class="mono">${esc(c.name)}${(det.pk || []).includes(c.name) ? ' <span class="pill ok">PK</span>' : ""}</td><td>${esc(c.type)}</td><td>${esc(c.nullable)}</td></tr>`).join("")}</table></div>
-        <div><h3>Exact row count</h3>${L.map(l => `<div style="margin:6px 0"><span style="color:var(${LCOL[l]});display:inline-block;width:110px">${l}</span><button class="btn g" data-cnt="${l}">Count</button> <span id="cnt-${l}" class="mono"></span></div>`).join("")}<p class="mut" style="font-size:12px">A count scans the table and can take a while on big tables (2 minute limit).</p></div></div></div>`;
-      document.querySelectorAll("[data-cnt]").forEach(b => b.onclick = async () => { const o = $("#cnt-" + b.dataset.cnt); o.textContent = "counting…"; try { const c = await api(`/api/count?layer=${b.dataset.cnt}&schema=${s}&table=${t}`); o.textContent = c.error ? c.error : `${fmt(c.count)} rows (${c.seconds}s)`; } catch (e) { o.textContent = e.message; } });
-    });
+    let tm; RFN.main = async () => { const d = await api("/api/overview_tables"); if (d.error) throw new Error(d.error); OVD = d; ovDraw(); };
+    $("#ov-q").oninput = e => { clearTimeout(tm); tm = setTimeout(() => { OVS.q = e.target.value; ovList(); }, 200); }; ovDraw();
   });
-  return `${isAdmin() ? `<div class="tabs">${tabs.map(([k, t]) => `<div class="${k === OVS.tab ? "on" : ""}" data-ovtab="${k}">${t}</div>`).join("")}</div>` : ""}${OVS.tab === "ctl" ? '<div data-rc="main"><div id="ov-ctl"></div></div>' : `<div data-rc="main">${ovBar}<div class="card" style="margin-top:16px">${tableHtml}</div></div>`}<div id="ov-detail"></div>`;
+  return `<div id="ov-l" class="ovl"></div><div data-rc="main">${gbar(`<input id="ov-q" class="ts" placeholder="🔍 search schema or table…" value="${esc(OVS.q)}" spellcheck="false">`, `<span id="ov-s"></span><span class="chips" id="ov-c"></span>`, '<span class="mut ovk"><i class="dtl" style="background:var(--mut)"></i> there <b class="err">✕</b> missing <i class="dtl no"></i> not planned</span>')}</div><div class="card" style="padding-top:8px"><div id="ov-t"></div></div>`;
 };
+function ovDraw() {
+  const D = OVD.tables;
+  $("#ov-l").innerHTML = OVD.layers.map(l => { const e = OVD.errors[l], T = D.filter(t => t[l]), m = D.filter(t => ovGone(t, l)).length; return `<button type="button" class="${l === OVS.layer ? "on" : ""}" data-ly="${esc(l)}" aria-pressed="${l === OVS.layer}" style="--lc:var(${LCOL[l] || "--x"})" ${e ? `title="${esc(e)}"` : ""}><b>${esc(l)}</b><span class="z">${e ? "" : bytes(ovSum(T, t => t[l].size))}</span><small>${e ? (noSetup(e) ? "not set up yet" : /^not filled yet/.test(e) ? "not filled yet" : '<span class="err">could not be read</span>') : `${fmt(T.length)} tables · ${big(ovSum(T, t => t[l].rows || 0))} rows`}</small><small class="${e ? "" : m ? "err" : "ok"}">${e ? "&nbsp;" : m ? fmt(m) + " missing" : T.length ? "✓ complete" : "&nbsp;"}</small></button>`; }).join("");
+  document.querySelectorAll("#ov-l [data-ly]").forEach(e => e.onclick = () => { OVS.layer = e.dataset.ly; ovDraw(); }); ovList();
+}
+function ovList() {
+  const box = $("#ov-t"); if (!box) return; const L = OVD.layers, ly = OVS.layer, q = OVS.q.trim().toLowerCase(), bad = t => L.some(l => ovGone(t, l)), hit = OVD.tables.filter(t => !q || `${t.schema}.${t.table}`.toLowerCase().includes(q));
+  $("#ov-s").innerHTML = ldSeg([["size", "Size"], ["rows", "Rows"], ["name", "Name"]], OVS.by, "data-by"); $("#ov-s").querySelectorAll("[data-by]").forEach(e => { e.title = "Sort by " + e.dataset.by; e.onclick = () => { OVS.by = e.dataset.by; ovList(); }; });
+  $("#ov-c").innerHTML = [["", "All", hit.length], ["1", "Missing", hit.filter(bad).length]].map(([k, t, n]) => `<button class="chip ${!!k === OVS.miss ? "on" : ""}" data-ms="${k}">${t}<b>${fmt(n)}</b></button>`).join(""); $("#ov-c").querySelectorAll("[data-ms]").forEach(e => e.onclick = () => { OVS.miss = !!e.dataset.ms; ovList(); });
+  const rw = t => t[ly] ? t[ly].rows || 0 : 0, sz = t => t[ly] ? t[ly].size : 0, val = OVS.by === "rows" ? rw : sz, S = new Map(); hit.filter(t => !OVS.miss || bad(t)).forEach(t => { if (!S.has(t.schema)) S.set(t.schema, []); S.get(t.schema).push(t); });
+  const l = [...S].map(([s, T]) => ({ s, T, v: ovSum(T, val) })).sort((a, b) => (OVS.by === "name" ? 0 : b.v - a.v) || xpNat(a.s, b.s)), auto = q || OVS.miss;
+  const dots = T => L.map(x => { const n = T.filter(t => t[x]).length, m = T.filter(t => ovGone(t, x)).length, many = T.length > 1; return `<td class="dt" title="${esc(x)}: ${OVD.errors[x] ? "not known" : m ? (many ? fmt(m) + " missing" : "missing") : n ? (many ? fmt(n) + " tables" : "there") : "not planned for this layer"}">${OVD.errors[x] ? '<span class="mut">?</span>' : m ? `<b class="err">✕${many ? " " + fmt(m) : ""}</b>` : n ? `<i style="background:var(${LCOL[x] || "--x"})"></i>` : '<i class="no"></i>'}</td>`; }).join("");
+  let left = OVM; const row = t => `<tr class="click ovr" data-ot="${esc(t.schema)}.${esc(t.table)}" tabindex="0"><td class="mono">${esc(t.table)}${t.kind === "p" ? ' <span class="pill">partitioned</span>' : ""}</td><td class="n">${t[ly] ? bytes(sz(t)) : "–"}</td><td class="n">${!t[ly] ? "–" : t[ly].rows === null ? '<span class="mut" title="PostgreSQL has not analysed this table yet">not counted</span>' : big(rw(t))}</td><td class="n mut">${OVT[t.track] || ""}</td>${dots([t])}</tr>`;
+  box.innerHTML = l.length ? `<table class="ovt"><tr><th style="width:38%">Schema / table</th><th class="n">Size</th><th class="n">Rows</th><th class="n">Tables</th>${L.map(x => `<th class="dt" style="color:var(${LCOL[x] || "--x"})">${esc(x)}</th>`).join("")}</tr>${l.map(({ s, T }) => {
+    const open = auto ? !OVS.open.has("-" + s) : OVS.open.has(s), sorted = open ? T.slice().sort((a, b) => (OVS.by === "name" ? 0 : val(b) - val(a)) || xpNat(a.table, b.table)) : [], show = sorted.slice(0, Math.min(left, OVS.all.has(s) || sorted.length <= OVN + 2 ? sorted.length : OVN)); left -= show.length;
+    return `<tr class="click ovs" data-os="${esc(s)}" tabindex="0" aria-expanded="${open}"><td><span class="ar">${open ? "▾" : "▸"}</span><b class="mono">${esc(s)}</b></td><td class="n">${bytes(ovSum(T, sz))}</td><td class="n">${big(ovSum(T, rw))}</td><td class="n">${fmt(T.filter(t => t[ly]).length)}</td>${dots(T)}</tr>` + show.map(row).join("") + (show.length < sorted.length ? `<tr class="ovr"><td colspan="${4 + L.length}">${left > 0 ? `<button class="btn g" data-oa="${esc(s)}">Show all ${fmt(sorted.length)} tables</button>` : '<span class="mut">Too many tables to show at once: search for a part of the name.</span>'}</td></tr>` : ""); }).join("")}</table>` : `<p class="mut" style="padding:8px 6px">${OVD.tables.length ? OVS.miss && !q ? "Nothing is missing in any layer." : "No tables match." : "There are no tables yet. They appear after the first apply-ddl."}</p>`;
+  const act = (sel, f) => box.querySelectorAll(sel).forEach(e => { e.onclick = () => f(e); e.onkeydown = k => { if (k.target === e && (k.key === "Enter" || k.key === " ")) { k.preventDefault(); f(e); } }; });
+  act("[data-os]", e => { const k = (auto ? "-" : "") + e.dataset.os; if (!OVS.open.delete(k)) OVS.open.add(k); ovList(); const x = [...box.querySelectorAll("[data-os]")].find(y => y.dataset.os === e.dataset.os); if (x) x.focus({ preventScroll: true }); });
+  act("[data-ot]", e => ovPop(e.dataset.ot)); box.querySelectorAll("[data-oa]").forEach(b => b.onclick = () => { OVS.all.add(b.dataset.oa); ovList(); });
+}
+function ovPop(k) {                                          // one table: the numbers of every layer side by side
+  const t = OVD.tables.find(x => `${x.schema}.${x.table}` === k), adm = isAdmin(), L = OVD.layers;
+  const m = boxDialog(k, `<p class="mut" style="margin-bottom:12px">${[OVT[t.track] ? OVT[t.track] + " table" : "", t.kind === "p" ? "partitioned" : ""].filter(Boolean).join(", ")}${OVT[t.track] || t.kind === "p" ? ". " : ""}The row counts are estimates of PostgreSQL.${adm ? " Count reads the exact number; on a big table this takes a while (2 minutes at most)." : ""}</p>
+    <table class="ovt"><tr><th>Layer</th><th class="n">Rows</th><th class="n">Size</th>${adm ? '<th style="padding-left:40px">Exact count</th>' : ""}</tr>${L.map(l => `<tr><td><b style="color:var(${LCOL[l] || "--x"})">${esc(l)}</b></td>${t[l] ? `<td class="n">${t[l].rows === null ? '<span class="mut">not counted</span>' : fmt(t[l].rows)}</td><td class="n">${bytes(t[l].size)}</td>${adm ? `<td style="padding-left:40px"><button class="btn g" data-cn="${esc(l)}">Count</button></td>` : ""}` : `<td colspan="${adm ? 3 : 2}" class="${ovGone(t, l) ? "err" : "mut"}">${OVD.errors[l] ? "not known" : ovGone(t, l) ? "missing" : "not planned for this layer"}</td>`}</tr>`).join("")}</table>`,
+    `<button class="btn g" data-x>Close</button>${adm ? '<button class="btn" data-te>Open in Table Explorer</button>' : ""}`);
+  m.querySelector(".card").classList.add("ovw"); escClose(m); m.querySelector("[data-x]").focus();
+  if (!adm) return; m.querySelector("[data-te]").onclick = () => { m.remove(); Object.assign(TB, { sel: k, layer: t[OVS.layer] ? OVS.layer : L.find(l => t[l]), tab: "columns", q: "", f: "", parts: false }); TB.open.add(t.schema); location.hash = "#tables"; };
+  m.querySelectorAll("[data-cn]").forEach(b => b.onclick = async () => { const td = b.parentElement; b.disabled = true; b.textContent = "Counting…"; let r; try { r = await api("/api/count?" + new URLSearchParams({ layer: b.dataset.cn, schema: t.schema, table: t.table })); } catch (e) { r = { error: e.message }; } if (td.isConnected) td.innerHTML = r.error ? errLine(r.error) : `<b class="ok">${fmt(r.count)}</b> <span class="mut">${r.seconds} s</span>`; });
+}
 
 /* live text filter for plain tables: <input data-filter="#wrapper"> hides rows of the tables inside #wrapper that do not contain the text (kept across refreshes) */
 const FILT = {};
@@ -2995,7 +3026,7 @@ const DLG = {
 function loginPage(change) {
   const msg = sessionStorage.getItem("sweep-msg") || ""; sessionStorage.removeItem("sweep-msg");
   const inp = (id, label, type, ac) => `<label for="${id}">${label}</label><input id="${id}" type="${type}" autocomplete="${ac}" ${type === "text" ? 'autocapitalize="off" spellcheck="false"' : ""}>`;
-  document.body.innerHTML = `<div id="login"><img class="brand" src="/static/logo.png" alt="Capgemini" width="160"><form class="card"><div class="logo">DCC <span class="d">|</span> FDICSWEEP</div><p class="mut" style="text-align:center">${change ? "Choose a new password to continue" : "Log in to continue"}</p>
+  document.body.innerHTML = `<div id="login"><img class="brand" src="/static/logo.png" alt="Capgemini" width="160"><form class="card"><div class="logo">DCC <span class="d">|</span> FDICSWEEP</div><div class="ver">v${esc(VER)}</div><p class="mut" style="text-align:center">${change ? "Choose a new password to continue" : "Log in to continue"}</p>
     ${change ? inp("lg-o", "Temporary password", "password", "current-password") + inp("lg-n", `New password (at least ${ME.min_password} characters)`, "password", "new-password") + inp("lg-r", "Repeat the new password", "password", "new-password") : inp("lg-u", "Username", "text", "username") + inp("lg-p", "Password", "password", "current-password")}
     <button class="btn" id="lg-go">${change ? "Save password" : "Log in"}</button><div class="msg err" id="lg-m" role="alert">${esc(msg)}</div>
     ${location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname) || ME.demo ? "" : '<p class="mut" style="font-size:12px;margin-top:6px">⚠ This connection is not encrypted (http).</p>'}</form>${!ME.demo || ME.auth ? "" : `<div class="card dlh"><b>Demo: this login is not real</b>${change ? '<p>Temporary password: <code>temporary</code>. Choose any new password that follows the rules. It is not saved.</p>' : `<p>Click a user to fill in the form:</p>${[["admin", "sees everything"], ["viewer", "sees only status and numbers"], ["new.user", "first login, has to choose a new password"]].map(([u, w]) => `<button type="button" data-du="${u}"><b>${u}</b><span class="mut">${w}</span><code>${DLU[u][1]}</code></button>`).join("")}`}</div>`}</div>`;
@@ -3034,9 +3065,9 @@ function loginPage(change) {
 '''
 
 INDEX_HTML = """<!doctype html>
-<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" data-theme="light" data-v="@VERSION@"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DCC | FDICSWEEP</title><link rel="icon" type="image/png" href="/static/icon.png"><link rel="stylesheet" href="/static/style.css"></head>
-<body><aside><a class="logo" href="#overview" title="Dashboard">DCC<span class="lf"> <span class="d">|</span> FDICSWEEP</span></a><nav id="nav"></nav>
+<body><aside><a class="logo" href="#overview" title="Dashboard">DCC<span class="lf"> <span class="d">|</span> FDICSWEEP</span></a><div class="ver">v@VERSION@</div><nav id="nav"></nav>
 <div id="brand"><img class="lf" src="/static/logo.png" alt="Capgemini" width="110"><img class="mk" src="/static/mark.png" alt="Capgemini" width="26"><div class="lf" id="arr">All Rights Reserved</div></div></aside>
 <main><header><button class="btn g" id="burger" title="Show / hide the menu" aria-label="Menu">☰</button><h1 id="title"></h1><span class="sp"></span><span id="hdr"></span>
 <button class="rb" id="rb-page" title="Refresh this page" aria-label="Refresh this page"><span>↻</span></button>
@@ -3044,7 +3075,7 @@ INDEX_HTML = """<!doctype html>
 <div class="mm"><div class="mb"><div class="mi ro"><span class="mut">Role</span><span id="me-r"></span></div><button class="mi" id="theme"></button><button class="mi" id="motion"></button><div id="me-x"></div></div></div></div></header>
 <div class="content" id="view">Loading…</div></main>
 <script src="/static/app.js"></script></body></html>
-"""
+""".replace("@VERSION@", html.escape(VERSION))
 
 
 # =====================================================================================================================
@@ -6972,42 +7003,12 @@ DATASETS = {
                        "sql": "(SELECT track, target_schema AS schema, target_table AS \"table\", reason, count(*) AS rows FROM sweep_ctl.load_rejects GROUP BY 1, 2, 3, 4) x",
                        "cols": [_c("track", "Track"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("reason", "Reason"), _c("rows", "Rejected rows", "int")],
                        "search": ["schema", "table", "reason"], "filters": {"track": ("eq", ["oracle", "vsam"])}},
-    "promote_log": {"title": "Promote log", "date": "started_at", "order": '"id" DESC',
-                    "sql": "(SELECT id, run_id, source_layer, target_layer, target_schema AS schema, target_table AS \"table\", track, seq, mode, inserted, updated, unchanged, rejected, status, left(message,300) AS message, started_at, finished_at FROM sweep_ctl.promote_log) x",
-                    "cols": [_c("id", "#", "int"), _c("source_layer", "From"), _c("target_layer", "To"), _c("schema", "Schema"), _c("table", "Table", "mono"), _c("seq", "Seq", "int"),
-                             _c("mode", "Mode"), _c("inserted", "Inserted", "int"), _c("updated", "Updated", "int"), _c("status", "Status", "status"), _c("started_at", "Started", "ts"), _c("message", "Message", "long")],
-                    "search": ["schema", "table", "run_id", "message"],
-                    "filters": {"target_layer": ("eq", ["silver", "gold", "diamond"]), "status": ("eq", _STATUS)}},
-    "ddl_history": {"title": "DDL history", "date": "action_time", "order": '"id" DESC',
-                    "sql": "(SELECT id, username, client_ip::text AS client_ip, action_time, command_tag, object_type, object_identity, left(query_text,400) AS query_text FROM sweep_ctl.ddl_history) x",
-                    "cols": [_c("id", "#", "int"), _c("action_time", "When", "ts"), _c("username", "User"), _c("client_ip", "Client"), _c("command_tag", "Command"), _c("object_type", "Type"),
-                             _c("object_identity", "Object", "mono"), _c("query_text", "SQL", "long")],
-                    "search": ["object_identity", "query_text", "username", "command_tag", "object_type"], "filters": {}},
-    "fe_ddl_log": {"title": "FE files applied", "date": "applied_at", "order": '"order_no" DESC',
-                    "sql": "(SELECT file_name, order_no, status, applied_by, applied_at, duration_sec, left(message,300) AS message FROM sweep_ctl.fe_ddl_log) x",
-                    "cols": [_c("order_no", "#", "int"), _c("file_name", "File", "mono"), _c("status", "Status", "status"), _c("applied_by", "By"), _c("applied_at", "Applied", "ts"),
-                             _c("duration_sec", "Duration", "secs"), _c("message", "Message", "long")],
-                    "search": ["file_name", "message"], "filters": {"status": ("eq", ["APPLIED", "PARTLY", "FAILED", "RUNNING"])}},
-    "fe_ddl_statements": {"title": "FE statements", "date": "applied_at", "order": '"applied_at" DESC, "file_name", "line_no"',
-                    "sql": "(SELECT file_name, line_no, status, sqlstate, left(message,300) AS message, attempts, duration_ms, applied_by, applied_at, left(statement,300) AS statement FROM sweep_ctl.fe_ddl_statements) x",
-                    "cols": [_c("file_name", "File", "mono"), _c("line_no", "Line", "int"), _c("status", "Status", "status"), _c("sqlstate", "SQLSTATE", "mono"), _c("message", "Message", "long"), _c("attempts", "Runs", "int"),
-                             _c("duration_ms", "ms", "int"), _c("applied_by", "By"), _c("applied_at", "Last run", "ts"), _c("statement", "SQL", "long")],
-                    "search": ["file_name", "message", "statement"], "filters": {"status": ("eq", ["PASSED", "SKIPPED", "FAILED"])}},
-    "model_run_log": {"title": "Data-model runs", "date": "started_at", "order": '"id" DESC',
-                      "sql": "(SELECT id, run_id, model, status, mode, started_at, ended_at, exit_code, left(message,300) AS message FROM sweep_ctl.model_run_log) x",
-                      "cols": [_c("id", "#", "int"), _c("model", "Model", "mono"), _c("status", "Status", "status"), _c("mode", "Mode"), _c("started_at", "Started", "ts"),
-                               _c("ended_at", "Ended", "ts"), _c("exit_code", "Exit", "int"), _c("run_id", "Run", "mono"), _c("message", "Message", "long")],
-                      "search": ["model", "run_id", "message"], "filters": {"status": ("eq", ["SUCCESS", "FAILED", "SKIPPED"])}},
     "object_log": {"title": "Objects (views, functions ...)", "date": "applied_at", "order": '"id" DESC',
                    "sql": "(SELECT id, layer, object_type, schema_name, name, status, track, left(message,300) AS message, applied_at FROM sweep_ctl.object_log) x",
                    "cols": [_c("id", "#", "int"), _c("layer", "Layer"), _c("object_type", "Type"), _c("schema_name", "Schema"), _c("name", "Name", "mono"), _c("status", "Status", "status"),
                             _c("applied_at", "Applied", "ts"), _c("message", "Message", "long")],
                    "search": ["schema_name", "name", "message", "object_type"], "filters": {"status": ("eq", ["APPLIED", "FAILED"])}},
-    "schema_version": {"title": "Control-schema migrations", "date": "applied_at", "order": '"version" DESC',
-                       "sql": "(SELECT version, name, applied_at, applied_by FROM sweep_ctl.schema_version) x",
-                       "cols": [_c("version", "Version", "int"), _c("name", "Name"), _c("applied_at", "Applied", "ts"), _c("applied_by", "By")], "search": ["name"], "filters": {}},
 }
-CTL_DATASETS = ["promote_log", "ddl_history", "fe_ddl_log", "fe_ddl_statements", "model_run_log", "object_log", "schema_version", "load_log", "attempts", "runs", "rejects", "deltas"]
 LOADTIME_BY = {"file": ["track", "uri", "schema", "table"], "table": ["schema", "table"], "schema": ["schema"]}
 _LABELS = {"track": "Track", "uri": "File", "schema": "Schema", "table": "Table"}
 
@@ -7016,11 +7017,9 @@ def datasets_meta():
     out = {}
     for key, ds in DATASETS.items():
         lab = {c["k"]: c["label"] for c in ds["cols"]}
-        opts = {"target_layer": list(layer_names()[1:])}
         out[key] = {"title": ds["title"], "cols": ds["cols"], "date": ds["date"],
-                    "filters": [{"k": k, "label": lab.get(k, k), "type": t, "options": opts.get(k, o)} for k, (t, o) in ds["filters"].items() if t != "name"]}
-    out["load_log"]["ctl"] = False
-    return {"datasets": out, "ctl": CTL_DATASETS}
+                    "filters": [{"k": k, "label": lab.get(k, k), "type": t, "options": o} for k, (t, o) in ds["filters"].items() if t != "name"]}
+    return {"datasets": out}
 
 
 def _clean(v, n=80):
@@ -7149,7 +7148,7 @@ def loadtime(p, export=False):
 
 def export_csv(p):
     """(filename, csv text) of the current filter, up to EXPORT_MAX rows."""
-    d = loadtime(p, export=True) if p.get("ds") == "loadtime" else objects_page(p, export=True) if p.get("ds") == "objects" else data_page(p, export=True)
+    d = ddl_export(p) if p.get("ds") == "ddl" else loadtime(p, export=True) if p.get("ds") == "loadtime" else objects_page(p, export=True) if p.get("ds") == "objects" else data_page(p, export=True)
     if d.get("error"):
         raise ValueError(d["error"])
     out = io.StringIO()
@@ -7158,6 +7157,218 @@ def export_csv(p):
     for r in d["rows"]:
         w.writerow([r.get(c["k"], "") for c in d["cols"]])
     return f"sweep_{p.get('ds', 'data')}_{datetime.now():%Y%m%d_%H%M}.csv", out.getvalue()
+
+
+# ---------------------------------------------------------------- Query Tracker (Settings): the changes of the structure of a database, from sweep_ctl.ddl_history
+DDL_KINDS, DDL_PAGE = ("CREATE", "ALTER", "DROP"), 100
+_DDL_COLS = "id, action_time::timestamp(0) AS at, username AS \"user\", COALESCE(host(client_ip), '') AS client, command_tag AS tag, object_type AS type, object_identity AS object"
+
+
+def _ddl_where(p, copied, *more):
+    """The filters of the page. A copied layer also holds the changes of the layer it was copied from; they were not made in this database."""
+    w, s, user = [x for x in more if x], _clean(p.get("q", "")), _clean(p.get("user", ""))
+    if s:
+        w.append("(" + " OR ".join(f"{c} ILIKE {_lit('%' + s + '%')}" for c in ("object_identity", "username", "command_tag", "query_text")) + ")")
+    if user:
+        w.append(f"username = {_lit(user)}")
+    if copied:
+        w.append("action_time > (SELECT max(copied_at) FROM sweep_ctl.layer_identity)")
+    return "FROM sweep_ctl.ddl_history" + (" WHERE " + " AND ".join(w + _ist_days("action_time", p)) if w or _ist_days("action_time", p) else "")
+
+
+def _ddl_kind(p):
+    return f"split_part(command_tag, ' ', 1) = {_lit(p['kind'])}" if p.get("kind") in DDL_KINDS else ""
+
+
+def _ddl_answer(rows, n, users, p, copied=None):
+    counts = {"": sum(n.values()), **{k: n.get(k, 0) for k in DDL_KINDS}}
+    total = counts[p["kind"] if p.get("kind") in DDL_KINDS else ""]
+    return {"rows": rows, "counts": counts, "users": users, "page": max(1, _qint(p.get("page")) or 1), "pages": max(1, -(-total // DDL_PAGE)), "total": total, "copy": copied}
+
+
+def ddl_list(p):
+    layer = p.get("layer") or "bronze"
+    if layer not in layer_names():
+        return {"error": "bad layer"}
+    copied, page = layer_copy(layer) if layer != "bronze" else None, max(1, _qint(p.get("page")) or 1)
+    rows, n, users = _par(lambda: _ro(layer, f"SELECT {_DDL_COLS} {_ddl_where(p, copied, _ddl_kind(p))} ORDER BY id DESC LIMIT {DDL_PAGE} OFFSET {(page - 1) * DDL_PAGE}"),
+                          lambda: _ro(layer, f"SELECT split_part(command_tag, ' ', 1) AS k, count(*) AS n {_ddl_where(p, copied)} GROUP BY 1"),
+                          lambda: _ro(layer, "SELECT DISTINCT username AS u FROM sweep_ctl.ddl_history WHERE username IS NOT NULL ORDER BY 1 LIMIT 200"))
+    return _ddl_answer(rows, {x["k"]: _int(x["n"]) for x in n}, [x["u"] for x in users], p, copied)
+
+
+def ddl_one(p):
+    """One change with its full SQL, and the other changes of the same object."""
+    layer, no = p.get("layer") or "bronze", _qint(p.get("id"))
+    if layer not in layer_names() or no is None:
+        return {"error": "bad name"}
+    copied = layer_copy(layer) if layer != "bronze" else None
+    r = _ro(layer, f"SELECT {_DDL_COLS}, left(query_text, 200000) AS sql, length(query_text) AS chars FROM sweep_ctl.ddl_history WHERE id = {no}")
+    if not r:
+        return {"error": "this change is not in the list any more"}
+    same = _ro(layer, f"SELECT id, action_time::timestamp(0) AS at, command_tag AS tag, username AS \"user\", count(*) OVER () AS total {_ddl_where({}, copied, 'object_identity = ' + _lit(r[0]['object']))} ORDER BY id DESC LIMIT 20") if r[0]["object"] else []
+    return {**r[0], "same": same, "same_total": _int(same[0]["total"]) if same else 0}
+
+
+_DDL_CSV = [_c("id", "#"), _c("at", "When"), _c("user", "User"), _c("client", "Client"), _c("tag", "Command"), _c("type", "Type"), _c("object", "Object"), _c("sql", "SQL")]
+
+
+def ddl_export(p):
+    layer = p.get("layer") or "bronze"
+    if layer not in layer_names():
+        return {"error": "bad layer"}
+    copied = layer_copy(layer) if layer != "bronze" else None
+    rows = _ro(layer, f"SELECT {_DDL_COLS}, left(query_text, 20000) AS sql {_ddl_where(p, copied, _ddl_kind(p))} ORDER BY id DESC LIMIT {EXPORT_MAX}")
+    return {"cols": _DDL_CSV, "rows": rows}
+
+
+# ---------------------------------------------------------------- S3 bucket (File Explorer): the folders of the settings file, read only
+S3_ROOTS = {"oracle": ("Oracle files", "ORACLE_S3_BUCKET"), "vsam": ("VSAM files", "VSAM_S3_BUCKET")}
+S3_CACHE, S3_LOCK, S3_BIG = {}, threading.Lock(), threading.BoundedSemaphore(2)
+S3_TTL, S3_PAGE, S3_AUTO, S3_SHOW = 300, 50, 200 << 20, 5        # seconds a listing is kept; rows of a page; up to this size the last rows are read without asking; rows shown
+S3_STATES = ("loaded", "changed", "failed", "new", "other")
+
+
+def _s3_uri(root):
+    return (os.environ.get(S3_ROOTS[root][1]) or "").strip()
+
+
+def _s3_items(root, refresh=False):
+    """(files of a folder of the settings file, more than can be listed, time of the listing)."""
+    from engine.core.sweep_common import AWS_REGION
+    from engine.pipeline.sweep_s3meta import list_objects
+    uri = _s3_uri(root)
+    with S3_LOCK:                                              # the same listing is not started twice
+        c = S3_CACHE.get(uri)
+        if refresh or not c or time.time() - c[2] > S3_TTL:
+            c = S3_CACHE[uri] = (*list_objects(uri, os.environ.get("AWS_REGION") or AWS_REGION), time.time())
+        return c
+
+
+def _s3_known(track):
+    """What SWEEP knows about the files of a track: {uri: [stored S3 metadata]}, {uri: last attempt}, {uri: table}."""
+    from engine.pipeline.sweep_s3meta import meta_from_row
+    log = "oracle_load_log" if track == "oracle" else "vsam_load_log"
+    rows, last = _par(lambda: _ro("bronze", f"SELECT uri, target_schema AS s, target_table AS t, s3_last_modified, s3_etag, s3_size, size_bytes FROM {CTL_SCHEMA}.{log} WHERE status = 'SUCCESS'", 60000),
+                      lambda: _ro("bronze", f"SELECT DISTINCT ON (uri) uri, status, target_schema AS s, target_table AS t, left(message, 400) AS message FROM {CTL_SCHEMA}.load_history "
+                                            f"WHERE track = {_lit(track)} AND source = 's3' AND uri IS NOT NULL ORDER BY uri, id DESC", 60000))
+    stored, names = {}, {}
+    if track == "oracle":                                      # files that were never loaded: the table the inventory found for them
+        f = BASE_DIR / "track_oracle" / "outputs" / "oracle_02_s3_file_map.csv"
+        if f.is_file():
+            with open(f, newline="", encoding="utf-8", errors="replace") as fh:
+                names = {r["uri"]: {f"{r['target_schema']}.{r['target_table']}"} for r in csv.DictReader(fh) if r.get("uri") and r.get("target_table")}
+    seen = {}
+    for r in rows:
+        stored.setdefault(r["uri"], []).append(meta_from_row({**r, "size_bytes": None}))
+        seen.setdefault(r["uri"], set()).add(f"{r['s']}.{r['t']}")
+    for r in last:
+        seen.setdefault(r["uri"], {f"{r['s']}.{r['t']}"})
+    table = lambda n: next(iter(n)) if len(n) == 1 else f"{next(iter(n)).partition('.')[2]} in {len(n)} schemas"      # noqa: E731
+    return stored, {r["uri"]: r for r in last}, {u: table(n) for u, n in {**names, **seen}.items()}
+
+
+def _s3_state(x, stored, last):
+    from engine.pipeline.sweep_s3meta import classify_loaded, make_meta
+    if not x["name"].lower().endswith((".csv", ".csv.gz", ".gz")):
+        return "other"
+    if last.get(x["uri"], {}).get("status") == "FAILED":
+        return "failed"
+    return {"load": "new", "skip": "loaded", "reload": "changed"}[classify_loaded(stored.get(x["uri"], []), make_meta(x["last_modified"], x["etag"], x["size"]))[0]]
+
+
+def _s3_answer(root, items, more, at, known, p):
+    """One folder of a listing: its folders with count and size, its files with table and status. With a search: every file below the folder."""
+    at_dir, s = str(p.get("dir") or "").strip("/"), _clean(p.get("q", "")).lower()
+    pre = at_dir + "/" if at_dir else ""
+    here, dirs, files = [x for x in items if x["name"].startswith(pre)], {}, []
+    for x in here:
+        rel = x["name"][len(pre):]
+        if s:
+            if s in rel.lower():
+                files.append({**x, "name": rel})
+        elif "/" in rel:
+            d = dirs.setdefault(rel.split("/", 1)[0], {"files": 0, "size": 0, "at": ""})
+            d.update(files=d["files"] + 1, size=d["size"] + x["size"], at=max(d["at"], x["last_modified"]))
+        else:
+            files.append({**x, "name": rel})
+    stored, last, names = known if isinstance(known, tuple) else ({}, {}, {})
+    natural = lambda t: [(0, int(w), "") if w.isdigit() else (1, 0, w) for w in re.findall(r"\d+|\D+", t.lower())]      # noqa: E731
+    for x in files:
+        x["state"] = _s3_state(x, stored, last) if isinstance(known, tuple) else ""
+    counts = {k: sum(x["state"] == k for x in files) for k in S3_STATES}
+    st = p.get("state") if p.get("state") in S3_STATES else ""
+    hit = sorted((x for x in files if not st or x["state"] == st), key=lambda x: natural(x["name"]))
+    page = max(1, _qint(p.get("page")) or 1)
+    pages = max(1, -(-len(hit) // S3_PAGE))
+    page = min(page, pages)
+    return {"root": root, "dir": at_dir, "more": more, "listed": int(at), "all": {"files": len(items), "size": sum(x["size"] for x in items)}, "total": len(hit), "page": page, "pages": pages, "counts": counts, "files_here": len(files),
+            "dirs": [{"name": n, **dirs[n]} for n in sorted(dirs, key=natural)] if page == 1 and not st else [], "status_error": known.get("error", "") if isinstance(known, dict) else "", "auto": S3_AUTO,
+            "files": [{"uri": x["uri"], "name": x["name"], "size": x["size"], "at": x["last_modified"], "state": x["state"], "table": names.get(x["uri"], ""),
+                       "message": last[x["uri"]]["message"] if x["state"] == "failed" else ""} for x in hit[(page - 1) * S3_PAGE:page * S3_PAGE]]}
+
+
+def _s3_roots():
+    return [{"k": k, "label": v[0], "var": v[1], "uri": _s3_uri(k)} for k, v in S3_ROOTS.items()]
+
+
+def s3_list(p):
+    roots = _s3_roots()
+    root = p.get("root") if p.get("root") in S3_ROOTS else next((r["k"] for r in roots if r["uri"]), "oracle")
+    if not _s3_uri(root):
+        return {"roots": roots, "root": root, "unset": True}
+    got, known = _par(lambda: _safe(_s3_items, root, p.get("refresh") == "1"), lambda: _safe(_s3_known, root))
+    if isinstance(got, dict):
+        return {"roots": roots, "root": root, "failed": got["error"]}
+    return {"roots": roots, **_s3_answer(root, *got, known, p)}
+
+
+def _s3_table(head, tail=None):
+    """(column names or None, rows) of text lines of a CSV file: the first rows, or the last ones when `tail` is given. The separator is the most frequent one of the first line."""
+    if not head:
+        return None, []
+    sep = max(",|\t;~", key=head[0].count)
+    read = lambda lines: [r for r in csv.reader(lines, delimiter=sep) if r]      # noqa: E731
+    try:
+        rows = read(head)
+        cols = rows[0] if rows and all(re.fullmatch(r"[A-Za-z_][\w$# ]*", c.strip()) for c in rows[0] if c.strip()) and any(c.strip() for c in rows[0]) else None
+        want = len(rows[0]) if rows else 0
+        if tail is None:
+            out = rows[1 if cols else 0:][:S3_SHOW]
+        else:
+            out = [r for r in read(tail) if len(r) == want and r != cols][-S3_SHOW:]                     # a line that is only a part of a row is left out
+    except csv.Error as e:
+        raise ValueError(f"not readable as CSV: {e}")
+    return cols, [[c[:300] for c in r] for r in out]
+
+
+def s3_peek(p, who):
+    """The first or the last rows of one listed file. Real values: Admins only (Viewers have no route); the audit log gets the file name, never the values."""
+    from engine.core.sweep_common import AWS_REGION
+    from engine.core.sweep_streaming import read_stream_head, read_stream_tail
+    root, uri, part = p.get("root"), p.get("uri", ""), "last" if p.get("part") == "last" else "first"
+    if root not in S3_ROOTS or not _s3_uri(root) or uri not in {x["uri"] for x in _s3_items(root)[0]}:
+        return {"error": "this file is not in the list any more; refresh the page"}
+    if not re.search(r"\.(csv|txt|dat)(\.gz)?$", uri, re.I):
+        return {"error": "only CSV and text files can be shown"}
+    region = os.environ.get("AWS_REGION") or AWS_REGION
+    audit(who, "s3_view", file=uri, part=part)
+    head, err = read_stream_head(uri, region, max_lines=60, timeout=60)
+    if err and not head:
+        return {"error": "the file is empty" if err == "Empty stream output" else err[:300]}
+    if part == "first":
+        cols, rows = _s3_table(head)
+        return {"cols": cols, "rows": rows}
+    if not S3_BIG.acquire(blocking=False):
+        return {"error": "two files are being read to their end already; try again in a moment"}
+    try:
+        tail, err = read_stream_tail(uri, region, max_lines=60)
+    finally:
+        S3_BIG.release()
+    if err:
+        return {"error": err[:300]}
+    cols, rows = _s3_table(head, tail)
+    return {"cols": cols, "rows": rows}
 
 
 # ---------------------------------------------------------------- Objects Explorer and the Dashboard counts (read from the PostgreSQL catalogs)
@@ -7384,66 +7595,6 @@ def _obj_missing(o, layers):
 
 def _obj_out(o, layers, viewer=False):
     return {**{k: "" if viewer and (o["type"], k) in OBJ_LOGIC else o[k] for k in ("id", "type", "schema", "name", "tables", "real", "d1", "d2", "track")}, **{ly: o[ly] for ly in layers}}
-
-
-def _obj_split(d):
-    """'schema.table' -> (schema, table)"""
-    return lambda f: d.get("parts", {}).get(f) or tuple(f.split(".", 1) if "." in f else ("", f))
-
-
-def _obj_tree(d):
-    """The schemas with their tables: how many objects belong to each and how many of them are missing in a later layer."""
-    out, layers, split = {}, d["layers"], _obj_split(d)
-    at = lambda s: out.setdefault(s, {"s": s, "n": 0, "miss": 0, "tables": {}})      # noqa: E731
-    tab = lambda f: at(split(f)[0])["tables"].setdefault(split(f)[1], [0, 0])      # noqa: E731
-    for f in d.get("tabs", {}):
-        tab(f)
-    views = {f"{o['schema']}.{o['name']}" for o in d["rows"] if o["type"] in ("view", "matview")}
-    for o in d["rows"]:
-        s, miss = at(o["schema"]), _obj_missing(o, layers)
-        s["n"] += 1
-        s["miss"] += miss
-        for f in o["tables"].split(", ") if o["tables"] else []:
-            if f not in views:                                 # a view can read a view: that is not a table
-                x = tab(f)
-                x[0] += 1
-                x[1] += miss
-    return {"layers": layers, "errors": d["errors"], "schemas": [{**s, "tables": [[n, *s["tables"][n]] for n in sorted(s["tables"], key=str.lower)]} for s in sorted(out.values(), key=lambda s: s["s"].lower())]}
-
-
-def objects_tree(p):
-    return _obj_tree(objects_load(p.get("refresh") == "1"))
-
-
-def _obj_schema(d, schema, viewer=False):
-    """One schema: how many objects of each type, its tables with what they have, and the objects that belong to none of its tables."""
-    layers, want, split = d["layers"], schema.strip().lower(), _obj_split(d)
-    rows = [o for o in d["rows"] if o["schema"].lower() == want]
-    tabs = {split(f)[1]: {"c": {}, "miss": [0] * len(layers), "in": [st[ly] for ly in layers], "bad": False} for f, st in d.get("tabs", {}).items() if split(f)[0].lower() == want}
-    if not rows and not tabs:
-        return {"error": f"{schema}: this schema is not in the list any more. Refresh the page."}
-    views, rest = {f"{o['schema']}.{o['name']}" for o in d["rows"] if o["type"] in ("view", "matview")}, {}
-    for o in rows:
-        own = [split(f)[1] for f in o["tables"].split(", ") if f and split(f)[0] == o["schema"] and f not in views]
-        for n in own:
-            x = tabs.setdefault(n, {"c": {}, "miss": [0] * len(layers), "in": [""] * len(layers), "bad": False})
-            x["c"][o["type"]] = x["c"].get(o["type"], 0) + 1
-            x["miss"] = [m + (o[ly] == "missing") for m, ly in zip(x["miss"], layers)]
-            x["bad"] = x["bad"] or _obj_missing(o, layers)
-        if not own:
-            rest.setdefault(o["type"], []).append(_obj_out(o, layers, viewer))
-    types = {k: {"k": k, "label": v[0], "n": 0, "missing": 0} for k, v in OBJ_TYPES.items()}
-    for o in rows:
-        types[o["type"]]["n"] += 1
-        types[o["type"]]["missing"] += _obj_missing(o, layers)
-    by = lambda o: o["name"].lower()      # noqa: E731
-    return {"schema": rows[0]["schema"] if rows else schema, "layers": layers, "errors": d["errors"], "types": [x for x in types.values() if x["n"]],
-            "tables": [{"t": n, **{k: tabs[n][k] for k in ("c", "miss", "in")}} for n in sorted(tabs, key=lambda n: (not tabs[n]["bad"], n.lower()))],
-            "rest": [{"k": k, "rows": sorted(rest[k], key=by)} for k in OBJ_TYPES if k in rest]}
-
-
-def objects_schema(p, viewer=False):
-    return _obj_schema(objects_load(), str(p.get("schema") or ""), viewer)
 
 
 _TABLE_GROUPS = ("pk", "fk", "uk", "check", "index", "trigger", "sequence", "view", "matview", "trigfunc")
@@ -7673,6 +7824,7 @@ def overview_tables(p=None):
     """Schema.table with estimated rows and size in every layer database, side by side. left_out: the layers whose table list leaves the table out, so it is not missing there."""
     tabs, errors, left = {}, {}, _obj_left_out()
     lay = _layers()
+    tracks = {k: v for ly in reversed(lay) for k, v in _manifest_tracks(ly).items()}
     for ly, res in zip(lay, _par(*[lambda ly=ly: _safe(_ro, ly.name, _OV_SQL, 60000) for ly in lay])):
         if isinstance(res, dict):
             errors[ly.name] = res["error"][:300]
@@ -7682,8 +7834,9 @@ def overview_tables(p=None):
             t[ly.name] = {"rows": None if r["est_rows"] == "" else _int(r["est_rows"]), "size": _int(r["size_bytes"])}
     for (s, n), t in tabs.items():
         t["left_out"] = [ly.name for ly in lay if ly.name not in t and f"{s}.{n}" in left.get(ly.name, ())]
+        t["track"] = tracks.get((s, n), "")
     return {"layers": [ly.name for ly in lay], "tables": list(tabs.values()), "errors": errors,
-            "note": "Row counts are estimates from the PostgreSQL statistics (updated by ANALYZE); use Exact count for one table."}
+            "note": "Row counts are estimates from the PostgreSQL statistics (updated by ANALYZE); use Count for one table."}
 
 
 def table_count(p):
@@ -7982,7 +8135,7 @@ def demo_layers_check():
 
 
 def demo_check():
-    txt = """[+] Framework Version ------- SWEEP v8.68
+    txt = """[+] Framework Version ------- SWEEP v8.69
 [+] Python Version --------- 3.9.18 on linux
 [+] Module openpyxl -------- AVAILABLE
 [+] Module pandas ---------- AVAILABLE
@@ -8402,6 +8555,8 @@ def _demo_rows(ds, layer="bronze", own=False):
         return ([] if own else came) + [{**r, "source": up, "uri": f"promote://{up}/{r['schema']}.{r['table']}#{(r['id'] - 1) // len(_demo_tables()) + 1}"} for r in rows if r["loaded_at"] >= DEMO_DAY1]
     if ds not in _DEMO_MEMO:
         _DEMO_MEMO[ds] = _demo_make_rows(ds)
+    if ds == "object_log":
+        return [{**r, "layer": layer} for r in _DEMO_MEMO[ds]]
     return [dict(r) for r in _DEMO_MEMO[ds]]
 
 
@@ -8445,33 +8600,10 @@ def _demo_make_rows(ds):
             rows.append({"id": i + 1, "track": cat[k], "schema": k[0], "table": k[1], "uri": _demo_uri(k, "2026-12-15", 1 + i % 2), "row_no": rnd.randint(1, 10**6), "reason": why, "detail": detail, "file_status": "LOADED", "rejected_at": f"2026-12-15 0{i % 9}:31:00"})
     elif ds == "reject_summary":
         rows = [{"track": cat[k], "schema": k[0], "table": k[1], "reason": why, "rows": n} for k, v in _demo_reject_map().items() for why, n, _ in v]
-    elif ds == "promote_log":
-        for i in range(40):
-            k = T[i % len(T)]
-            rows.append({"id": i + 1, "source_layer": "bronze" if i % 3 else "silver", "target_layer": "silver" if i % 3 else "gold", "schema": k[0], "table": k[1], "seq": i // len(T) + 1, "mode": "upsert",
-                         "inserted": rnd.randint(0, 90000), "updated": rnd.randint(0, 5000), "status": "FAILED" if i == 1 else "SUCCESS", "started_at": f"2026-12-1{i % 6} 07:{i % 60:02d}:00", "message": ""})
-    elif ds == "ddl_history":
-        for i in range(30):
-            s, t = T[i % len(T)]
-            tag = rnd.choice(["CREATE TABLE", "ALTER TABLE", "CREATE INDEX"])
-            rows.append({"id": i + 1, "action_time": f"2026-12-1{i % 6} 05:{i % 60:02d}:00", "username": "sweep", "client_ip": "10.0.0.12", "command_tag": tag, "object_type": "index" if tag == "CREATE INDEX" else "table",
-                         "object_identity": f"{s}.ix_{t}_status" if tag == "CREATE INDEX" else f"{s}.{t}", "query_text": {"CREATE TABLE": f"CREATE TABLE {s}.{t} (...)", "ALTER TABLE": f"ALTER TABLE {s}.{t} ADD COLUMN region varchar(8)"}.get(tag, f"CREATE INDEX ix_{t}_status ON {s}.{t} (status)")})
-    elif ds == "fe_ddl_log":
-        for i in range(8):
-            rows.append({"order_no": i + 1, "file_name": f"FE{i + 1}_{_DEMO_FE[i + 1]}.sql", "status": "FAILED" if i == 7 else "APPLIED", "applied_by": "sweep", "applied_at": f"2026-12-1{i} 04:10:00", "duration_sec": rnd.randint(1, 90), "message": ""})
-    elif ds == "model_run_log":
-        names_ = [m[0].lower() for m in _demo_model_list()]
-        for i in range(22):
-            rows.append({"id": i + 1, "model": names_[i % 11], "status": "FAILED" if i == 14 else "SUCCESS", "mode": "delta", "started_at": f"2026-12-1{i % 6} 04:1{i % 9}:00", "ended_at": f"2026-12-1{i % 6} 04:2{i % 9}:00",
-                         "exit_code": 1 if i == 14 else 0, "run_id": _demo_run(f"2026-12-1{i % 6}", "04:00:00"), "message": ""})
     elif ds == "object_log":
         for i in range(14):
             s, t = T[i % len(T)]
             rows.append({"id": i + 1, "layer": "silver", "object_type": "view" if i % 3 else "function", "schema_name": s, "name": f"v_{t}" if i % 3 else f"fn_{t}", "status": "APPLIED", "applied_at": "2026-12-14 08:00:00", "message": ""})
-    elif ds == "schema_version":
-        rows = [{"version": i, "name": n, "applied_at": "2026-12-01 09:00:00", "applied_by": "sweep"} for i, n in enumerate(
-            ("log_tables_delta_registry_promote_log", "fwd_ddl_load_history_model_runs", "audit_trigger_function_ddl_capture", "object_log", "sweep_stage_schema", "object_log_all_objects_timestamp", "fe_ddl_tables_renamed", "layer_identity",
-             "layer_identity_copy", "layer_app_is_diamond", "fe_ddl_statements", "layer_copy_seconds"), 1)]
     return rows
 
 
@@ -8534,6 +8666,100 @@ def demo_data_page(p):
     return {"cols": DATASETS[ds]["cols"], "rows": page_rows, "has_more": more, "page": page, "size": size, **({"copy": _demo_copy(layer)} if own else {})}
 
 
+def _demo_ddl():
+    """The changes of the structure in the demo, newest first: [{id, at, user, client, tag, type, object, sql}]."""
+    if "ddl" not in _DEMO_MEMO:
+        T, rows = _demo_tables(), []
+        for i in range(140):
+            (s, t), n = T[(i * 7) % len(T)], i % 9
+            cols = [c for c in demo_table_page({"schema": s, "table": t})["columns"]][:9]
+            create = f"CREATE TABLE {s}.{t} (\n" + ",\n".join(f"    {c['name']:<24}{c['type']}{'' if c['nullable'] else ' NOT NULL'}" for c in cols) + "\n)"
+            tag, typ, name, sql = (("CREATE TABLE", "table", f"{s}.{t}", create), ("ALTER TABLE", "table", f"{s}.{t}", f"ALTER TABLE {s}.{t}\n    ADD COLUMN region varchar(8)"),
+                                   ("CREATE INDEX", "index", f"{s}.ix_{t}_status", f"CREATE INDEX ix_{t}_status\n    ON {s}.{t} (statuscode)"), ("ALTER TABLE", "table", f"{s}.{t}", f"ALTER TABLE {s}.{t}\n    ALTER COLUMN createdby SET NOT NULL"),
+                                   ("CREATE VIEW", "view", f"{s}.v_{t}", f"CREATE VIEW {s}.v_{t} AS\nSELECT *\n  FROM {s}.{t}\n WHERE statuscode = 'A'"), ("DROP INDEX", "index", f"{s}.ix_{t}_old", f"DROP INDEX {s}.ix_{t}_old"),
+                                   ("CREATE TABLE", "table", f"{s}.{t}", create), ("COMMENT", "table", f"{s}.{t}", f"COMMENT ON TABLE {s}.{t} IS 'loaded by SWEEP'"), ("CREATE INDEX", "index", f"{s}.ix_{t}_created", f"CREATE INDEX ix_{t}_created\n    ON {s}.{t} (createddate)"))[n]
+            rows.append({"id": 140 - i, "at": f"2026-12-{15 - i // 24:02d} {17 - (i % 24) // 3:02d}:{58 - 19 * (i % 3):02d}:12", "user": "sweep" if i % 6 else "etl_admin", "client": "10.0.0.12" if i % 6 else "10.0.0.40", "tag": tag, "type": typ, "object": name, "sql": sql})
+        _DEMO_MEMO["ddl"] = rows
+    return _DEMO_MEMO["ddl"]
+
+
+def _demo_ddl_rows(p):
+    s, copied = p.get("q", "").strip().lower(), _demo_copy(p.get("layer") or "bronze")
+    return [r for r in _demo_ddl() if (not s or any(s in r[k].lower() for k in ("object", "user", "tag", "sql"))) and p.get("user", "") in ("", r["user"]) and (not copied or r["at"] > copied["at"])
+            and (not p.get("from") or r["at"][:10] >= p["from"]) and (not p.get("to") or r["at"][:10] <= p["to"])], copied
+
+
+def demo_ddl_list(p):
+    (rows, copied), n = _demo_ddl_rows(p), {}
+    for r in rows:
+        n[r["tag"].split(" ")[0]] = n.get(r["tag"].split(" ")[0], 0) + 1
+    hit = [{k: v for k, v in r.items() if k != "sql"} for r in rows if p.get("kind") not in DDL_KINDS or r["tag"].startswith(p["kind"] + " ")]
+    at = (max(1, _qint(p.get("page")) or 1) - 1) * DDL_PAGE
+    return _ddl_answer(hit[at:at + DDL_PAGE], n, sorted({r["user"] for r in _demo_ddl()}), p, copied)
+
+
+def demo_ddl_one(p):
+    rows, _ = _demo_ddl_rows({"layer": p.get("layer") or "bronze"})
+    r = next((r for r in rows if r["id"] == _qint(p.get("id"))), None)
+    if not r:
+        return {"error": "this change is not in the list any more"}
+    same = [{k: x[k] for k in ("id", "at", "tag", "user")} for x in rows if x["object"] == r["object"]]
+    return {**r, "chars": len(r["sql"]), "same": same[:20], "same_total": len(same)}
+
+
+def demo_ddl_export(p):
+    return {"cols": _DDL_CSV, "rows": [r for r in _demo_ddl_rows(p)[0] if p.get("kind") not in DDL_KINDS or r["tag"].startswith(p["kind"] + " ")]}
+
+
+def _demo_s3(root):
+    """(files, what is known about them) of a folder of the demo bucket, in the shapes of _s3_items and _s3_known."""
+    base, items, stored, last, names = _DEMO_S3.format(root), [], {}, {}, {}
+
+    def put(name, size, at, table="", state="loaded"):
+        x = {"uri": base + name, "name": name, "size": size, "last_modified": at.replace(" ", "T"), "etag": hashlib.md5(name.encode(), usedforsecurity=False).hexdigest()}
+        items.append(x)
+        if table:
+            names[x["uri"]] = table
+        if state in ("loaded", "changed"):
+            stored[x["uri"]] = [{"last_modified": x["last_modified"] + "Z", "etag": x["etag"] if state == "loaded" else "before", "size": str(size)}]
+        if state == "failed":
+            last[x["uri"]] = {"status": "FAILED", "message": next(iter(_DEMO_FAILED.values())).format(n=size // 90, m=size // 90 - 2)}
+    for i, r in enumerate(x for x in _demo_rows("attempts") if x["track"] == root):
+        put(r["uri"][len(base):], r["size_bytes"], f"{r['finished_at'][:10]} 04:{r['finished_at'][14:16]}:00", f"{r['schema']}.{r['table']}", "failed" if r["status"] == "FAILED" else "changed" if i % 37 == 5 else "loaded")
+    for k in [k for k, t in _demo_catalog().items() if t == root][3:90:9]:
+        put(_demo_uri(k, "2026-12-16", int(root == "oracle"))[len(base):], 40_000 + 9 * _demo_size(k), "2026-12-16 04:10:00", ".".join(k), "new")
+        put("archive/2026-11/" + _demo_uri(k, "2026-11-30", int(root == "oracle"))[len(base):], 30_000 + 8 * _demo_size(k), "2026-11-30 04:10:00", "", "new")
+    if root == "oracle":
+        put("BSS01104.DAILYACCOUNTENTRY_007.csv.gz", 1_932_735_283, "2026-12-15 04:20:00", "bss01104.dailyaccountentry", "loaded")
+    put("README_export.txt", 9_120, "2026-12-01 03:42:00", "", "other")
+    seen = {x["uri"]: x for x in items}
+    return (list(seen.values()), False, time.time()), (stored, last, names)
+
+
+def demo_s3_list(p):
+    root = p.get("root") if p.get("root") in S3_ROOTS else "oracle"
+    got, known = _demo_s3(root)
+    return {"roots": [{"k": k, "label": v[0], "var": v[1], "uri": _DEMO_S3.format(k)} for k, v in S3_ROOTS.items()], **_s3_answer(root, *got, known, p)}
+
+
+def demo_s3_peek(p, who):
+    root = p.get("root") if p.get("root") in S3_ROOTS else "oracle"
+    x = next((x for x in _demo_s3(root)[0][0] if x["uri"] == p.get("uri")), None)
+    if not x:
+        return {"error": "this file is not in the list any more; refresh the page"}
+    audit(who, "s3_view", file=x["uri"], part="last" if p.get("part") == "last" else "first", demo=True)
+    table = _demo_s3(root)[1][2].get(x["uri"])
+    if not table:
+        return {"cols": None, "rows": [["Files of the export"], ["One file for each table and part."]]}
+    s, t = table.split(".", 1)
+    cols, first, rnd = demo_table_page({"schema": s, "table": t})["columns"][:10], 1 if p.get("part") != "last" else max(S3_SHOW + 1, x["size"] // 90 - S3_SHOW + 1), random.Random(x["uri"] + p.get("part", ""))
+
+    def value(c, i, n):
+        k = c["type"]
+        return str(900_000 + n) if not i else f"2026-12-{rnd.randint(1, 14):02d} 0{rnd.randint(1, 9)}:15:00" if k.startswith(("timestamp", "date")) else f"{rnd.uniform(10, 9000):.2f}" if "," in k else str(rnd.randint(1, 9999)) if k.startswith(("num", "int", "big", "small")) else rnd.choice(("A", "B", "ACTIVE", "USD"))[:max(1, _int((re.findall(r"\((\d+)", k) or ["9"])[0]))]
+    return {"cols": [c["name"].upper() for c in cols], "rows": [[value(c, i, n) for i, c in enumerate(cols)] for n in range(first, first + S3_SHOW)]}
+
+
 def demo_loadtime(p):
     layer = p.get("layer") or "bronze"
     rows, keys = _demo_rows("load_log") if layer == "bronze" else [r for r in _demo_rows("attempts", layer, True) if r["status"] == "SUCCESS"], _loadtime_by(p, layer)
@@ -8565,7 +8791,7 @@ def demo_overview_tables(p=None):
     tabs = []
     for k in _demo_catalog():
         n, has = _demo_size(k), _demo_has(k)
-        row = {"schema": k[0], "table": k[1], "kind": "p" if k[1] in _DEMO_PARTS else "r"}
+        row = {"schema": k[0], "table": k[1], "kind": "p" if k[1] in _DEMO_PARTS else "r", "track": _demo_catalog()[k]}
         for i, ly in enumerate(LAYERS):
             if ly in has:
                 row[ly] = {"rows": None if k == ("bcs", "cusip") and i == 1 else int(n * (1 - 0.001 * i)), "size": n * 240}
@@ -8573,7 +8799,7 @@ def demo_overview_tables(p=None):
         out = [ly for ly in LAYERS if ly not in has] if _demo_catalog()[k] != "oracle" else []
         row["left_out"] = out + [n for n, *_ in _demo_extra() if "diamond" in out]
         tabs.append(row)
-    return {"layers": list(layer_names()), "tables": tabs, "errors": {n: NOT_FILLED for n, _, _, src in _demo_extra() if not src}, "note": "Demo data. Row counts are estimates; use Exact count for one table."}
+    return {"layers": list(layer_names()), "tables": tabs, "errors": {n: NOT_FILLED for n, _, _, src in _demo_extra() if not src}, "note": "Demo data. Row counts are estimates; use Count for one table."}
 
 
 def demo_table_count(p):
@@ -8792,14 +9018,6 @@ def demo_objects_summary(p):
 
 def demo_objects_board(p):
     return _obj_board(_demo_objects(), p.get("type"))
-
-
-def demo_objects_tree(p):
-    return _obj_tree(_demo_objects())
-
-
-def demo_objects_schema(p, viewer=False):
-    return _obj_schema(_demo_objects(), str(p.get("schema") or ""), viewer)
 
 
 def demo_objects_table(p, viewer=False):
@@ -9196,6 +9414,8 @@ def _api_get(path, q, who):
     one = lambda k, d="": q.get(k, d)  # noqa: E731
     if path == "/api/rejects/rows":
         return _read("reject_rows", q, who)
+    if path == "/api/s3/peek":
+        return _read("s3_peek", q, who)
     if path == "/api/spec":
         return spec_view()
     if path == "/api/users":
@@ -9257,11 +9477,12 @@ def _api_get(path, q, who):
     if path == "/api/datasets":
         return _read("datasets_meta")
     for route, fn in (("/api/data", "data_page"), ("/api/loadtime", "loadtime"), ("/api/overview_tables", "overview_tables"), ("/api/count", "table_count"),
-                      ("/api/deltas/board", "deltas_board"), ("/api/deltas/overview", "deltas_overview"), ("/api/deltas/days", "deltas_days"), ("/api/deltas/one", "delta_one"), ("/api/rejects/board", "rejects_board")):
+                      ("/api/deltas/board", "deltas_board"), ("/api/deltas/overview", "deltas_overview"), ("/api/deltas/days", "deltas_days"), ("/api/deltas/one", "delta_one"), ("/api/rejects/board", "rejects_board"),
+                      ("/api/ddl", "ddl_list"), ("/api/ddl/one", "ddl_one"), ("/api/s3", "s3_list")):
         if path == route:
             return _read(fn, q)
     for route, fn in (("/api/objects", "objects_page"), ("/api/objects/summary", "objects_summary"), ("/api/objects/sql", "object_sql"), ("/api/objects/board", "objects_board"),
-                      ("/api/objects/map", "objects_map"), ("/api/objects/tables", "objects_tables"), ("/api/objects/tree", "objects_tree"), ("/api/objects/schema", "objects_schema"),
+                      ("/api/objects/map", "objects_map"), ("/api/objects/tables", "objects_tables"),
                       ("/api/objects/table", "objects_table")):
         if path == route:
             return _read(fn, q)
@@ -9753,11 +9974,6 @@ def _v_objects_of(name, *keys):
     return f
 
 
-def _v_objects_tree(q, who):
-    d = _read("objects_tree", _pick(q, "refresh"))
-    return {**d, "errors": {k: NA for k in d["errors"]}}
-
-
 def _v_objects_summary(q, who):
     d = _read("objects_summary", _pick(q, "refresh"))
     return {**d, "errors": {k: NA for k in d["errors"]}}
@@ -9817,8 +10033,7 @@ def _v_sheet(q, who):
 
 
 VIEWER_GET = {"/api/me": lambda q, who: me(who), "/api/overview": _v_overview, "/api/objects": _v_objects, "/api/objects/summary": _v_objects_summary, "/api/objects/board": _v_objects_board, "/api/objects/map": _v_objects_of("objects_map", "table"),
-              "/api/objects/tables": lambda q, who: _read("objects_tables", _pick(q, "q")), "/api/objects/tree": _v_objects_tree,
-              "/api/objects/schema": _v_objects_of("objects_schema", "schema"), "/api/objects/table": _v_objects_of("objects_table", "table"), "/api/scripts": _v_scripts,
+              "/api/objects/tables": lambda q, who: _read("objects_tables", _pick(q, "q")), "/api/scripts": _v_scripts,
               "/api/monitor": _v_monitor, "/api/overview_tables": _v_overview_tables, "/api/loadtime": _v_loadtime,
               "/api/datasets": _v_datasets, "/api/models": _v_models, "/api/lineage": _v_lineage, "/api/files": _v_files, "/api/sheet": _v_sheet}
 
@@ -10122,7 +10337,7 @@ class Handler(BaseHTTPRequestHandler):
     def _export(self, q):
         if STATE["demo"]:
             q = dict(q, _export="1")
-            d = demo_loadtime(q) if q.get("ds") == "loadtime" else demo_objects_page(q, export=True) if q.get("ds") == "objects" else demo_data_page(q)
+            d = demo_ddl_export(q) if q.get("ds") == "ddl" else demo_loadtime(q) if q.get("ds") == "loadtime" else demo_objects_page(q, export=True) if q.get("ds") == "objects" else demo_data_page(q)
             out = io.StringIO()
             w = csv.writer(out)
             w.writerow([c["label"] for c in d["cols"]])

@@ -135,7 +135,7 @@ def test_every_list_has_the_one_bar_and_no_text_filters():
     sets = ui.datasets_meta()["datasets"]
     assert all(f["options"] for d in sets.values() for f in d["filters"]) and [f["k"] for f in sets["deltas"]["filters"]] == ["status"]
     assert ui.APP_JS.count("gbar(") >= 11 and "[data-size]" in ui.APP_JS                      # one builder for all pages
-    find = {"ddl_history": ("command_tag", "object_type"), "object_log": ("object_type", "schema_name"), "rejects": ("reason", "table"), "runs": ("step_name",), "model_run_log": ("model",), "deltas": ("schema", "table")}
+    find = {"object_log": ("object_type", "schema_name"), "rejects": ("reason", "table"), "runs": ("step_name",), "deltas": ("schema", "table")}
     assert all(set(cols) <= set(ui.DATASETS[k]["search"]) for k, cols in find.items())         # what had a box is found by the search
     assert not any(kind == "like" for d in ui.DATASETS.values() for kind, _ in d["filters"].values())
 

@@ -145,6 +145,53 @@ def head_object(uri, region=AWS_REGION):
     return make_meta(data.get("LastModified"), data.get("ETag"), data.get("ContentLength"))
 
 
+LIST_MAX = 50_000                       # objects of one list_objects call
+
+
+def list_objects(uri, region=AWS_REGION, limit=LIST_MAX):
+    """
+    ([{uri, name, size, last_modified, etag}], more) of everything below a prefix, `name` = the key without the prefix. more: there are over `limit` objects, the rest is left out.
+    A local folder works too (tests). Raises RuntimeError when the place cannot be listed.
+    """
+    base, out = str(uri).rstrip("/") + "/", []
+    if not base.startswith("s3://"):
+        root = Path(base)
+        if not root.is_dir():
+            raise RuntimeError(f"Cannot list {uri}: no such folder")
+        for f in sorted(x for x in root.rglob("*") if x.is_file()):
+            m = head_object(str(f))
+            out.append({"uri": str(f), "name": f.relative_to(root).as_posix(), "size": int(m["size"]), "last_modified": m["last_modified"], "etag": m["etag"]})
+        return out[:limit], len(out) > limit
+    bucket, prefix = split_s3_uri(base)
+    prefix, first = prefix.lstrip("/"), ""
+
+    def take(items):
+        for x in items or []:
+            k = x.get("Key", "")
+            if k and not k.endswith("/"):                                # a key that ends with / is only the marker of a folder
+                out.append({"uri": f"s3://{bucket}/{k}", "name": k[len(prefix):], "size": int(x.get("Size") or 0), "last_modified": canon_time(x.get("LastModified")), "etag": canon_etag(x.get("ETag"))})
+        return len(out) > limit
+    try:
+        import boto3
+        for page in boto3.client("s3", region_name=region).get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
+            if take(page.get("Contents")):
+                break
+        return out[:limit], len(out) > limit
+    except Exception as e:                                               # noqa: BLE001 - botocore has its own error classes; the AWS CLI is tried next
+        logger.debug(f"boto3 could not list {uri}: {e}; trying the AWS CLI")
+        first = "" if isinstance(e, ImportError) else str(e)
+        out.clear()
+    try:
+        res = subprocess.run(["aws", "s3api", "list-objects-v2", "--bucket", bucket, "--prefix", prefix, "--region", region, "--max-items", str(limit + 1), "--output", "json"],
+                             capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"Cannot list {uri}: {first or e}")
+    if res.returncode != 0:
+        raise RuntimeError(f"Cannot list {uri}: {first or (res.stderr or res.stdout).strip()[:300]}")
+    take((json.loads(res.stdout) if res.stdout.strip() else {}).get("Contents"))
+    return out[:limit], len(out) > limit
+
+
 def head_many(uris, region=AWS_REGION, threads=HEAD_THREADS):
     """{uri: meta or None}. Failures give None (the caller decides what to do) and are logged once."""
     uris = list(dict.fromkeys(uris))

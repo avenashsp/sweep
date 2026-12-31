@@ -402,7 +402,6 @@ def test_ui_add_copy_promote_and_remove(demo):
     assert api("/api/databases")["rows"][4]["state"] == "empty" and "app_1" in api("/api/overview_tables")["errors"]
     # every list knows the new layer
     assert [f for f in api("/api/spec")["fields"]["layers schema-obj"] if f["flag"] == "--layer"][0]["choices"] == [*NAMES, "app_1"]
-    assert "app_1" in [f for f in api("/api/datasets")["datasets"]["promote_log"]["filters"] if f["k"] == "target_layer"][0]["options"]
     for path in ("/api/overview", "/api/settings", "/api/promote/matrix", "/api/fe", "/api/objects/summary", "/api/overview_tables"):
         assert "app_1" in json.dumps(api(path)["layers"]), path
     v = {x["name"]: x for x in api("/api/env")["vars"]}

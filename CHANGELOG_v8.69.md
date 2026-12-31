@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [8.69] - 2026-12-31
+
+Web UI: the files of the S3 bucket, a Query Tracker, a new Data Overview, the version on every page.
+
+**Update:** nothing to do.
+
+### Added
+- **File Explorer > S3 BUCKET** (Admins, read only): the files of the Oracle and VSAM folders of the settings file with size, date, table and status (loaded, changed since the load, last load failed, not loaded yet). A click shows the first 5 and the last 5 rows of a file; the audit log records who opened which file.
+- **Settings > QUERY TRACKER:** the changes of the structure of a database (`ddl_history`) by day, with the full SQL and the history of each object.
+- **Loads & Monitor > OBJECT LOG:** the objects that SWEEP created in a layer, with the errors.
+- **Settings > ABOUT.** The version is also on the login page and in the menu.
+
+### Changed
+- **Data Overview** is one list: a card for each layer, the schemas, and below an open schema its tables.
+- **Objects Explorer** has one view, by object type. Links to a table open the Table Explorer, tab *Keys & objects*; for Viewers they show the objects of that table in the list.
+
+### Removed
+- **Data Overview > Control tables.** Its tables have their own pages. The list of SWEEP's own migrations (`schema_version`) is only in the database.
+
 ## [8.68] - 2026-12-31
 
 ### Fixed

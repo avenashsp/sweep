@@ -28,7 +28,7 @@ def test_the_order_of_the_sidebar():
 
 def test_the_tabs_of_loads_and_monitor():
     page = JS.split("V.monitor = async", 1)[1].split("/* ---- Data Overview", 1)[0]
-    assert re.findall(r'\["\w+", "([^"]+)"\]', page.split("filter", 1)[0]) == ["Live monitor", "Load log", "Load time", "Runs"] and 'LM = { tab: "live"' in JS and '["time", "live"].includes' in page      # a Viewer has two of them
+    assert re.findall(r'\["\w+", "([^"]+)"\]', page.split("filter", 1)[0]) == ["Live monitor", "Load log", "Load time", "Runs", "Object log"] and 'LM = { tab: "live"' in JS and '["time", "live"].includes' in page      # a Viewer has two of them
     assert '[["deltas", "Delta registry"], ["rejects", "Rejects"]]' in JS and "Loads & Deltas" not in JS
 
 
